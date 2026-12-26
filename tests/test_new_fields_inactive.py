@@ -2,7 +2,8 @@
 
 A field is **staged** while the registry's ``staged`` map names the task that will activate it. It has a name,
 a place, a unit and a type, and both engines leave it blank in every row. Its CP5 task takes it out of the map
-in the change that writes it.
+in the change that writes it. Since task cp5-m1 nothing is staged: the map is empty, every field is written and
+every block has a rule. The checks stay, and the controls plant a staged field (``PLANTED``) to show that they see one.
 
 Invariants:
 
@@ -131,6 +132,8 @@ GREYED_TO = {'Projection': 'DJ', 'Healthcare': 'AH', 'Year_Policy': 'FW'}
 CP3_FIELDS = 'cd4e54a6ee4c9d02d1255f043807b7b454e9ba220da72b8bd4f5459e2ce5a5b8'
 # The task that will write each staged field, held apart from the registry. A task takes its own fields out.
 WRITTEN_BY_TASK: dict[str, str] = {}
+# Two fields the controls stage again: the last column of each sheet that had one.
+PLANTED = {'projection.senior_deduction': 'cp5-m1', 'year_policy.senior_deduction_qualified_count': 'cp5-m1'}
 AREAS = {'Projection': '$A$5:$DJ$130', 'Cash_Flow': '$A$5:$AW$130', 'Healthcare': '$A$5:$AH$130', 'Roth_Access': '$A$5:$AP$130',
          'Checks': '$A$5:$M$130', 'Year_Policy': '$A$5:$FW$130', 'Funding_Detail': '$A$5:$AU$130'}
 MARKER = 'Not used yet'
@@ -272,12 +275,12 @@ class Registry(TestCase):
     """The registry's staged map and the fields that were there before it."""
 
     def test_schema_and_staged_map(self) -> None:
-        """F1: 5 staged fields after the last CP3 column of two sheets, each with a task that will write it."""
+        """F1: no field is staged, and those that were fill the columns after the last CP3 column of their sheets."""
         record, staged = json.loads(ledger_fields.REGISTRY.read_text(encoding='ascii')), ledger_fields.staged()
         self.assertEqual((record['schema'], ledger_fields.SCHEMA), (4, 4))
         self.assertEqual(record['staged'], staged)
         fields = staged_fields()
-        self.assertEqual((len(staged), dict(Counter(field.sheet for field in fields))), (5, STAGED_WIDTHS))
+        self.assertEqual((len(staged), dict(Counter(field.sheet for field in fields))), (0, STAGED_WIDTHS))
         written = [field for field in ledger_fields.load() if field.name in WRITTEN_NAMES]
         self.assertEqual(sorted(field.name for field in written), sorted(WRITTEN_NAMES))
         for sheet in dict.fromkeys(field.sheet for field in (*fields, *written)):
@@ -285,17 +288,15 @@ class Registry(TestCase):
             later = sorted(field.index for field in (*fields, *written) if field.sheet == sheet)
             self.assertEqual(later, list(range(first, first + len(later))))
             self.assertEqual(len(later), width + sum(field.sheet == sheet for field in written))
-        self.assertEqual({field.v170_column for field in fields}, {''})
-        self.assertEqual(sum(field.type == 'text' for field in fields), 0)
+        self.assertEqual({field.v170_column for field in written}, {''})
         tasks = {task['id'] for task in json.loads((ROOT / '.devloop' / 'tasks.json').read_text(encoding='utf-8'))['tasks']}
-        self.assertLessEqual(set(staged.values()), tasks)
-        self.assertEqual({task.split('-')[0] for task in staged.values()}, {'cp5'})
+        self.assertLessEqual(set(WRITTEN), tasks)
         self.assertEqual(wrong_tasks(staged), [])
 
     def test_each_broken_rule_of_the_map_is_named(self) -> None:
         """A map that is no map, an unknown field, a v1.7.0 field, a value that is no task id and a repeated key are each refused."""
         record, staged = json.loads(ledger_fields.REGISTRY.read_text(encoding='ascii')), ledger_fields.staged()
-        first = next(iter(staged))
+        first = next(iter(PLANTED))
         cases: tuple[tuple[Any, str], ...] = (
             (None, 'staged must be an object of field names and task ids'),
             ([first], 'staged must be an object of field names and task ids'),
@@ -310,8 +311,8 @@ class Registry(TestCase):
                 with self.subTest(message=message), self.assertRaisesRegex(ValueError, re.escape(message)):
                     ledger_fields.load(path)
             # JSON keeps the last of two equal keys, so the first would be lost without a word.
-            text, last = ledger_fields.REGISTRY.read_text(encoding='ascii'), '"projection.hsa_contribution_excess": "cp5-h4-5"'
-            for key, old, new in (('projection.hsa_contribution_excess', last, f'{last}, {last.replace("h4-5", "h5b")}'),
+            text, pair = ledger_fields.REGISTRY.read_text(encoding='ascii'), f'"{first}": "cp5-m1"'
+            for key, old, new in ((first, '"staged": {', f'"staged": {{{pair}, {pair.replace("m1", "h5b")}'),
                                   ('staged', '"code_bases": {', '"staged": {}, "code_bases": {')):
                 self.assertEqual(text.count(old), 1)
                 path.write_text(text.replace(old, new), encoding='ascii')
@@ -341,9 +342,9 @@ class View(TestCase):
     """The Python view of the staged fields."""
 
     def test_staged_fields_are_blank_everywhere(self) -> None:
-        """F3 in Python: 5 fields blank in 126 rows of the 55 recorded plans and of the example's four readings."""
+        """F3 in Python: no field is staged, and each view of the 55 recorded plans and the example's four readings has every cell."""
         places = [(field.sheet, field.column) for field in staged_fields()]
-        self.assertEqual(len(places), 5)
+        self.assertEqual(places, [])
         plans = [*gate.plan_views(), *((f'example {name}', gate.example(name).view) for name in gate.READINGS)]
         self.assertEqual(len(plans), 59)
         for plan, view in plans:
@@ -356,7 +357,7 @@ class View(TestCase):
 
     def test_a_sourced_field_cannot_be_staged(self) -> None:
         """A field has a source or is staged, never both: the view refuses a staged field that something writes."""
-        self.assertEqual({ledger_view.field_source(name) for name in ledger.STAGED}, {'staged'})
+        self.assertEqual(ledger.STAGED, {})
         self.assertEqual([name for name in ledger.BY_NAME if ledger_view.field_source(name) == 'staged'], list(ledger.STAGED))
         self.assertFalse(ledger.STAGED.keys() & ledger_view.NOT_SOURCED.keys())
         model, years = plan_and_years()
@@ -370,10 +371,10 @@ class Vba(TestCase):
     """The VBA engine's side, read from its text; the Calc parity checks run it."""
 
     def test_staged_kinds_are_blank(self) -> None:
-        """F3 in VBA: the generated list is the 2 staged places of the release sheets, applied after the number loop."""
+        """F3 in VBA: the generated list is the staged places of the release sheets, now none, applied after the number loop."""
         source = (ENGINE / 'EngineLedgerFields.bas').read_text(encoding='ascii')
         self.assertEqual(blank_positions(source), staged_positions())
-        self.assertEqual(staged_positions(), [89, 94])
+        self.assertEqual(staged_positions(), [])
         rows = (ENGINE / 'EngineLedger.bas').read_text(encoding='ascii').split('Private Sub RowKinds(', 1)[1].split('End Sub', 1)[0]
         numbers = '    For j = 1 To POLICY_AT\n        kinds(r, j) = ENGINE_CELL_NUMBER\n    Next j\n'
         self.assertIn(numbers + '    EngineLedgerFields_BlankStaged r, kinds\n', rows)
@@ -381,7 +382,7 @@ class Vba(TestCase):
         # Beside that loop, which the generated procedure follows, no line of the engine sets a staged place's kind.
         held, ledger_rows = constants(source), (ENGINE / 'EngineLedger.bas').read_text(encoding='ascii')
         every = [place for place, name in enumerate(ledger.BY_NAME, 1) if name in ledger.STAGED]
-        self.assertEqual(len(every), 5)
+        self.assertEqual(every, [])
         self.assertEqual(ledger_rows.count(numbers), 1)
         written = written_kinds(ledger_rows.replace(numbers, ''), held)
         self.assertGreater(len(written), 145 + 16 + 47)
@@ -672,7 +673,7 @@ class Tables(TestCase):
             self.assertEqual((block_words(vba[name]), sheet_words(vba[name])), (cited, []))
         self.assertEqual(block_words(vba['EngineFacts']), ['contribution_limits', 'medicare_surcharge', 'social_security_claim_factors', 'earnings_test_exempt', 'rmd_start_age',
                                                             'uniform_lifetime', 'B476', 'B484', 'B485', 'B488', 'D521', 'D524', 'B525', 'B535'])
-        self.assertEqual(block_words(vba['EnginePolicy']), ['medicare_surcharge', 'senior_deduction', 'B465', 'B512', 'B511'])
+        self.assertEqual(block_words(vba['EnginePolicy']), ['medicare_surcharge', 'senior_deduction', 'B512', 'B511'])
         self.assertEqual((block_words(vba['EnginePlan']), sheet_words(vba['EnginePlan'])), (['LoadSources', '.sources'], []))
         # Each rule reads its figures in one module of each engine.
         self.assertEqual([name for name in vba if re.search(r'\bEnginePlan_Source\(', vba[name])], ['EngineFacts', 'EnginePlan', 'EnginePolicy'])
@@ -759,20 +760,16 @@ class Controls(TestCase):
     def test_a_staged_value_is_seen(self) -> None:
         """A value written to a staged field stops the view, and a missing or extra VBA line changes the list."""
         model, years = plan_and_years()
-        field = staged_fields()[0]
-        opening = ledger_view._opening
-
-        def planted(plan: Any) -> Mapping[str, dict[str, Any]]:
-            """Give the opening rows with a zero in one staged field."""
-            rows = opening(plan)
-            rows[field.sheet][field.column] = 0.0
-            return rows
-
-        with patch.object(ledger_view, '_opening', planted), self.assertRaisesRegex(ValueError, f'{field.name} is staged and holds'):
-            ledger_view.kernel_values(model, years)
-        source = (ENGINE / 'EngineLedgerFields.bas').read_text(encoding='ascii')
+        for name in PLANTED:
+            with patch.dict(ledger.STAGED, {name: 'cp5-m1'}), self.assertRaisesRegex(ValueError, f'{name} is staged and holds'):
+                ledger_view.kernel_values(model, years)
         line = '    kinds(r, PROJECTION_SENIOR_DEDUCTION) = ENGINE_CELL_BLANK\n'
-        self.assertEqual(blank_positions(source.replace(line, '')), staged_positions()[1:])
+        with patch.object(ledger_fields, 'staged', return_value=PLANTED):
+            source = ledger_fields.emit_vba(ledger_fields.load())
+            self.assertEqual((blank_positions(source), staged_positions()), ([114], [114]))
+        self.assertEqual(source.count(line), 1)
+        self.assertEqual(blank_positions(source.replace(line, '')), [])
+        self.assertEqual(source.replace(line, ''), (ENGINE / 'EngineLedgerFields.bas').read_text(encoding='ascii'))
         with self.assertRaisesRegex(ValueError, 'another statement'):
             blank_positions(source.replace(line, line.replace('BLANK', 'NUMBER')))
         held, rows = constants(source), (ENGINE / 'EngineLedger.bas').read_text(encoding='ascii')
@@ -793,8 +790,7 @@ class Controls(TestCase):
         fields = list(ledger_fields.load())
         moved = [replace(field, column='J', index=10) if field.name == 'projection.gross_wages' else field for field in fields]
         self.assertNotEqual(cp3_digest(moved), CP3_FIELDS)
-        self.assertEqual(wrong_tasks(ledger_fields.staged() | {'projection.hsa_contribution_excess': 'cp5-h5b'}),
-                         ['projection.hsa_contribution_excess: cp5-h5b, listed cp5-h4-5'])
+        self.assertEqual(wrong_tasks(PLANTED), [f'{name}: cp5-m1, listed None' for name in PLANTED])
         self.assertNotEqual(ledger_fields.emit_vba(moved), (ENGINE / 'EngineLedgerFields.bas').read_text(encoding='ascii'))
         shorter = {sheet: columns[:-1] if sheet == 'Year_Policy' else columns for sheet, columns in ledger.COLUMNS.items()}
         with patch.object(ledger, 'COLUMNS', shorter):
@@ -802,6 +798,7 @@ class Controls(TestCase):
 
     def test_a_reader_of_a_staged_column_is_seen(self) -> None:
         """A formula, a whole-column range and a name that reach a staged column are each named; a CP3 column is not."""
+        self.enterContext(patch.object(ledger_fields, 'staged', return_value=PLANTED))
         last, first = staged_fields()[-1], staged_fields()[0]
         before = column_letter(first.index - 1)
         cases = ((f'SUM({last.sheet}!{last.column}5:{last.column}9)', 1), (f'{first.sheet}!A5:{first.column}5', 1),
