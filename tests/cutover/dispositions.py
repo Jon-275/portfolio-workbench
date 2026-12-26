@@ -1906,7 +1906,7 @@ CP6_D2 = TaskCount('cp6-d2', added=16, gone=2, modules=('test_vba_declarations',
 # Milestone L07 (checkpoint CP6) changes what the workbook says and how it looks, and no figure.
 CP6_U3 = TaskCount('cp6-u3', added=12, modules=('test_sheet_layers', 'test_cp6_scope'))
 CP6_U2 = TaskCount('cp6-u2', added=15, modules=('test_summary_assumptions',))
-CP6_SPEED = TaskCount('cp6-speed', added=17, modules=('test_engine_storage',), tests=(
+CP6_SPEED = TaskCount('cp6-speed', added=23, modules=('test_engine_storage', 'test_engine_owner_share'), tests=(
     'test_vba_lint.StorageRuleTests.test_a_bare_name_outside_the_owner_is_a_finding_unless_the_module_has_its_own',
     'test_vba_lint.StorageRuleTests.test_a_write_from_another_module_is_a_finding',
     'test_vba_lint.StorageRuleTests.test_storage_given_to_a_parameter_that_can_change_it_is_a_finding',
