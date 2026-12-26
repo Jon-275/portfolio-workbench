@@ -39,8 +39,8 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (RELEASE, "Check each state's payroll rules"): (
         '00064f195c81a5e603f7a6fdfa643806c4bef3e8dda3d5d2c2b6d06e4e5e5a06', (3,), {}),
     (RELEASE, 'Price the representative scenarios and check the engine build'): (
-        'c13f37f11aa367290b198a66dca5eac23ca513719cb048b1acf81177c4903db1',
-        (8, 2, 21, 13, 13, 10, 15, 22, 3, 29, 15, 25, 9, 32, 17, 31, 25, 30, 28, 22, 26, 34, 41),
+        '184397d29baca91ac9062a241c83338bd022170d0fae857d469dc4ce04a50852',
+        (8, 2, 21, 13, 13, 10, 15, 22, 3, 29, 15, 25, 9, 32, 17, 31, 25, 30, 28, 22, 26, 34, 41, 24),
         {'ENGINE_PARITY_REQUIRE_CALC': '1'}),
     (RELEASE, "Check the six states' recorded baseline"): (
         '2d925c962fb2b49bb08eda08bd27fda1b7b2cac483834d0726edc2a904c4c2cc', (11,), {}),
@@ -59,7 +59,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
         'bc17d71f6bf2094482dcca6edbb5703da0412893ba613cfebca124f27c0214ef', (15, 22, 12, 10, 12), {}),
     (STRUCTURE, 'Run financial, report and runner tests'): (
         '0d5999fbfeac378d919a8284a7aa870b02d4759ae76b36e81b99afa77f8a3e5e',
-        (9, 152, 14, 10, 21, 12, 9, 48, 6, 6, 26, 6, 7, 165, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
+        (9, 152, 14, 10, 21, 12, 9, 49, 6, 6, 26, 6, 7, 165, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
         'e9061a356ea65d450d09aeb68acefe7c49da83fa4aba1fc912a7eb1c1e86a459',
         (39, 9, 27, 12, 33, 55, 34, 11, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6,
@@ -223,7 +223,7 @@ def _conversion_witnesses(text: str) -> list[str]:
     for row in (1, 26, 53):
         expected.extend((r'one-request: 1 inputs, 190 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
     expected.extend((
-        re.escape('K8a isolation 29090534e481d0057fc9e950320bcf6a48db0795 probe '
+        re.escape('K8a isolation 155ff8607d5a1503e7a6eace796714ceea698cb5 probe '
                   'bab54111248b0bf137e40768bfbb429f984dee5ab85c4c6ea31ef773fc636ba4 census (240, 212). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
         r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))
@@ -233,8 +233,8 @@ def _conversion_witnesses(text: str) -> list[str]:
     return lines
 
 
-# How many of the 59 live refusal edits each reader group runs.
-READER_GROUPS = (15, 15, 15, 14)
+# How many of the 60 live refusal edits each reader group runs.
+READER_GROUPS = (15, 15, 15, 15)
 
 
 def _witnesses(part: str, text: str) -> list[str]:

@@ -29,8 +29,8 @@ TREE = '4bf7322e05f9f3e36e546f72ef7bf668256a0468'
 # The two source sets of this checkout, moved with task cp4-l2a (EngineLedger, EngineLedgerFields and ParityFunding)
 # and with cp4-l1b (EngineFactFields and EnginePlan).
 # The measurement of COMMIT stands for COMMIT alone: ``require_source`` refuses it for any later source.
-LOADER = 'f6f0ab610f0e030e0c8101fea00d477092f2f6a06aeff5096096be5455cbadf3'
-OBSERVER = '28a097c667e3b7d43747c0f4a00d2a96a36838507138c8fdd933d0dc0d0852e7'
+LOADER = '80d98e2fa75d1b2cbaaf05bcd7daa53c29f7764c2034a1e94e8b753bfa5e28ed'
+OBSERVER = '8b18f08859d944d942c1574dde693dfcb429c9ccd8abccbff1386b3e1f59fdbe'
 HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
 NAMES = ('texas-example', *(s + '-' + f for s in ('ca', 'fl', 'ks', 'mo', 'or', 'tx') for f in ('single', 'joint')))
 MODES = ('normal', 'no-reuse', 'no-facts-reuse')
