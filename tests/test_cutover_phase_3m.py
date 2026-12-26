@@ -216,8 +216,9 @@ class Built(unittest.TestCase):
         # The helper cells of the long formulas (unit K9-6) are counted apart: the cells of before are unchanged.
         helpers = {(sheet, reference.replace('$', '')) for sheet in order.SHEETS
                    for reference in engine_candidate.formula_parts(self.view, sheet)}
+        # Task cp5-h1-4 added one of Inputs: the check of a birth month reads the survivor's share of the benefit, B55.
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) - helpers),
-                         {HOME: 1544, 'Inputs': 477, 'Asset_Allocation': 60, 'Tax_Tables': 46})
+                         {HOME: 1544, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46})
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) & helpers),
                          {HOME: 35, 'Inputs': 65, 'Asset_Allocation': 4})
         direct = {item.sheet for sheet, address in controls if sheet == HOME

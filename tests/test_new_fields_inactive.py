@@ -80,7 +80,7 @@ ENGINE = ROOT / 'tools' / 'vba' / 'engine'
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 CP3_WIDTHS = {'Projection': 86, 'Cash_Flow': 49, 'Healthcare': 32, 'Roth_Access': 42, 'Checks': 13,
               'Year_Policy': 145, 'Funding_Detail': 47}
-STAGED_WIDTHS = {'Projection': 1, 'Year_Policy': 8}
+STAGED_WIDTHS = {'Projection': 1, 'Year_Policy': 5}
 # The fields that were staged at CP4 and that a task has written since, in the registry's order.
 WRITTEN = {
     'cp5-h7-a': (
@@ -287,7 +287,6 @@ class Registry(TestCase):
             self.assertEqual(later, list(range(first, first + len(later))))
             self.assertEqual(len(later), width + sum(field.sheet == sheet for field in written))
         self.assertEqual({field.v170_column for field in fields}, {''})
-        self.assertEqual({field.sheet for field in fields if field.type == 'text'}, {'Projection'})
         self.assertEqual(sum(field.type == 'text' for field in fields), 0)
         tasks = {task['id'] for task in json.loads((ROOT / '.devloop' / 'tasks.json').read_text(encoding='utf-8'))['tasks']}
         self.assertLessEqual(set(staged.values()), tasks)
@@ -774,7 +773,7 @@ class Controls(TestCase):
         with patch.object(ledger_view, '_opening', planted), self.assertRaisesRegex(ValueError, f'{field.name} is staged and holds'):
             ledger_view.kernel_values(model, years)
         source = (ENGINE / 'EngineLedgerFields.bas').read_text(encoding='ascii')
-        line = '    kinds(r, PROJECTION_BENEFIT_WITHHELD_PRIMARY) = ENGINE_CELL_BLANK\n'
+        line = '    kinds(r, PROJECTION_SENIOR_DEDUCTION) = ENGINE_CELL_BLANK\n'
         self.assertEqual(blank_positions(source.replace(line, '')), staged_positions()[1:])
         with self.assertRaisesRegex(ValueError, 'another statement'):
             blank_positions(source.replace(line, line.replace('BLANK', 'NUMBER')))

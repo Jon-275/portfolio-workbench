@@ -384,12 +384,12 @@ class Notice(unittest.TestCase):
         build = chain.now('formulas')
         self.assertEqual(build['Plan Inputs'][f'H{input_order.ROWS[BEFORE]}'][''], 'Inputs!B158')
         # Row 160 of Inputs joins the notices for the pages. One notice alone has no space beside it.
-        self.assertEqual(build['Inputs']['F160'][''], 'TRIM(B155&" "&B156&" "&B157&" "&B158)')
+        self.assertEqual(build['Inputs']['F160'][''], 'TRIM(B155&" "&B156&" "&B157&" "&B158&" "&B159)')
         every = 'Inputs!$B$160'
         self.assertEqual(build['Summary']['B14'][''], every)
         for sheet, cell in (('Annual Detail', 'B4'), ('Risk Results', 'B5')):
             self.assertIn(f'IF({every}="",""," "&{every})', build[sheet][cell][''])
-        self.assertEqual(build['Inputs']['C160'][''], 'SUM(C155,C156,C157,C158)')
+        self.assertEqual(build['Inputs']['C160'][''], 'SUM(C155,C156,C157,C158,C159)')
         self.assertIn('IF(Inputs!C160=0,"Ready to review"', build['Plan Inputs']['A3'][''])
         self.assertNotIn('C158', {**build['Inputs'], **chain.now('literals')['Inputs']})
 
