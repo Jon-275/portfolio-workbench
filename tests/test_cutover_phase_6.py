@@ -101,6 +101,7 @@ LIMIT = engine_context.MAX_FORMULA
 # Since cp5-h5b the three past-return checks (Inputs!B142, Engine_State!AL5 and AL6) also ask with yearly budgets, and name
 # the row a person sees. Since cp5-h1-1 Inputs!B71 asks for a Social Security claim age from 62 to 70 by its row, and since
 # cp5-h1-2 for the survivor's share of Social Security. Summary!B58 is a nineteenth, added by cp5-h1-2: it names both people.
+# Since cp6-freshness Risk Results!B3 ends with the banner where it ended with a blank.
 FROZEN = {
     ('Inputs', 'B71'): (6146, '96a5fb23d5dc93311eaa76f9d2f374b956678599e41ad51a2b25b244822ac457'),
     ('Inputs', 'B84'): (1744, '94aff8c35553aea0f78b70c150b25b8e8d3a689d82fbe844f0e3ba41e53d3f7a'),
@@ -116,7 +117,7 @@ FROZEN = {
     ('Summary', 'B100'): (1018, 'c7d9464999733c187bb4d6d6055f9301b4be924cef24642ecbbc4a0a9731d089'),
     ('Asset_Allocation', 'B94'): (968, '310bce59005e80f41e892eedeff62008649a7a6a79c7bbf7739e6da61e055e78'),
     ('Asset_Allocation', 'B95'): (968, '2182d96de6fe6733c4506e7c5bffa911090db05c67f7d082147839fc85aff3eb'),
-    ('Risk Results', 'B3'): (808, '0f11e13766e4218a2e183392e850ed88e1f4b0cffd080eda859969acb104bbbb'),
+    ('Risk Results', 'B3'): (819, 'd271e6977a387bcc536cc3e8dce65f729836156aa209caf1f6f7ca3f9e9c2e60'),
     ('Engine_State', 'B4'): (2724, 'e7531fe72c36cdf3e598489eb8c34a9a2a63ff7dc7ed254a1af0fc05cb248c96'),
     ('Engine_State', 'AL4'): (1911, '2b15006f68d9a65b50f91ff5bd5d98f9dba26c95707c094bc237db5092f7826b'),
     ('Engine_State', 'AL5'): (5261, 'd688b7a72dd007e32427a4793739ca5d5bbf84f8947c5f6728c60f1da884cf42'),

@@ -165,6 +165,8 @@ def configure(m: ModuleType, baseline: Workbook, *, with_state_policy: bool = Fa
                with_state_filing_runtime=with_state_filing_runtime, with_state_catalog=with_state_catalog)
     m.put(TRIAL,'A1','Market trial results','detail_title')
     m.put(TRIAL,'A2','Saved trials start in row 8. Use View path on Summary to see one path year by year.','report_caption')
+    # The stored trials stay when the plan changes, so the sheet says of which batch they are, in the words of Risk Results.
+    m.put(TRIAL,'A3',"='Risk Results'!$B$3",'report_caption')
     m.put(TRIAL,'A4','Each pair has two saved rows. Random path 1 pairs with 1001 (add 1,000). Early-loss tests 2001–2013 pair with 2101–2113 (add 100). Tests 2201–2207 use fixed spending.','report_caption')
     combined_runtime = {}
     if with_state_filing_runtime:
