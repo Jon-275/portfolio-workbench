@@ -1577,7 +1577,9 @@ End Function
 ' Source: record:what-the-dialog-says
 Public Function EngineSheetRead_ForPerson(ByVal message As String) As String
     Const GENERAL As String = "Check the active plan inputs."
+    Const UNNAMED As String = "error at Inputs!"
     Dim said As String
+    Dim asks As String
     Dim at As Long
     EngineSheetRead_ForPerson = message
     On Error GoTo AsGiven
@@ -1586,13 +1588,18 @@ Public Function EngineSheetRead_ForPerson(ByVal message As String) As String
     If at > 0 Then
         at = at + Len(GENERAL)
         said = Mid$(said, 1, at - 1) & PageAsks() & Mid$(said, at)
+    ElseIf InStr(said, UNNAMED) > 0 Then
+        asks = PageAsks()
+        If Len(asks) > 0 And Mid$(said, Len(said), 1) <> "." Then said = said & "."
+        said = said & asks
     End If
     EngineSheetRead_ForPerson = said
 AsGiven:
 End Function
 
 ' Name each entry of the hidden Inputs sheet by its cell on Plan Inputs.
-' Rule: a pair, a range, a row number and a cell without a link stay as they are.
+' Rule: a pair, a range, a row number and a cell without a link stay as they are. Where the text says which visible cells feed
+' the hidden one, only those stay.
 ' Source: record:what-the-dialog-says
 Private Function OnPlanInputs(ByVal said As String) As String
     Dim words() As String
@@ -1600,27 +1607,34 @@ Private Function OnPlanInputs(ByVal said As String) As String
     Dim lead As String
     Dim last As Long
     Dim found As String
+    Dim before As String
+    Dim fed As Boolean
     Dim i As Long
     words = Split(said, " ")
     For i = 0 To UBound(words)
         word = words(i)
         lead = ""
+        before = ""
+        fed = False
+        If i > 0 Then before = words(i - 1)
+        If i + 3 <= UBound(words) Then fed = (words(i + 1) = "fed" And words(i + 2) = "by")
         If Mid$(word, 1, 1) = "(" Then
             lead = "("
             word = Mid$(word, 2)
         End If
-        If Mid$(word, 1, 7) = "Inputs!" Then
-            If i = 0 Then
-                found = PlanInputsCell(Mid$(word, 8), last)
-            ElseIf words(i - 1) <> "Plan" Then
-                found = PlanInputsCell(Mid$(word, 8), last)
+        If Mid$(word, 1, 7) = "Inputs!" And before <> "Plan" And before <> "(Plan" Then
+            If fed Then
+                words(i) = vbNullChar
+                words(i + 1) = vbNullChar
+                words(i + 2) = vbNullChar
+                words(i + 3) = lead & words(i + 3)
             Else
-                found = ""
+                found = PlanInputsCell(Mid$(word, 8), last)
+                If Len(found) > 0 Then words(i) = lead & "Plan Inputs!" & found & Mid$(word, 8 + last)
             End If
-            If Len(found) > 0 Then words(i) = lead & "Plan Inputs!" & found & Mid$(word, 8 + last)
         End If
     Next i
-    OnPlanInputs = Join(words, " ")
+    OnPlanInputs = Replace(Join(words, " "), vbNullChar & " ", "")
 End Function
 
 ' Follow the cell at the start of a text to its cell on Plan Inputs. The last place of the cell in the text comes back too.

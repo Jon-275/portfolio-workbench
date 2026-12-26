@@ -2,7 +2,7 @@
 
 **The last page of Summary says how to read the results.** Three lines say that withdrawals are before tax, that the base plan earns the expected return of your investment mix every year, and what the plan leaves out.
 
-**Messages say what happened in words.** If a check inside the calculation fails, the message names the check and the year and says that no results were changed. A message about an entry names the cell you typed in on Plan Inputs, not the hidden sheet behind it. If the plan is not complete, the message repeats what Plan Inputs asks for. Market risk now says that it needs a plan with at least one year after the opening year.
+**Messages say what happened in words.** If a check inside the calculation fails, the message names the check and the year and says that no results were changed. A message about an entry names the cell you can see, where it can. If the plan is not complete, the message repeats what Plan Inputs asks for. Market risk now says that it needs a plan with at least one year after the opening year.
 
 No figure changes.
 
