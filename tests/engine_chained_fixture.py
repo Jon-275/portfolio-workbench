@@ -132,7 +132,7 @@ NOT_BUILT = {'audit-claim-claim45': range(2036, 2053)}
 
 
 def quoted_households() -> dict[str, PlanInputs]:
-    """The fixture's households as the recorded quotes hold them: with no limit on 401(k) saving, as in v1.7.0."""
+    """The fixture's households as the recorded quotes hold them: with no limit on 401(k) saving and no earnings test, as in v1.7.0."""
     return {name: saved_ledger.no_limits(inputs) for name, inputs in engine_fixture.fixture_households().items()}
 
 

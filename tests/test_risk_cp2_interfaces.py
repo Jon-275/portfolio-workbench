@@ -33,7 +33,7 @@ DATACLASSES: dict[type, str] = {
                      'flexible_base one_off medical qualified_medical long_term_care medicare_count '
                      'surcharge_qualifies legacy_irmaa_count irmaa_single aca roth_target savings_capacity '
                      'roth_phaseout savings_share rmd_divisor sepp_window dating_rate deferral_by_owner '
-                     'primary_hsa_contribution benefit_by_owner contribution_limits',
+                     'primary_hsa_contribution benefit_by_owner contribution_limits earnings_test_exempt',
     market.PathSpec: 'code returns inflation end_age medical_floor flexible',
     ledger_fields.Field: 'name sheet column v170_column index header unit type written_by',
     schedule.Schedule: 'rule measure knots pieces inclusive period anchors',

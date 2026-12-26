@@ -37,7 +37,7 @@ from payroll_policy import PayrollReturnQuote
 import risk_engine.facts
 import risk_engine.scenario
 from risk_engine.annual import Period, State
-from risk_engine.facts import SavingLimits
+from risk_engine.facts import EXEMPT_CELLS, EarningsExempt, SavingLimits
 from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
 from risk_engine.scenario import Cell, Scenario, ScenarioError, YearSnapshot, is_joint_plan_survivor, load_state_runtime_scenario
@@ -60,6 +60,8 @@ BENEFIT_BASES: Mapping[int, Cell] = MappingProxyType({148: 1, 149: 1})
 # v1.7.0 had no limit on what a person saves or an employer adds: one that no request reaches stands for that.
 NO_LIMIT = 1e12
 NO_LIMITS = SavingLimits(NO_LIMIT, 0, 0, NO_LIMIT, NO_LIMIT)
+# Its wages withheld no Social Security: the exempt amounts are ones no wages reach.
+NO_TEST = EarningsExempt(12 * NO_LIMIT, 12 * NO_LIMIT)
 # With household budgets v1.7.0 let the HSA pay every healthcare cost, which this release says as three shares of 100%.
 V170_HSA_SHARES: Mapping[int, Cell] = MappingProxyType({124: 1, 144: 1, 145: 1})
 
@@ -228,8 +230,13 @@ def as_v170(values: Mapping[int, Cell]) -> Mapping[int, Cell]:
 
 
 def no_limits(inputs: PlanInputs) -> PlanInputs:
-    """Return a plan whose yearly limit on 401(k) saving never binds, as v1.7.0 had none."""
-    return replace(inputs, sources=MappingProxyType({**inputs.sources, 'C413': NO_LIMIT, 'C416': NO_LIMIT}))
+    """Return a plan whose yearly limit on 401(k) saving never binds and whose wages withhold no benefit. v1.7.0 had neither rule."""
+    return without_earnings_test(replace(inputs, sources=MappingProxyType({**inputs.sources, 'C413': NO_LIMIT, 'C416': NO_LIMIT})))
+
+
+def without_earnings_test(inputs: PlanInputs) -> PlanInputs:
+    """Return a plan with exempt amounts that no wages reach, so that each benefit is received whole (task cp5-h1-4)."""
+    return replace(inputs, sources=MappingProxyType({**inputs.sources, **dict.fromkeys(EXEMPT_CELLS, NO_LIMIT)}))
 
 
 def with_law_figures(older: Scenario) -> Scenario:
@@ -358,7 +365,7 @@ class SavedModel(NativeAnnualModel):
              limit + (catchup if spouse_age >= 50 else 0) if has_spouse else 0), roth_phaseout,
             i[91] if has_spouse else 1, divisor, sepp, p['BT'], i[14],
             v170_surcharge.table(self.scenario.tax, row.year, p['H'], i[14], self.detailed_health),
-            NO_LIMITS, primary_saving(p['BT'], wages, deferral + hsa_contribution), 0.0,
+            NO_LIMITS, NO_TEST, primary_saving(p['BT'], wages, deferral + hsa_contribution), 0.0,
         )
 
 

@@ -94,13 +94,13 @@ HOUSEHOLDS, RECORDED, OLDER, CONSTRUCTED, PAYROLL = 71, 52, 3, 12, 4
 YEARS = 3070
 CONFIRMED_YEARS = 33       # 24, 5, 1 and 3 working years of the four payroll households
 CELLS = 247_617
-FACT_VALUES = 385_758      # 2 paths x (3,070 years x 61 + 71 households x 79)
+FACT_VALUES = 398_038      # 2 paths x (3,070 years x 63 + 71 households x 79)
 POLICY_VALUES = 331_560    # 2 paths x 3,070 years x 54
 PAYROLL_VALUES = 924       # 2 paths x 33 confirmed years x 14
-VALUES = 718_242
+VALUES = 730_522
 # The refusal cases the fixture holds, how many of them Python refuses, and how many of those the VBA
 # engine words differently (it names no row or cell).
-REFUSALS, REFUSED, WORDED_DIFFERENTLY = 75, 59, 15
+REFUSALS, REFUSED, WORDED_DIFFERENTLY = 86, 67, 17
 # SHA-256 of one ``name years values`` line a household, in order: the count of values of each household.
 HOUSEHOLD_COUNTS_DIGEST = 'b610ad831cc6aa11ff77b64a171ad9931940650b1a5d9a34bd2c7f93526887da'
 # The same over the 67 households that have no confirmed payroll: the digest they had before the payroll group.
@@ -299,13 +299,13 @@ class Registry(TestCase):
         for group, owner in (('year', facts.YearFacts), ('opening', facts.OpeningFacts), ('assumptions', facts.Assumptions)):
             self.assertEqual([field.name for field in registry.group(group).fields], [field.name for field in fields(owner)])
         self.assertEqual({group.name: (len(group.fields), len(group.values())) for group in registry.groups},
-                         {'year': (47, 61), 'policy': (28, 54), 'opening': (14, 22), 'assumptions': (5, 13), 'law': (44, 44),
+                         {'year': (48, 63), 'policy': (28, 54), 'opening': (14, 22), 'assumptions': (5, 13), 'law': (44, 44),
                           'payroll': (11, 14)})
-        self.assertEqual(Counter(registry.kinds().values()), {'number': 184, 'whole': 14, 'flag': 8, 'code': 2})
-        self.assertEqual(len(registry.field_list()), 208)
+        self.assertEqual(Counter(registry.kinds().values()), {'number': 186, 'whole': 14, 'flag': 8, 'code': 2})
+        self.assertEqual(len(registry.field_list()), 210)
         # The payroll group is last, so no older value moved in the field list.
-        self.assertEqual(registry.bases(), {'year': 0, 'policy': 61, 'opening': 115, 'assumptions': 137, 'law': 150,
-                                            'payroll': 194})
+        self.assertEqual(registry.bases(), {'year': 0, 'policy': 63, 'opening': 117, 'assumptions': 139, 'law': 152,
+                                            'payroll': 196})
         self.assertEqual([name for name, kind in registry.kinds().items() if kind == 'code'],
                          ['Year!household', 'Year!filing_status'])
         self.assertEqual([name for name, kind in registry.kinds().items() if kind == 'flag'],
@@ -402,7 +402,7 @@ class Registry(TestCase):
                  for text, code in names.items()}
         bases = {f'FACTS_BASE_{group.upper()}': base for group, base in fact_fields.BASES.items()}
         self.assertEqual(constants, {**python, **codes, **bases, 'FACTS_FIELD_TOTAL': len(fact_fields.FIELDS)})
-        self.assertEqual(len(constants), 310)
+        self.assertEqual(len(constants), 312)
         # A constant is a value's place in its group, and the base of the group finds it in the harness list.
         for group, prefix in (('year', 'FACT'), ('policy', 'POLICY'), ('opening', 'OPENING'), ('assumptions', 'ASSUME'),
                               ('law', 'LAW'), ('payroll', 'PAY')):
@@ -453,7 +453,7 @@ class Export(TestCase):
             'households': HOUSEHOLDS, 'years': YEARS, 'cells': CELLS, 'fact_values': FACT_VALUES,
             'policy_values': POLICY_VALUES, 'payroll_values': PAYROLL_VALUES, 'values': VALUES, 'refusals': REFUSALS})
         self.assertEqual((FACT_VALUES, POLICY_VALUES, PAYROLL_VALUES, FACT_VALUES + POLICY_VALUES + PAYROLL_VALUES),
-                         (2 * (YEARS * 61 + HOUSEHOLDS * 79), 2 * YEARS * 54, 2 * CONFIRMED_YEARS * 14, VALUES))
+                         (2 * (YEARS * 63 + HOUSEHOLDS * 79), 2 * YEARS * 54, 2 * CONFIRMED_YEARS * 14, VALUES))
         self.assertEqual(fixture.read_manifest(Fixture.folder, parity_fields.FACT_FIELDS), Fixture.manifest)
         self.assertEqual((Fixture.folder / 'households.txt').read_text(encoding='ascii').splitlines(), names)
         table = []
@@ -463,7 +463,7 @@ class Export(TestCase):
             counts = fixture.value_counts(inputs, fixture.price_path(name, inputs), confirmed)
             # The exporter's count, the file's count and the count the plan's length gives are one number.
             self.assertEqual((counts['years'], sum(counts[key] for key in counts if key != 'years'), len(Fixture.rows[name])),
-                             (years, 2 * (years * 115 + 79 + confirmed * 14), 2 * (years * 115 + 79 + confirmed * 14)), name)
+                             (years, 2 * (years * 117 + 79 + confirmed * 14), 2 * (years * 117 + 79 + confirmed * 14)), name)
             self.assertEqual(confirmed > 0, name in fixture.PAYROLL, name)
             self.assertEqual(sorted(path.name for path in (Fixture.folder / name).iterdir()),
                              ['expected_facts.txt', 'identity.txt', 'inputs.txt'])
@@ -568,7 +568,7 @@ class Export(TestCase):
         self.assertEqual(sorted(seen), list(range(1, len(parity_fields.FACT_FIELDS) + 1)))
         constant = [parity_fields.FACT_FIELDS[index - 1] for index, values in sorted(seen.items()) if len(values) == 1]
         self.assertEqual(constant, list(CONSTANT_FIELDS))
-        self.assertEqual((len(constant), len(seen) - len(constant)), (10, 198))
+        self.assertEqual((len(constant), len(seen) - len(constant)), (10, 200))
         self.assertTrue(all(len(reason) > 20 for reason in CONSTANT_FIELDS.values()))
         # Without the constructed household 76 more fields would hold one number: one tax table serves every record.
         others: dict[int, set[int]] = {}
@@ -577,7 +577,7 @@ class Export(TestCase):
                 for key, value in rows.items():
                     others.setdefault(key[3], set()).add(fixture.bits(value))
         self.assertEqual(sum(len(values) == 1 for values in others.values()), 86)
-        print(f'\nfacts fixture: 188 of 198 fields vary; 10 are constant and named: {", ".join(CONSTANT_FIELDS)}')
+        print(f'\nfacts fixture: 190 of 200 fields vary; 10 are constant and named: {", ".join(CONSTANT_FIELDS)}')
 
     def test_each_kind_holds_its_python_type(self) -> None:
         types: dict[str, set[type]] = {}
@@ -793,11 +793,11 @@ class Export(TestCase):
         self.assertEqual({name: dict(counts) for name, counts in found.items() if counts},
                          {fixture.SIGNED_ZERO: dict(parity.SUBNORMAL_FACTS)})
         self.assertEqual((parity.SUBNORMAL_HOUSEHOLDS, sum(count for _, count in parity.SUBNORMAL_FACTS), VALUES),
-                         ((fixture.SIGNED_ZERO,), 84, 718_242))
+                         ((fixture.SIGNED_ZERO,), 84, 730_522))
         by_field = ', '.join(f'`{name}` {count}' for name, count in parity.SUBNORMAL_FACTS)
         for document in ('docs/development/excel-digits.md', 'docs/decisions/engine-architecture.md'):
             text = ' '.join((ROOT / document).read_text(encoding='utf-8').split())
-            self.assertIn(f'84 of the 718,242 compared facts ({by_field})', text, document)
+            self.assertIn(f'84 of the 730,522 compared facts ({by_field})', text, document)
             self.assertIn('lead ruling of 2026-12-18', text, document)
             self.assertNotIn('for the lead to rule on', text, document)
         # The comparison: every household compared with itself passes, the edge household's subnormal facts counted
@@ -1112,19 +1112,24 @@ class Refusals(TestCase):
             'Inputs row 55 needs a survivor share of Social Security from 0 to 1.': 3,
             'Inputs row 148 needs 1 or 2, for a benefit in row 44 at the claim age or at full retirement age.': 4,
             'Inputs row 149 needs 1 or 2, for a benefit in row 146 at the claim age or at full retirement age.': 1,
+            'Inputs row 150 needs a birth month from 1 to 12: this person claims Social Security before full retirement age and has wages '
+            'in the year they reach it.': 4,
+            'Inputs row 151 needs a birth month from 1 to 12: this person claims Social Security before full retirement age and has wages '
+            'in the year they reach it.': 2,
             'Inputs row 67 needs a whole age from 72 to 120.': 4, 'Tax_Tables!D522 needs a number.': 1,
             'Tax_Tables!D522 needs a whole age from 72 to 120.': 1,
             'Tax_Tables!B524 needs the year after Tax_Tables!C523.': 1, 'Tax_Tables!B522 needs the year after Tax_Tables!C521.': 1,
             **{f'Tax_Tables!{cell} needs a whole year that is not before the first birth year of its row.': 1 for cell in ('C522', 'C523')},
             'Tax_Tables!B525 needs 0 for law or 1 for provisional.': 1,
             'Tax_Tables!B535 needs a number above 0.': 1, 'Tax_Tables!B99 needs a number above 0.': 1,
+            'Tax_Tables!B498 needs a number above 0.': 1, 'Tax_Tables!B499 needs a number above 0.': 1,
             **{f'InputAboveCap: PlanInputs.values[{row}] is {shown}. A money input must be a number from '
                '-1,000,000,000,000 to 1,000,000,000,000 dollars.': 1
                for row, shown in ((12, '1,000,000,192,512.0'), (12, '-1,000,000,192,512.0'), (12, 'nan'),
                                   (146, '1,000,000,192,512.0'))},
-            'none': 16})
+            'none': 19})
         self.assertEqual((len(cases), len(cases) - reasons['none']), (REFUSALS, REFUSED))
-        # The VBA engine names no row, no cell and no value (port rule 16), so fifteen answers are worded differently.
+        # The VBA engine names no row, no cell and no value (port rule 16), so seventeen answers are worded differently.
         worded = {label: expected[label] for label in python if python[label] != expected[label]}
         cap = f'Error {fixture.ENGINE_ERROR}: InputAboveCap: an Inputs money row is above the cap or not a number.'
         self.assertEqual(worded, {
@@ -1137,7 +1142,9 @@ class Refusals(TestCase):
             **{label: f'Error {fixture.ENGINE_ERROR}: {fixture.BIRTH_YEARS}'
                for label in ('law_gap', 'law_overlap', 'law_order', 'law_part_year')},
             **{label: f'Error {fixture.ENGINE_ERROR}: A life-expectancy divisor on Tax_Tables must be a number above 0.'
-               for label in ('law_zero_72', 'law_zero_73')}})
+               for label in ('law_zero_72', 'law_zero_73')},
+            **{label: f'Error {fixture.ENGINE_ERROR}: An exempt amount of the earnings test on Tax_Tables must be a number above 0.'
+               for label in ('law_zero_exempt', 'law_zero_exempt_67')}})
         self.assertEqual(len(worded), WORDED_DIFFERENTLY)
         plan = (ROOT / 'tools' / 'vba' / 'engine' / 'EnginePlan.bas').read_text(encoding='ascii')
         source = (ROOT / 'tools' / 'vba' / 'engine' / 'EngineFacts.bas').read_text(encoding='ascii')

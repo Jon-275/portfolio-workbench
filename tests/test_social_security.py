@@ -385,11 +385,11 @@ class Sweep(unittest.TestCase):
         self.assertEqual((min(reached), years), (1960, 35 * 9 * sum(125 - age for age in range(18, 111))))
 
     def test_the_month_is_needed_exactly_when_the_reference_asks_for_it(self) -> None:
-        """The caller refuses a blank month where ``tested`` holds. The reference refuses it in the same years."""
+        """The caller refuses a blank month where ``tested`` holds in the year of 67. The reference refuses it in the same years."""
         counts: Counter[bool] = Counter()
         for gross, wages, age, claimed, month in withheld_grid():
             if month == 1:
-                needed = engine.tested(gross, wages, int(age), int(claimed), RETIREMENT_AGE)
+                needed = age == RETIREMENT_AGE and engine.tested(gross, wages, int(age), int(claimed), RETIREMENT_AGE)
                 self.assertEqual(needed, refuses(lambda: expected_held(gross, wages, int(age), int(claimed), None)))  # noqa: B023
                 counts[needed] += 1
         self.assertEqual(sum(counts.values()), 9 * 11 * 11 * 5)

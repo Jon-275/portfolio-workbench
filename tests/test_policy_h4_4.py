@@ -338,10 +338,11 @@ PAGES: Mapping[str, tuple[str, str, str, str]] = {
 
 
 def longest_notices() -> dict[int, str]:
-    """Return the longest text of each notice row: a spouse's hypothetical start age, and both wages at the largest salary."""
+    """Return the longest text of each notice row: a spouse's hypothetical start age, both wages at the largest salary, and withheld benefits."""
     ages = (plan_notices.StartAge(2, 1959, 73, used, plan_notices.HYPOTHETICAL, True, 2026, 2099) for used in range(72, 121) if used != 73)
     return {plan_notices.START_AGE_NOTICE: max(map(plan_notices.text, ages), key=len),
-            plan_notices.WAGES_NOTICE: plan_notices.wages_text(pay_of({**PAY, 12: 1e12, 126: 0.5}))}
+            plan_notices.WAGES_NOTICE: plan_notices.wages_text(pay_of({**PAY, 12: 1e12, 126: 0.5})),
+            plan_notices.WITHHELD_NOTICE: plan_notices.WITHHELD}
 
 
 def pay_of(values: Mapping[int, Any]) -> plan_notices.Pay:

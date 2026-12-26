@@ -91,18 +91,18 @@ def withheld(law: Law, exempt_amounts: tuple[Fraction, Fraction], *, gross: Frac
 
     Wages are before 401(k) saving and direct HSA deposits; a payroll cafeteria-plan deposit is not wages.
     Nothing is withheld without a benefit or without wages, or on a claim at 67 or later, which has no
-    month before full retirement age. Only past that is the birth month needed: it is 1 to 12, and a
-    blank (None) is refused, never estimated.
+    month before full retirement age. Only past that, and only in the year of 67, is the birth month
+    needed: it is 1 to 12, and a blank (None) is refused, never estimated.
     """
     if age < claimed or age > 67 or claimed >= 67 or gross == 0 or wages <= 0:
         return ZERO
-    if birth_month is None or not 1 <= birth_month <= 12:
-        raise ValueError(f'enter the birth month, 1 to 12, got {birth_month}')
     if birth_year < 1960:
         raise ValueError(f'born in {birth_year}: age {age} is before 2027')
     before, during = map(Fraction, law.values('ss.earnings_test.dollars_per_dollar'))
     if age < 67:
         return min(gross, Fraction(max(ZERO, wages - exempt_amounts[0]) / before // 1))
+    if birth_month is None or not 1 <= birth_month <= 12:
+        raise ValueError(f'enter the birth month, 1 to 12, got {birth_month}')
     months = birth_month - 1
     return min(gross * months / 12, Fraction(max(ZERO, wages * months / 12 - exempt_amounts[1]) / during // 1))
 

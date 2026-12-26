@@ -399,6 +399,7 @@ STAGED_BLANK_ROWS, STAGED_NUMBER_ROW = (143, 148, 149, 150, 151, 152, 153), 144
 START_AGE_ROW = 67
 BENEFIT_ROW, CLAIM_AGE_ROW, SURVIVOR_SHARE_ROW, SPOUSE_BENEFIT_ROW = 44, 45, 55, 146
 BASIS_ROW, SPOUSE_BASIS_ROW = 148, 149
+BIRTH_MONTH_ROW, SPOUSE_BIRTH_MONTH_ROW = 150, 151
 ENTERED_PATH, VARYING_PATH = 0, 1
 # The varying price path: each plan year's rate is the entered rate plus the next shift, in turn.
 # Two shifts are zero, so the path also has years at the entered rate.
@@ -1453,6 +1454,7 @@ WORDED_DIFFERENTLY: tuple[tuple[str, str], ...] = (
     (r'Tax_Tables!B\d+ needs the year after Tax_Tables!C\d+\.', BIRTH_YEARS),
     (r'Tax_Tables!C\d+ needs a whole year that is not before the first birth year of its row\.', BIRTH_YEARS),
     (r'Tax_Tables!(?:C41[3-7]|B42[1-3]) needs a number above 0\.', LIMIT_REFUSED),
+    (r'Tax_Tables!B49[89] needs a number above 0\.', 'An exempt amount of the earnings test on Tax_Tables must be a number above 0.'),
     (r'Tax_Tables![A-H]\d+ needs a number above 0\.', 'A life-expectancy divisor on Tax_Tables must be a number above 0.'),
     (r'InputAboveCap: PlanInputs\.values\[\d+\] is \S+\. A money input must be a number from '
      r'-1,000,000,000,000 to 1,000,000,000,000 dollars\.',
@@ -1543,19 +1545,32 @@ REFUSAL_CASES: tuple[RefusalCase, ...] = (
     *_on(PLAN_BLOCK, BASIS_ROW, (('basis-0', 0.0), ('basis-3', 3.0), ('basis-1.5', 1.5), ('basis-nan', math.nan), ('basis-1', 1.0),
                                  ('basis-2', 2.0)), samples=False),
     *_on(PLAN_BLOCK, SPOUSE_BASIS_ROW, (('spouse-basis-3', 3.0), ('spouse-basis-2', 2.0)), samples=False),
+    # The birth months (rows 150 and 151). The household as entered has no use for one, so a wrong one is not looked at. In
+    # ``works.txt`` both people claim early and work in the year of 67, and only the primary's month is there.
+    *_on(PLAN_BLOCK, BIRTH_MONTH_ROW, (('month-13-not-needed', 13.0),), samples=False),
+    RefusalCase('spouse-month-blank', False, 'works.txt'),
+    *(RefusalCase(label, False, 'works.txt', PLAN_BLOCK, row, value) for label, row, value in (
+        ('month-0', BIRTH_MONTH_ROW, 0.0), ('month-13', BIRTH_MONTH_ROW, 13.0), ('month-6.5', BIRTH_MONTH_ROW, 6.5),
+        ('month-nan', BIRTH_MONTH_ROW, math.nan), ('spouse-month-13', SPOUSE_BIRTH_MONTH_ROW, 13.0),
+        ('spouse-month-1', SPOUSE_BIRTH_MONTH_ROW, 1.0), ('spouse-month-12', SPOUSE_BIRTH_MONTH_ROW, 12.0))),
     *(RefusalCase(name.removesuffix('.txt'), False, name) for name in (
         'law_blank_age.txt', 'law_low_age.txt', 'law_gap.txt', 'law_overlap.txt', 'law_order.txt', 'law_part_year.txt',
-        'law_status.txt', 'law_zero_72.txt', 'law_zero_73.txt')),
+        'law_status.txt', 'law_zero_72.txt', 'law_zero_73.txt', 'law_zero_exempt.txt', 'law_zero_exempt_67.txt')),
 )
 # The law figures of those files: the block, the cell of Tax_Tables and the wrong figure.
 LAW_FILES: Mapping[str, tuple[str, str, float | None]] = MappingProxyType({
     'law_blank_age.txt': ('Sources', 'D522', None), 'law_low_age.txt': ('Sources', 'D522', 71.0),
     'law_gap.txt': ('Sources', 'B524', 2999.0), 'law_overlap.txt': ('Sources', 'C521', 1960.0),
     'law_order.txt': ('Sources', 'C522', 1950.0), 'law_part_year.txt': ('Sources', 'C523', 1959.5), 'law_status.txt': ('Sources', 'B525', 2.0),
-    'law_zero_72.txt': ('Sources', 'B535', 0.0), 'law_zero_73.txt': ('Law', 'B99', 0.0)})
+    'law_zero_72.txt': ('Sources', 'B535', 0.0), 'law_zero_73.txt': ('Law', 'B99', 0.0),
+    'law_zero_exempt.txt': ('Sources', 'B498', 0.0), 'law_zero_exempt_67.txt': ('Sources', 'B499', 0.0)})
+# The rows of ``works.txt``: two earners of 66 in the opening year, each with a benefit claimed at 62, who work to the primary's 69.
+WORKS_ROWS: Mapping[int, float] = MappingProxyType({
+    8: 66, 9: 66, 10: 70, 11: 2, 12: 200_000, 126: 0.5, BENEFIT_ROW: 30_000, CLAIM_AGE_ROW: 62, SPOUSE_BENEFIT_ROW: 20_000, 147: 62,
+    BASIS_ROW: 1, SPOUSE_BASIS_ROW: 1, BIRTH_MONTH_ROW: 11})
 BLANK_ROW, TEXT_ROW, BLANK_LAW = 44, 53, (6, 'B')
 REFUSAL_INPUT_FILES = ('inputs.txt', 'short.txt', 'long.txt', 'blank_row.txt', 'text_row.txt', 'blank_law.txt',
-                       *LAW_FILES)
+                       'works.txt', *LAW_FILES)
 # The files of the refusals folder that decide what is compared. The host's answers (actual.txt) are not among them.
 REFUSAL_FILES = (*REFUSAL_INPUT_FILES, 'cases.txt', 'python.txt', 'expected.txt')
 
@@ -1576,6 +1591,7 @@ def refusal_files(blocks: Mapping[str, Block]) -> dict[str, dict[str, Block]]:
         'text_row.txt': changed('Plan', [['ninety'] if row == TEXT_ROW else cells for row, cells in enumerate(plan, start=1)]),
         'blank_law.txt': changed('Law', [[None if (row, place) == (BLANK_LAW[0], column) else cell
                                           for place, cell in enumerate(cells)] for row, cells in enumerate(law, start=1)]),
+        'works.txt': changed('Plan', [[WORKS_ROWS.get(row, cells[0])] for row, cells in enumerate(plan, start=1)]),
     }
     for file, (name, cell, figure) in LAW_FILES.items():
         first = fact_fields.SOURCE_FIRST_ROW if name == 'Sources' else 1
