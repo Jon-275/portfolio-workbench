@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from lxml import etree
 
+from report_layout import TAB_COLORS
 from risk_engine.market_layout import ANNUAL_CAPACITY, TRIAL_ANNUAL_FIRST
 from risk_engine import market
 from state_catalog import NATIVE_CONTEXT
@@ -125,8 +126,9 @@ def styles(data: bytes) -> tuple[bytes, dict[str, int]]:
     return _xml(root), result
 
 
-def sheet_view(root: etree._Element) -> etree._Element:
-    """Start a generated engine sheet with its default view before adding columns or data."""
+def sheet_view(root: etree._Element, name: str) -> etree._Element:
+    """Start a generated engine sheet with its tab color and default view before adding columns or data."""
+    etree.SubElement(etree.SubElement(root, X + 'sheetPr'), X + 'tabColor', rgb='FF' + TAB_COLORS[name])
     views = etree.SubElement(root, X + 'sheetViews')
     return etree.SubElement(views, X + 'sheetView', workbookViewId='0', zoomScale='100', showGridLines='0')
 
@@ -134,7 +136,7 @@ def sheet_view(root: etree._Element) -> etree._Element:
 def worksheet(style: dict[str, int], *, split_checks: bool = False) -> bytes:
     """Protected annual view with a single unlocked request. The separate hidden key always starts blank."""
     root = etree.Element(X + 'worksheet', nsmap={None: X[1:-1]})
-    sheet = sheet_view(root)
+    sheet = sheet_view(root, SHEET)
     etree.SubElement(sheet, X + 'pane', ySplit='6', topLeftCell='A7', activePane='bottomLeft', state='frozen')
     etree.SubElement(sheet, X + 'selection', pane='bottomLeft', activeCell='A7', sqref='A7')
     columns = etree.SubElement(root, X + 'cols')

@@ -714,6 +714,9 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_combined_households.py'",
          # Milestone L06: the closed audit against a price that is not the engine's, and the final record.
          "release_workbook: python -m unittest discover -s tests -p 'test_audit_closure.py'",
+         # Milestone L07: the groups and links of the sheets, and what the milestone may change.
+         "release_workbook: python -m unittest discover -s tests -p 'test_sheet_layers.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_cp6_scope.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
          "release_workbook: python -m unittest discover -s tests -p 'test_social_security.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
@@ -1917,11 +1920,14 @@ AUDIT_CLOSE = TaskCount('audit-close', added=17, gone=12, modules=('test_audit_c
                'computed_by_names_a_known_plan_unit', 'decided_and_computed_by_are_absent_not_null_on_other_bases')),
 ))
 
+# Milestone L07 (checkpoint CP6) changes what the workbook says and how it looks, and no figure.
+CP6_U3 = TaskCount('cp6-u3', added=12, modules=('test_sheet_layers', 'test_cp6_scope'))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
                                        CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5,
-                                       CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE)
+                                       CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE, CP6_U3)
 
 
 def tests_now() -> int:
