@@ -723,6 +723,8 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          # Milestone L07: the headers of the VBA procedures and the register of their steps.
          "structure_and_reports: python -m unittest discover -s tests -p 'test_vba_declarations.py'",
          "structure_and_reports: python -m unittest discover -s tests -p 'test_engine_step_names.py'",
+         # Task cp6-speed: the stored numbers the annual loop reads without a call.
+         "structure_and_reports: python -m unittest discover -s tests -p 'test_engine_storage.py'",
          # Milestone L07: what Summary says of its result, and what a stopped run says.
          "release_workbook: python -m unittest discover -s tests -p 'test_summary_assumptions.py'",
          # Milestone L07: the units, ages and limits of Plan Inputs.
@@ -1958,7 +1960,7 @@ CP6_FRESHNESS = TaskCount('cp6-freshness', added=3, modules=('test_public_freshn
 CP6_LOOK_FIXES = TaskCount('cp6-look-fixes', added=3, tests=_tests(
     'test_sheet_layers.Looks', 'each_row_height_is_kept', 'the_links_of_risk_results_have_room',
     'the_title_of_the_age_axis_is_as_large_as_its_labels'))
-CP6_SPEED = TaskCount('cp6-speed', added=18, modules=('test_engine_storage',), tests=(
+CP6_SPEED = TaskCount('cp6-speed', added=20, modules=('test_engine_storage',), tests=(
     'test_base_transaction.BaseTransaction.test_the_sheets_that_repeat_the_risk_message_are_calculated_after_it',
     'test_vba_lint.StorageRuleTests.test_a_bare_name_outside_the_owner_is_a_finding_unless_the_module_has_its_own',
     'test_vba_lint.StorageRuleTests.test_a_write_from_another_module_is_a_finding',

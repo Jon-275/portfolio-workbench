@@ -62,9 +62,10 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
         '0484ee941def5400286f30623b4c8255115073d6bc0c7f1de1f6a4f29eb1e369',
         (9, 152, 14, 10, 21, 12, 9, 41, 6, 6, 26, 7, 7, 171, 15, 10, 2, 14, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
-        '8bd11428e3bb2549fcb53f267899efabc2b24fba7dc93840d5e2fd8624283fb0',
-        (39, 9, 30, 11, 4, 12, 33, 55, 34, 13, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6, 4, 8, 1, 6, 6, 3, 4, 2, 4, 10, 15,
-         5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5, 35, 14, 18, 10, 1, 14, 11, 9, 4, 6, 44, 6, 11, 7, 7, 10, 22, 5, 14, 145), {}),
+        '845c577ab02e950323700d5c99f3e3e0d5d8e2648a06f9b80f0ed109eeeed083',
+        (39, 9, 30, 11, 4, 13, 12, 33, 55, 34, 13, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6, 4, 8, 1, 6, 6, 3, 4, 2,
+         4, 10, 15, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5, 35, 14, 18, 10, 1, 14, 11, 9, 4, 6, 44, 6, 11, 7, 7, 10,
+         22, 5, 14, 145), {}),
 }
 
 # One-based discovery positions on the Linux structure runner without Calc.
@@ -223,7 +224,7 @@ def _conversion_witnesses(text: str) -> list[str]:
     for row in (1, 26, 53):
         expected.extend((r'one-request: 1 inputs, 190 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
     expected.extend((
-        re.escape('K8a isolation a1b9682a468d2dd03a5edea7b97766f8aca68b44 probe '
+        re.escape('K8a isolation f5b3d3e9ae0dbb745d03b2a8fca4c2f6282585c3 probe '
                   '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (221, 213). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
         r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))
