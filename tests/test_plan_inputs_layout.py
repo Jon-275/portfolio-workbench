@@ -57,6 +57,10 @@ AGES: tuple[tuple[dict[str, Any], str, str], ...] = (
     ({'B4': 2}, 'Age 65 in 2026', 'Age 60 in 2026'),
     ({'B4': 3}, '', ''),
     ({'B4': 7}, '', ''),
+    ({'B4': ''}, '', ''),
+    ({'B4': 0, 'E12': '', 'E14': ''}, '', ''),    # 0 would take the row as a whole
+    ({'B4': 1.5}, '', ''),
+    ({'B4': 'x'}, '', ''),
     ({'B8': 2030}, 'Age 39 in 2030', 'Age 37 in 2030'),
     ({'D12': 2026, 'D14': 1901}, 'Age 0 in 2026', 'Age 125 in 2026'),
     ({'D12': 2027, 'D14': 1900}, '', ''),
@@ -126,7 +130,7 @@ def excel() -> Any:
     for sheet in (PLAN, YEARS):
         book.vba_get('Worksheets').vba_call('Add').vba_set('Name', sheet)
     held = page().formulas
-    for address in ('B12', 'B14', *AGE_CELLS, *LIMIT_CELLS):
+    for address in (*AGE_CELLS, *LIMIT_CELLS):
         app.sheet(PLAN).set_value(address, '=' + held[address].replace('Engine_BaseStatus', '$A$1'))
     return app
 

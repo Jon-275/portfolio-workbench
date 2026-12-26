@@ -425,14 +425,16 @@ def age_formula(source: int) -> str:
     """Return the text beside a birth year: the age the person reaches in the opening year, for the scenario in use.
 
     It is empty while an entry it needs is not valid, and beside the spouse's year unless the plan is Joint. COUNT and COUNTIF
-    pass over an entry that is not a number, or is an error.
+    pass over an entry that is not a number, or is an error. It reads the entry itself and not the active value in column B,
+    which turns an error into a blank.
     """
-    born, opening, profile = (f'B{ROWS[row]}' for row in (source, 130, 137))
-    first, last = OPENING_YEARS
-    text = (f'IF(AND({opening}=INT({opening}),{opening}>={first},{opening}<={last},{born}=INT({born}),{born}<={opening},'
-            f'{opening}-{born}<={OLDEST_AGE}),"Age "&({opening}-{born})&" in "&{opening},"")')
-    joint = f'COUNTIF({profile},"Joint")=1,' if source == 9 else ''
-    return f'IF(AND({joint}COUNT({born},{opening})=2),{text},"")' if joint else f'IF(COUNT({born},{opening})=2,{text},"")'
+    row, opening = ROWS[source], f'B{ROWS[130]}'
+    born, (first, last) = f'INDEX(D{row}:F{row},1,$B$4)', OPENING_YEARS
+    tests = [f'COUNT($B$4,{opening})=2', f'AND(OR($B$4=1,$B$4=2,$B$4=3),{opening}=INT({opening}),{opening}>={first},{opening}<={last})',
+             f'COUNT({born})=1', f'AND({born}=INT({born}),{born}<={opening},{opening}-{born}<={OLDEST_AGE})']
+    if source == 9:
+        tests.insert(0, f'COUNTIF(B{ROWS[137]},"Joint")=1')
+    return ''.join(f'IF({test},' for test in tests) + f'"Age "&({opening}-{born})&" in "&{opening}' + ',"")' * len(tests)
 
 
 def configure(put: Callable[[str, str, object, str | None], None], values: Mapping[str, object],
