@@ -5,6 +5,8 @@
 - L3. Every sheet a person can see has a link on Start Here, Appendix or Summary, and Appendix links to each sheet that stands
   after it. A link lands on a cell that holds something.
 - L4. The two pages of text say what the product does: the names of buttons, rows and colours are the built ones.
+- L5. What a person reads is not cut or out of scale: a row height is kept by Excel, a note and a link have room, and the title of
+  an axis is as large as its labels (cp6-look-fixes).
 
 The tests read the workbook this tree authors (``cp4_gate.authored``). They start no spreadsheet program.
 """
@@ -17,6 +19,7 @@ from typing import Any, NamedTuple
 from unittest import TestCase, main
 
 from lxml import etree
+from openpyxl.utils import column_index_from_string, get_column_letter
 
 import cp4_gate as gate
 import engine_candidate
@@ -39,6 +42,10 @@ ORDER = ('Start Here', 'Plan Inputs', 'Inputs', 'Summary', 'Planning Metrics', '
          'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data', 'Funding_Paths', 'Funding_Path_Data',
          'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State', 'Path_Ledger')
 HIDDEN = ('Inputs',)
+# Three tables of the engine take the height Excel gives a row.
+NO_HEIGHTS = {'Year_Policy', 'Funding_Detail', 'Engine_State'}
+CHART = '{http://schemas.openxmlformats.org/drawingml/2006/chart}'
+DRAWING = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
 # What a sheet's properties hold beside the tab colour: how it prints, and where its outline has its totals.
 PROPERTIES = {
     'Inputs': {'outlinePr': {'summaryBelow': '0', 'showOutlineSymbols': '1'}},
@@ -163,6 +170,42 @@ class Texts(TestCase):
         self.assertEqual(re.findall(r'[A-Z][a-z]+: [a-z ]+\.', said), list(WORDS))
         self.assertEqual(set(GROUPS) - set(WORDS.values()), {'start', 'map'})
         self.assertIn('explains the tab colors', built().cells['Start Here']['B19'])
+
+
+class Looks(TestCase):
+    """L5: three faults that only Excel showed."""
+
+    def test_each_row_height_is_kept(self) -> None:
+        """Excel sets the height of a row again unless the file marks it as fixed, and gives merged text one line."""
+        with FormulaView(gate.authored()) as view:
+            rows = {(sheet, int(row.get('r'))): (float(row.get('ht')), row.get('customHeight')) for sheet, part in view.parts.items()
+                    if sheet not in HIDDEN for row in etree.fromstring(view.archive.read(part)).iter(X + 'row') if row.get('ht')}
+            notes = {int(address[1:]): cell.value for address, cell in view.sheet('Tax_Tables').items()
+                     if re.fullmatch('A[0-9]+', address) and isinstance(cell.value, str) and len(cell.value) > 145}
+        self.assertEqual([place for place, (_, fixed) in rows.items() if fixed not in ('1', 'true')], [])
+        self.assertEqual({sheet for sheet, _ in rows}, set(ORDER) - set(HIDDEN) - NO_HEIGHTS)
+        # A line of a note across A:E holds at least 170 characters and takes 14 points.
+        self.assertTrue({426, 468, 490, 514} <= set(notes))
+        self.assertEqual([row for row, text in notes.items() if rows['Tax_Tables', row][0] < 14 * -(-len(text) // 170)], [])
+
+    def test_the_links_of_risk_results_have_room(self) -> None:
+        """A link runs on over the empty cells to its right, up to the next text."""
+        with FormulaView(gate.authored()) as view:
+            root = etree.fromstring(view.archive.read(view.parts['Risk Results']))
+        widths = {int(column.get('min')): float(column.get('width')) for column in root.iter(X + 'col')}
+        cells = built().cells['Risk Results']
+        for link in built().links['Risk Results']:
+            first, row = column_index_from_string(link[0]), link[1:]
+            end = next(column for column in range(first + 1, 15) if cells.get(f'{get_column_letter(column)}{row}') not in (None, ''))
+            with self.subTest(link=link, text=cells[link]):
+                self.assertGreater(sum(widths[column] for column in range(first, end)), 1.2 * len(cells[link]))
+
+    def test_the_title_of_the_age_axis_is_as_large_as_its_labels(self) -> None:
+        with FormulaView(gate.authored()) as view:
+            chart = etree.fromstring(view.archive.read('xl/charts/chart1.xml'))
+        axis = chart.find(f'.//{CHART}catAx')
+        title, labels = ([node.get('sz') for node in axis.find(CHART + part).iter(DRAWING + 'rPr', DRAWING + 'defRPr')] for part in ('title', 'txPr'))
+        self.assertEqual((title, labels), (['900'], ['900']))
 
 
 if __name__ == '__main__':

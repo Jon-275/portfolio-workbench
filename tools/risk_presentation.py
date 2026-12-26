@@ -135,9 +135,10 @@ def configure(put, display_dollars, price_index_at, future_view):
         '"Choose Run market risk on Summary after reviewing your inputs."',
     ), 'report_caption')
     cell('B5', display(f'{volatility_notice()}&{plan_notices.appended()}'), 'report_caption')
-    cell('K2', 'Back to Summary', 'report_link')
-    cell('K3', 'Market risk settings', 'report_link')
-    cell('K4', 'Open saved risk data', 'report_link')
+    # In J a link has the empty cells of K and L to run on over; in K the text in M cut it.
+    cell('J2', 'Back to Summary', 'report_link')
+    cell('J3', 'Market risk settings', 'report_link')
+    cell('J4', 'Open saved risk data', 'report_link')
     cell('M2', 'Simulation settings', 'report_section')
     for row, label, reference, style in (
         (3, 'Scenario', 'AF3', 'report_body'),
