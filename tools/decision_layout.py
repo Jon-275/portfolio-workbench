@@ -293,7 +293,7 @@ def apply(name, root, styles, numbers, shared_strings=()):
                 text = _text(a, shared_strings)
                 heading = a.get('s') in (styles['detail_band'], styles['band']) or (len(text) < 100 and text.isupper())
                 _span(root, 'A', 'E', i, styles['detail_band' if heading else 'report_caption'], merges)
-                row.set('ht', '38' if len(text) > 145 else '30')
+                row.set('ht', '46' if len(text) > 340 else '38' if len(text) > 145 else '30')
             elif any(cell.get('s') in (styles['header'], styles['report_table_head']) for cell in row):
                 row.set('ht', '46')
             elif a is not None:
@@ -306,6 +306,9 @@ def apply(name, root, styles, numbers, shared_strings=()):
                 if not _content(_cell(root, f'E{i}')):
                     _span(root, 'D', 'E', i, styles['report_caption'], merges)
                     row.set('ht', '42' if len(_text(d, shared_strings)) > 100 else '32')
+            # Excel fits a row again unless its height is marked as set, and gives merged text one line.
+            if row.get('ht'):
+                row.set('customHeight', '1')
         _freeze(root, 3)
     elif name == 'Planning Metrics':
         _cell(root, 'A1').set('s', styles['detail_title'])
