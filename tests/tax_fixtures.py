@@ -8,7 +8,7 @@ from pathlib import Path
 workspace_tests = Path(__file__).resolve().parent / 'tests'
 if (workspace_tests / 'fixtures.py').is_file():
     sys.path.insert(0, str(workspace_tests))
-from fixtures import COMMON as PHASE1_COMMON, by_age, case, survives
+from fixtures import COMMON as PHASE1_COMMON, RETURNS, by_age, case, survives
 
 COMMON = {
     **PHASE1_COMMON,
@@ -84,7 +84,7 @@ CASES = [
         *by_age(55, V=500, AE=500, AN=11504, AO=60, AQ=0, AV=11564), survives('NO'),
     )),
     case('california_senior_credit_and_phaseout_use_federal_agi', {
-        'D8': 64, 'D9': 62, 'D10': 65, 'D52': 506911, 'D53': 65,
+        'D8': 64, 'D9': 62, 'D10': 65, 'D52': 506911, 'D53': 65, **RETURNS,
     }, checks=(
         # 2025 joint threshold $504,411. Three exemptions (two personal,
         # one senior) at $153 lose $6 each for one $2,500 increment.

@@ -46,6 +46,7 @@ import saved_ledger
 import test_policy_c1 as c1
 import test_policy_h1_2 as h12
 import test_policy_h1_3 as h13
+import test_policy_h4_1 as h41
 import test_policy_h5b as h5b
 import test_written_rows as written_rows
 from parity_fields import LEDGER_FIELDS, fields_digest
@@ -484,7 +485,7 @@ class Entries(unittest.TestCase):
                 self.assertIn(text, literals[f'G{row}'][''])
             self.assertNotIn(f'H{row}', literals)
             self.assertEqual({literals.get(f'{column}{row}', {}).get('', '') for column in 'DEF'} - {'', '""'}, set())
-        self.assertEqual([entry.row for entry in input_order.STAGED if not entry.used], [143])
+        self.assertEqual([entry.row for entry in input_order.STAGED if not entry.used], [])
 
 
 class Written(unittest.TestCase):
@@ -551,6 +552,16 @@ class Written(unittest.TestCase):
                     with self.assertRaisesRegex(ScenarioError, r'saved calculation differs'):
                         check([{**cells[0], 'N': found.ledger(h12.TOTAL, year)}, *cells[1:]])
         self.assertEqual(refused, 3)  # 2027 to 2029: in 2030 the wages before the birth month are below the exempt amount
+
+    def test_a_saved_workbook_with_a_withheld_benefit_is_read(self) -> None:
+        """A saved engine run is read whole with what was received, and the benefit before the test is refused in its place."""
+        entries = {8: 1965, 10: 67, 12: 95_000, 13: 0, 14: 0, 32: 0, AMOUNT: 40_000, CLAIM: 62, BASIS: 1}
+        column = ledger.BY_NAME[h12.BENEFIT].column
+        found, read = h41.read_back(entries)
+        self.assertEqual([year.projection[column] for year in read.years], [found.ledger(h12.BENEFIT, year) for year in c1.years(found)])
+        self.assertEqual([year.projection[column] for year in read.years[:6]], [5_280] * 5 + [40_000])
+        with self.assertRaisesRegex(ScenarioError, f'^Projection!{column}6: saved calculation differs'):
+            h41.read_back(entries, {'Projection': {f'{column}6': 40_000}})
 
     def test_a_missing_month_is_an_error_of_the_workbook(self) -> None:
         """The reader of a saved workbook says that a month is missing, and names a figure of the law block that cannot be used."""

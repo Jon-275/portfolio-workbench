@@ -393,7 +393,7 @@ class Entries(unittest.TestCase):
             for text in ('1 = the amount at the claim age', '2 = the amount at full retirement age', 'If benefits have started: 1.'):
                 self.assertIn(text, literals[f'G{row}'][''])
             self.assertNotIn(f'H{row}', literals)
-        self.assertEqual([entry.row for entry in input_order.STAGED if not entry.used], [143])
+        self.assertEqual([entry.row for entry in input_order.STAGED if not entry.used], [])
 
     def test_a_v170_workbook_has_no_basis(self) -> None:
         """The product reads a workbook of the older layout with a blank basis, and the engine then refuses its benefit. The test side says 1."""

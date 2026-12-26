@@ -55,7 +55,7 @@ PLAN_ROWS = 70
 BALANCE_ROWS = (25, 26, 27, 31)
 # Each federal and California bracket table: first row and length. Column D holds the rate steps.
 BRACKET_TABLES = ((6, 7), (17, 3), (30, 9), (144, 7), (154, 3), (160, 9))
-SURCHARGE_ROWS = range(89, 95)  # The older 2026 surcharge table, which no rule reads.
+SURCHARGE_ROWS = range(89, 95)  # The older 2026 surcharge table, which no rule reads. A blank amount in it still stops the plan.
 COVERAGE = ('None', 'Marketplace', 'Other', 'COBRA', 'Marketplace')
 # The age required withdrawals start. The rows of the law block on Tax_Tables hold the first and last birth year of a
 # cohort (columns B and C, blank for no bound) and its age (D); the 1959 cohort is provisional while its status is 1.
@@ -73,8 +73,9 @@ SURCHARGE_MINIMA, SURCHARGE_STEP = range(461, 465), 'B465'
 SURCHARGE_BASE_YEAR = 2027
 
 # The yearly limits on workplace and health saving, in their block on Tax_Tables: for each figure of ``SavingLimits`` the cell
-# of its 2027 amount and that of the step its increases are rounded down to.
-LIMIT_CELLS = (('C413', 'B421'), ('C414', 'B421'), ('C415', 'B421'), ('C416', 'B422'), ('C417', 'B423'))
+# of its 2027 amount and that of the step its increases are rounded down to. The law does not index the last one.
+LIMIT_CELLS: tuple[tuple[str, str | None], ...] = (
+    ('C413', 'B421'), ('C414', 'B421'), ('C415', 'B421'), ('C416', 'B422'), ('C417', 'B423'), ('C418', 'B424'), ('C419', 'B424'), ('C420', None))
 LIMITS_BASE_YEAR = 2027
 # From the first age on a person may save a catch-up above the limit on deferrals. From the second to before the third it is larger.
 CATCH_UP_AGE, LARGER_CATCH_UP_AGE, LARGER_CATCH_UP_END = 50, 60, 64
@@ -87,6 +88,10 @@ CLAIM_FACTOR_CELLS = {age: f'B{476 + age - YOUNGEST_CLAIM}' for age in range(YOU
 RETIREMENT_AGE_CELLS = {born: f'B{485 + born - 1957}' for born in range(1957, 1961)}
 CLAIM_FACTOR_REFUSAL = ('The claim factors in Tax_Tables!B476:B484 must be numbers above 0, and the full retirement ages in '
                         'Tax_Tables!B485:B488 at most 12 months below the last of them.')
+# The owner of a health savings account may save more from this age on, and nothing from Medicare age on. An entered 126 is never.
+HSA_CATCH_UP_AGE, NEVER_ENROLLED = 55, 126
+WITHIN_LIMIT, COVERAGE_ASSUMED = 'Within limit', ' (coverage assumed)'
+AT_MEDICARE_AGE, AFTER_OWNER_DEATH = 'Stopped at Medicare age', "Stopped at the owner's death"
 # The Social Security earnings test (42 USC 403(b) and (f)), for wages while a benefit claimed before full retirement age is paid.
 # The monthly exempt amounts of 2027 are in their block on Tax_Tables: for the years before the year of full retirement age, and
 # for the months of that year before the birth month. Later ones follow the plan's prices and are rounded to the nearest step
@@ -138,8 +143,9 @@ class SavingLimits(NamedTuple):
     """What the law lets one person save in a year, with the catch-up from 50 on and the one of ages 60 to 63.
 
     ``annual_additions`` limits that saving without catch-ups and the employer's money together. A catch-up must be Roth when
-    the person's wages of the year before were above ``roth_catch_up_wage_threshold``. After 2027 each is an estimate that
-    follows prices.
+    the person's wages of the year before were above ``roth_catch_up_wage_threshold``. The last three limit what goes to a
+    health savings account: by its owner's coverage, and what the owner may add from 55 on. After 2027 each but that last one
+    is an estimate that follows prices.
     """
 
     deferral: float
@@ -147,6 +153,9 @@ class SavingLimits(NamedTuple):
     catch_up_60_63: float
     annual_additions: float
     roth_catch_up_wage_threshold: float
+    hsa_self_only: float
+    hsa_family: float
+    hsa_catch_up: float
 
 
 class EarningsExempt(NamedTuple):
@@ -189,6 +198,29 @@ class OwnerSaving(NamedTuple):
         else:
             return NOT_SAVING
         return said + WAGES_ESTIMATED if self.estimated else said
+
+
+class HsaSaving(NamedTuple):
+    """A year's saving to the health savings account: what is saved, and what was asked for, could be paid and stays in pay.
+
+    ``stopped`` says why the owner may not save at all, and is empty when they may. ``assumed`` says that no coverage was entered.
+    """
+
+    saved: float
+    excess: float
+    stopped: str = ''
+    assumed: bool = False
+
+    @property
+    def status(self) -> str:
+        """Say how the saving stands to the limit. Half a cent or less is what earlier steps leave in the last bits of pay."""
+        above = self.excess * 200 > 1
+        if not above and self.saved * 200 <= 1:
+            return NOT_SAVING
+        if self.stopped:
+            return self.stopped
+        said = ABOVE_LIMIT if above else WITHIN_LIMIT
+        return said + COVERAGE_ASSUMED if self.assumed else said
 
 
 @dataclass(frozen=True, slots=True)
@@ -424,13 +456,31 @@ class SurchargeTable(NamedTuple):
 
 
 def surcharge_law(inputs: PlanInputs) -> SurchargeLaw:
-    """Read the surcharge figures of 2027. A person in a tier pays its Part B and its Part D amount in each of 12 months."""
-    step = _source(inputs, SURCHARGE_STEP)
-    if not step > 0:
-        raise ValueError(f'Tax_Tables!{SURCHARGE_STEP} needs a number above 0.')
-    return SurchargeLaw(tuple(_source(inputs, f'C{row}') for row in SURCHARGE_FLOORS),
-                        tuple(_source(inputs, f'B{row}') for row in SURCHARGE_MINIMA), step,
-                        tuple((_source(inputs, f'C{row}') + _source(inputs, f'C{row + 5}')) * 12 for row in SURCHARGE_PART_B))
+    """Read the surcharge figures of 2027. A person in a tier pays its Part B and its Part D amount in each of 12 months.
+
+    A figure no plan can use is refused by the name of its cell: a blank, a floor that is not above 0 and the floor before
+    it, an amount below 0, and a minimum floor or a rounding that is not above 0.
+    """
+    def positive(cell: str) -> float:
+        """Return a figure that is above 0."""
+        value = _source(inputs, cell)
+        if not value > 0:
+            raise ValueError(f'Tax_Tables!{cell} needs a number above 0.')
+        return value
+
+    floors = [positive(f'C{SURCHARGE_FLOORS[0]}')]
+    for row in SURCHARGE_FLOORS[1:]:
+        value = _source(inputs, f'C{row}')
+        if not value > floors[-1]:
+            raise ValueError(f'Tax_Tables!C{row} needs a number above Tax_Tables!C{row - 1}.')
+        floors.append(value)
+    amounts = {}
+    for row in range(SURCHARGE_PART_B.start, SURCHARGE_PART_B.stop + 5):
+        amounts[row] = _source(inputs, f'C{row}')
+        if amounts[row] < 0:
+            raise ValueError(f'Tax_Tables!C{row} needs a number of 0 or more.')
+    return SurchargeLaw(tuple(floors), tuple(positive(f'B{row}') for row in SURCHARGE_MINIMA), positive(SURCHARGE_STEP),
+                        tuple((amounts[row] + amounts[row + 5]) * 12 for row in SURCHARGE_PART_B))
 
 
 def surcharge_table(law: SurchargeLaw, factor: float) -> SurchargeTable:
@@ -471,10 +521,10 @@ def saving_limits(inputs: PlanInputs, rows: Sequence[_Row]) -> tuple[SavingLimit
     """Return the limits of each plan year in order: the published ones of 2027, then a forecast that follows prices."""
     # Every limit is checked before the first step, as the sheet reader of the workbook does.
     limits: tuple[float, ...] = tuple(float(_positive(inputs, figure)) for figure, _ in LIMIT_CELLS)
-    published, found = tuple(zip(limits, [_positive(inputs, step) for _, step in LIMIT_CELLS], strict=True)), []
+    published, found = tuple(zip(limits, [None if step is None else _positive(inputs, step) for _, step in LIMIT_CELLS], strict=True)), []
     for row in rows:
         factor = row.tax_index / (1 + row.dating_rate)
-        limits = tuple(_raised(figure, step, factor, before, row.year)
+        limits = tuple(figure if step is None else _raised(figure, step, factor, before, row.year)
                        for (figure, step), before in zip(published, limits, strict=True))
         found.append(SavingLimits(*limits))
     return tuple(found)
@@ -563,8 +613,9 @@ def assumptions(inputs: PlanInputs) -> Assumptions:
 def law_cells(inputs: PlanInputs) -> dict[str, Cell]:
     """Return the tax table the engine prices from: the law literals and its 44 formula cells.
 
-    The formula cells are each bracket table's rate steps (column D) and the six annual
-    Medicare surcharges (column E); they are computed here from the literals beside them.
+    The formula cells are each bracket table's rate steps (column D) and the six yearly sums of the
+    older 2026 Medicare surcharge table (column E); they are computed here from the literals beside
+    them. No rule reads those sums, but a blank among their literals still stops the plan.
     """
     cells: dict[str, Cell] = dict(inputs.law)
     for start, length in BRACKET_TABLES:
@@ -992,6 +1043,27 @@ def _employer_unmade(inputs: PlanInputs, working: bool, joint: bool, savings: tu
     return _unmade(savings[0].saved, wages[0], first, limits), _unmade(savings[1].saved, wages[1], asked - first, limits)
 
 
+def _hsa_saving(inputs: PlanInputs, row: _Row, pay_left: float, limits: SavingLimits) -> HsaSaving:
+    """Return what is saved to the health savings account in a year, of the pay that 401(k) saving leaves (26 USC 223(b)).
+
+    A survivor saves nothing to an account that came from the spouse. A blank coverage is an estimate: family while both live,
+    self-only otherwise. An entered one is never changed. The owner is taken to be eligible in all months of each year before
+    the one of Medicare age, and in none of that year.
+    """
+    asked = min(max(0, pay_left), _number(inputs, 34) * row.cpi) if row.working else 0
+    owner_first, joint = _number(inputs, 121) == 1, row.household == 'Joint'
+    age = row.age if owner_first else row.spouse_age
+    until = MEDICARE_AGE if _number(inputs, 101) == 0 else _number(inputs, 104 if owner_first else 105)
+    stopped = AFTER_OWNER_DEATH if not (owner_first or joint) else AT_MEDICARE_AGE if until != NEVER_ENROLLED and age >= until else ''
+    assumed = not stopped and inputs.values.get(143) is None
+    limit: float = 0
+    if not stopped:
+        family = joint if assumed else _number(inputs, 143) == 2
+        limit = (limits.hsa_family if family else limits.hsa_self_only) + (limits.hsa_catch_up if age >= HSA_CATCH_UP_AGE else 0.0)
+    saved = min(asked, limit)
+    return HsaSaving(saved, max(asked - saved, 0.0), stopped, assumed)
+
+
 def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits, exempt: EarningsExempt,
                 prior: tuple[PriorWages, PriorWages]) -> Cells:
     """Compute one plan year's cells, each in its workbook formula's order. ``prior`` has the wages of the year before.
@@ -1009,10 +1081,7 @@ def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits, exempt: Ear
     unmade = _employer_unmade(inputs, working, joint, (first, second), (primary, wages - primary), row.cpi, limits)
     # The household's saving is its request less what is above the limits, so it is the request bit for bit where no limit binds.
     deferral = min(max(0, wages), entered(32) * row.cpi) - (first.excess + second.excess) if working else 0
-    owner_first = entered(121) == 1
-    medicare_age = entered(104) if owner_first else entered(105)
-    may_save = entered(101) == 0 or ((owner_first or joint) and (
-        medicare_age == 126 or (row.age if owner_first else row.spouse_age) < medicare_age))
+    hsa = _hsa_saving(inputs, row, wages - deferral, limits)
     fixed = entered(38) if row.year < entered(39) else entered(38) * entered(40) / 12 if row.year == entered(39) else 0
     spending = (max(0, entered(36 if working else 37) - entered(38)) * row.cpi + fixed) * (entered(56) if survivor else 1)
     care = _care(inputs, row.age, row.medical_index)
@@ -1025,17 +1094,18 @@ def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits, exempt: Ear
         ('Projection', 'D'): row.spouse_age, ('Projection', 'E'): row.phase, ('Projection', 'F'): row.filing,
         ('Projection', 'G'): row.cpi, ('Projection', 'H'): row.tax_index, ('Projection', 'I'): wages,
         ('Projection', 'J'): deferral,
-        ('Projection', 'K'): min(max(0, wages - deferral), entered(34) * row.cpi) if working and may_save else 0,
-        ('Projection', 'L'): entered(33) * row.cpi - (unmade[0] + unmade[1]) if working else 0,
+        ('Projection', 'K'): hsa.saved,
+        # The last bits of the split can put the two amounts above the entry.
+        ('Projection', 'L'): max(entered(33) * row.cpi - (unmade[0] + unmade[1]), 0.0) if working else 0,
         ('Projection', 'N'): paid[0] + paid[1],
         ('Projection', 'O'): entered(52) * row.cpi if entered(87) <= row.age <= entered(88) else 0,
         ('Projection', 'AG'): entered(46) * row.cpi, ('Projection', 'AW'): spending,
         ('Projection', 'AX'): inputs.one_offs.get(row.year, 0) * row.cpi, ('Projection', 'AY'): care,
         ('Projection', 'BT'): primary, ('Projection', 'BU'): wages - primary,
         ('Projection', 'CH'): row.household,
-        ('Projection', 'CI'): first.excess, ('Projection', 'CJ'): second.excess,
+        ('Projection', 'CI'): first.excess, ('Projection', 'CJ'): second.excess, ('Projection', 'CK'): hsa.excess,
         ('Projection', 'CL'): unmade[0], ('Projection', 'CM'): unmade[1],
-        ('Projection', 'CN'): first.status, ('Projection', 'CO'): second.status,
+        ('Projection', 'CN'): first.status, ('Projection', 'CO'): second.status, ('Projection', 'CP'): hsa.status,
         ('Projection', 'CQ'): row.benefit_indexes[0], ('Projection', 'CR'): row.benefit_indexes[1],
         ('Projection', 'CS'): yours, ('Projection', 'CT'): theirs, ('Projection', 'CY'): yours + theirs,
         ('Projection', 'CU'): held[0], ('Projection', 'CV'): held[1], ('Projection', 'CZ'): held[0] + held[1],

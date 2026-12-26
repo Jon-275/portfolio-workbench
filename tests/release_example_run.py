@@ -19,16 +19,17 @@ def run_release_example(release: Path, destination: Path, office: str = 'soffice
                         *, h2_rule_undone: bool = False) -> None:
     """Write the release with the independent market run of its own saved inputs to a new .xlsx.
 
-    Use ``h2_rule_undone`` only for historical comparisons.
+    Use ``h2_rule_undone`` only for historical comparisons: it also puts back the Medicare surcharge of v1.7.0 (cp5-h5a).
     """
     if destination.suffix.lower() != '.xlsx' or destination.exists():
         raise ValueError('Use a new .xlsx output path for the example run.')
     if h2_rule_undone:
         import h2_undone  # here, not at the top: h2_undone imports python_baseline, which needs the tools path
-        rule = h2_undone.undone()
+        import v170_surcharge
+        rule, surcharge = h2_undone.undone(), v170_surcharge.undone()
     else:
-        rule = nullcontext()
-    with rule:
+        rule, surcharge = nullcontext(), nullcontext()
+    with rule, surcharge:
         refresh(release, destination, soffice=office, timeout=timeout)
 
 

@@ -93,7 +93,7 @@
         {"name": "deferral_by_owner", "kind": "number", "unit": "usd_nominal", "parts": [ "primary", "spouse" ]},
         {"name": "primary_hsa_contribution", "kind": "number", "unit": "usd_nominal"},
         {"name": "benefit_by_owner", "kind": "number", "unit": "usd_nominal", "parts": [ "primary", "spouse" ]},
-        {"name": "contribution_limits", "kind": "number", "unit": "usd_nominal", "parts": [ "deferral", "catch_up", "catch_up_60_63", "annual_additions", "roth_catch_up_wage_threshold" ]},
+        {"name": "contribution_limits", "kind": "number", "unit": "usd_nominal", "parts": [ "deferral", "catch_up", "catch_up_60_63", "annual_additions", "roth_catch_up_wage_threshold", "hsa_self_only", "hsa_family", "hsa_catch_up" ]},
         {"name": "earnings_test_exempt", "kind": "number", "unit": "usd_nominal", "parts": [ "before", "during" ]}
       ]
     },

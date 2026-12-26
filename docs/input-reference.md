@@ -14,7 +14,7 @@ Choose the scenario before entering figures. Check the active values as you work
 | --- | --- |
 | Household and plan dates | Set the opening year, your birth year, retirement age and **Plan through age**. Enter a spouse's birth year for **Joint**. The plan uses the age each person reaches in the opening year, so the ages change when you change that year. Enter a [birth month](#birth-month) only if the plan asks for it. In each scenario, use the **State tax jurisdiction** and **Household filing profile** dropdowns. [Available states](model-guide.md#state-choices). |
 | Pay and retirement income | Enter wages before taxes and deductions. Set the number of earners for a Joint plan. Enter your own yearly Social Security, your claim age, a whole number from **62 to 70**, and [which age the amount is for](#which-age-the-amount-is-for). In a Joint plan enter the same three for the spouse. For a plan that starts in retirement, leave pay blank. Use one earner for a Single plan and enter spouse information for Joint. |
-| Savings and contributions | Enter account balances at the start of the plan. Enter annual contributions and any employer match separately. Choose the health savings account (HSA) owner here. Enter last year's wages from your employer if you save in a 401(k) and are 50 or over. The HSA coverage row is [not used yet](#rows-not-used-yet). |
+| Savings and contributions | Enter account balances at the start of the plan. Enter annual contributions and any employer match separately. Choose the health savings account (HSA) owner here. Enter last year's wages from your employer if you save in a 401(k) and are 50 or over. Enter your HSA coverage: **1** for self-only or **2** for family. It sets the [yearly HSA limit](model-methods.md#yearly-hsa-limits). |
 | Spending and healthcare | Include healthcare in working-year spending. Enter retirement living costs and retirement healthcare budgets separately. Use **0** for a period you model with no spending. Enter past-return information here when someone has Medicare in the first two plan years. Then enter the share of each healthcare budget your HSA can cover, before Medicare and at age 65 or older. At **0%** the HSA pays none of that budget. [How the HSA pays](model-methods.md#what-an-hsa-pays). |
 | Review your plan | Resolve any input messages and open **Summary** for the base result. |
 | Investment and cost assumptions | Review working-year and retirement investment profiles, growth, inflation, fees and the withdrawal rate used for the spending benchmark. |
@@ -23,16 +23,6 @@ Choose the scenario before entering figures. Check the active values as you work
 | Detailed healthcare | Enter coverage, Medicare dates, premiums, out-of-pocket costs and applicable Marketplace details. |
 | Survivor and long-term care | Review survivor assumptions for `Joint` and enter any care costs and the share an HSA can cover. Use the notes beside each field for how to leave these assumptions out. |
 | One-time expenses | Enter an expense, calendar year and cost in the final section. A cost applies to every scenario that includes that year. |
-
-### Rows not used yet
-
-One row is in place for a later rule. No calculation uses it, so a value the row accepts changes no result. If you change it, the results show as out of date until you calculate again, and they come out the same. The **Status** column shows **Not used yet** beside it. Leave it as it is for now.
-
-An entry in the selected scenario must still be a value the row accepts. If it is not, the message at the top of the sheet names the row, and that scenario has no result until you correct it. You can leave the row blank.
-
-| Section | Rows |
-| --- | --- |
-| Savings and contributions | Health plan coverage for HSA savings. |
 
 ### Social Security claim age
 
@@ -120,9 +110,11 @@ Enter opening account balances and annual savings. Include each owner's first Ro
 
 Choose one type for the opening Roth balance: **1 = Roth IRA**, **2 = workplace Roth**. Use a separate estimate for a mix of both types or inherited accounts. Rows 90–98 set ownership and access details.
 
-Enter 401(k) contributions before tax for the whole household, in row 32. They rise with inflation. Each person saves at most the yearly limit, $25,500 in 2027 and more from age 50. What you asked for above it stays in pay and is taxed. With two wage earners, **Primary share of combined wages** splits the pay, the contributions and the employer match. Enter the match for the whole household in row 33. Each person's saving and match together stay within a second limit, $75,000 in 2027 or pay if that is less. What is above it is not added. [Yearly 401(k) limits](model-methods.md#yearly-401k-limits)
+Enter 401(k) contributions before tax for the whole household, in row 32. They rise with inflation. Each person saves at most the yearly limit, $25,500 in 2027 and more from age 50. What you asked for above it stays in pay and is taxed. With two wage earners, **Primary share of combined wages** splits the pay, the contributions and the employer match. With one wage earner the plan takes that person to be you. If only your spouse works, enter 2 earners and a primary share of 0%. Enter the match for the whole household in row 33. Each person's saving and match together stay within a second limit, $75,000 in 2027 or pay if that is less. What is above it is not added, and **Projection** shows it as **Match not made** for each person. [Yearly 401(k) limits](model-methods.md#yearly-401k-limits)
 
 Enter each person's opening-year Social Security wages from this employer in rows 38 and 39. They decide whether a catch-up from age 50 is possible in the first plan year. Wages above the threshold, $155,000 for 2027, end it. Enter **0** if there were none. If you leave a row blank, the plan uses that person's current salary and says so beside the row and in the reports. Later years use the plan's own wages. [Catch-ups that must be Roth](model-methods.md#catch-ups-that-must-be-roth)
+
+Enter the household's health savings account (HSA) contributions in row 34. They rise with inflation and stop at a yearly limit, $4,500 for self-only coverage and $9,000 for family coverage in 2027, with $1,000 more from age 55. Row 37 says which coverage you have: **1** is self-only and **2** is family. If you leave it blank, the plan uses family for **Joint**, and self-only for **Single** and, if you own the account, after a death. It says so beside the row and in the reports. Saving ends in the year the account's owner reaches Medicare age. [Yearly HSA limits](model-methods.md#yearly-hsa-limits)
 
 Enter the annual Roth IRA savings target for the people in the plan. It rises with inflation, but available cash, wages, contribution limits and income rules can reduce the amount saved. The model assumes these are the only IRA contributions. Estimate backdoor Roth contributions and tax separately.
 
@@ -196,9 +188,9 @@ Keep row 101 at **0** to use household budgets in rows 42–43. Set it to **1** 
 | 112–115 | Out-of-pocket costs after insurance, split into costs eligible for HSA reimbursement and other costs. Keep premiums in the premium rows. |
 | 116–117 | **1** after confirming Marketplace-credit eligibility, **0** otherwise. Check employer and government coverage, including Medicaid and Medicare. |
 | 118–120 | Annual second-lowest-cost silver-plan quotes for both eligible people, you only and your spouse only. |
-| 121 | The HSA owner, used in both healthcare modes. **1** is you and **2** is your spouse. |
-| 122–123 | Federal adjusted gross income plus tax-exempt interest for the year before the opening year, then the opening year. Use **-1** if unknown or **0** if it was zero. |
-| 124 | The share of long-term care costs confirmed eligible for HSA reimbursement, used in both healthcare modes. Use **0%** if unsure. |
+| 121 | The HSA owner, used in both healthcare modes. **1** is you and **2** is your spouse. A `Joint` plan accepts a blank only when it has no HSA balance or contribution. |
+| 122–123 | Federal adjusted gross income plus tax-exempt interest for the year before the opening year, then the opening year. Enter **0** if it was zero. Leave **-1** when no return is needed; a needed return must be entered. |
+| 124 | The share of long-term care costs confirmed eligible for HSA reimbursement, used in both healthcare modes. Enter **0%** to **100%**. At **0%** the HSA pays none of this care. |
 | 72 | Your spouse's age in the first year their Marketplace credit applies, for example after employer coverage ends. Leave blank or **0** to start it at retirement. Row 117 must still be **1**. |
 
 | Coverage code | Meaning |
@@ -224,12 +216,12 @@ For `Single`, use only your coverage and costs. Assign the HSA to yourself in ro
 | B132 | Medical inflation, or blank to use general inflation. |
 | 136 | State tax jurisdiction. In the highlighted scenario column, choose `CA` for California or `FL` for Florida. The household must live there all year. Column B shows the active choice. |
 | 137 | Household filing profile. In the same shaded column, choose `Joint` for Married Filing Jointly or `Single` for one person. Column B shows the active choice. |
-| 138–139 | Filing statuses used on the two past returns for detailed Medicare. Choose `MFJ` or `Single` as actually filed. |
+| 138–139 | Filing statuses used on the two past returns. Choose `MFJ` or `Single` as actually filed. |
 | 140–141 | Tax years of those returns, in the same order as rows 138–139 and the income amounts in rows 122–123. |
 | B142 | Medicare return history check. Follow the message if a past return needed by the plan is missing or invalid. |
 
 For `Single`, enter one person’s wages, benefits, spending and account balances. Set wage earners to **1** in row **11**. Choose yourself as the traditional account owner in row **97** and HSA owner in row **121**. Spouse and survivor assumptions apply to `Joint` plans.
 
-**Summary** shows the opening filing status, state and tax rules version. Run market risk again after changing the filing profile or state. Past-return entries apply only to the detailed Medicare estimate.
+**Summary** shows the opening filing status, state and tax rules version. Run market risk again after changing the filing profile or state. Past-return entries apply when someone has Medicare in plan year 1 or 2, in either healthcare mode.
 
 Check the status messages on Inputs before returning to **Summary**.

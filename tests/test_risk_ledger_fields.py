@@ -78,6 +78,10 @@ SPELLED_OUT = (
     ('Payroll tax by earner', 'payroll tax'), ('contrib.', 'contribution'), ('a/c', 'account'), ('Fed ', 'federal '),
     (' std ', ' standard '), ('Non-SS', 'non social security'), ("today's $", 'todays dollars'),
     (' as % of ', ' to '), (' / ', ' to '),
+    # Declared as "HSA contribution excess" in CP4. The heading says it in plain words and the name stays.
+    ('amount not saved', 'contribution excess'),
+    # Declared as "Employer unmade" in CP4. The heading says it in plain words and the name stays.
+    ('Match not made', 'employer unmade'),
 )
 Rows = dict[str, dict[str, str]]
 Cells = Mapping[str, object]
@@ -155,7 +159,7 @@ class RegistryTests(TestCase):
         cls.tracked = tracked_cells()
 
     def test_the_registry_holds_every_field_of_the_seven_sheets(self) -> None:
-        """Invariant 1: 252 release fields, 222 of them v1.7.0's and 27 new and written, and 226 engine fields, in sheet and column order."""
+        """Invariant 1: 252 release fields, 222 of them v1.7.0's and 29 new and written, and 226 engine fields, in sheet and column order."""
         self.assertEqual(dict(Counter(field.sheet for field in self.every)), COUNTS)
         self.assertEqual((len(self.fields), len(self.every)), (222, 478))
         self.assertEqual(ledger_fields.problems(self.every), [])
@@ -170,6 +174,7 @@ class RegistryTests(TestCase):
                          | {'projection.surcharge_magi_used', 'projection.surcharge_lookback_status'}
                          | {f'projection.{name}_{person}' for name in ('deferral_excess', 'employer_unmade', 'contribution_status')
                             for person in ('primary', 'spouse')}
+                         | {f'projection.hsa_contribution_{name}' for name in ('excess', 'status')}
                          | {f'projection.benefit_{name}' for name in ('index_primary', 'index_spouse', 'gross_primary', 'gross_spouse',
                                                                       'gross_total', 'withheld_primary', 'withheld_spouse',
                                                                       'withheld_total', 'received_primary', 'received_spouse',
@@ -275,7 +280,7 @@ class RegistryTests(TestCase):
         for field in self.every:
             with self.subTest(field=field.name):
                 self.assertEqual(field.name, f'{field.sheet.lower()}.{named(field.header)}')
-        used = {written for written, _ in SPELLED_OUT for field in self.fields if written in field.header}
+        used = {written for written, _ in SPELLED_OUT for field in self.every if written in field.header}
         self.assertEqual(used, {written for written, _ in SPELLED_OUT}, 'every rewrite of the rule is in use')
 
     def test_each_type_and_unit_fits_the_saved_values(self) -> None:
@@ -579,7 +584,8 @@ class CensusTests(TestCase):
         # Task cp5-h7-a adds 3: its audit record names the three checks of the 1954 owner that are now fixed.
         # Task cp5-c1 adds 9: its audit record and its test name the ledger cells of the four checks that are now fixed.
         # Task cp5-h5a adds 2: its audit record and its test name the check of the Medicare surcharge that is now fixed.
-        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 197)
+        # Task cp5-h4-5 adds 2: its audit record names the two checks of HSA saving that are now fixed.
+        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 199)
         self.assertEqual(sum(pinned['files'].values()), 495)
         self.assertEqual(sorted(pinned['raised']), sorted([
             'tests/cutover/navigation.py', 'tests/cutover/output_areas.py', 'tests/cutover/check_output_areas.py',
@@ -591,7 +597,7 @@ class CensusTests(TestCase):
             'tests/conversion_transaction.py', 'tests/phase2-fixtures.json', 'tests/test_decision_layout.py', 'tests/test_engine_conversion_workbook.py',
             'tools/conversion_context.py', 'tools/decision_layout.py', 'tools/report_layout.py',
             'tests/README.md', 'tests/engine_fixture_workbook.py', 'tests/golden/expected_moves/cp5-c1.json',
-            'tests/golden/expected_moves/cp5-h4-1.json', 'tests/golden/expected_moves/cp5-h5a.json', 'tests/golden/expected_moves/cp5-h7-a.json', 'tests/golden/facts_reconciliation.json',
+            'tests/golden/expected_moves/cp5-h4-1.json', 'tests/golden/expected_moves/cp5-h4-5.json', 'tests/golden/expected_moves/cp5-h5a.json', 'tests/golden/expected_moves/cp5-h7-a.json', 'tests/golden/facts_reconciliation.json',
             'tests/precision_moves.py', 'tests/reference/short.json', 'tests/test_audit_cases.py', 'tests/test_engine_fixture.py',
             'tests/test_policy_c1.py', 'tests/test_policy_h5a.py', 'tests/test_risk_facts.py', 'tests/test_risk_reconcile_first_sale.py',
             'tests/test_risk_reconcile_shown_run.py',

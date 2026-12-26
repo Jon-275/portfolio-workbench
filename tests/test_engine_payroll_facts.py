@@ -303,7 +303,7 @@ class PayrollFixture(TestCase):
                             fixture.block_payroll(Payroll.blocks[KS]['Payroll'], facts.plan_facts(Payroll.households[KS])))
 
     def test_payroll_values_exist_under_confirmed_years_only(self) -> None:
-        self.assertEqual((PAY_BASE, PAY_TOTAL, len(parity_fields.FACT_FIELDS)), (196, 14, 210))
+        self.assertEqual((PAY_BASE, PAY_TOTAL, len(parity_fields.FACT_FIELDS)), (199, 14, 213))
         for name, inputs in Payroll.households.items():
             working = [year.year for year in facts.plan_facts(inputs).years if year.working]
             for path in (fixture.ENTERED_PATH, fixture.VARYING_PATH):

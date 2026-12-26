@@ -7,6 +7,7 @@ The only inputs supplied to the test runner are model scenario and tax assumptio
 import json
 from pathlib import Path
 
+from shared_state_baseline import zero_returns
 import state_tax_table
 
 
@@ -57,6 +58,10 @@ def by_age(age, *, tolerance=None, **expected):
 
 def out(cell, value):
     return {"cell": cell, "equals": value}
+
+
+# A household on Medicare in its first two plan years enters both past returns, here with a confirmed income of 0.
+RETURNS = zero_returns('D', joint=True, opening=2026)
 
 
 def survives(answer):
@@ -154,14 +159,14 @@ CASES = [
         # No brokerage, income, or unlocked distributions can pay the tax; skip the optional conversion.
         *by_age(55, W=0, AA=0, AV=0, Z=0, BE=30000, BF=0, BO=0), survives("YES"),
     )),
-    case("rmd_reinvests_only_net_cash", {"D8": 74, "D9": 72, "D10": 75, "D26": 88000, "D53": 75}, checks=(
+    case("rmd_reinvests_only_net_cash", {"D8": 74, "D9": 72, "D10": 75, "D26": 88000, "D53": 75, **RETURNS}, checks=(
         *by_age(75, W=88000 / 24.6, AV=17600 / 24.6, BB=70400 / 24.6, BO=-17600 / 24.6, Z=0), survives("YES"),
     )),
-    case("rmd_uses_spouse_owners_age", {"D8": 76, "D9": 73, "D10": 77, "D26": 88000, "D53": 78, "D97": 2}, checks=(
+    case("rmd_uses_spouse_owners_age", {"D8": 76, "D9": 73, "D10": 77, "D26": 88000, "D53": 78, "D97": 2, **RETURNS}, checks=(
         *by_age(77, D=74, S=0, W=0, BE=88000),
         *by_age(78, D=75, S=88000 / 24.6, W=88000 / 24.6, AV=17600 / 24.6, BB=70400 / 24.6, BO=-17600 / 24.6, Z=0), survives("YES"),
     )),
-    case("age125_matches_zero_return_simulation", {"D8": 124, "D9": 122, "D10": 125, "D25": 2000, "D51": 2000, "D37": 1000, "D53": 125}, {
+    case("age125_matches_zero_return_simulation", {"D8": 124, "D9": 122, "D10": 125, "D25": 2000, "D51": 2000, "D37": 1000, "D53": 125, **RETURNS}, {
         "Sequence_Risk": {"B5": 0, "B7": 0},
     }, checks=(
         *by_age(125, BH=1000), out("Monte_Carlo!L26", 1000), out("Monte_Carlo!L27", None), out("Sequence_Risk!G16", 1000),
