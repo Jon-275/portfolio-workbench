@@ -569,7 +569,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
             for cell in row:
                 if (style := styles.get(cell.get('r').rstrip('0123456789'))) is not None:
                     cell.set('s', style_ids[style + suffix])
-        _link(root, {'K2': 'Summary!B3', 'K3': 'Risk_Settings!A1', 'K4': 'Risk_Data!A1'})
+        _link(root, {'J2': 'Summary!B3', 'J3': 'Risk_Settings!A1', 'J4': 'Risk_Data!A1'})
         _stripe(root, f'B58:K{risk.LAST_BALANCE_ROW}', '$B58', active_fill + 2)
         _select_top(root, 'B2')
     elif name == risk.DATA_SHEET:
