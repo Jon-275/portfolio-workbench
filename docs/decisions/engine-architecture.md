@@ -485,7 +485,7 @@ Since task cp5-h4-2 the limit of a person of 50 or more is higher by a catch-up,
 Since task cp5-h4-3 a person's saving and the employer's money share one limit, the total additions limit or pay if less. The
 employer's room is that limit less the person's saving without catch-ups. With two earners row 126 splits the match too. What
 does not fit is written as not made and reaches no other figure. The match is its entry less those amounts, so it is the entry
-bit for bit where no limit binds. A joint Missouri return no longer splits saving by the share of pay: the primary's own
+bit for bit where no limit binds, and never below 0. A joint Missouri return no longer splits saving by the share of pay: the primary's own
 income is pay less `deferral_by_owner` less `primary_hsa_contribution`, which is 0 when the spouse owns the account. These two
 take the places of the household's saving in the quote's facts (55 and 56), so no other place moves.
 The five-path check uses the written ledger. The old path hint remains a refusal control.

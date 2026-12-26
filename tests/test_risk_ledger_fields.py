@@ -78,6 +78,8 @@ SPELLED_OUT = (
     ('Payroll tax by earner', 'payroll tax'), ('contrib.', 'contribution'), ('a/c', 'account'), ('Fed ', 'federal '),
     (' std ', ' standard '), ('Non-SS', 'non social security'), ("today's $", 'todays dollars'),
     (' as % of ', ' to '), (' / ', ' to '),
+    # Declared as "Employer unmade" in CP4. The heading says it in plain words and the name stays.
+    ('Match not made', 'employer unmade'),
 )
 Rows = dict[str, dict[str, str]]
 Cells = Mapping[str, object]
@@ -271,7 +273,7 @@ class RegistryTests(TestCase):
         for field in self.every:
             with self.subTest(field=field.name):
                 self.assertEqual(field.name, f'{field.sheet.lower()}.{named(field.header)}')
-        used = {written for written, _ in SPELLED_OUT for field in self.fields if written in field.header}
+        used = {written for written, _ in SPELLED_OUT for field in self.every if written in field.header}
         self.assertEqual(used, {written for written, _ in SPELLED_OUT}, 'every rewrite of the rule is in use')
 
     def test_each_type_and_unit_fits_the_saved_values(self) -> None:

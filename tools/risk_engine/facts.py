@@ -788,7 +788,8 @@ def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits) -> Cells:
         ('Projection', 'G'): row.cpi, ('Projection', 'H'): row.tax_index, ('Projection', 'I'): wages,
         ('Projection', 'J'): deferral,
         ('Projection', 'K'): min(max(0, wages - deferral), entered(34) * row.cpi) if working and may_save else 0,
-        ('Projection', 'L'): entered(33) * row.cpi - (unmade[0] + unmade[1]) if working else 0,
+        # The last bits of the split can put the two amounts above the entry.
+        ('Projection', 'L'): max(entered(33) * row.cpi - (unmade[0] + unmade[1]), 0.0) if working else 0,
         ('Projection', 'N'): ((entered(55) if survivor else entered(44)) * row.benefit_index
                               if row.age >= entered(45) else 0),
         ('Projection', 'O'): entered(52) * row.cpi if entered(87) <= row.age <= entered(88) else 0,

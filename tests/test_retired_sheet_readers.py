@@ -69,9 +69,10 @@ class CandidateRulesTest(unittest.TestCase):
         historical = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')
         self.assertEqual(report_census.LEDGERS, historical)
         self.assertEqual(report_census.RESULT_SHEETS, historical + ('Year_Policy', 'Funding_Detail'))
+        # Moved from 7f9d5b79... by cp5-h4-3, which changed two headings to "Match not made".
         rows = [(f.sheet, f.name, f.header, f.type, f.column) for f in ledger_fields.load()]
         self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
-                         '7f9d5b79f037bc73f4c97e91cd1c66f9250e2616354f9710f14ade614439eef4')
+                         '4fd96d8d9db6c531600ac8a4c94ed83ab3711421289cc0b99a693b083337e78f')
 
     def test_draft_refuses_prebuilt_duplicate_or_renamed_sheets(self) -> None:
         """Reject malformed input before writing the first candidate part."""

@@ -386,7 +386,7 @@ class Movement(chain.ChainTests):
     FACTS = frozenset(('contribution_limits', 'primary_hsa_contribution'))
     FILLED = FILLED
     EDITS = {
-        'literals': {'Inputs': ('G33',), 'Plan Inputs': ('G33',), 'Projection': ('CL3', 'CM3'), 'Tax_Tables': ('A426',), 'Year_Policy': ('ES3',)},
+        'literals': {'Inputs': ('G33',), 'Plan Inputs': ('G33',), 'Projection': ('CL3', 'CL4', 'CM3', 'CM4'), 'Tax_Tables': ('A426',), 'Year_Policy': ('ES3',)},
         'looks': {'Projection': ('sheetData',), 'Year_Policy': ('sheetData',)},
         'modules': {
             'EngineFactFields': ('(end)',),

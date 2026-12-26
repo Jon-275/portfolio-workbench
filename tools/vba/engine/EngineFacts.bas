@@ -1004,7 +1004,7 @@ Private Sub YearCells(ByVal k As Long)
     mCell(P_HSA) = 0
     If working And maySave Then mCell(P_HSA) = MinOf(MaxOf(0, wages - deferral), Entered(34) * cpi)
     mCell(P_MATCH) = 0
-    If working Then mCell(P_MATCH) = Entered(33) * cpi - (mUnmade(1) + mUnmade(2))
+    If working Then mCell(P_MATCH) = MaxOf(Entered(33) * cpi - (mUnmade(1) + mUnmade(2)), 0)
     mCell(P_SOCIAL_SECURITY) = 0
     If mAge(k) >= Entered(45) Then
         If survivor Then
