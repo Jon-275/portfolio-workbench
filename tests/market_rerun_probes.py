@@ -9,6 +9,7 @@ from openpyxl.utils.cell import get_column_letter
 from parity_fields import TRIAL_FIELDS
 from risk_engine.facts import plan_facts
 from risk_engine.native_annual import NativeAnnualModel
+from shared_state_baseline import zero_return_rows
 from test_market_path_run import RecordInCalc, trial_inputs
 from test_written_rows import AUDIT
 
@@ -19,7 +20,7 @@ def cases():
     yield export.run_inputs(fixture.changed_plan(raw, base.name, {}, one_offs=bills), pairs=5, seed=137, vary=True)
     for age in (-0.0, 124):
         plan = fixture.changed_plan(raw, base.name, {
-            8: age, 9: max(0, age - 1), 10: max(61, age), 53: 125, 54: 125,
+            8: age, 9: max(0, age - 1), 10: max(61, age), 53: 125, 54: 125, **zero_return_rows(joint=True, opening=2026),
         })
         yield export.run_inputs(plan, pairs=1, seed=137, vary=False)
 

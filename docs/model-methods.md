@@ -68,7 +68,7 @@ With two wage earners each person has a limit of their own. **Primary share of c
 
 People with Medicare pay more when their income of two years earlier is high. The plan assumes each of them has both Part B and Part D. The plan uses the published 2027 table for 2027. A tier starts just above its income limit: at exactly $112,000 a single person pays no surcharge, and one cent more puts that person in tier 1. The last tier is the exception and starts at its limit, $500,000 for a single person.
 
-**From 2028 the surcharges are an estimate.** The plan raises the 2027 income limits and amounts by your inflation rate. It rounds each limit to the nearest $1,000, keeps the first four at or above the minimum in the law and never lowers the last one. For a couple, the first four limits are twice the single limits and the last is 1.5 times. Actual figures are published each fall for the next year.
+**From 2028 the surcharges are an estimate.** The plan raises the 2027 income limits and amounts by your inflation rate. It rounds each limit to the nearest $1,000, keeps the first four at or above the minimum in the law and never lowers the last one. For a couple, the first four limits are twice the single limits and the last is 1.5 times. Actual figures are published each fall for the next year. Surcharge amounts usually grow faster than prices, so later surcharges may be too low.
 
 Each year tests the income and filing status of the tax return two years earlier. For the first two plan years you enter those returns. From the third year on, the plan uses its own adjusted gross income plus tax-exempt interest. After a first death the survivor is therefore tested on the couple's limits for two more years. With yearly healthcare budgets, everyone who is retired and 65 or over counts as having Medicare.
 
@@ -84,7 +84,7 @@ With yearly household budgets, the eligible amount has three parts:
 - **Long-term care.** The year's care cost times the HSA-qualified share of long-term care.
 - **Medicare income surcharges**, in full, from the year the HSA owner turns 65.
 
-**At 0% the HSA pays none of that cost.** The shares start at 0%, so enter them if you plan to use an HSA. Detailed healthcare uses the eligible costs you enter for each person instead of the two budget shares.
+**At 0% the HSA pays none of that cost.** The shares start at 0%, so enter them if you plan to use an HSA. A note beside the shares and on the reports tells you when your plan has HSA money and all three are 0%. Detailed healthcare uses the eligible costs you enter for each person instead of the two budget shares.
 
 If the spouse who owns the HSA dies first, the account becomes the survivor's. From the next year the survivor's age decides whether it can pay Medicare costs. **Healthcare** then shows **HSA treated as the surviving spouse's** while the account holds money. The model assumes the spouse is the account's beneficiary. The extra medical reserve in the market tests is never eligible. [IRS Publication 969](https://www.irs.gov/publications/p969)
 

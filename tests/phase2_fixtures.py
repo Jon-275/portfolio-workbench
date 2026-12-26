@@ -2,7 +2,7 @@
 import json
 import re
 
-from fixtures import COMMON, CASES as LEGACY, by_age, case, out, survives
+from fixtures import COMMON, CASES as LEGACY, RETURNS, by_age, case, out, survives
 from health_fixtures import CASES as HEALTH
 from targeting_fixtures import CASES as TARGETING
 from tax_fixtures import CASES as TAX
@@ -15,11 +15,11 @@ BASIS_YIELDS = {
 
 BOUNDARIES=[
     case('legacy_medical_surcharge_allows_negative_joint_magi',
-         {'D8':64,'D9':62,'D10':65,'D53':67,'D25':1000,'D51':2000,'D37':1000},
+         {'D8':64,'D9':62,'D10':65,'D53':67,'D25':1000,'D51':2000,'D37':1000,**RETURNS},
          checks=(*by_age(65,AK=-1000),out('Healthcare!L8',0),out('Cash_Flow!Q8',2000),
                  out('Planning Metrics!B26',2028),out('Summary!B8','First shortfall at age 66 (2028).'),out('Planning Metrics!B25','NO - cash shortfall'))),
     case('legacy_medical_surcharge_allows_negative_single_magi',
-         {'D8':64,'D9':62,'D10':65,'D53':67,'D54':64,'D25':1000,'D51':2000,'D37':1000,'D56':1},
+         {'D8':64,'D9':62,'D10':65,'D53':67,'D54':64,'D25':1000,'D51':2000,'D37':1000,'D56':1,**RETURNS},
          checks=(*by_age(65,AK=-1000),out('Healthcare!L8',0),out('Cash_Flow!Q8',2000),
                  out('Planning Metrics!B26',2028),out('Summary!B8','First shortfall at age 66 (2028).'),out('Planning Metrics!B25','NO - cash shortfall'))),
     case('partial_brokerage_sale_retains_only_its_share_of_investment_income',
@@ -88,7 +88,7 @@ PUBLISHED=[
                  *by_age(55, BF=1089, BG=1039.5), *by_age(56, BF=1185.921, BG=1049.6871))),
     case('healthcare_budget_switches_each_spouse_at_65',
          {'D8': 64, 'D9': 62, 'D10': 65, 'D53': 65, 'D25': 20000, 'D51': 20000,
-          'D42': 20000, 'D43': 10000, 'B132': .05},
+          'D42': 20000, 'D43': 10000, 'B132': .05, **RETURNS},
          checks=(*by_age(65, BA=15750, BC=4250), survives('YES'))),
     case('survivor_benefit_tracks_combined_social_security',
          {'D44': 40000, 'D45': 55, 'D54': 54, 'D55': .60},
