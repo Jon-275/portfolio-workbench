@@ -95,9 +95,15 @@ TRANSLATED = (
     (1, 'Enter a number at Inputs!C75', 'Enter a number at Plan Inputs!C132'),
     (1, 'Enter a year at Inputs!B76', 'Enter a year at Plan Inputs!B133'),
     (2, 'Enter a rate on Plan Inputs row 62 (Inputs!B41).', 'Enter a rate on Plan Inputs row 62 (Plan Inputs!E62).'),
+    # The workbook names the hidden cell and the visible ones that feed it. Only the visible ones stay, one or more.
+    (1, 'Calculation error at Inputs!B25 fed by Plan Inputs!E28', 'Calculation error at Plan Inputs!E28'),
+    (1, 'Calculation error at Inputs!B8 fed by Plan Inputs!D12', 'Calculation error at Plan Inputs!D12'),
+    (2, 'Calculation error at Inputs!B25 fed by Plan Inputs!D28 Plan Inputs!E28', 'Calculation error at Plan Inputs!D28 Plan Inputs!E28'),
     # Left alone: a visible cell or row, a row of the hidden sheet, two cells, a range, and a cell that holds no link.
     (1, 'Enter a whole age from 72 to 120 on Plan Inputs row 92, or leave it blank.', None),
     (1, 'Remove the formula at Plan Inputs!D12', None),
+    (1, 'Enter a birth year (Plan Inputs!D12) first.', None),
+    (1, 'Enter a birth year (Plan Inputs!D8) first.', None),
     (1, 'Remove the formula at Plan Inputs!D8', None),    # Inputs!D8 holds a link, and this is not that cell
     (1, 'Inputs row 148 needs 1 or 2, for a benefit in row 44.', None),
     (1, 'Check taxable basis at Inputs!B25/B51.', None),
@@ -279,6 +285,13 @@ class Dialog(TestCase):
                          f'{STOPPED}{GENERAL} Plan Inputs says: Check healthcare inputs.{NOT_REFRESHED}')
         # The page says it is ready: it has nothing to add.
         self.assertEqual(shown(STOPPED + GENERAL), STOPPED + GENERAL)
+
+    def test_an_entry_that_cannot_be_named_quotes_the_page(self) -> None:
+        """Without a scenario no column can be chosen, so the hidden cell stays and the page says what is missing."""
+        said = STOPPED + 'Calculation error at Inputs!B25 formula'
+        for scenario in ('', 4):
+            self.assertEqual(shown(said, scenario=scenario, rows=0, asks='Choose a scenario'), f'{said}. Plan Inputs says: Choose a scenario.')
+        self.assertEqual(shown(said, rows=0, asks='Choose a scenario'), STOPPED + 'Calculation error at Plan Inputs!D28 formula')
 
     def test_a_text_that_cannot_be_worked_out_comes_back_as_given(self) -> None:
         """The sheets are missing here, so each read fails. The stop code needs none."""
