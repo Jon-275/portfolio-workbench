@@ -134,7 +134,11 @@ Public Const QF_NEAR As Long = 109
 Public Const QF_REPRICE As Long = 110
 Public Const QF_REPRICE_ULPS As Long = 111
 Public Const QF_PAYING As Long = 112
-Public Const QF_TOTAL As Long = 112
+Public Const QF_SENIOR_PEOPLE As Long = 113
+Public Const QF_SENIOR_AMOUNT As Long = 114
+Public Const QF_SENIOR_PHASEOUT_RATE As Long = 115
+Public Const QF_SENIOR_PHASEOUT_START As Long = 116
+Public Const QF_TOTAL As Long = 116
 ' The allocation facts the funding walk reads (EngineQuote_Allocation, unit K-5b, design section 0 item 2), in the
 ' order EngineLegal_Exhaustion takes them: M, broker low, broker high, traditional, traditional high, capacity, Roth.
 Public Const QA_MANDATORY As Long = 1
@@ -210,6 +214,8 @@ Public Const RULE_MISSOURI_TAXABLE_FLOOR As Long = 62
 Public Const RULE_MISSOURI_OWNER_SHARE As Long = 63
 Public Const RULE_MISSOURI_CHART_PRIMARY As Long = 64
 Public Const RULE_MISSOURI_CHART_SPOUSE As Long = 65
+Public Const RULE_SENIOR_PHASE_OUT As Long = 66
+Public Const RULE_SENIOR_DEDUCTION_GONE As Long = 67
 
 Public Const STATE_NONE As Long = 0
 Public Const STATE_CALIFORNIA As Long = 1
@@ -266,9 +272,9 @@ Private Const BRACKET_LIMIT As Long = 16
 Private Const BREAKPOINT_WIDTH As Long = 4
 Private Const LOCAL_CHANGE_LIMIT As Long = 1024
 
-Private mF(1 To 112) As Double
+Private mF(1 To 116) As Double
 ' The facts and the account split as the load left them, for the purity check (I6).
-Private mFSeal(1 To 112) As Double
+Private mFSeal(1 To 116) As Double
 Private mSplitSeal(1 To 12) As Double
 Private mLoaded As Boolean
 Private mOrdCount As Long
@@ -888,6 +894,11 @@ Private Sub Candidate(ByVal traditionalDraw As Double, ByVal conversion As Doubl
     ordinary = (beforeSs + taxableSs) + PyMin(0, fedCap)
     agi = (ordinary + positiveGains) + dividends
     deduction = mF(QF_FEDERAL_DEDUCTION)
+    ' For each person aged 65 or over, the amount less the rate on the income above the start (Python: SeniorDeduction.at).
+    If mF(QF_SENIOR_PEOPLE) <> 0 Then
+        deduction = deduction + mF(QF_SENIOR_PEOPLE) * PyMax(0, mF(QF_SENIOR_AMOUNT) _
+            - mF(QF_SENIOR_PHASEOUT_RATE) * PyMax(0, agi - mF(QF_SENIOR_PHASEOUT_START)))
+    End If
     ordinaryTaxable = PyMax(0, ordinary - deduction)
     If ordinaryTaxable <> 0 Then
         federalOrdinary = OrdinaryChartTax(ordinaryTaxable)
@@ -932,7 +943,8 @@ Private Sub Candidate(ByVal traditionalDraw As Double, ByVal conversion As Doubl
         statePayroll
     mOut(QO_AGI) = agi
     mOut(QO_TAXABLE_SS) = taxableSs
-    mOut(QO_FEDERAL_LOSS) = ClosingLoss(realizedGain, mF(QF_OPENING_FEDERAL_LOSS), fedCap, agi, deduction)
+    mOut(QO_FEDERAL_LOSS) = ClosingLoss(realizedGain, mF(QF_OPENING_FEDERAL_LOSS), fedCap, agi, _
+        mF(QF_FEDERAL_DEDUCTION))
     mOut(QO_CA_LOSS) = EngineState_ClosingLoss(realizedGain)
     mOut(QO_ACA_MAGI) = magi
     mOut(QO_ORDINARY_BEFORE_SS) = beforeSs
@@ -1195,6 +1207,8 @@ Private Function LocalFederal(ByVal share As Long, ByVal traditional As Long, By
     Dim ordinary As Long
     Dim agi As Long
     Dim deduction As Long
+    Dim above As Long
+    Dim onePerson As Long
     Dim ordinaryTaxable As Long
     Dim ordinaryTax As Long
     Dim taxable As Long
@@ -1244,6 +1258,12 @@ Private Function LocalFederal(ByVal share As Long, ByVal traditional As Long, By
     ordinary = LAdd(LAdd(beforeSs, taxableSs), Min2(RULE_GAIN_SIGN, zero, capital))
     agi = LAdd(LAdd(ordinary, gains), dividends)
     deduction = LConst(mF(QF_FEDERAL_DEDUCTION))
+    If mF(QF_SENIOR_PEOPLE) <> 0 Then
+        above = Max2(RULE_SENIOR_PHASE_OUT, zero, LSub(agi, LConst(mF(QF_SENIOR_PHASEOUT_START))))
+        onePerson = Max2(RULE_SENIOR_DEDUCTION_GONE, zero, _
+                    LSub(LConst(mF(QF_SENIOR_AMOUNT)), LScale(mF(QF_SENIOR_PHASEOUT_RATE), above)))
+        deduction = LAdd(deduction, LScale(mF(QF_SENIOR_PEOPLE), onePerson))
+    End If
     ordinaryTaxable = Max2(RULE_FEDERAL_DEDUCTION, zero, LSub(ordinary, deduction))
     ordinaryTax = Lookup(mSchOrdinary, ordinaryTaxable)
     ' GainsChartTax

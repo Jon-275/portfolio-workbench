@@ -148,14 +148,14 @@ class OpeningInCalc(unittest.TestCase):
         counts = opening.receipt(population)
         self.assertEqual(counts, dict(households=71, years=3070, posted=3070, funded=2424, unfunded=646,
                                      review=0, refused=0, fault=0, second_passes=1, allowance=0, not_ported=0,
-                                     signed_zero=0, cent_limit=0, payroll_years=33, places=684937))
+                                     signed_zero=0, cent_limit=0, payroll_years=33, places=697217))
         self.assertEqual((self.folder / 'receipt.txt').read_text('ascii'),
                          (self.folder / 'receipt_expected.txt').read_text('ascii'))
         expected = self.folder / 'expected.txt'
         actual = self.folder / 'actual.txt'
         report = parity.compare(expected, actual, OPENING_FIELDS, subnormal_allowed=True)
         self.assertTrue(report.exact, report.summary() + str(report.first))
-        self.assertEqual(report.compared, 969431)
+        self.assertEqual(report.compared, 981711)
         names = [y.year.name for h in population for y in h.opened]
         rows, _ = read_ledger(actual, OPENING_FIELDS)
         self.assertEqual(opening.subnormal_values(rows, names),

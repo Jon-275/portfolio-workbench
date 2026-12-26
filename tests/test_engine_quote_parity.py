@@ -72,14 +72,18 @@ DIGITS = 989
 # cp5-h1-5 gives place 53 the primary's share of the benefits, here the half of v1.7.0, and adds each spouse's benefits last.
 # Answers of the three Missouri couples with a taxed benefit differ in their last bits, in 37 years, and in 10 requests of mo-joint
 # two rule changes on one point are now one.
+# The quote part of cp5-m1 adds four facts, all 0 (places 113 to 116): the digest moved from 1faddd04...
 POPULATION = {'cases': 2195, 'requests': 81193, 'values': 1665437, 'refused': 6992, 'percents': 0, 'digits': 0}
-POPULATION_DIGEST = '1faddd0426b6225e9834e0bc4d2a1a9e0540902eddbcdf95a556381a1dbcf30b'
+POPULATION_DIGEST = 'b31c191f2318b7142722182bf693533e6ecd0987316d6c65cbcee6c7f5ddd59c'
 # Rules the quote fixture never reports as a change, by side, and why.
 NOT_REACHED = {
-    1: ['FederalPayroll', 'StatePayroll', 'MissouriFederalDeductionCap'],
-    -1: ['Conversion balance cap', 'FederalPayroll', 'StatePayroll', 'MissouriFederalDeductionCap'],
+    1: ['FederalPayroll', 'StatePayroll', 'MissouriFederalDeductionCap', 'SeniorPhaseOut', 'SeniorDeductionGone'],
+    -1: ['Conversion balance cap', 'FederalPayroll', 'StatePayroll', 'MissouriFederalDeductionCap', 'SeniorPhaseOut',
+         'SeniorDeductionGone'],
 }
 WHY_NOT_REACHED = {
+    **dict.fromkeys(('SeniorPhaseOut', 'SeniorDeductionGone'),
+                    'no recorded plan gives the deduction for people of 65 or over yet; test_risk_senior_deduction walks both'),
     'FederalPayroll': 'a constant rule: payroll tax does not depend on the draw, so no quote reports it as a change',
     'StatePayroll': 'a constant rule: the SDI charge does not depend on the draw, so no quote reports it as a change',
     'MissouriFederalDeductionCap': 'the cap ($5,000; $10,000 joint) is above the tier rate times the federal tax at '
@@ -107,7 +111,7 @@ class Constants(unittest.TestCase):
     def test_rule_codes_are_the_places_of_the_rule_register(self) -> None:
         held = {name: value for name, value in constants(ENGINE / 'EngineQuote.bas').items() if name.startswith('RULE_')}
         self.assertEqual(held, {fixture.vba_rule_name(rule.name): fixture.rule_code(rule.name) for rule in RULES})
-        self.assertEqual(len(held), 65)
+        self.assertEqual(len(held), 67)
 
     def test_status_codes_are_the_fixture_statuses(self) -> None:
         held = {name: value for name, value in constants(ENGINE / 'EngineSchedule.bas').items() if name.startswith('QS_')}
@@ -305,8 +309,8 @@ class PythonUnchanged(unittest.TestCase):
 CHAINED_HOUSEHOLDS = 55
 CHAINED_YEARS = 2178  # The 17 of chained.NOT_BUILT are left out since cp5-h1-1.
 # Its Calc run on the standing recorded years (each asked as the review fixture asks a year); 13 places more from K-5b1,
-# one PAYING fact a case.
-CHAINED_STANDING = {'households': 12, 'cases': 13, 'requests': 874, 'values': 18186, 'refused': 57, 'places': 3869}
+# one PAYING fact a case, and 52 from the quote part of cp5-m1, four facts a case.
+CHAINED_STANDING = {'households': 12, 'cases': 13, 'requests': 874, 'values': 18186, 'refused': 57, 'places': 3921}
 CHAIN_LINE = re.compile(r'^ +v\(QF_(\w+)\) = (EnginePolicy_Value|EngineStatePolicy_Value|EngineFacts_Year)\(k, '
                         r'(POLICY|SPV|FACT)_(\w+)\)$', re.MULTILINE)
 
@@ -754,8 +758,9 @@ END_STATE_VBA_ONLY: dict[int, int] = {}
 # holds the places without Calc. Since cp5-h1-1 the 17 years of chained.NOT_BUILT are left out: before, 2,195 cases, 81,193 requests,
 # 1,665,477 values, 6,992 of the requests refused, and 481,494 places. Since cp5-h1-5 each Missouri year has the share of its own facts:
 # 1,650,319 values before.
+# The quote part of cp5-m1 adds four places a case: 479,029 before.
 END_STATE_CHAINED = {'households': 55, 'cases': 2178, 'requests': 80503, 'values': 1648735, 'refused': 6939,
-                     'places': 479029}
+                     'places': 487741}
 
 
 class EndState(unittest.TestCase):

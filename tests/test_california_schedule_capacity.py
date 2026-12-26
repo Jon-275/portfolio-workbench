@@ -35,7 +35,7 @@ Option Explicit
 
 Private Sub LargeForecast(ByVal n As Long)
     Dim rows() As Double
-    Dim vector(1 To 134) As Double
+    Dim vector(1 To QF_TOTAL + 22) As Double
     Dim j As Long
     Dim at As Double
     CapacityRows n, rows
@@ -46,14 +46,14 @@ Private Sub LargeForecast(ByVal n As Long)
     vector(QF_CA_CREDIT_REDUCTION) = 6
     vector(QF_CA_CREDIT) = 6# * n
     vector(QF_CA_CREDIT_COUNT) = 2
-    vector(113) = 1
-    vector(117) = 1
-    vector(121) = 2
-    vector(122) = RULE_CALIFORNIA_CHART
+    vector(QF_TOTAL + 1) = 1
+    vector(QF_TOTAL + 5) = 1
+    vector(QF_TOTAL + 9) = 2
+    vector(QF_TOTAL + 10) = RULE_CALIFORNIA_CHART
     For j = 1 To 8
-        vector(126 + j) = rows(j)
+        vector(QF_TOTAL + 14 + j) = rows(j)
     Next j
-    EngineQuote_Load vector, 134
+    EngineQuote_Load vector, QF_TOTAL + 22
     If SchKnotCount(2) <> n Then Err.Raise 20820, "CA", "Wrong logical count"
     at = 100000.5 + (n - 1) * 2500#
     If SchValueAt(2, at - 0.5) <> 12 Or SchValueAt(2, at) <> 0 Then Err.Raise 20820, "CA", "Wrong last step"
@@ -191,7 +191,7 @@ class CompactCalifornia(unittest.TestCase):
         from risk_engine.schedule import BIG, T0, JUMP, NEAR
 
         credit = n * reduction - partial
-        fixed = [1.] + [0.] * 111
+        fixed = [1.] + [0.] * 115
         fixed[83:88] = credit, people, first, reduction, step
         fixed[105:109] = BIG, T0, JUMP, NEAR
         return (fixed + [1., 0., 0., 0.] * 2 + [2., 39., 0., 0., 0., 0.] +
@@ -233,7 +233,7 @@ class CompactCalifornia(unittest.TestCase):
         bad = [vector[:-1], vector + [0.], self.vector(4096.), self.vector(2.**53 + 2.),
                self.vector(first=1.5), self.vector(step=2.5), self.vector(step=1.e308),
                self.vector(5000., reduction=-1.), self.vector(5000., people=1.e308)]
-        for i in (0, 83, 84, 85, 86, 87, 89, 90, 120, 121, *range(-8, 0)):
+        for i in (0, 83, 84, 85, 86, 87, 89, 90, 124, 125, *range(-8, 0)):
             changed = vector.copy()
             changed[i] += 1.
             bad.append(changed)
@@ -252,9 +252,9 @@ class CompactCalifornia(unittest.TestCase):
 
         valid = self.vector()
         chart_only = valid[:-8]
-        chart_only[120] = 1.
+        chart_only[124] = 1.
         for wrong in (valid[:-8] + [42., 0., 100., 0., 0.], valid[:-8] + self.rows(18.),
-                      chart_only, valid[:120] + [0.]):
+                      chart_only, valid[:124] + [0.]):
             self.load(valid)
             with self.subTest(tail=wrong[-8:]), self.assertRaises(VBARuntimeError):
                 self.load(wrong)

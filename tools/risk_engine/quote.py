@@ -217,7 +217,9 @@ def _owned_scope(
         return cash.missouri_at_par.quote(tax, income)
     # With no other income and nonnegative basis, sale proceeds bound the
     # largest possible AGI and AMT income on this account over the whole range.
-    deductions = min(tax.federal_deduction, tax._amt_exemption, tax._amt_phaseout, tax._niit_threshold)
+    # The deduction of people aged 65 or over only falls as income rises, so its least value is at the top of the range.
+    allowed = tax.federal_deduction + tax.senior.at(float(opening.value))
+    deductions = min(allowed, tax._amt_exemption, tax._amt_phaseout, tax._niit_threshold)
     if (tax.state.charges_state_tax
             or opening.value > Decimal(str(deductions)) or income.ordinary_income):
         raise ValueError('This owned brokerage check requires a federal-only, tax-free funding range.')

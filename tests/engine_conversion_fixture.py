@@ -328,7 +328,7 @@ def run(test: TestCase, profile: Path, folder: Path, *, limit: float = 950.,
     # An omitted, duplicated or accidentally reclassified family must fail even if both sides agree.
     test.assertEqual(h, 148)
     test.assertEqual(Counter(g for _, g, _, _ in ledger),
-                     {0: 112797, 1: 31814, 2: 26950, 3: 12840, 4: 12840})
+                     {0: 112797, 1: 32374, 2: 26950, 3: 12840, 4: 12840})
     test.assertEqual(Counter((ledger[i, 0, 54, 7], ledger[i, 0, 54, 8]) for i in range(1, h + 1)),
                      {(4, 4): 126, (1, 1): 8, (4, 2): 6, (2, 4): 6, (4, 3): 1, (3, 4): 1})
     test.assertEqual(Counter(v for (_, g, r, j), v in ledger.items() if g == 0 and r <= 53 and j == 3),

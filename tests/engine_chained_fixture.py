@@ -88,6 +88,8 @@ FROM_PYTHON: dict[str, str] = {
     'CONVERSION_ALLOWED': _WALK, 'HAS_OPENING_BASIS': _WALK, 'OPENING_BROKERAGE_BASIS': _WALK,
     **{name: 'a constant of the exact transport, as in the isolated leg (port rules 10 to 12)'
        for name in ('BIG', 'T0', 'JUMP', 'NEAR', 'REPRICE', 'REPRICE_ULPS', 'PAYING')},
+    **{name: 'no plan gives the deduction for people of 65 or over yet: 0 in every year until cp5-m1 connects it'
+       for name in ('SENIOR_PEOPLE', 'SENIOR_AMOUNT', 'SENIOR_PHASEOUT_RATE', 'SENIOR_PHASEOUT_START')},
 }
 SHARED_KINDS = (quote.STATE_KANSAS, quote.STATE_OREGON, quote.STATE_MISSOURI)
 Key = quote.Key

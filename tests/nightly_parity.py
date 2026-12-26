@@ -502,8 +502,8 @@ def market_pairs(shard: int, of: int, limit: float) -> Measured:
                     compared_by_field={'trial': counts['trial'], 'audit': counts['audit']})
 
 
-CONVERSION_VALUES = {'recorded': 197_241, 'matrix-250000': 855_552, 'matrix-0.49': 121_968,
-                     'matrix-0': 106_992, 'decimal': 855, 'challenge': 943}
+CONVERSION_VALUES = {'recorded': 197_801, 'matrix-250000': 856_488, 'matrix-0.49': 122_904,
+                     'matrix-0': 107_928, 'decimal': 855, 'challenge': 959}
 
 # The first shard owns one uninterrupted 52-household run. Each middle shard
 # owns all 13 plans for one display. The last owns both probes, in order.
@@ -514,8 +514,8 @@ RECORDED_ACTIVE = 'eeaba09539250a65f64b6ece664b281f10449cf9e9c9ad0669b542b289526
 MATRIX_ACTIVE = '34048f11ce7a09fc49dfca59530c0ec3c9ed623995471d28e96283d0729b3e90'
 
 
-QUOTE_PINS = dict(compared=4_121_040, cases=4404, households=55, requests=163379, values=3348591,
-                  refused=14160, places=479029, replayed=13922, again_values=287270, purity=4404,
+QUOTE_PINS = dict(compared=4_129_752, cases=4404, households=55, requests=163379, values=3348591,
+                  refused=14160, places=487741, replayed=13922, again_values=287270, purity=4404,
                   self_check_flags=0, cap_cases=9, cap_refused=5, percents=748, digits=989)
 
 
@@ -900,7 +900,7 @@ REGISTRY: tuple[Suite, ...] = (
     # Keep the time limit provisional until all five groups have been measured.
     Suite('conversion', 'cp3-k8b', 'the custom conversion request and the grid of up to 51', 'transport',
           run=conversion, shards=5, limit_s=1800.0,
-          pins={'compared': 1_283_551, **CONVERSION_VALUES, 'I9f matched': 75, 'I9f allowance differs': 94}),
+          pins={'compared': 1_286_935, **CONVERSION_VALUES, 'I9f matched': 75, 'I9f allowance differs': 94}),
 )
 
 
