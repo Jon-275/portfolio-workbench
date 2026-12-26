@@ -23,12 +23,12 @@ from unittest.mock import patch
 import engine_fixture as fixture
 import engine_identities
 import engine_parity as parity
+import engine_year_opening as opening
 import law_sources
 import mutation_cp5
 import policy_moves as chain
 import python_baseline as baseline
 import python_baseline_model
-import test_engine_opening as opening
 import test_policy_c1 as c1
 import test_policy_h1_2 as h12
 import test_policy_h1_3 as h13
