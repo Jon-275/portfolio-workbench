@@ -14,13 +14,13 @@ NONE = (F(0), F(0))
 RETIRED = annual.Plan(
     age=70, retirement_age=65, end_age=74, returns=(F(0), F('0.1')), interest=NONE, dividends=NONE, inflation=F(0),
     medical_inflation=F(0), wage_growth=F(0), salary=F(0), working_spending=F(0), retired_spending=F(4_000), budgets=NONE,
-    budget_shares=NONE, brokerage=F(10_000), basis=F(10_000), traditional=F(0), roth=F(0), roth_access=F(0), hsa=F(0), deferral=F(0), match=F(0), hsa_saving=F(0),
-    roth_saving=F(0), benefit=F(0), claim_age=67, other_income=F(0), care=(999, F(0), 0), care_share=F(0), past_income=NONE)
+    budget_shares=NONE, brokerage=F(10_000), basis=F(10_000), traditional=F(0), roth=F(0), roth_access=F(0),
+    hsa=F(0), deferral=F(0), match=F(0), hsa_saving=F(0), roth_saving=F(0), benefit=F(0), claim_age=67, other_income=F(0), care=(999, F(0), 0), care_share=F(0), past_income=NONE)
 # Single, 35, with the Example plan's pay and saving.
 WORKING = replace(
     RETIRED, age=35, retirement_age=60, end_age=36, inflation=F('0.025'), wage_growth=F('0.035'), salary=F(95_000),
-    working_spending=F(58_000), interest=(F('0.013'), F(0)), dividends=(F('0.01375'), F(0)), brokerage=F(15_000), basis=F(15_000), traditional=F(20_000), roth=F(8_000),
-    roth_access=F(5_000), deferral=F(5_000), match=F(2_000), roth_saving=F(4_000))
+    working_spending=F(58_000), interest=(F('0.013'), F(0)), dividends=(F('0.01375'), F(0)), brokerage=F(15_000),
+    basis=F(15_000), traditional=F(20_000), roth=F(8_000), roth_access=F(5_000), deferral=F(5_000), match=F(2_000), roth_saving=F(4_000))
 COUPLE = replace(RETIRED, age=65, end_age=66, spouse_age=65, oregon=True, brokerage=F(0), basis=F(0), traditional=F(760),
                  other_income=F(199_250), retired_spending=F(160_063))
 

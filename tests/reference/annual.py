@@ -102,6 +102,7 @@ class Year:
     benefit: Fraction
     required: Fraction
     surcharge: Fraction
+    qualified: Fraction         # the cost the HSA may pay
     hsa_paid: Fraction
     draws: Mapping[str, Fraction]
     interest: Fraction
@@ -276,7 +277,8 @@ def _years(law: Law, plan: Plan, end_age: int) -> Iterator[Year]:
         whole = hsa.budget_portion(law, ages, (before, ONE), (later, ONE), index=medical)
         marked = hsa.budget_portion(law, ages, (before, before_share), (later, later_share), index=medical)
         health = ZERO if working else whole + surcharge
-        paid = ZERO if working else hsa.paid(hsa_value, hsa.qualified(law, health + care, marked, care * plan.care_share, surcharge, age))
+        allowed = ZERO if working else hsa.qualified(law, health + care, marked, care * plan.care_share, surcharge, age)
+        paid = hsa.paid(hsa_value, allowed)
         bills = (plan.working_spending if working else plan.retired_spending) * prices[step] + health + care - paid
         # The draw.
         required = rmd.forced(traditional, ZERO, rmd.required(law, age, start, traditional))
@@ -313,6 +315,6 @@ def _years(law: Law, plan: Plan, end_age: int) -> Iterator[Year]:
         access = max(ZERO, access - draws['roth']) + to_roth
         hsa_value = _kept((hsa_value - paid + to_hsa) * growth)
         returns[year] = (taxed.agi, status)
-        yield Year(year, age, prices[step], wages, saved, to_hsa, matched, benefit, required, surcharge, paid, draws, taxed.interest,
-                   taxed.dividends, taxed.agi, taxed.total, unpaid, left - to_roth, to_roth, brokerage_value,
+        yield Year(year, age, prices[step], wages, saved, to_hsa, matched, benefit, required, surcharge, allowed, paid, draws,
+                   taxed.interest, taxed.dividends, taxed.agi, taxed.total, unpaid, left - to_roth, to_roth, brokerage_value,
                    basis, traditional, roth, hsa_value)
