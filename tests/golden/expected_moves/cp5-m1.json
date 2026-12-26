@@ -2,7 +2,7 @@
   "unit": "cp5-m1",
   "base": "v1.7.0",
   "reviewer": "council review of the L06 pull request",
-  "reason": "People aged 65 or over have the federal deduction of 2025 to 2028: up to 6,000 each, less 6% of income above 75,000 (Single) or 150,000 (Joint). The two Oregon audit plans and their smaller control pay 2027 with no draw, and the federal tax of three other cases falls. Every other figure the unit moves is in golden/policy_moves/cp5-m1.json.gz.",
+  "reason": "People aged 65 or over have the federal deduction of 2025 to 2028: up to 6,000 each, less 6% of income above 75,000 (Single) or 150,000 (Joint). The two Oregon audit plans and their smaller control pay 2027 with no draw, and the federal tax of four other cases falls. The two checks of unpaid spending in 2027 (edge/oregon and other/oregon) did not move with this rule: the draw rule of H3 already paid 2027 in full, and no earlier record names them. Every other figure the unit moves is in golden/policy_moves/cp5-m1.json.gz.",
   "moves": [],
   "counts": {},
   "audit_checks": [
