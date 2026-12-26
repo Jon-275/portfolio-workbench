@@ -71,9 +71,10 @@ TRIAL_MODEL = (OLD, 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 'Trial_
                'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc')
 NAMES = {'Engine_LiveMarketContext': 'Engine_State!$BB$3', 'Engine_MarketReady': 'Engine_State!$AL$3',
          'Engine_MarketContext': 'Risk_Data!$Z$8', 'Engine_MarketStatus': 'Risk_Data!$Z$1'}
-# The market input message is always shown; only the run status it reads is withheld with the reports.
+# The market input message is always shown; only the run's message is withheld with the reports.
 MESSAGE = ('IF(Engine_State!AL3<>"OK",Engine_State!AL3,'
-           'IF(Engine_BaseStatus="current",IF(Risk_Data!Z9="","",Risk_Data!Z9),""))')
+           'IF(Engine_BaseStatus="current",IF(OR(Risk_Data!Z1="stale",Risk_Data!Z1="incomplete",Risk_Data!Z1="invalid",'
+           'Risk_Data!Z9=""),"",Risk_Data!Z9),""))')
 REFUSAL = 'Refuse "Check the market assumption record at Engine_State!BB3."'
 BASE_VISITS = ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State']
 # The saved selections the readiness script lays over Inputs!B12, and what the formula workbook's reader

@@ -5,9 +5,11 @@ incomplete. A cancelled run is no state: it writes nothing, so the former batch 
 
 - F1. In any state but ``current``, each result figure on a report sheet is blank, and the banner and the first page of Summary
   name the state. A figure that comes back after a new calculation is the new one.
+  The two market texts of a sheet with no banner, Risk Results!B3 and Risk_Settings!A43, show the banner's words themselves.
 - F2. In ``review``, the banner and Summary name the review year and no report figure shows.
 - F3. A changed entry makes the plan and the market batch stale, and calculating the plan alone does not renew the batch. A
-  changed market setting makes the batch stale and leaves the plan current.
+  changed market setting makes the batch stale and leaves the plan current. The status of the last run then says so on
+  Risk_Settings, and the message of that run is not shown.
 - F4. A batch with a missing or altered part is ``incomplete``, says so and shows no figure.
 - F5. A cancelled market run leaves the former batch: a stale one stays stale, and with its own setting back it is current again,
   with the figures and the time it was run with.
@@ -52,7 +54,7 @@ LIMITS = ('Plan Inputs!H32', 'Plan Inputs!H34')
 BALANCE = 'Summary!B12'
 PLAN_FIGURES = (BALANCE, 'Planning Metrics!B29', *(f'Annual Detail!{column}7' for column in 'BCDEFGHIJ'), 'Report_Data!AE3', *LIMITS)
 MARKET_FIGURES = ('Risk Results!B7', 'Report_Data!AF3')
-MARKET_TEXTS = ('Summary!F13', 'Risk Results!B3')
+MARKET_TEXTS = ('Summary!F13', 'Risk Results!B3', 'Risk_Settings!A43', 'Risk_Settings!A44')
 CELLS = (*STATES, *BANNERS, LINE, *PLAN_FIGURES, *MARKET_FIGURES, *MARKET_TEXTS)
 SHEETS, PRINTED = 'protected', 'printed'
 L07 = (LINE, *LIMITS, 'Report_Data!AE3', 'Report_Data!AF3')
@@ -65,13 +67,16 @@ BANNER = {
     'invalid': summary.INVALID_BANNER,
     'review': f'The plan needs review from {REVIEW_YEAR} (StepBudget). Later years are not shown.',
 }
-# What the two market texts say of each batch while the plan is current. The last two begin a text with figures.
+# What the four market texts say of each batch while the plan is current. The last two are the status and the message of the last run.
 SAID = {
-    'missing': ('Run market risk', 'Market risk has not been run. Run market risk to include results.'),
-    'stale': ('Refresh market risk', 'Risk results are out of date. Run market risk to update them.'),
-    'incomplete': ('Run incomplete', 'The risk run is incomplete. Run it again.'),
-    'current': ('Paid all modeled costs on time (', 'Scenario '),
+    'missing': ('Run market risk', 'Market risk has not been run. Run market risk to include results.', 'No completed workbook run', ''),
+    'stale': ('Refresh market risk', 'Risk results are out of date. Run market risk to update them.', 'Out of date. Choose Run market risk.', ''),
+    'incomplete': ('Run incomplete', 'The risk run is incomplete. Run it again.', 'The risk run is incomplete. Run it again.', ''),
+    'invalid': ('Review risk settings', *('Risk results are unavailable. Review the plan and risk assumptions.',) * 2, ''),
+    'current': ('Paid all modeled costs on time (*', 'Scenario *', 'complete', 'Updated *'),
 }
+# A market setting that is not accepted is named in place of the message of the last run.
+REFUSED = {'setting refused': 'Review risk assumptions'}
 CANCELLED = 'cancelled|Cancelled after path 1.'
 KEPT = 'No cells changed. Any previous batch remains in place.'
 
@@ -103,7 +108,8 @@ WALK = (
     Step('setting changed', (market.EDIT,), 'current', 'stale', 'F3'),
     Step('run cancelled', ('run 103 2',), 'current', 'stale', 'F5', 'setting changed'),
     Step('setting back', (market.UNDO,), 'current', 'current', 'F5', 'second batch'),
-    Step('trial altered', (calc.command(('text', 'Risk_Trials', 'B9', 'another run')),), 'current', 'incomplete', 'F4'),
+    Step('setting refused', (calc.command(('set', 'Risk_Settings', 'B30', -1)),), 'current', 'invalid', 'F3'),
+    Step('trial altered', (market.UNDO, calc.command(('text', 'Risk_Trials', 'B9', 'another run')),), 'current', 'incomplete', 'F4'),
     Step('review', (calc.command(('text', 'Engine_State', 'B7', 'StepBudget')),
                     calc.command(('set', 'Engine_State', 'B6', REVIEW_YEAR))), 'review', 'stale', 'F2'),
     Step('stale copy opened', ('open stale.xlsx',), 'stale', 'stale', 'F1', 'entry changed'),
@@ -196,8 +202,9 @@ def expected(step: Step) -> Look:
         look[cell] = '*' if current else '#N/A' if cell.startswith('Report_Data') else ''
     for cell in MARKET_FIGURES:
         look[cell] = '*' if current and step.batch == 'current' else '#N/A' if cell.startswith('Report_Data') and not current else ''
-    for cell, text in zip(MARKET_TEXTS, SAID[step.batch] if current else ('', ''), strict=True):
-        look[cell] = text + '*' * (current and step.batch == 'current')
+    banner = BANNER[step.plan]
+    look |= dict(zip(MARKET_TEXTS, SAID[step.batch] if current else ('', banner, banner, ''), strict=True))
+    look[MARKET_TEXTS[-1]] = REFUSED.get(step.tag, look[MARKET_TEXTS[-1]])
     return look | {PRINTED: '1 1 1 8 191'}
 
 
@@ -242,7 +249,7 @@ class Judge(TestCase):
         ends = [f'{row} -> ' + (f'{CANCELLED} {KEPT}' if row.startswith('run') else 'done|')
                 for step in WALK for row in step.does if row.startswith(('call ', 'run '))]
         looks = {step.tag: {cell: want.replace('*', '$1') for cell, want in expected(step).items()} | {SHEETS: '111'} for step in WALK}
-        for tag in ('calculated again', 'second batch', 'setting changed', 'run cancelled', 'setting back', 'trial altered'):
+        for tag in ('calculated again', 'second batch', 'setting changed', 'run cancelled', 'setting back', 'setting refused', 'trial altered'):
             looks[tag][BALANCE] = '$2'
         return ends, looks
 
@@ -254,6 +261,10 @@ class Judge(TestCase):
                 ('F1', 'opened', 'Projection!B1', ''), ('F1', 'calculated again', BALANCE, '$1'),
                 ('F1', 'stale copy opened', 'Planning Metrics!B29', '$1'), ('F1', 'entry refused', SHEETS, '101'),
                 ('F2', 'review', LINE, summary.RESULT['current']), ('F2', 'review', 'Annual Detail!J7', '$1'),
+                ('F1', 'stale copy opened', 'Risk Results!B3', ''), ('F1', 'entry changed', 'Risk_Settings!A43', 'complete'),
+                ('F1', 'setting changed', 'Risk_Settings!A43', 'complete'), ('F1', 'calculated again', 'Risk_Settings!A44', 'Updated 1'),
+                ('F1', 'setting refused', 'Risk_Settings!A43', 'complete'), ('F1', 'opened', 'Risk Results!B3', ''),
+                ('F4', 'trial altered', 'Risk_Settings!A43', 'complete'), ('F5', 'run cancelled', 'Risk_Settings!A43', 'cancelled'),
                 ('F3', 'setting changed', STATES[0], 'stale'), ('F3', 'calculated again', STATES[1], 'current'),
                 ('F1', 'calculated again', 'Risk Results!B7', '100%'),
                 ('F4', 'trial altered', 'Risk Results!B7', '100%'), ('F4', 'trial altered', 'Risk Results!B3', 'Scenario 1'),

@@ -18,6 +18,7 @@ def report_formulas() -> dict[str, dict[str, Cell]]:
     from lxml import etree
     import conversion_layout
     import engine_candidate as candidate
+    import engine_context
     import python_baseline
     import report_census
     from workbook_formulas import X
@@ -43,6 +44,9 @@ def report_formulas() -> dict[str, dict[str, Cell]]:
                             if c.find(X + 'f') is not None}
     for sheet in candidate.SHOWN_BANNERS:
         tables.setdefault(sheet, {})['B1'] = Cell('Engine_Banner', None, 'f')
+    # The tracked workbook is older than the line on Summary (cp6-u2) and the two legal limits on Plan Inputs (cp6-u1).
+    tables['Summary'][candidate.RESULT_LINE] = Cell(engine_context.result_formula(), None, 'f')
+    tables['Plan Inputs'].update({address: Cell(text, None, 'f') for address, text in candidate.limit_formulas().items()})
     return tables
 
 
@@ -72,8 +76,9 @@ class ReviewControls(unittest.TestCase):
                 review.gates(python_baseline.WORKBOOK)
             metrics['B8'] = Cell(target, None, 'f')
             cells = review.gates(python_baseline.WORKBOOK)
-            self.assertEqual(len(cells), 4435)
+            self.assertEqual(len(cells), 4438)
             self.assertEqual(cells['Planning Metrics!B8'], 'blank')
+            self.assertEqual(cells['Summary!B4'], 'line')
             metrics['XFD1'] = metrics.pop('B8')
             with self.assertRaisesRegex(ValueError, 'Review census changed'):
                 review.gates(python_baseline.WORKBOOK)

@@ -52,6 +52,9 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     'Income_Targeting': ('B7',),
     'Path_Ledger': ('A4',),
     'Annual Detail': ('B3',),
+    # cp6-freshness: what the market pages say when the plan or the last run is out of date.
+    'Risk Results': ('B3',),
+    'Risk_Settings': ('A43:A44',),
     'Tax_Tables': ('D68', 'D76'),
     'names': ('Summary!_xlnm.Print_Area',),
 }
