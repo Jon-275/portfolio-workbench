@@ -82,6 +82,20 @@ Public Function SlopesHeld() As Long
         If EngineSchedule.mS(k) <> 0 Or EngineSchedule.mQ(k) <> 0 Then SlopesHeld = SlopesHeld + 1
     Next k
 End Function
+Public Function PostedFigure(ByVal k As Long) As Double
+    Dim place As Long
+    Dim value As Double
+    For place = 1 To 98
+        If EngineSettle_Read(k, place, value) Then PostedFigure = PostedFigure + Abs(value)
+    Next place
+End Function
+Public Sub PostedRow(ByVal k As Long)
+    Dim entries() As Double
+    Dim present() As Boolean
+    ReDim entries(1 To k, 1 To 105)
+    ReDim present(1 To k, 1 To 105)
+    EngineSettle_CopyYear k, entries, present
+End Sub
 '''
 
 
@@ -260,6 +274,20 @@ class YearLoop(unittest.TestCase):
                 with self.assertRaisesRegex(VBARuntimeError, r'EngineKernel(?s:.*)Rebuild projection inputs\.'):
                     project(vm)
                 self.assertEqual(vm.module('EngineKernel').variables['mposted'].get(), 1)
+
+
+class PostedYear(unittest.TestCase):
+    """The two readers of the year just posted compare it with the state's own count of years."""
+
+    def test_a_cleared_state_gives_its_reason_and_no_bare_error(self) -> None:
+        vm = engine('ks-single')
+        self.assertEqual(project(vm), 0)
+        self.assertGreater(vm.run('PostedFigure', [YEARS]), 0)
+        with self.assertRaises(VBARuntimeError):
+            vm.run('EngineYear_SetState', [numbers([1.]), 1])
+        for reader in ('PostedFigure', 'PostedRow'):
+            with self.subTest(reader=reader), self.assertRaisesRegex(VBARuntimeError, r'No valid annual state\.'):
+                vm.run(reader, [YEARS])
 
 
 class PlainSlots(unittest.TestCase):
