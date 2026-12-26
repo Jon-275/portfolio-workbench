@@ -73,6 +73,7 @@ SIGNATURES: dict[Callable[..., object], str] = {
     schedule.max2: '(tr, rule, a, b)',
     schedule.min2: '(tr, rule, a, b)',
     schedule.lookup: '(tr, sch, x)',
+    schedule.above_zero: '(tr, den)',
     schedule.ratio_lookup: '(tr, sch, num, den)',
     schedule.first_root_after: '(v, s, q, after)',
     allocation.allocation_facts: '(cash)',

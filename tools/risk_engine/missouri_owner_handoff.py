@@ -2,8 +2,9 @@
 
 Missouri's combined-return worksheet assigns each federal income category to
 the filer who earned or owns it. It assigns taxable Social Security based on
-each filer's share of gross benefits. Account ownership, net federal capital
-amounts and the other income amounts are supplied by the caller for that draw.
+each filer's share of gross benefits. "Gross" here is what each filer received (Form 1040 line 6a),
+after the earnings test and before the taxable part is found. Account ownership, net
+federal capital amounts and the other income amounts are supplied by the caller for that draw.
 
 https://dor.mo.gov/forms/MO-1040%20Instructions_2025.pdf (MO-1040 line 1 worksheet and MO-A Part 3)
 https://revisor.mo.gov/main/OneSection.aspx?section=143.031

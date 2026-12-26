@@ -896,6 +896,8 @@ def _marketplace(case: Case, label: str, actual: float, fpl: float) -> Case:
 # is 30.5 exactly, so the return's percent is 31; the doubles give 30.4999..., so binary rounding gives 30. At this
 # AGI the owners' taxable amounts fall in different brackets, so the one percent moved changes the state tax.
 MISSOURI_TIE = (11174.142565, 36636.533)
+# A brokerage value and the loss of selling it all.
+NO_INCOME = (0.6066080896968034, 0.11741800843754203)
 # Two rule changes this far apart: within NEAR (reported together) and beyond it (reported alone).
 NEAR_GAPS = (0.5e-7, 1.5e-7)
 # A step in the Marketplace applicable percentage between JUMP and 1000 x JUMP.
@@ -967,6 +969,14 @@ def constructed(cases: Sequence[Case]) -> list[Case]:
                           household={'primary_benefit_share': 0.5, 'primary_wages': 80000.0, 'primary_deferral': 0.0,
                                      'primary_hsa': 0.0, 'other_income': 0.0, 'account_owner': 2},
                           cash=accounts, conversion=False))
+        # A draw that sells the whole brokerage account at a small loss and takes the same amount from the traditional account.
+        # The income left is 0 but for its rounding (-1.4e-17), so there is no income for the owners to share.
+        value, loss = NO_INCOME
+        made.append(replace(_year(joint, 'missouri-no-income-left', income=flat, household={
+            'primary_benefit_share': 0.5, 'primary_wages': 0.0, 'primary_deferral': 0.0, 'primary_hsa': 0.0, 'other_income': 0.0,
+            'account_owner': 2}, cash={**accounts, 'taxable_available': value, 'opening_brokerage_basis': value + loss, 'order': 1,
+                                       'basis_ratio': (value + loss) / value, 'mandatory': 0.0}, conversion=False),
+                            extra=(value + loss, value + loss / 2)))
     aged = _cases_of(cases, STATE_MISSOURI, 'households/mo-joint 2058')
     if aged is not None:
         made.append(_year(aged, 'missouri-primary-aged-63', state={'primary_age': 63}))

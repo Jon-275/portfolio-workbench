@@ -288,9 +288,10 @@ Private Function PriceMissouri() As Long
     End If
     If EngineSchedule_Plain() Then
         percent = LConst(CDbl(EngineDecimal_OwnerPercent(LV(owner1), LV(owner2))))
-    ElseIf LV(agi) <> 0 Or LS(agi) <> 0 Or LQ(agi) <> 0 Then
+    ElseIf AboveZero(agi) Then
         percent = RatioLookup(2, owner1, agi)
     Else
+        ' No income above zero, exactly or by a rounding: there is no taxable income to split.
         percent = LConst(SchValueAt(2, 0))
     End If
     If LV(percent) >= 100 Then

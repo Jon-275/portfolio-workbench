@@ -39,6 +39,7 @@ another branch. They are skipped, with that reason, until the primitives exist.
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections import Counter
 from collections.abc import Mapping
@@ -824,6 +825,29 @@ class LocalValueTests(TestCase):
             self.assertEqual((first.jump, first.owner), (True, owners[rule]), rule)
             self.assertAlmostEqual(first.distance, 10.0, delta=1e-6)
             self.assertLessEqual(trace.nearest()[0], 10.0 + 1e-6)
+
+    def test_a_missouri_couple_with_no_income_pays_nothing(self) -> None:
+        """An income of 0, one a rounding either side of 0, a loss, and a gain Missouri does not tax: there is no taxable income to split.
+
+        Each is asked on both sides, at rest and with the income rising or falling. The first dollar of taxable income is still ahead
+        in the trace, so a search that starts here asks again, with the share of its income, before any tax is due.
+        """
+        _, tax, income, cash = first_year('mo-joint')
+        household = replace(cast(SharedHousehold, income.household), primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0, other_income=0.0)
+        income = replace(income, investment_interest=0.0, qualified_dividends=0.0, household=household)
+        dust, facts = 2.0 ** -56, quote_facts(tax, income, cash)
+        for agi, gain in ((0.0, 0.0), (-dust, 0.0), (dust, 0.0), (-117.42, -117.42), (-3_000.0, -3_000.0),
+                          (100.0, 100.0), (100.0 - 2.0 ** -46, 100.0), (60.0, 100.0)):
+            measures = {**ZERO, 'federal_agi': agi, 'federal_capital': gain}
+            self.assertEqual((engine(tax, income, measures), state_value(tax, income, measures)), (0.0, 0.0))
+            for side, slope in itertools.product((1, -1), (0.0, 1.0, 0.0184, -1.0)):
+                with self.subTest(agi=agi, gain=gain, side=side, slope=slope):
+                    trace = Trace(side=side)
+                    self.assertEqual(state_local(trace, facts, {name: (amount, slope * (name == 'federal_agi'), 0.0)
+                                                                for name, amount in measures.items()}), (0.0, 0.0, 0.0))
+                    if agi >= -dust and side * slope > 0:
+                        ahead = min(change.distance for change in trace.changes if change.rule == 'MissouriTaxableFloor')
+                        self.assertAlmostEqual(ahead, (tax.federal_deduction - agi + gain) / abs(slope), delta=1e-6)
 
     def test_the_missouri_owner_share_is_noted_through_the_ratio(self) -> None:
         """A draw ten dollars short of 12.5 percent of AGI: the share changes ten dollars ahead; higher owns."""

@@ -46,17 +46,17 @@ HARNESS = ROOT / 'tools' / 'vba' / 'harness'
 CONSTANT = re.compile(r'^Public Const (\w+) As Long = (\d+)$', re.MULTILINE)
 PRIVATE_CONSTANT = re.compile(r'^Private Const (\w+) As Long = (\d+)$', re.MULTILINE)
 
-# The quote fixture: 13 recorded years and 31 constructed ones, their requests and values.
-CASES = 44
-REQUESTS = 18271
-VALUES = 324603
-REFUSED = 425
-STATUSES = {'answered': 17846, 'DrawAboveCapacity': 156, 'BadSide': 42, 'TakeoverOrder': 32, 'SharedNoHousehold': 58,
+# The quote fixture: 13 recorded years and 32 constructed ones, their requests and values.
+CASES = 45
+REQUESTS = 18556
+VALUES = 330064
+REFUSED = 429
+STATUSES = {'answered': 18127, 'DrawAboveCapacity': 159, 'BadSide': 43, 'TakeoverOrder': 32, 'SharedNoHousehold': 58,
             'NeedsReviewMissouriHousehold': 28, 'SharedBeforeFirstYear': 43, 'NeedsReviewCaliforniaSteps': 28,
             'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
 # Local quotes whose prediction halfway to the next change misses the plain margin by more than the check
 # threshold, in both engines alike (I3): each is a draw at or below zero or beside a change, none a legal request.
-SELF_CHECK_FLAGS = 24
+SELF_CHECK_FLAGS = 25
 # The decimal fixture: owner percent pairs (the populations' and SYNTHETIC_PAIRS) and shortest-decimal values.
 PERCENTS = 748
 DIGITS = 989
@@ -584,6 +584,52 @@ class Checker(unittest.TestCase):
             self.assertEqual(len(fixture.compare_digits(folder)[1]), 1)
 
 
+class MissouriOffline(unittest.TestCase):
+    """The VBA quote in an interpreter, with no office program, on every constructed Missouri year."""
+
+    def test_the_vba_quote_is_pythons_on_the_constructed_missouri_years(self) -> None:
+        """Status, plain outputs, piece and changes are Python's by hex, on both sides of each named draw and of three others.
+
+        One year has a draw that leaves the couple an income of 0 but for a rounding below it. No engine refuses it.
+        """
+        from pyopenvba.interpreter import Interpreter, VBAArray
+
+        vm = Interpreter()
+        for name, text in parity.kernel_sources().items():
+            for size in set(re.findall(r'\bTo ([A-Z_0-9]+)\b', text)):  # the interpreter reads array sizes from public constants
+                text = text.replace(f'Private Const {size} As', f'Public Const {size} As')
+            vm.add_module(text, name=name)
+
+        def answer(op: int, side: int, draw: float) -> tuple[int, list[float], list[tuple[float, int]]]:
+            """Return the VBA answer to one request, in the order of ``fixture.expected_answer``."""
+            status = vm.run('EngineQuote_Plain', [draw, False]) if op == fixture.OP_PLAIN else vm.run('EngineQuote_Local', [draw, False, side])
+            if status:
+                return status, [], []
+            if op == fixture.OP_PLAIN:
+                return 0, [vm.run('EngineQuote_Out', [k]) for k in range(1, len(QUOTE_PLAIN_FIELDS) + 1)], []
+            changes = [(vm.run('EngineQuote_ChangeDistance', [k]), vm.run('EngineQuote_ChangeRule', [k]))
+                       for k in range(1, vm.run('EngineQuote_LocalChanges') + 1)]
+            return 0, [vm.run('EngineQuote_LocalValue'), *(vm.run('EngineQuote_LocalPiece', [k]) for k in (1, 2, 3)),
+                       vm.run('EngineQuote_LocalDistance')], changes
+
+        years = [case for case in fixture.constructed(fixture.capture(('households',))) if case.name.startswith('constructed/missouri')]
+        self.assertEqual(len(years), 10)
+        for case in years:
+            facts = fixture.flatten(case.facts)
+            vm.run('EngineQuote_Load', [VBAArray([(1, len(facts))], element_type='Double', items=facts), len(facts)])
+            for draw in (0.0, 1_000.5, 60_000.0, *case.extra):
+                for op, side in ((fixture.OP_PLAIN, 1), (fixture.OP_LOCAL, 1), (fixture.OP_LOCAL, -1)):
+                    with self.subTest(year=case.name, draw=draw, op=op, side=side):
+                        status, values, changes = fixture.expected_answer(case.facts, op, False, side, draw)
+                        wanted = values if op == fixture.OP_PLAIN else values[:5]
+                        found = answer(op, side, draw)
+                        self.assertEqual(found[0], status)
+                        self.assertEqual([float(value).hex() for value in found[1]], [value.hex() for value in wanted])
+                        self.assertEqual([(float(far).hex(), rule) for far, rule in found[2]], [(far.hex(), rule) for far, rule, *_ in changes])
+                        if 'no-income-left' in case.name:
+                            self.assertEqual(status, 0)
+
+
 class Coverage(unittest.TestCase):
     """The quote fixture's requests reach every rule on each side but the named ones, and the constructed years meet
     the boundaries they were built for."""
@@ -607,7 +653,7 @@ class Coverage(unittest.TestCase):
 
     def test_the_constructed_years_are_all_built(self) -> None:
         labels = sorted(case.name.split(' ', 1)[0].split('/', 1)[1] for case in fixture.constructed(self.cases))
-        self.assertEqual(len(labels), 31)
+        self.assertEqual(len(labels), 32)
         for label in ('missouri-percent-tie', 'changes-5.0e-08-apart', 'changes-1.5e-07-apart', 'kansas-disability-charge',
                       'poverty-line-edge', 'four-times-poverty-line', 'california-half-dollars-even-threshold',
                       'missouri-single-aged-63', 'owned-brokerage', 'missouri-at-par',
@@ -754,9 +800,9 @@ class Calc(unittest.TestCase):
 END_STATE = 'ENGINE_QUOTE_END_STATE'
 # The end-state population (K-4d): every year the recorded populations quote, asked as the review fixture asks it,
 # and the constructed years, with the totals of its run.
-END_STATE_COUNTS = {'cases': 2226, 'requests': 82876, 'values': 1698232, 'refused': 7221, 'percents': 0, 'digits': 0}
-END_STATE_COMPARED = 1698232
-END_STATE_STATUSES = {'answered': 75655, 'DrawAboveCapacity': 4874, 'BadSide': 2224, 'TakeoverOrder': 16,
+END_STATE_COUNTS = {'cases': 2227, 'requests': 82916, 'values': 1699100, 'refused': 7224, 'percents': 0, 'digits': 0}
+END_STATE_COMPARED = 1699100
+END_STATE_STATUSES = {'answered': 75692, 'DrawAboveCapacity': 4876, 'BadSide': 2225, 'TakeoverOrder': 16,
                       'SharedNoHousehold': 26, 'NeedsReviewMissouriHousehold': 12, 'SharedBeforeFirstYear': 19,
                       'NeedsReviewCaliforniaSteps': 12, 'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
 END_STATE_VBA_ONLY: dict[int, int] = {}

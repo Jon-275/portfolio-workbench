@@ -235,15 +235,16 @@ class KnownClassTests(TestCase):
         """E3: the enumerator stopped in review at $2,599,999.999998999, under T0 before the brokerage exhaustion point.
 
         Found in the second 10,000-seed batch (seeds 10,000 to 19,999; also seeds 14,271 and 16,705). The
-        Missouri owner share's denominator rises from zero at the full sale, so the piece after
-        that draw cannot be described; the measure at the draw is read on the piece before, and
-        the enumerator agrees with the walk's $3,200,001.
+        Missouri owner share's denominator rises from zero at the full sale, so its ratio could not
+        be read there, and the enumerator read the piece before. Since cp5-h1-5 the share is read
+        at 0 where the couple has no income, so no such reading is needed; the enumerator still
+        agrees with the walk's $3,200,001.
         """
         before = Counter(jump_inventory.SIDE_BEFORE)
         checked = seeded.check(kept_case('v4-10405'))
         self.assertEqual((classes(checked), checked.problems, checked.outcome, checked.draw),
                          (set(), [], 'funded', 3_200_001.0))
-        self.assertGreater(jump_inventory.SIDE_BEFORE['MissouriOwnerShare'], before['MissouriOwnerShare'])
+        self.assertEqual(jump_inventory.SIDE_BEFORE - before, Counter())
 
     def test_w2_does_not_absorb_another_defect(self) -> None:
         """Planted on v2-54: the walk lists the flat edge cents and posts Unfunded at $77,624.82. Not W2: all problems.
