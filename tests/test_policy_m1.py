@@ -427,6 +427,54 @@ End Function
 """
 
 
+def vector_stub() -> str:
+    """Return the procedure of EngineYear that fills the quote's vector, with a stand-in for the plan, its policy and its facts."""
+    body = procedures('EngineYear', ('EngineYear_PolicyPlaces',))
+    named = {name: value for path in sorted(ENGINE.glob('*.bas'))
+             for name, value in re.findall(r'^Public Const (\w+) As Long = (\d+)$', path.read_text(encoding='ascii'), re.MULTILINE)}
+    constants = '\n'.join(f'Private Const {name} As Long = {named[name]}' for name in sorted(set(re.findall(r'\b[A-Z][A-Z_0-9]+\b', body)) & set(named)))
+    zeros = '\n'.join(f'Private Function {name}(ByVal k As Long, ByVal place As Long) As Double\nEnd Function'
+                      for name in ('EnginePolicy_Value', 'EngineStatePolicy_Value', 'EngineStatePolicy_Schedule', 'EngineSocialSecurity_PrimaryShare'))
+    return f"""Option Explicit
+{constants}
+Private mSenior(1 To 5) As Double
+Private mFiling As Double
+Private mV() As Double
+{zeros}
+Private Function EngineStatePolicy_Status(ByVal k As Long) As Long
+    EngineStatePolicy_Status = PS_PRICED
+End Function
+Private Function EngineStatePolicy_Row(ByVal j As Long) As Double
+End Function
+Private Function EnginePlan_Count(ByVal value As Double) As Long
+End Function
+Private Function EngineFacts_YearTotal() As Long
+    EngineFacts_YearTotal = 1
+End Function
+Private Function EngineFacts_Year(ByVal k As Long, ByVal place As Long) As Double
+    If place = FACT_FILING_STATUS Then EngineFacts_Year = mFiling
+End Function
+Private Function EnginePolicy_Senior(ByVal k As Long, ByVal place As Long) As Double
+    EnginePolicy_Senior = mSenior(place)
+End Function
+Private Sub Fault(ByVal reason As String)
+    Err.Raise 20000, "EngineYear", reason
+End Sub
+{body}
+Public Sub Hold(ByVal place As Long, ByVal value As Double)
+    mSenior(place) = value
+End Sub
+Public Function Filled(ByVal filing As Double) As Long
+    mFiling = filing
+    ReDim mV(1 To QF_TOTAL)
+    Filled = EngineYear_PolicyPlaces(1, mV)
+End Function
+Public Function Found(ByVal place As Long) As Double
+    Found = mV(place)
+End Function
+"""
+
+
 def reader_stub() -> str:
     """Return the check of the sheet reader for the six cells, over an array of the block's own rows."""
     return f"""Option Explicit
@@ -474,6 +522,22 @@ class Kernel(unittest.TestCase):
                     self.assertEqual(machine.run('Said', [float(year), people]), '')
                     found = [machine.run('Found', [place]) for place in range(1, 6)]
                     self.assertEqual(found, [6_000, 75_000, 150_000, 0.06, people] if 2025 <= year <= 2028 else [0] * 5)
+
+    def test_the_quote_is_given_the_start_of_its_return(self) -> None:
+        """A Single year's vector has 75,000 and a Joint year's 150,000, with the same people, amount and rate. With nobody all four are 0."""
+        machine = self.machine(vector_stub())
+        text = (ENGINE / 'EngineQuote.bas').read_text(encoding='ascii')
+        slots = [int(re.findall(rf'^Public Const QF_SENIOR_{name} As Long = (\d+)$', text, re.MULTILINE)[0])
+                 for name in ('PEOPLE', 'AMOUNT', 'PHASEOUT_RATE', 'PHASEOUT_START')]
+        filed = (ENGINE / 'EngineFactFields.bas').read_text(encoding='ascii')
+        for filing, start in (('SINGLE', 75_000), ('MFJ', 150_000)):
+            code = float(re.findall(rf'^Public Const CODE_FILING_STATUS_{filing} As Long = (\d+)$', filed, re.MULTILINE)[0])
+            for people in (0.0, 1.0):
+                for place, value in enumerate((6_000.0, 75_000.0, 150_000.0, 0.06, people), 1):
+                    machine.run('Hold', [place, value])
+                with self.subTest(filing=filing, people=people):
+                    machine.run('Filled', [code])
+                    self.assertEqual([machine.run('Found', [slot]) for slot in slots], [1, 6_000, 0.06, start] if people else [0] * 4)
 
     def test_the_kernel_refuses_what_python_refuses(self) -> None:
         """Every figure Python refuses by its cell the kernel refuses. A blank never reaches it: EnginePlan_Source refuses that."""
@@ -677,7 +741,7 @@ class Reversal(unittest.TestCase):
         """Every entry of the wiring is ready, and none survives."""
         entries = [item for item in mutation_cp5.load() if item['task'] == 'cp5-m1' and item['test'].startswith('test_policy_m1.')]
         self.assertEqual([item['id'] for item in entries],
-                         ['m1.not_wired', 'm1.rows_swapped', 'm1.count_by_age', 'm1.vba_in_2029', 'm1.vba_start_swapped'])
+                         ['m1.not_wired', 'm1.rows_swapped', 'm1.count_by_age', 'm1.vba_in_2029', 'm1.vba_start_swapped', 'm1.vba_quote_start_swapped'])
         for item in entries:
             with self.subTest(mutant=item['id']):
                 self.assertEqual(item['status'], 'ready')
