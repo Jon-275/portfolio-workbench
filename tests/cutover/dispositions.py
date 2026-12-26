@@ -1869,10 +1869,11 @@ CP5_H1_5 = TaskCount('cp5-h1-5', added=23, modules=('test_policy_h1_5',), tests=
 
 # The deduction for people aged 65 or over inside the quote. The next record puts it in the plans.
 CP5_M1_QUOTE = TaskCount('cp5-m1-quote', added=25, modules=('test_risk_senior_deduction',))
-CP5_M1 = TaskCount('cp5-m1', added=56, gone=3, modules=('test_policy_m1', 'test_m1_end_state', 'test_combined_households'), tests=(
+CP5_M1 = TaskCount('cp5-m1', added=58, gone=3, modules=('test_policy_m1', 'test_m1_end_state', 'test_combined_households'), tests=(
     'test_risk_missouri_editable_tax.MissouriPlanTaxTests.test_the_senior_deduction_comes_from_the_year_once',
     'test_audit_cases.Record.test_the_oregon_draws_and_taxes_are_those_with_the_senior_deduction',
-    'test_audit_record_figures.QuotedDraws.test_the_figures_after_the_senior_deduction_fix'), retired=(
+    'test_audit_record_figures.QuotedDraws.test_the_figures_after_the_senior_deduction_fix',
+    'test_audit_record_figures.QuotedDraws.test_control_smaller_covers_every_year'), retired=(
     RetiredTests(
         'It held the private copy of the deduction in the Missouri quote, which no plan used. The copy is deleted, so the deduction cannot '
         'be counted twice. One assertion of test_rejects_incomplete_or_stale_facts went with the copy that the owner handoff kept.',

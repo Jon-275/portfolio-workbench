@@ -48,8 +48,8 @@ REVIEW = {
 # added cp5-m1.json with 13 audit checks and named it in the README. The E5
 # review (REVIEW) is of the 20 files before them: verify_review accepts it on that tree only.
 LEAVES = 1_443_513
-RAW = 'f10a18ce29339fe5d1b714068ee5164c2e06e5e2608968c9fef6fe16ad1b89c6'
-TYPED = '8c465577e871160b2f426cce47d9bc16c22cce7622d0d5fc9aa88d28d009237f'
+RAW = 'd1729292d0ea4df03752a5af50cc4c22180439f14052569f64670db9d7266c97'
+TYPED = '1589c2744f86290447ae4646f6f94cf2d07d569e521dd8ac4d9272b0975aa12e'
 FROZEN = 'd5c05544839f92499f7bb124a4f7dca79782148f5baefa5e98708c3e669c51db'
 M2_ROWS = '7bab58c504c954081d5718358e45d1812ddaeefb9e83f7f6b7c05214276b3c3b'
 
