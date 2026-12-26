@@ -14,7 +14,7 @@ start no spreadsheet program.
 S1 is for the recorded plans; the rule tests hold the rest. There is no digest of the Python engine.
 
 S2 compares the looks, the highlights and the protection of a sheet, but not those of ``Plan Inputs``, ``Inputs`` and ``Engine_State``,
-which the chain does not hold. ``test_ordered_inputs`` holds the looks of the first. ``test_engine_cutover`` holds the highlights of the
+which the chain does not hold. ``test_ordered_inputs`` and ``test_plan_inputs_layout`` hold the looks of the first. ``test_engine_cutover`` holds the highlights of the
 entries, and ``test_cutover_phase_6`` the protection of every sheet.
 
 A task changes its own rows of ``DISPLAY`` and ``LOOKS`` or its own line of ``CODE``, and gives the reason in its change note.
@@ -42,6 +42,10 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     'Summary': ('B4', 'B189:I192'),
     # AL4 is read whole here. The build keeps its middle, with the text about the plan's length, in BF57.
     'Engine_State': ('B3', 'AL4'),
+    # cp6-u1: the units, three notes that say an entry is shared, two ages and two limits. No entry, link or rule is among them.
+    'Plan Inputs': ('C8', 'C11', 'C16:C17', 'C19', 'C22', 'C24', 'C36', 'C48:C49', 'C51:C52', 'C56:C61', 'C65:C67', 'C69:C70', 'C72:C73',
+                    'C75', 'C79:C88', 'C91:C93', 'C96:C97', 'C99:C118', 'C120', 'C122', 'C126', 'C129', 'G8', 'G60:G61',
+                    'H12', 'H14', 'H32', 'H34'),
     'names': ('Summary!_xlnm.Print_Area',),
 }
 # The parts of a sheet's look that may change on every sheet (the tab colour), and those of one sheet by its name.

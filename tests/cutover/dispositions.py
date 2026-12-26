@@ -1893,12 +1893,14 @@ CP5_M1 = TaskCount('cp5-m1', added=58, gone=3, modules=('test_policy_m1', 'test_
 # Milestone L07 (checkpoint CP6) changes what the workbook says and how it looks, and no figure.
 CP6_U3 = TaskCount('cp6-u3', added=12, modules=('test_sheet_layers', 'test_cp6_scope'))
 CP6_U2 = TaskCount('cp6-u2', added=14, modules=('test_summary_assumptions',))
+CP6_U1 = TaskCount('cp6-u1', added=10, modules=('test_plan_inputs_layout',))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
                                        CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5,
-                                       CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, CP6_U3, CP6_U2)
+                                       CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, CP6_U3, CP6_U2,
+                                       CP6_U1)
 
 
 def tests_now() -> int:

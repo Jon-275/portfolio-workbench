@@ -61,6 +61,7 @@ PLANNED: dict[str, frozenset[str]] = {
     "test_engine_step_names": frozenset({"cp6-d2", "cp6-d2b"}),
     "test_plan_inputs_layout": frozenset({"cp6-u1"}),
     "test_summary_assumptions": frozenset({"cp6-u2"}),
+    "test_plan_inputs_layout": frozenset({"cp6-u1"}),
     "test_audit_witness": frozenset({"audit-witness"}),
     "test_boundary_bridge": frozenset({"cp2-boundaries"}),
     "test_engine_opening": frozenset({"cp3-k5e"}),

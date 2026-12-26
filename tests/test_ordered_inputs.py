@@ -575,17 +575,15 @@ class Build(TestCase):
         self.assertEqual(paired, 355 - 1 - 24)
 
     def test_a_long_note_has_a_taller_row(self) -> None:
-        """A note that needs more than two lines has room for them, and no other entry row changes height."""
+        """A note that needs more than two lines has room for them, counted at 70 characters to a line. No other entry row changes height."""
         texts = cp4_gate.found_build()['literals'][input_order.SHEET]
         with ZipFile(cp4_gate.authored()) as archive:
             root = etree.fromstring(archive.read(sheet_parts(archive)[input_order.SHEET]))
         heights = {int(row.get('r')): float(row.get('ht')) for row in root.iter(X + 'row')}
-        tall = {row for row in input_order.ROWS.values() if len(text_of(texts, f'G{row}') or '') > 100}
-        self.assertEqual(tall, {13, 15, 19, 21, 22, 23, 24, 25, 26, 32, 33, 37, 38, 39, *range(47, 53), 120})
-        # Four lines, or five.
-        taller = {**dict.fromkeys((15, 19, 23, 24, 25, 26, 33, 37, 47, 48, 50, 51), 58.), **dict.fromkeys((21, 22, 49, 52), 72.)}
+        tall = {row for row in input_order.ROWS.values() if len(text_of(texts, f'G{row}') or '') > 140}
+        self.assertEqual(tall, {13, 15, 19, 21, 22, 23, 24, 25, 26, 33, 37, 39, *range(47, 53)})
         self.assertEqual({row: heights[row] for row in input_order.ROWS.values()},
-                         {row: taller.get(row, 44. if row in tall else 31.) for row in input_order.ROWS.values()})
+                         {row: 58. if row == 22 else 44. if row in tall else 31. for row in input_order.ROWS.values()})
 
     def test_messages_name_current_rows(self) -> None:
         """Every visible row a message names is where the layout map puts that entry."""
@@ -704,7 +702,7 @@ class Status(TestCase):
     """I12: the status column beside each input, and the section index after it."""
 
     def test_status_column(self) -> None:
-        """Column H has a heading, room for a sentence of 200 characters and four formulas, each a notice beside its input; the index is in column J."""
+        """Column H has a heading, room for a sentence of 200 characters and ten formulas: six notices, two ages and two limits. The index is in column J."""
         build = cp4_gate.found_build()
         texts = {cell: text.strip('"') for cell, text in build['literals'][input_order.SHEET].items()}
         with ZipFile(cp4_gate.authored()) as archive:
@@ -716,7 +714,7 @@ class Status(TestCase):
         self.assertEqual({cell: text for cell, text in texts.items() if re.fullmatch(r'[H-Z]\d+', cell)},
                          {'H6': 'Status', 'J7': 'Find a section', **index,
                           **{f'H{input_order.ROWS[row]}': 'Not used yet' for row in STAGED_ROWS if row not in USED_ROWS}})
-        self.assertEqual([cell for cell in build['sheets'][input_order.SHEET] if cell[0] > 'G'], ['H22', 'H37', 'H38', 'H39', 'H45', 'H92'])
+        self.assertEqual([cell for cell in build['sheets'][input_order.SHEET] if cell[0] > 'G'], ['H12', 'H14', 'H22', 'H32', 'H34', 'H37', 'H38', 'H39', 'H45', 'H92'])
         self.assertEqual(links['B5'], 'J8')
         self.assertEqual({cell for cell in links if cell[0] > 'G'}, set(index))
         for cell, title in index.items():
