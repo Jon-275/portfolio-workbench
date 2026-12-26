@@ -16,9 +16,11 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from openpyxl import Workbook
 from pyopenvba import ExcelFile
+from pyopenvba.cfb import CFB
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -117,6 +119,22 @@ class EnginePackagingTests(unittest.TestCase):
             with patch.object(packager, 'audit_project_metadata'):
                 with self.assertRaisesRegex(ValueError, 'unexpected modules or forms'):
                     verify_engine_candidate(packaged)
+
+    def test_what_excel_adds_to_a_project_is_refused_in_a_build(self) -> None:
+        """Only the check of an Excel save admits the compiled copies. A build or a release file may not have them."""
+        packaged = self.package()
+        saved = packaged.with_name('saved.xlsm')
+        with ZipFile(packaged) as built, ZipFile(saved, 'w') as output:
+            for name in built.namelist():
+                data = built.read(name)
+                if name == 'xl/vbaProject.bin':
+                    project = CFB.from_bytes(data)
+                    project.add_stream_at(('VBA',), '__SRP_1a', b'Excel cache')
+                    data = project.to_bytes()
+                output.writestr(name, data)
+        verify_engine_candidate(saved, excel_saved=True)
+        with self.assertRaisesRegex(ValueError, 'unexpected records'):
+            verify_engine_candidate(saved)
 
     def test_a_workbook_without_the_state_sheet_is_refused(self) -> None:
         book = Workbook()

@@ -56,7 +56,7 @@ def check_release(root: Path) -> str:
 
 
 class OwnerBuild(unittest.TestCase):
-    """The release build compares this Mac with a pin that was written before it."""
+    """The release build compares its setup with a pin that was written before it."""
 
     def setUp(self) -> None:
         """Stand in for the build: it stamps the workbook, or refuses the host, as the real one does."""
@@ -218,7 +218,7 @@ class Rows(unittest.TestCase):
             found = rows.base_comparisons(Path('book.xlsm'), folder)
             self.assertEqual({kind: item[0] for kind, item in found.items()}, dict(base=60_228, comparison_blanks=1_210))
             for changed, message in ((grid[:-1], 'compared 1,188 instead of 1,210'),
-                                     ([*grid[:-1], [0, *grid[-1][1:]]], 'differ at Conversion Detail!A59')):
+                                     ([*grid[:-1], [0, *grid[-1][1:]]], 'comparison_blanks: Excel and Python differ at .*59')):
                 (folder / 'open.json').write_text(json.dumps([[], [], [], changed, []]))
                 with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                     rows.base_comparisons(Path('book.xlsm'), folder)
@@ -247,7 +247,7 @@ class Records(unittest.TestCase):
             schema=rows.SCHEMA, release='v1.8.0', candidate_sha256=self.workbook, build_commit='1' * 40,
             build_tree='2' * 40, host=PIN, host_sha256=sha('host'), chip='Fictional chip', excel_build='16.118',
             reconciled_runs=13, total_runs=13, cases=cases, times=times, over_30_seconds=[],
-            spec_sha256=digest(self.folder / 'spec.json'))
+            spec_sha256=digest(self.folder / 'spec.json'), tape_note=rows.TAPE_NOTE, times_note=rows.TIMES_NOTE)
 
     def case(self, name: str) -> dict[str, Any]:
         """Make one complete fictional row."""
@@ -304,6 +304,8 @@ class Records(unittest.TestCase):
         self.refused('Joint cases used different', lambda e, _: e['cases'][2]['tapes'].update(return_tape_sha256=sha('x')))
         self.refused('another workbook', lambda e, _: e.update(candidate_sha256=sha('other')))
         self.refused('another workbook', lambda _, s: s.update(candidate_sha256=sha('other')))
+        self.refused('do not show', lambda e, _: e.pop('tape_note'))
+        self.refused('do not show', lambda e, _: e.update(times_note='Measured.'))
 
     def test_times_are_complete_and_slow_cases_are_named(self) -> None:
         """Both times, three warm runs where they are asked for, and every case over 30 seconds by name."""
@@ -327,7 +329,8 @@ class Records(unittest.TestCase):
 
     def test_private_text_is_refused(self) -> None:
         """A home folder or an address may stand in none of the public files."""
-        for text in ('/Users/someone/plan.xlsm', '/home/runner/work', 'C:\\Users\\someone', 'someone@example.com'):
+        for text in ('/Users/someone/plan.xlsm', '/home/runner/work', 'C:\\Users\\someone', 'someone@example.com', 'someone@host',
+                     'studio.local', '/Volumes/Plans', '/private/var/folders/x1'):
             self.refused('private path or address', lambda e, _, text=text: e.update(chip=text))
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, 'notes.md holds a private'):
                 rows.refuse_private('notes.md', f'Checked in {text}.')
@@ -377,7 +380,9 @@ class Records(unittest.TestCase):
                            return_value=self.evidence['cases'][0]['comparisons'])):
             arguments = Path('book.xlsm'), base, approved, times, self.folder, evidence, spec
             for repeats, message in (({rows.EXAMPLE: dict(cold=21, warm=[20, 20, 20])}, 'needs 3 warm runs'),
-                                     ({'ca-joint': dict(warm=[20, 20])}, 'must name texas-example')):
+                                     ({'ca-joint': dict(warm=[20, 20])}, 'must name texas-example'),
+                                     ({rows.EXAMPLE: dict(cold=21, warm=[20, 20, 20]),
+                                       'ca-joint': dict(cold=1, warm=[20, 20])}, 'ca-joint: give only warm repeats')):
                 times.write_text(json.dumps(repeats))
                 with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                     rows.write(*arguments)
