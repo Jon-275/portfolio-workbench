@@ -139,9 +139,9 @@ def staged_check(staged: StagedInput) -> str:
     message = f'"{staged.refusal}"'
     for benefit in BENEFITS:
         if benefit.basis == staged.row:
-            # An amount at full retirement age is no use once the benefit is in payment. COUNT and COUNTIF pass over an error.
+            # An amount at full retirement age is no use once the claim age is reached. COUNT and COUNTIF pass over an error.
             started = (f'IF(COUNT(B{benefit.age},B{benefit.claim_age})=2,'
-                       f'AND({cell}=2,COUNTIF(B{benefit.amount},">0")=1,B{benefit.age}>=B{benefit.claim_age}),FALSE)')
+                       f'AND({cell}=2,COUNTIF(B{benefit.amount},">0"),B{benefit.age}>=B{benefit.claim_age}),FALSE)')
             check = f'IF({accepted},IF({started},"{benefit.started}","OK"),{message})'
             return f'=IF(IF(ISTEXT({profile}),EXACT({profile},"Joint"),FALSE),{check},"OK")' if staged.joint_only else f'={check}'
     if staged.joint_only:

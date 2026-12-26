@@ -93,7 +93,7 @@ ASKED = {143: 'Enter 1 or 2', 144: 'Enter a percentage from 0% to 100%', 145: 'E
 # What it adds after the place, for a claim that is made or late and for no benefit (cp5-h1-1).
 ADDED = {147: '. If your spouse has claimed, enter the age then. If they claimed after 70, or are over 70 and have not, enter 70. '
               'With no benefit, enter 0 for it and any of these ages.',
-         **dict.fromkeys((148, 149), ' if there is no benefit. 1 means the amount at the claim age, 2 the amount at full retirement age.')}
+         **dict.fromkeys((148, 149), ' if there is no benefit.')}
 # The rows the check of a basis reads: the amount, the person's age and their claim age. Then the rows it names on Plan Inputs.
 BASIS = {148: (44, 8, 45, 25, 21), 149: (146, 9, 147, 26, 23)}
 
@@ -642,9 +642,9 @@ class Validation(TestCase):
             if row in BASIS:
                 amount, age, claim, basis_shown, amount_shown = BASIS[row]
                 right = right.replace(blank, f'IF(ISTEXT({cell}),AND({cell}="",COUNTIF(B{amount},">0")=0),FALSE)')
-                expected = (f'IF({right},IF(IF(COUNT(B{age},B{claim})=2,AND({cell}=2,COUNTIF(B{amount},">0")=1,B{age}>=B{claim}),FALSE),'
-                            f'"Enter 1 on Plan Inputs row {basis_shown}, and the yearly amount now paid on row {amount_shown}. '
-                            f'This benefit has started.","OK"),{message})')
+                expected = (f'IF({right},IF(IF(COUNT(B{age},B{claim})=2,AND({cell}=2,COUNTIF(B{amount},">0"),B{age}>=B{claim}),FALSE),'
+                            f'"Enter 1 on Plan Inputs row {basis_shown}, and on row {amount_shown} the yearly amount paid now, '
+                            f'or the amount at the claim age if nothing is paid yet. The claim age is reached by the opening year.","OK"),{message})')
                 if row in JOINT_ONLY:
                     expected = f'IF(IF(ISTEXT(B137),EXACT(B137,"Joint"),FALSE),{expected},"OK")'
             else:

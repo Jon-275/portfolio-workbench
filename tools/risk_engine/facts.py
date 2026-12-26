@@ -626,7 +626,7 @@ def _claim_factor(inputs: PlanInputs, birth_year: int, claim_age: int) -> float:
 def _quote(inputs: PlanInputs, benefit: Benefit, opening_age: int, claim_age: int) -> BenefitQuote:
     """Return one person's benefit as entered, with its claim factor. An amount needs its basis, and nothing is assumed for a blank.
 
-    An amount at full retirement age is refused once the benefit is in payment: what is paid then is known, and the plan needs it.
+    An amount at full retirement age is refused when the claim age is reached by the opening year, paid or not.
     So a birth year that needs a factor is never before 1957, the first of the table.
     """
     amount, blank = _number(inputs, benefit.amount), inputs.values.get(benefit.basis) is None
@@ -637,8 +637,8 @@ def _quote(inputs: PlanInputs, benefit: Benefit, opening_age: int, claim_age: in
     if not amount or basis == AT_CLAIM_AGE:
         return BenefitQuote(amount, AT_CLAIM_AGE, 0)
     if opening_age >= claim_age:
-        raise ValueError(f'Inputs row {benefit.basis} needs 1: the benefit in row {benefit.amount} has started, so enter the yearly '
-                         'amount now paid.')
+        raise ValueError(f'Inputs row {benefit.basis} needs 1, and row {benefit.amount} the yearly amount paid now, or the '
+                         'amount at the claim age if nothing is paid yet: the claim age is reached by the opening year.')
     return BenefitQuote(amount, AT_FULL_RETIREMENT_AGE, _claim_factor(inputs, _opening_year(inputs) - opening_age, claim_age))
 
 

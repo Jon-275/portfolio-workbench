@@ -3,7 +3,7 @@
 The rule: a person states which age their amount is for (rows 148 and 149). An amount at the claim age is paid as it is entered.
 One at full retirement age is multiplied by the claim factor of their birth year and claim age, once, before the price index. In a
 survivor year each amount has its own factor before the share. An amount without its basis is refused, and so is an amount at full
-retirement age for a benefit that has started by the opening year: what is paid then is known. Nothing is assumed for a blank.
+retirement age when the claim age is reached by the opening year. Nothing is assumed for a blank.
 
 ``Rule`` holds that in the Python engine against ``reference/social_security.py`` and the hand figures ``h13.*`` of
 ``reference/worked_cases.json``. ``Entries`` holds what is refused and by which cell. ``Written`` holds the reader of a saved
@@ -55,18 +55,22 @@ BASIS, THEIR_BASIS = 148, 149
 AT_CLAIM, AT_FULL = 1, 2
 CLAIMS = range(62, 71)
 # What each entry is refused with, typed by hand: rows 21, 23, 25 and 26 of Plan Inputs are the ones a person sees.
-MEANS = '1 means the amount at the claim age, 2 the amount at full retirement age'
-STATUS = {BASIS: f'Enter 1 or 2 on Plan Inputs row 25, or leave it blank if there is no benefit. {MEANS}.',
-          THEIR_BASIS: f'Enter 1 or 2 on Plan Inputs row 26, or leave it blank if there is no benefit. {MEANS}.'}
-STARTED = {BASIS: 'Enter 1 on Plan Inputs row 25, and the yearly amount now paid on row 21. This benefit has started.',
-           THEIR_BASIS: 'Enter 1 on Plan Inputs row 26, and the yearly amount now paid on row 23. This benefit has started.'}
+STATUS = {BASIS: 'Enter 1 or 2 on Plan Inputs row 25, or leave it blank if there is no benefit.',
+          THEIR_BASIS: 'Enter 1 or 2 on Plan Inputs row 26, or leave it blank if there is no benefit.'}
+STARTED = {
+    BASIS: 'Enter 1 on Plan Inputs row 25, and on row 21 the yearly amount paid now, or the amount at the claim age if nothing is paid '
+           'yet. The claim age is reached by the opening year.',
+    THEIR_BASIS: 'Enter 1 on Plan Inputs row 26, and on row 23 the yearly amount paid now, or the amount at the claim age if nothing is '
+                 'paid yet. The claim age is reached by the opening year.'}
 CELL = {BASIS: 'Plan Inputs!D25', THEIR_BASIS: 'Plan Inputs!D26'}
 ENGINE_SAYS = {
     BASIS: 'Inputs row 148 needs 1 or 2, for a benefit in row 44 at the claim age or at full retirement age.',
     THEIR_BASIS: 'Inputs row 149 needs 1 or 2, for a benefit in row 146 at the claim age or at full retirement age.'}
 ENGINE_STARTED = {
-    BASIS: 'Inputs row 148 needs 1: the benefit in row 44 has started, so enter the yearly amount now paid.',
-    THEIR_BASIS: 'Inputs row 149 needs 1: the benefit in row 146 has started, so enter the yearly amount now paid.'}
+    BASIS: 'Inputs row 148 needs 1, and row 44 the yearly amount paid now, or the amount at the claim age if nothing is paid yet: '
+           'the claim age is reached by the opening year.',
+    THEIR_BASIS: 'Inputs row 149 needs 1, and row 146 the yearly amount paid now, or the amount at the claim age if nothing is paid '
+                 'yet: the claim age is reached by the opening year.'}
 FACTORS = ('The claim factors in Tax_Tables!B476:B484 must be numbers above 0, and the full retirement ages in Tax_Tables!B485:B488 '
            'at most 12 months below the last of them.')
 BLANK: tuple[Any, ...] = (None, '')
@@ -145,7 +149,7 @@ class Rule(unittest.TestCase):
                                  float(Fraction(HAND[f'h13.born_{birth}_claim_70'])))
 
     def test_every_birth_year_and_claim_age(self) -> None:
-        """Every opening age and claim age either has a factor, the reference's, or has started. No birth before 1957 needs one."""
+        """Every opening age and claim age either has a factor, the reference's, or is refused. No birth before 1957 needs one."""
         earliest = []
         for year in (2026, 2027, 2031):
             for age in range(40, 90):
@@ -225,9 +229,12 @@ class Rule(unittest.TestCase):
                     self.assertEqual(h11.refusal(couple(amounts=(0, amount), bases=(None, value))), 'Inputs row 149 needs a number.')
 
     def test_in_payment_refused(self) -> None:
-        """An amount at full retirement age is refused once the benefit has started, from the claim age itself on. Basis 1 is not."""
+        """An amount at full retirement age is refused from the claim age itself on. Basis 1 is not.
+
+        The last two may have nothing paid yet: born 1953 and told to enter 70, and born 1960 with a claim later in 2026.
+        """
         self.assertEqual(HAND['h13.basis_2_in_payment'], 'refused')
-        for age, claim in ((62, 62), (66, 62), (70, 70), (80, 70)):
+        for age, claim in ((62, 62), (66, 62), (70, 70), (80, 70), (73, 70), (66, 66)):
             with self.subTest(age=age, claim=claim):
                 self.assertEqual(h11.refusal(single(age, claim, r53=age + 5)), ENGINE_STARTED[BASIS])
                 self.assertEqual(h11.refusal(couple((56, age), (62, claim), bases=(2, 2))), ENGINE_STARTED[THEIR_BASIS])
@@ -303,10 +310,13 @@ def entry_cases() -> list[tuple[dict[int, Any], str]]:
         none = {**state, AMOUNTS[row]: 0}
         found += [({**none, row: value}, f'{CELL[row]}: {STATUS[row]}') for value in WRONG]
         found += [({**none, row: value}, '') for value in (*BLANK, AT_CLAIM, AT_FULL)]
-        # Both people of these plans are 66 in 2026: a claim at 66 has started, and one at 67 has not.
+        # Both people of these plans are born in 1960, so they are 66 in 2026. A claim at 66 is reached, paid yet or not. One at 67 is not.
         claim = {BASIS: CLAIM, THEIR_BASIS: THEIR_CLAIM}[row]
         found += [({**state, claim: age, row: AT_FULL}, f'{CELL[row]}: {STARTED[row]}') for age in (62, 66)]
         found += [({**state, claim: 62, row: AT_CLAIM}, ''), ({**none, claim: 62, row: AT_FULL}, '')]
+    # Born in 1953 and not claimed yet: the claim age row asks for 70.
+    found += [({**h5b.PERSON, 8: 1953, CLAIM: 70, BASIS: AT_FULL}, f'{CELL[BASIS]}: {STARTED[BASIS]}'),
+              ({**h5b.PAIR, THEIRS: 9_000, 9: 1953, THEIR_CLAIM: 70, THEIR_BASIS: AT_FULL}, f'{CELL[THEIR_BASIS]}: {STARTED[THEIR_BASIS]}')]
     # A Single plan looks at no spouse row, whatever it holds.
     found += [({**h5b.PERSON, THEIRS: 9_000, THEIR_CLAIM: 62, THEIR_BASIS: value}, '') for value in (*BLANK, *WRONG, AT_FULL)]
     # The rows are looked at in their order: the primary's first, and the amount and claim age of the spouse before their basis.
@@ -371,7 +381,7 @@ class Entries(unittest.TestCase):
                     self.assertIn(f'"{text}"', build[f'I{row}'][''])
                     self.assertLessEqual(len(text), 255)
                 staged = next(item for item in input_order.STAGED if item.row == row)
-                self.assertEqual(input_validation.staged_rule(staged, 'D25')[5], f'Enter 1 or 2, or leave it blank if there is no benefit. {MEANS}.')
+                self.assertEqual(input_validation.staged_rule(staged, 'D25')[5], 'Enter 1 or 2, or leave it blank if there is no benefit.')
 
     def test_the_rows_say_what_to_enter(self) -> None:
         """The notes ask for the amount before the next January increase and for its age, and no row says that it is not used."""
@@ -480,7 +490,7 @@ class InCalc(written_rows.LedgerInCalc):
                 self.compare(name, h5b.changed(held, {**c1.STAGED_ENTRIES, **joint}), (None,))
 
     def test_the_engine_refuses_what_python_refuses(self) -> None:
-        """VBA stops on a missing or wrong basis, a benefit that has started and a figure it cannot use, in Python's words, and writes no ledger."""
+        """VBA stops on a missing or wrong basis, a claim age that is reached and a figure it cannot use, in Python's words, and writes no ledger."""
         right = couple()
         base = opening.run_household('h13-refused', right)
         wrong_law = replace(right, sources=MappingProxyType({**right.sources, 'B484': 0.0}))

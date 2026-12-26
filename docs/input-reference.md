@@ -54,7 +54,7 @@ Enter one yearly amount for each person, before tax and in opening-year prices, 
 
 - **Joint:** enter the spouse's own benefit in **Spouse Social Security benefit in opening-year dollars**. If the spouse has none, enter **0** there and any age from 62 to 70. Both rows need a number.
 - **Single:** the plan does not read the spouse rows.
-- **From an earlier version:** earlier workbooks had one amount for the household. If yours held both people's benefits, split it: your part in your row and the spouse's part in the spouse's row. Until you do, the whole amount starts at your claim age.
+- **From an earlier version:** earlier workbooks had one amount for the household. If yours held both people's benefits, split it: your part in your row and the spouse's part in the spouse's row. Until you do, the whole amount starts at your claim age. Enter **1** in the basis row of each part that is the amount at the claim age.
 
 The amount after a first death is a share of both benefits together. The share also counts a spouse's benefit that they had not claimed yet. If the first death comes before your claim age, no benefit is paid until you reach it, even if your spouse was already paid. **Summary** then says when benefits stop and when they start again. See [Social Security for two people](model-methods.md#social-security-for-two-people).
 
@@ -66,7 +66,7 @@ A Social Security statement gives an amount for each claim age. Say in **Social 
 | --- | --- |
 | The amount at your claim age | **1**. The plan uses it as it is. |
 | The amount at your [full retirement age](glossary.md#fra) | **2**. The plan lowers it for an earlier claim and raises it for a later one. |
-| Benefits have started | **1**, with the yearly amount paid now. The plan does not accept **2** for a benefit that has started by the opening year. |
+| You reach your claim age by the opening year | **1**, with the yearly amount paid now, or the amount at your claim age if nothing is paid yet. The plan does not accept **2** here. |
 | No benefit | Leave the row blank, with **0** as the amount. **1** and **2** are also accepted. |
 
 With an amount and a blank here the plan has no result, and the message at the top of **Plan Inputs** names the row. The plan never assumes which age an amount is for. A new workbook starts with **1** in your row, for the example's own benefit. Check it when you enter yours. [How the amount changes with the claim age](model-methods.md#social-security-for-two-people).
