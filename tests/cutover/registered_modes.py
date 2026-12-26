@@ -20,7 +20,12 @@ import parity_fields as fields
 # And with cp4-l1b: three suites read 12 more input rows of each plan, and the reader has two more probes.
 # And with cp4-l2b: the reader has one more probe.
 # And with cp5-h7-a: one more probe, 12 more refusals of the facts, and the source figures in what each plan reads.
-REGISTRY = '6e7dce80707e5766f3b2e20f41d26d742362f82da94b45468d66419cf8372157'
+# And with cp5-h1-3: 8 more refusals of the facts, and one more probe.
+# And with cp5-h1-4: 11 more refusals of the facts, and the two exempt amounts of each year.
+# And with cp5-h1-5: one more constructed year in the nightly quote.
+# And with cp5-m1: the senior deduction's two places in every quote, in the quote and conversion counts, and
+# the ledger suite counted again: it still had the values of the tree before CP5.
+REGISTRY = 'f9fc492eebe66b3ca01610989df78d8df2b6d02705d1b7a2ddcac33863734ae3'
 KERNEL = ('test_the_kernel_base_plan_equals_python',
           'test_the_kernel_every_year_posts_one_transaction_and_balances_close',
           'test_the_kernel_a_path_that_cannot_post_returns_needs_review')
@@ -36,7 +41,7 @@ def _kernel(root: Path) -> dict[str, Any]:
     expected = {
         KERNEL[0]: "self.checked_base('base')",
         KERNEL[1]: "counts = self.checked_base('audit')",
-        KERNEL[2]: 'self.assertEqual(compared, 5266)',
+        KERNEL[2]: 'self.assertEqual(compared, 5505)',
         LEGACY: "self.assertEqual(outcome.detail, 'Error 20702: Parity mode paths is not built yet.')",
     }
     if owner.decorator_list or nightly.LEDGER_TESTS != KERNEL:

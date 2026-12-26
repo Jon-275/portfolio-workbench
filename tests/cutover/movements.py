@@ -44,12 +44,12 @@ REVIEW = {
 # Task cp5-h7-a added one file of seven entries, cp5-h7-a.json, and two lines of the README beside it, and edited the
 # three files of SOURCES. Task cp5-c1 added one of eight entries, cp5-c1.json, renamed it in the README and edited
 # precision_moves.py. Task cp5-h5a did the same with one of five entries, cp5-h5a.json. Task cp5-h4-1 added
-# cp5-h4-1.json and named it in the README. Task cp5-h1-1 edited precision_moves.py. Task cp5-m1
-# added cp5-m1.json with 13 audit checks and named it in the README. The E5
-# review (REVIEW) is of the 20 files before them: verify_review accepts it on that tree only.
-LEAVES = 1_443_513
-RAW = 'f10a18ce29339fe5d1b714068ee5164c2e06e5e2608968c9fef6fe16ad1b89c6'
-TYPED = '8c465577e871160b2f426cce47d9bc16c22cce7622d0d5fc9aa88d28d009237f'
+# cp5-h4-1.json and named it in the README, and cp5-h4-5 did the same with cp5-h4-5.json. Task cp5-h1-1 edited
+# precision_moves.py. Task cp5-m1 added cp5-m1.json with 13 audit checks and named it in the README.
+# The E5 review (REVIEW) is of the 20 files before them: verify_review accepts it on that tree only.
+LEAVES = 1_443_519
+RAW = 'd2199d61994a1423684802626315da7b5b0f71a353ea54b014b6eedb6e63050a'
+TYPED = '778d53e35c76cab831c2f4c0b840f61a775678b905c7663bd15025d0ed0adc43'
 FROZEN = 'd5c05544839f92499f7bb124a4f7dca79782148f5baefa5e98708c3e669c51db'
 M2_ROWS = '7bab58c504c954081d5718358e45d1812ddaeefb9e83f7f6b7c05214276b3c3b'
 
@@ -180,9 +180,9 @@ def snapshot(root: Path, name: str) -> dict:
 
 def check_pins(raw: dict, frozen: dict, commitments: dict) -> None:
     """Reject an altered membership, original source or typed entry, even at the same counts."""
-    require(len(raw) == 25 and fingerprint(raw) == RAW, 'Movement file inventory')
+    require(len(raw) == 26 and fingerprint(raw) == RAW, 'Movement file inventory')
     require(fingerprint(frozen) == FROZEN, 'Frozen manifests')
-    require(len(commitments) == 26 and sum(row['leaves'] for row in commitments.values()) == LEAVES
+    require(len(commitments) == 27 and sum(row['leaves'] for row in commitments.values()) == LEAVES
             and fingerprint(commitments) == TYPED, 'Typed movement entries')
 
 

@@ -15,8 +15,8 @@ those figures again (329 in `or-joint`, 337 in `or-single`), from the values aft
 the values after OR-2; the other 84 keep OR-1's values, and no other figure moves.
 `cp5-h7-a.json` names three audit checks and no figure: from this unit on, the policy movement chain
 (`tests/golden/policy_moves/`) lists each figure that moves. `cp5-c1.json` names four more
-in the same way, `cp5-h5a.json` one, `cp5-h4-1.json` two and `cp5-m1.json` thirteen. `audit-close.json` names the rest, which moved
-with those units and have a correct value since the audit closed.
+in the same way, `cp5-h5a.json` one, `cp5-h4-1.json` and `cp5-h4-5.json` two each, and `cp5-m1.json` thirteen.
+`audit-close.json` names the rest, which moved with those units and have a correct value since the audit closed.
 
 ## Format
 

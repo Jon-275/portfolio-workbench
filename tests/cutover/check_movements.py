@@ -113,7 +113,7 @@ class MovementChecks(unittest.TestCase):
                 m.snapshot(root, folder.name)
 
     def test_miniature_manifest(self) -> None:
-        """Use all 23 paths at tiny scale and require the typed evidence even on accepted raw bytes."""
+        """Use all 25 paths at tiny scale and require the typed evidence even on accepted raw bytes."""
         with TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             files = {}
@@ -132,7 +132,7 @@ class MovementChecks(unittest.TestCase):
                 return files[name]
 
             write(m.BOOK + '/README.md', 'description')
-            for i in range(9):
+            for i in range(10):
                 write(f'{m.BOOK}/{i}.json', {'counts': {'example': 1}})
             stages = {}
             for i, stage in enumerate(m.STAGES):

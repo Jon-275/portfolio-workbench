@@ -702,6 +702,7 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h4_2.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h4_3.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h4_4.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_policy_h4_5.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h1_1.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h1_2.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h1_3.py'",
@@ -1834,8 +1835,8 @@ CP5_H7_A = TaskCount('cp5-h7-a', added=39, gone=39, modules=('test_policy_h7_a',
          'test_python_baseline.MovementTests.test_with_the_v170_arithmetic_put_back_every_number_is_bit_identical_to_v170')),
 ))
 CP5_H7_B = TaskCount('cp5-h7-b', added=17, modules=('test_policy_h7_b',))
-CP5_C1 = TaskCount('cp5-c1', added=22, modules=('test_policy_c1',))
-CP5_H5A = TaskCount('cp5-h5a', added=24, gone=2, modules=('test_policy_h5a',), retired=(
+CP5_C1 = TaskCount('cp5-c1', added=31, modules=('test_policy_c1',))
+CP5_H5A = TaskCount('cp5-h5a', added=25, gone=2, modules=('test_policy_h5a',), retired=(
     RetiredTests(
         'They held the copy of the v1.7.0 surcharge formula in the written view. The view now takes the tier and the amounts '
         'from the rule the year ran on, and the copy is deleted with its rounding.',
@@ -1844,13 +1845,14 @@ CP5_H5A = TaskCount('cp5-h5a', added=24, gone=2, modules=('test_policy_h5a',), r
         _tests('test_engine_written_view.FormulaBranchTests', 'round_is_half_away_from_zero',
                'irmaa_tier_is_strictly_above_each_bound')),
 ))
-CP5_H5B = TaskCount('cp5-h5b', added=29, modules=('test_policy_h5b',), tests=(
+CP5_H5B = TaskCount('cp5-h5b', added=32, modules=('test_policy_h5b',), tests=(
     'test_audit_cases.Record.test_the_refused_cases_are_those_this_release_refuses',
     'test_audit_cases.Schema.test_a_refusal_names_its_unit_its_words_and_whole_returns_of_0'))
-CP5_H4_1 = TaskCount('cp5-h4-1', added=22, modules=('test_policy_h4_1',))
-CP5_H4_2 = TaskCount('cp5-h4-2', added=20, modules=('test_policy_h4_2',))
-CP5_H4_3 = TaskCount('cp5-h4-3', added=23, modules=('test_policy_h4_3',))
-CP5_H4_4 = TaskCount('cp5-h4-4', added=33, modules=('test_policy_h4_4',))
+CP5_H4_1 = TaskCount('cp5-h4-1', added=28, modules=('test_policy_h4_1',))
+CP5_H4_2 = TaskCount('cp5-h4-2', added=22, modules=('test_policy_h4_2',))
+CP5_H4_3 = TaskCount('cp5-h4-3', added=26, modules=('test_policy_h4_3',))
+CP5_H4_4 = TaskCount('cp5-h4-4', added=34, modules=('test_policy_h4_4',))
+CP5_H4_5 = TaskCount('cp5-h4-5', added=41, modules=('test_policy_h4_5',))
 CP5_H1_1 = TaskCount('cp5-h1-1', added=25, modules=('test_policy_h1_1',), tests=(
     'test_audit_cases.Schema.test_a_refused_claim_age_has_its_words_and_no_twin',))
 CP5_H1_2 = TaskCount('cp5-h1-2', added=45, gone=1, modules=('test_policy_h1_2', 'test_social_security'), retired=(
@@ -1861,7 +1863,7 @@ CP5_H1_2 = TaskCount('cp5-h1-2', added=45, gone=1, modules=('test_policy_h1_2', 
         ('test_policy_h1_1.Rule.test_no_rule_uses_the_spouse_age_yet',)),
 ))
 CP5_H1_3 = TaskCount('cp5-h1-3', added=36, modules=('test_policy_h1_3',))
-CP5_H1_4 = TaskCount('cp5-h1-4', added=45, modules=('test_policy_h1_4',))
+CP5_H1_4 = TaskCount('cp5-h1-4', added=46, modules=('test_policy_h1_4',))
 CP5_H1_5 = TaskCount('cp5-h1-5', added=23, modules=('test_policy_h1_5',), tests=(
     'test_social_security.Rule.test_h1_5_split',
     'test_engine_quote_parity.MissouriOffline.test_the_vba_quote_is_pythons_on_the_constructed_missouri_years',
@@ -1869,10 +1871,11 @@ CP5_H1_5 = TaskCount('cp5-h1-5', added=23, modules=('test_policy_h1_5',), tests=
 
 # The deduction for people aged 65 or over inside the quote. The next record puts it in the plans.
 CP5_M1_QUOTE = TaskCount('cp5-m1-quote', added=25, modules=('test_risk_senior_deduction',))
-CP5_M1 = TaskCount('cp5-m1', added=56, gone=3, modules=('test_policy_m1', 'test_m1_end_state', 'test_combined_households'), tests=(
+CP5_M1 = TaskCount('cp5-m1', added=58, gone=3, modules=('test_policy_m1', 'test_m1_end_state', 'test_combined_households'), tests=(
     'test_risk_missouri_editable_tax.MissouriPlanTaxTests.test_the_senior_deduction_comes_from_the_year_once',
     'test_audit_cases.Record.test_the_oregon_draws_and_taxes_are_those_with_the_senior_deduction',
-    'test_audit_record_figures.QuotedDraws.test_the_figures_after_the_senior_deduction_fix'), retired=(
+    'test_audit_record_figures.QuotedDraws.test_the_figures_after_the_senior_deduction_fix',
+    'test_audit_record_figures.QuotedDraws.test_control_smaller_covers_every_year'), retired=(
     RetiredTests(
         'It held the private copy of the deduction in the Missouri quote, which no plan used. The copy is deleted, so the deduction cannot '
         'be counted twice. One assertion of test_rejects_incomplete_or_stale_facts went with the copy that the owner handoff kept.',
@@ -1915,7 +1918,7 @@ AUDIT_CLOSE = TaskCount('audit-close', added=17, gone=12, modules=('test_audit_c
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
-                                       CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4,
+                                       CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5,
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE)
 
 

@@ -34,7 +34,7 @@
  },
  "raised": {
   "tests/golden/expected_moves/audit-close.json": {
-   "count": 22,
+   "count": 20,
    "reason": "New in v1.8.0 (task audit-close). The record names the audit checks that moved with earlier units and are now fixed by their v1.7.0 cells, as the audit cases do. The Summary cells are no ledger coordinates."
   },
   "tests/golden/expected_moves/cp5-m1.json": {
@@ -44,6 +44,10 @@
   "tests/golden/expected_moves/cp5-h4-1.json": {
    "count": 2,
    "reason": "New in v1.8.0 (task cp5-h4-1). The record names the audit checks of cases age/excess and edge/pay that are now fixed by their v1.7.0 cells, as the audit cases do."
+  },
+  "tests/golden/expected_moves/cp5-h4-5.json": {
+   "count": 2,
+   "reason": "New in v1.8.0 (task cp5-h4-5). The record names the audit checks of cases age/excess and other/health that are now fixed by their v1.7.0 cells, as the audit cases do."
   },
   "tests/golden/expected_moves/cp5-c1.json": {
    "count": 3,

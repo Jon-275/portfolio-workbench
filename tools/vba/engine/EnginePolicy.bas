@@ -7,8 +7,9 @@ Private mPrepared As Boolean
 ' touches no sheet and no file.
 '
 ' EnginePolicy_LawCells ports facts.law_cells: each bracket table's rate steps (column D)
-' and the six annual Medicare surcharges (column E), computed from the literals beside
-' them and put in place in the plan's law cells. EnginePolicy_Build ports the federal part
+' and the six yearly sums of the older 2026 Medicare surcharge table (column E), computed from
+' the literals beside them and put in place in the plan's law cells. No rule reads those sums,
+' but a blank among their literals still stops the plan. EnginePolicy_Build ports the federal part
 ' of risk_engine.tax.TaxTables.for_year as tests/engine_fixture.federal_policy reads it:
 ' the indexed and literal scalars, the count of senior deductions, the floors of the
 ' ordinary and capital gains brackets and the six premium contribution bands. The state
@@ -40,6 +41,8 @@ Private Const SURCHARGE_STEP_ROW As Long = 465
 Private Const SURCHARGE_TIERS As Long = 5
 Private Const SURCHARGE_BASE_YEAR As Long = 2027
 Public Const SURCHARGE_TOTAL As Long = 16
+Private Const SURCHARGE_REFUSAL As String = _
+    "Medicare surcharge figures on Tax_Tables need rising floors, amounts of 0 or more, and minimum floors and a rounding above 0."
 
 ' The deduction for people aged 65 or over: the block's first row (the amount for one person, then the rate, the start of a
 ' Single and of a Joint return, and the first and the last tax year), and a year's places in the order of the policy row.
@@ -253,19 +256,31 @@ Public Sub EnginePolicy_SelectKansas(ByVal kansas As Long)
 End Sub
 
 ' Read the surcharge figures of 2027. A person in a tier pays its Part B and its Part D add-on in each of 12 months.
-' Rule: the Medicare surcharge has one table, that of 2027, and a missing figure is refused.
+' Rule: the Medicare surcharge has one table, that of 2027. A missing figure is refused, and so is a floor that is not above
+' 0 and the floor before it, an amount below 0, and a minimum floor or a rounding that is not above 0.
 ' Source: table:medicare_surcharge
 ' Python: risk_engine.facts:surcharge_law
 Private Sub ReadSurcharge()
     Dim j As Long
+    Dim before As Double
+    Dim partB As Double
+    Dim partD As Double
+    Dim usable As Boolean
     mStep = EnginePlan_Source(SURCHARGE_STEP_ROW, COLUMN_B)
-    If Not mStep > 0 Then Refuse "Tax_Tables!B465 needs a number above 0."
+    usable = mStep > 0
     For j = 1 To SURCHARGE_TIERS
         mFloor(j) = EnginePlan_Source(SURCHARGE_FLOOR_ROW + j - 1, COLUMN_C)
-        If j < SURCHARGE_TIERS Then mMinimum(j) = EnginePlan_Source(SURCHARGE_MINIMUM_ROW + j - 1, COLUMN_B)
-        mYearly(j) = (EnginePlan_Source(SURCHARGE_PART_B_ROW + j - 1, COLUMN_C) + _
-                      EnginePlan_Source(SURCHARGE_PART_D_ROW + j - 1, COLUMN_C)) * 12
+        partB = EnginePlan_Source(SURCHARGE_PART_B_ROW + j - 1, COLUMN_C)
+        partD = EnginePlan_Source(SURCHARGE_PART_D_ROW + j - 1, COLUMN_C)
+        If mFloor(j) <= before Or partB < 0 Or partD < 0 Then usable = False
+        If j < SURCHARGE_TIERS Then
+            mMinimum(j) = EnginePlan_Source(SURCHARGE_MINIMUM_ROW + j - 1, COLUMN_B)
+            If mMinimum(j) <= 0 Then usable = False
+        End If
+        mYearly(j) = (partB + partD) * 12
+        before = mFloor(j)
     Next j
+    If Not usable Then Refuse SURCHARGE_REFUSAL
 End Sub
 
 ' Rule: a floor is rounded to the cent and then to the nearest thousand, a half up both times.

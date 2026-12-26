@@ -497,17 +497,23 @@
    "case": "claim-age",
    "reason": "Plan Inputs!D22 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
-  "scenario:staged_entries:_invalid:formula error or expected a literal value": {
+  "scenario:_accepted:_invalid:formula error or expected a literal value": {
    "count": 1,
    "mapping": "vba",
    "case": "staged-formula",
    "reason": "Plan Inputs!D37 holds a formula; VBA names the cell"
   },
-  "scenario:staged_entries:_invalid:{}": {
+  "scenario:_accepted:_invalid:{}": {
    "count": 1,
    "mapping": "invalid",
    "case": "staged",
    "reason": "Plan Inputs!D37 triggers Inputs!B154, B70 = 0 and Engine_State!B2 invalid"
+  },
+  "scenario:_check_started:_invalid:{}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "claim-age-reached",
+   "reason": "Plan Inputs!D25 triggers Inputs!B154, B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:source_entries:_invalid:expected a number": {
    "count": 1,

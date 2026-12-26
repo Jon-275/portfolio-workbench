@@ -63,6 +63,14 @@ with patch('subprocess.Popen', side_effect=AssertionError('offline')):
                 path.write_text(''.join(f'proof {probe.name}\n' for probe in groups.probes(str(i))))
                 paths.append(path)
             replay.reader_order(root)
+            for i, path in enumerate(paths):
+                whole = path.read_text()
+                lines = whole.splitlines(keepends=True)
+                for lost in ([*lines[:-1]], [*lines[1:]], []):
+                    path.write_text(''.join(lost))
+                    with self.subTest(group=i, left=len(lost)), self.assertRaisesRegex(ValueError, f'group {i}'):
+                        replay.reader_order(root)
+                path.write_text(whole)
             first, second = [p.read_text().splitlines(keepends=True) for p in paths[:2]]
             first[-1], second[-1] = second[-1], first[-1]
             for path, lines in zip(paths[:2], (first, second), strict=True):

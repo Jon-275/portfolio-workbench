@@ -1,4 +1,5 @@
 """Independent one-year targeting cases, layered on the Phase 1 flat-tax fixture."""
+from fixtures import RETURNS
 
 
 def result(cell, value):
@@ -57,7 +58,7 @@ CASES = [
         result('C31', 'Cash shortfall'), blank('D24'), blank('D25'),
     )),
     case('targeting_required_distribution_not_convertible', {
-        'D8': 74, 'D9': 72, 'D10': 75, 'D53': 75, 'D26': 24600, 'D25': 50000, 'D51': 50000,
+        'D8': 74, 'D9': 72, 'D10': 75, 'D53': 75, 'D26': 24600, 'D25': 50000, 'D51': 50000, **RETURNS,
     }, request=24600, checks=(
         result('B11', 1000), result('B34', 23600), result('C24', 23600), result('C25', 4920),
         result('C29', 4920), result('C31', 'Request not fully funded'), detail('A55', 23600),
