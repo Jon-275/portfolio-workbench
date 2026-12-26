@@ -345,26 +345,25 @@ class InCalc(TestCase):
         import engine_parity as parity
         import engine_state_calc as calc
         from input_order import ENTRIES
-        from openpyxl.utils.cell import coordinate_to_tuple
 
-        def entry(address: str, token: str) -> str:
+        def entry(address: str, value: float) -> str:
             """Write a command that types into the visible cell of an entry."""
-            row, column = coordinate_to_tuple(ENTRIES[address])
-            return f'plan {column} {row} {token}'
+            # A command has no space in a sheet's name. The driver below puts it back.
+            return calc.command(('set', 'Plan_Inputs', ENTRIES[address], value))
 
-        def number(value: float) -> str:
-            """Write a number for the driver."""
-            return calc.command(('set', 'Inputs', 'A1', value)).split(' ', 4)[4]
-
-        script = ['shown', entry('D25', number(300001.0)), 'shown', entry('D104', number(127.0)), entry('D101', number(1.0)), 'shown', 'run 0 0', 'shown',
-                  entry('D101', number(0.0)), entry('D104', number(65.0)), entry('D25', number(1000000000001.0)), 'run 0 0', 'shown',
-                  entry('D25', number(300001.0)), 'run 0 0', 'shown', 'say S4', 'say S12f']
-        driver = calc.DRIVER.read_text('ascii').replace('        Case "save"', '''        Case "shown"
+        script = ['shown', entry('D25', 300001.0), 'shown', entry('D104', 127.0), entry('D101', 1.0), 'shown', 'run 0 0', 'shown',
+                  entry('D101', 0.0), entry('D104', 65.0), entry('D25', 1000000000001.0), 'run 0 0', 'shown',
+                  entry('D25', 300001.0), 'run 0 0', 'shown', 'say S4', 'say S12f']
+        driver = calc.DRIVER.read_text('ascii').replace('    Select Case words(0)', '''    If UBound(words) > 0 Then
+        If words(1) = "Plan_Inputs" Then words(1) = "Plan Inputs"
+    End If
+    Select Case words(0)
+        Case "shown"
             LogLine "state|" & mDocument.Sheets.getByName("Engine_State").getCellRangeByName("B3").getString() & "|" & _
                 mDocument.Sheets.getByName("Summary").getCellRangeByName("B4").getString() & "|" & Said(CallEngine("EngineRunner", "EngineRunner_LastOutcome", none))
         Case "say"
             LogLine "say|" & Said("failed|Calculation stopped. " & words(1))
-        Case "save"''', 1) + '''
+''', 1) + '''
 Private Function Said(ByVal outcome As String) As String
     Dim one(0 To 0) As Variant
     one(0) = Mid(outcome, InStr(outcome, "|") + 1)
