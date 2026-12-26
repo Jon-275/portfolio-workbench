@@ -47,7 +47,9 @@ Private mPath As Long
 Private mFile As Integer
 
 ' Write every value of one path of the plan now loaded to an open file.
-' Python: engine_fixture.expected_facts, one path.
+' In Python: engine_fixture.expected_facts, one path.
+' Rule: each value is keyed by path, year and field, as the expected file is.
+' Source: record:facts-results-k-3
 Private Sub WritePath(ByVal f As Integer, ByVal pathIndex As Long)
     Dim k As Long
     Dim place As Long
@@ -83,7 +85,9 @@ Private Sub WritePath(ByVal f As Integer, ByVal pathIndex As Long)
 End Sub
 
 ' Compute and write the facts of one household folder.
-' Python: engine_fixture.export_facts_household, which writes the expected file.
+' In Python: engine_fixture.export_facts_household, which writes the expected file.
+' Rule: the facts are built from the household's own input blocks.
+' Source: record:facts-results-k-3
 Private Sub RunHousehold(ByVal folderName As String)
     mHousehold = folderName
     mPath = -1
@@ -98,7 +102,9 @@ Private Sub RunHousehold(ByVal folderName As String)
 End Sub
 
 ' Run one household; on a run-time error name it in errors.txt, delete its actual file and
-' return False. Python: engine_facts_mac.read_errors reads errors.txt.
+' return False. In Python: engine_facts_mac.read_errors reads errors.txt.
+' Rule: an error in one household is reported by name.
+' Source: record:facts-results-k-3
 Private Function TryHousehold(ByVal folderName As String, ByVal householdName As String) As Boolean
     Dim message As String
     Dim f As Integer
@@ -123,7 +129,9 @@ Cleanup:
 End Function
 
 ' Mode facts: every listed household, in list order. Returns how many stopped with an error.
-' Python: engine_parity.compare_facts, which reads the same households.txt.
+' In Python: engine_parity.compare_facts, which reads the same households.txt.
+' Rule: the facts of every household of the fixture are compared.
+' Source: record:facts-results-k-3
 Private Function RunFacts(ByVal folderName As String) As Long
     Dim f As Integer
     Dim listed() As String
@@ -147,7 +155,9 @@ End Function
 
 ' The double with these top 32 bits and a zero low half, through a scratch file of its own
 ' that it deletes: no arithmetic makes it, so infinity and NaN arrive as they are.
-' Python: engine_fixture.RefusalCase.line writes the bits.
+' In Python: engine_fixture.RefusalCase.line writes the bits.
+' Rule: a refusal case puts one number into one file of blocks, and that may be a NaN.
+' Source: record:facts-results-k-3
 Private Function FromBits(ByVal folderName As String, ByVal highWord As Long) As Double
     Dim f As Integer
     Dim lowBits As Long
@@ -165,7 +175,9 @@ End Function
 ' One refusal case: the facts' answer to one file of blocks with one number put into it.
 ' No file is open when the plan is loaded or the facts are built, so a refusal leaves none
 ' open; the codec's scratch file stays open for the run.
-' Python: engine_fixture.refusal_answer.
+' Rule: both engines must refuse the same cases.
+' Source: record:facts-results-k-3
+' Python: engine_fixture:refusal_answer
 Private Function Tried(ByVal folderName As String, ByVal fileName As String, ByVal onSamples As Boolean, _
                        ByVal blockIndex As Long, ByVal r As Long, ByVal highWord As Long) As String
     Dim x As Double
@@ -185,7 +197,9 @@ Refused:
 End Function
 
 ' How many refusal cases the manifest counts; none when it has no such line.
-' Python: the count engine_fixture.export_facts writes.
+' In Python: the count engine_fixture.export_facts writes.
+' Rule: the refusal cases ride in the fixture, and all of them must be answered.
+' Source: record:facts-results-k-3
 Private Function RefusalTotal(ByVal folderName As String) As Long
     Dim lines() As String
     Dim total As Long
@@ -198,7 +212,9 @@ Private Function RefusalTotal(ByVal folderName As String) As Long
 End Function
 
 ' The refusal cases of the refusals folder, each answered into actual.txt.
-' Python: engine_fixture.export_refusals wrote the cases; compare_refusals reads the answers.
+' In Python: engine_fixture.export_refusals wrote the cases; compare_refusals reads the answers.
+' Rule: the harness answers the refusal cases after the households.
+' Source: record:facts-results-k-3
 Private Sub RunRefusals(ByVal folderName As String, ByVal expected As Long)
     Dim lines() As String
     Dim tokens() As String
@@ -224,6 +240,8 @@ Private Sub RunRefusals(ByVal folderName As String, ByVal expected As Long)
 End Sub
 
 ' Run the facts mode in the given folder. Always leaves done.txt; error.txt names a failure.
+' Rule: an entry point traps its errors, writes a result file and a done file, and shows no dialog.
+' Source: record:vba-port-rules
 Public Sub ParityFacts_RunIn(ByVal folderName As String)
     Dim message As String
     Dim modeName As String
@@ -259,7 +277,9 @@ Cleanup:
 End Sub
 
 ' Headless entry point: the folder comes from the environment.
-' Python: engine_parity.run_facts starts it.
+' In Python: engine_parity.run_facts starts it.
+' Rule: the harness installs the modules in a throwaway profile and starts them by a macro URL.
+' Source: record:how-it-runs
 Public Sub ParityFacts_Run()
     ParityFacts_RunIn Environ("ENGINE_PARITY_DIR")
 End Sub

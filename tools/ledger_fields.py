@@ -419,7 +419,8 @@ def emit_vba(fields: Sequence[Field], tables: Mapping[str, Sequence[str]] | None
         lines.append(f'Public Const {constant(name)}_CODE_BASE As Long = {bases.get(name, 1)}')
     starts = dict(zip(SHEETS[1:], ('FLOW_AT + ', 'CARE_AT + ', 'ROTH_AT + ', 'CHECKS_AT + '), strict=False))
     later = staged(path)
-    lines += ['', "' Rule: no rule writes a staged field yet, so its cell of a release sheet is blank, never zero.",
+    lines += ['', "' Mark every staged field of a row as blank.",
+              "' Rule: no rule writes a staged field yet, so its cell of a release sheet is blank, never zero.",
               "' Source: record:the-year-opening-in-vba", "' Python: risk_engine.ledger_view:_zeros",
               'Public Sub EngineLedgerFields_BlankStaged(ByVal r As Long, ByRef kinds() As Long)']
     lines += [f'    kinds(r, {starts.get(field.sheet, "")}{constant(field.name)}) = ENGINE_CELL_BLANK'

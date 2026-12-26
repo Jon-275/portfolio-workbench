@@ -11,7 +11,10 @@ def render() -> str:
     """Use one independent mapping across all reported and optional opening codes."""
     from test_written_rows import LABELS
 
-    lines = [START, 'Private Function ReportText(ByVal position As Long, ByVal value As Double) As String',
+    lines = [START, "' The text to show for a coded value in one report column.",
+             "' Rule: the kind selects an empty cell, a number or the text of a known code; other codes are refused.",
+             "' Source: record:written-rows-close-the-display-boundary",
+             'Private Function ReportText(ByVal position As Long, ByVal value As Double) As String',
              '    Dim labels() As String', '    Dim firstCode As Long', '    Dim i As Long',
              '    If value <> Fix(value) Then Refuse "Expected an integer report code."',
              '    firstCode = 1', '    Select Case position']
@@ -33,6 +36,8 @@ def render() -> str:
                   '    If i < 0 Or i > UBound(labels) Then Refuse "Unknown report code."',
                   '    ReportText = labels(i)', 'End Function', '',
                   "' Bind each report to the registry's exact sheet, output range and column order.",
+                  "' Rule: the seven registry sheets are written in order, each to its own range.",
+                  "' Source: record:written-rows-close-the-display-boundary",
                   'Private Sub ReportArea(ByVal k As Long, ByRef sheetLabel As String, ByRef expected As String, _',
                   '                       ByRef offset As Long, ByRef width As Long)', '    Select Case k'))
     offset = 0

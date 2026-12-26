@@ -333,11 +333,15 @@ Private mLocChJump(1 To 1024) As Boolean
 Private mLocChOwner(1 To 1024) As Long
 
 ' Stop with an internal fault: the facts vector does not fit the layout. Never a refusal of a request.
+' Rule: facts that do not fit the layout are a fault of the program, never a refusal of a year.
+' Source: record:run-states-and-invariants
 Private Sub Fault(ByVal reason As String)
     Err.Raise QUOTE_FAULT, "EngineQuote", reason
 End Sub
 
 ' Python's max(a, b): b only when it is larger, so a tie returns the first argument.
+' Rule: on a tie the first argument is kept, as Python's max does.
+' Source: record:vba-port-rules
 Public Function PyMax(ByVal a As Double, ByVal b As Double) As Double
     If b > a Then
         PyMax = b
@@ -347,6 +351,8 @@ Public Function PyMax(ByVal a As Double, ByVal b As Double) As Double
 End Function
 
 ' Python's min(a, b): b only when it is smaller, so a tie returns the first argument.
+' Rule: on a tie the first argument is kept, as Python's min does.
+' Source: record:vba-port-rules
 Public Function PyMin(ByVal a As Double, ByVal b As Double) As Double
     If b < a Then
         PyMin = b
@@ -356,6 +362,8 @@ Public Function PyMin(ByVal a As Double, ByVal b As Double) As Double
 End Function
 
 ' One fixed place of the year's facts.
+' Rule: a quote is priced from the year's facts alone, so nothing is read before they are loaded.
+' Source: record:engine-modules
 Public Function EngineQuote_Fact(ByVal place As Long) As Double
     If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_Fact = mF(place)
@@ -364,7 +372,6 @@ End Function
 ' One allocation fact of the loaded year, by its QA_ place: the takeover draws the load derived (AllocationFacts).
 ' Rule: the walk reads the year's account split, never computes its own (I7).
 ' Source: record:the-walk-in-vba
-' Python: risk_engine.allocation:allocation_facts
 Public Function EngineQuote_Allocation(ByVal which As Long) As Double
     If Not mLoaded Then Fault "No year's facts are loaded."
     If which = QA_MANDATORY Then
@@ -388,21 +395,25 @@ End Function
 
 ' Whether a conversion can apply to the loaded year: allowed, asked for and with a traditional account to convert;
 ' funding.solve_funding_counted reads it for its first pass (unit K-5d).
+' In Python: risk_engine.quote:QuoteFacts.conversion
 ' Rule: the first pass of a year converts only when a conversion can apply (I9).
 ' Source: record:the-walk-in-vba
-' Python: risk_engine.quote:QuoteFacts.conversion
 Public Function EngineQuote_Conversion() As Boolean
     If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_Conversion = mConversion
 End Function
 
 ' The state kind of the year: STATE_NONE, a ported state, or STATE_NOT_PORTED.
+' Rule: every state is priced through its own schedules, chosen by this one code.
+' Source: record:s3-one-state-form
 Public Function EngineQuote_StateKind() As Long
     If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_StateKind = mStateKind
 End Function
 
 ' Read a whole number that the facts vector holds as a count or a code.
+' Rule: CLng is used only on a value that is already whole and that a Long can hold.
+' Source: record:vba-port-rules
 Private Function WholeAt(ByRef values() As Double, ByVal place As Long, ByVal limit As Long) As Long
     Dim x As Double
     x = values(place)
@@ -411,6 +422,8 @@ Private Function WholeAt(ByRef values() As Double, ByVal place As Long, ByVal li
 End Function
 
 ' Read one bracket chart from the vector at place; return the place after it.
+' Rule: the vector is refused when a chart does not fit it, so no missing number is read as 0.
+' Source: record:parity-contract
 Private Function ReadChart(ByRef values() As Double, ByVal total As Long, ByVal place As Long, ByRef itemCount As Long, _
                            ByRef bandFloors() As Double, ByRef rates() As Double, ByRef bases() As Double) As Long
     Dim k As Long
@@ -426,7 +439,9 @@ Private Function ReadChart(ByRef values() As Double, ByVal total As Long, ByVal 
 End Function
 
 ' The count is already bound to the formula facts. Verify the remaining fields as we load them.
-' Python: state_schedules.california_schedules, formula credit only.
+' In Python: state_schedules.california_schedules, formula credit only.
+' Rule: the vector carries the credit steps in full, and each must equal the year's own facts.
+' Source: record:parity-contract
 Private Sub ReadDenseCredit(ByRef values() As Double, ByVal at As Long, ByVal itemCount As Long)
     Dim sch As Long
     Dim k As Long
@@ -459,6 +474,8 @@ Private Sub ReadDenseCredit(ByRef values() As Double, ByVal at As Long, ByVal it
 End Sub
 
 ' Read one schedule from the vector at place into EngineSchedule; return the place after it.
+' Rule: a schedule read from the vector keeps its rule, knots, pieces and owners unchanged.
+' Source: record:schedule-format, record:parity-contract
 Private Function ReadSchedule(ByRef values() As Double, ByVal total As Long, ByVal place As Long, _
                               Optional ByVal allowCa As Boolean = False) As Long
     Dim rule As Long
@@ -516,7 +533,10 @@ Private Function ReadSchedule(ByRef values() As Double, ByVal total As Long, ByV
 End Function
 
 ' A cumulative bracket chart as a schedule: the band above a floor owns it, pieces base - floor * rate
-' plus rate times the amount. Python: quote_local._chart.
+' plus rate times the amount.
+' Rule: a tax chart is continuous, so its floors change the slope and are no jumps.
+' Source: record:schedule-format
+' Python: risk_engine.quote_local:_chart
 Private Function ChartSchedule(ByVal rule As Long, ByVal itemCount As Long, ByRef bandFloors() As Double, _
                                ByRef rates() As Double, ByRef bases() As Double) As Long
     Dim sch As Long
@@ -531,7 +551,10 @@ Private Function ChartSchedule(ByVal rule As Long, ByVal itemCount As Long, ByRe
     ChartSchedule = sch
 End Function
 
-' The Marketplace floor, cliff and contribution rate schedules for one poverty line. Python: quote_local._marketplace.
+' The Marketplace floor, cliff and contribution rate schedules for one poverty line.
+' Rule: the credit starts at 100% of the poverty line and ends above 400%.
+' Source: law:aca.credit_income_limit, record:jump-sources
+' Python: risk_engine.quote_local:_marketplace
 Private Sub MarketplaceSchedules(ByVal poverty As Double, ByRef floorSch As Long, ByRef cliffSch As Long, _
                                  ByRef bandSch As Long)
     Dim band As Long
@@ -563,7 +586,10 @@ Private Sub MarketplaceSchedules(ByVal poverty As Double, ByRef floorSch As Long
     SchPiece bandSch, 5, mF(QF_ACA_6_LOW), 0
 End Sub
 
-' Derive the takeover draws from the year's account access. Python: allocation.allocation_facts.
+' Derive the takeover draws from the year's account access.
+' Rule: order 1 sells taxable investments first; order 2 draws traditional savings to the ceiling first.
+' Source: doc:docs/model-methods.md#withdrawals-and-taxes
+' Python: risk_engine.allocation:allocation_facts
 Private Sub AllocationFacts()
     Dim room As Double
     Dim preferred As Double
@@ -594,7 +620,10 @@ Private Sub AllocationFacts()
                 And mBrokerHigh <= mTraditionalHigh And mTraditionalHigh <= mCapacity)
 End Sub
 
-' The three account schedules of the total draw. Python: allocation.schedules.
+' The three account schedules of the total draw.
+' Rule: the split over the accounts is made of schedules in the total draw too.
+' Source: record:schedule-format
+' Python: risk_engine.allocation:schedules
 Private Sub AccountSchedules()
     Dim waits As Long
     mSchBrokerage = SchBegin(RULE_BROKERAGE_DRAW, 2, False)
@@ -627,7 +656,9 @@ Private Sub AccountSchedules()
 End Sub
 
 ' Load one year's facts from the vector values(1 To total) and build its schedules.
-' Python: quote.quote_facts, then the schedules quote_local and allocation build from the facts.
+' Rule: the year's facts come first, and every quote of the year reads these and no others.
+' Source: record:engine-modules
+' Python: risk_engine.quote:quote_facts
 Public Sub EngineQuote_Load(ByRef values() As Double, ByVal total As Long)
     Dim k As Long
     Dim place As Long
@@ -696,6 +727,8 @@ Public Sub EngineQuote_Load(ByRef values() As Double, ByVal total As Long)
 End Sub
 
 ' The account split the load computed from the facts, as twelve numbers.
+' Rule: the split is kept, so a quote that changes it is found.
+' Source: record:engine-modules
 Private Sub SplitValues(ByRef held() As Double)
     held(1) = mTaxable
     held(2) = mTraditional
@@ -713,6 +746,8 @@ End Sub
 
 ' Invariant I6: whether the year's facts, its account split and its schedules are still what the
 ' load left. A quote reads them and writes only its own results.
+' Rule: a quote is a pure function: it writes only its own results.
+' Source: record:engine-modules
 Public Function EngineQuote_Pure() As Boolean
     Dim k As Long
     Dim current(1 To 12) As Double
@@ -728,7 +763,10 @@ Public Function EngineQuote_Pure() As Boolean
     EngineQuote_Pure = EngineSchedule_Unchanged()
 End Function
 
-' The account draws for a total draw. Python: allocation.plain_draws.
+' The account draws for a total draw.
+' Rule: the total draw alone decides what each account gives, in the entered order.
+' Source: doc:docs/model-methods.md#withdrawals-and-taxes, record:legal-requests-and-the-selection-rule
+' Python: risk_engine.allocation:plain_draws
 Private Sub PlainDraws(ByVal draw As Double, ByVal convert As Boolean, ByRef taxable As Double, _
                        ByRef traditional As Double, ByRef roth As Double, ByRef conversion As Double)
     If draw >= mBrokerHigh Then
@@ -756,7 +794,9 @@ Private Sub PlainDraws(ByVal draw As Double, ByVal convert As Boolean, ByRef tax
 End Sub
 
 ' One sale from the pooled account: the share kept, the basis sold, the gain and the income kept.
-' Python: quote.pooled_sale. A sale outside zero to the value is refused.
+' Rule: interest and dividends are taxed on the share of the account that the sale leaves invested.
+' Source: record:h2-brokerage-income-on-what-a-sale-leaves-invested
+' Python: risk_engine.quote:pooled_sale
 Private Sub PooledSale(ByVal value As Double, ByVal basis As Double, ByVal basisRatio As Double, ByVal sale As Double, _
                        ByVal unsoldInterest As Double, ByVal unsoldDividends As Double, ByRef share As Double, _
                        ByRef basisSold As Double, ByRef gain As Double, ByRef interest As Double, ByRef dividends As Double)
@@ -781,8 +821,11 @@ Private Sub PooledSale(ByVal value As Double, ByVal basis As Double, ByVal basis
     dividends = unsoldDividends * share
 End Sub
 
-' Tax on a non-negative amount from a cumulative chart. Python: _Brackets.tax (bisect_right, and
+' Tax on a non-negative amount from a cumulative chart. In Python: _Brackets.tax (bisect_right, and
 ' index -1 is the last band).
+' Rule: a band's tax is its base and its rate times the amount above its floor.
+' Source: record:s3-one-state-form
+' Python: risk_engine.tax_charts:_Brackets.tax
 Private Function ChartTax(ByVal itemCount As Long, ByRef bandFloors() As Double, ByRef rates() As Double, _
                           ByRef bases() As Double, ByVal amount As Double) As Double
     Dim band As Long
@@ -795,23 +838,33 @@ Private Function ChartTax(ByVal itemCount As Long, ByRef bandFloors() As Double,
     ChartTax = bases(band) + (amount - bandFloors(band)) * rates(band)
 End Function
 
-' Federal ordinary chart tax. Python: YearTax._ordinary.tax.
+' Federal ordinary chart tax. In Python: YearTax._ordinary.tax.
+' Rule: ordinary income is taxed band by band at the rates of the law.
+' Source: law:fed.ordinary.rates
 Private Function OrdinaryChartTax(ByVal amount As Double) As Double
     OrdinaryChartTax = ChartTax(mOrdCount, mOrdFloor, mOrdRate, mOrdBase, amount)
 End Function
 
-' Federal gains chart tax. Python: YearTax._gains.tax.
+' Federal gains chart tax. In Python: YearTax._gains.tax.
+' Rule: long-term gains and qualified dividends have rates of their own.
+' Source: law:fed.gain.rates
 Private Function GainsChartTax(ByVal amount As Double) As Double
     GainsChartTax = ChartTax(mGainCount, mGainFloor, mGainRate, mGainBase, amount)
 End Function
 
-' The two AMT rates. Python: YearTax._amt_rates.
+' The two AMT rates.
+' Rule: the federal tax includes the alternative minimum tax, whose rates come from Tax_Tables.
+' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits, record:engine-modules
+' Python: risk_engine.tax:YearTax._amt_rates
 Private Function AmtRates(ByVal amount As Double) As Double
     AmtRates = mF(QF_AMT_RATE) * PyMin(amount, mF(QF_AMT_THRESHOLD)) + _
         mF(QF_AMT_UPPER_RATE) * PyMax(0, amount - mF(QF_AMT_THRESHOLD))
 End Function
 
-' The ACA premium credit, inclusive at 100% and 400% of the poverty line. Python: YearTax.premium_credit.
+' The ACA premium credit, inclusive at 100% and 400% of the poverty line.
+' Rule: there is no credit below 100% or above 400% of the poverty line.
+' Source: law:aca.credit_income_limit
+' Python: risk_engine.tax:YearTax.premium_credit
 Private Function PremiumCredit(ByVal magi As Double, ByVal actual As Double, ByVal benchmark As Double, _
                                ByVal fpl As Double) As Double
     Dim ratio As Double
@@ -839,7 +892,10 @@ Private Function PremiumCredit(ByVal magi As Double, ByVal actual As Double, ByV
     PremiumCredit = PyMin(actual, PyMax(0, benchmark - magi * rate))
 End Function
 
-' Carry forward the unused capital loss. Python: tax_charts._closing_loss.
+' Carry forward the unused capital loss.
+' Rule: only the loss that lowers taxable income is used up; the rest carries forward.
+' Source: law:fed.capital_loss_limit
+' Python: risk_engine.tax_charts:_closing_loss
 Public Function ClosingLoss(ByVal realized As Double, ByVal opening As Double, ByVal capitalIncome As Double, _
                             ByVal agi As Double, ByVal deduction As Double) As Double
     Dim claimed As Double
@@ -850,7 +906,9 @@ Public Function ClosingLoss(ByVal realized As Double, ByVal opening As Double, B
 End Function
 
 ' Price one candidate year's taxes on scalars, writing the tax result into mOut.
-' Python: YearTax._candidate with detail.
+' Rule: benefits, gains and the credit depend on one income, so one draw is priced in one pass.
+' Source: doc:docs/development/model-contracts.md#oregon-candidate-tax-and-wages
+' Python: risk_engine.tax:YearTax._candidate
 Private Sub Candidate(ByVal traditionalDraw As Double, ByVal conversion As Double, ByVal realizedGain As Double, _
                       ByVal interest As Double, ByVal dividends As Double, ByVal share As Double)
     Dim social As Double
@@ -972,7 +1030,9 @@ Private Sub Candidate(ByVal traditionalDraw As Double, ByVal conversion As Doubl
 End Sub
 
 ' Price one draw in full: the split, the taxes, the credit and the cash. Returns the status.
-' Python: quote.quote_cash and quote.quote, which price one draw by the same arithmetic.
+' Rule: the full quote alone decides whether a request pays.
+' Source: record:margins-close-to-zero
+' Python: risk_engine.quote:quote
 Private Function PlainQuote(ByVal draw As Double, ByVal convert As Boolean) As Long
     Dim taxable As Double
     Dim traditional As Double
@@ -1056,6 +1116,8 @@ Private Function PlainQuote(ByVal draw As Double, ByVal convert As Boolean) As L
 End Function
 
 ' Price one draw with the plain quote. Returns the status; EngineQuote_Out reads the fields.
+' Rule: the full quote alone decides whether a request pays.
+' Source: record:margins-close-to-zero
 Public Function EngineQuote_Plain(ByVal draw As Double, ByVal convert As Boolean) As Long
     EngineFunding_RevokeAnnual
     If Not mLoaded Then Fault "No year's facts are loaded."
@@ -1065,7 +1127,9 @@ End Function
 
 ' The year's check threshold: REPRICE, or REPRICE_ULPS units in the last place of the year's scale
 ' (the largest of capacity, cash income and required spending) when that is larger.
-' Python: funding_direct.reprice_threshold(year_scale(facts)).
+' In Python: funding_direct.reprice_threshold(year_scale(facts)).
+' Rule: the threshold is 1e-6, or 8 units in the last place of the year's scale when that is larger.
+' Source: record:the-walk-as-built-p-5
 Private Function CheckThreshold() As Double
     Dim amount As Double
     Dim unit As Double
@@ -1103,7 +1167,9 @@ End Function
 ' Invariant I3, VBA's own self-check: after a local quote at pos, halfway to the nearest change
 ' (when that is more than twice the year's check threshold away, Python's near distance there, and
 ' the plain quote prices there), the piece's prediction must be within the threshold of the plain margin. Returns 0 when it holds and 1 when
-' it does not. Python: funding_direct's predicted and check; engine_quote_fixture.self_check.
+' it does not. In Python: funding_direct's predicted and check; engine_quote_fixture.self_check.
+' Rule: the full quote halfway along a piece must match the prediction, or a rule change was missed.
+' Source: record:run-time-checks-on-every-walk
 Public Function EngineQuote_SelfCheck(ByVal pos As Double, ByVal convert As Boolean, ByVal side As Long) As Long
     Dim t As Double
     Dim predicted As Double
@@ -1118,18 +1184,25 @@ Public Function EngineQuote_SelfCheck(ByVal pos As Double, ByVal convert As Bool
 End Function
 
 ' One output of the last plain quote, by its QO_ place.
+' Rule: the posted year takes its amounts from the quote that was priced, and prices nothing again.
+' Source: record:engine-modules
 Public Function EngineQuote_Out(ByVal place As Long) As Double
     If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_Out = mOut(place)
 End Function
 
-' The local value with the value of plain replaced. Python: allocation._valued.
+' The local value with the value of plain replaced.
+' Rule: a prediction starts from the exact value of the plain split, not from a rounded copy.
+' Source: record:run-time-checks-on-every-walk
+' Python: risk_engine.allocation:_valued
 Private Function Valued(ByVal value As Double, ByVal a As Long) As Long
     Valued = LNew(value, LS(a), LQ(a))
 End Function
 
 ' The three draws and the conversion as local values; their values are the plain split's.
-' Python: allocation.local_draws (the capacity check is made by the caller).
+' Rule: the account draws and the conversion caps are schedules in the draw too.
+' Source: record:schedule-format
+' Python: risk_engine.allocation:local_draws
 Private Sub LocalDraws(ByVal d As Long, ByVal convert As Boolean, ByRef taxable As Long, ByRef traditional As Long, _
                        ByRef roth As Long, ByRef conversion As Long)
     Dim pt As Double
@@ -1159,7 +1232,10 @@ Private Sub LocalDraws(ByVal d As Long, ByVal convert As Boolean, ByRef taxable 
     conversion = Valued(pc, conversion)
 End Sub
 
-' The premium credit near the position for one set of Marketplace amounts. Python: quote_local._premium_credit.
+' The premium credit near the position for one set of Marketplace amounts.
+' Rule: the credit can jump at 100% and at 400% of the poverty line, and at the first band.
+' Source: record:jump-sources
+' Python: risk_engine.quote_local:_premium_credit
 Private Function LocalCredit(ByVal magi As Long, ByVal actual As Double, ByVal benchmark As Double, _
                              ByVal poverty As Double, ByVal floorSch As Long, ByVal cliffSch As Long, _
                              ByVal bandSch As Long) As Long
@@ -1186,8 +1262,11 @@ Private Function LocalCredit(ByVal magi As Long, ByVal actual As Double, ByVal b
     LocalCredit = LMul(eligible, credit)
 End Function
 
-' Walk the federal return on local values. Python: quote_local._federal. Returns the federal tax
+' Walk the federal return on local values. Returns the federal tax
 ' without the NIIT; niit and credit are set, and the measures EngineState reads are handed over.
+' Rule: each min and max of the return registers its own switch point.
+' Source: record:schedule-format
+' Python: risk_engine.quote_local:_federal
 Private Function LocalFederal(ByVal share As Long, ByVal traditional As Long, ByVal conversion As Long, _
                               ByVal realized As Long, ByRef niit As Long, ByRef credit As Long) As Long
     Dim zero As Long
@@ -1314,7 +1393,10 @@ Private Function LocalFederal(ByVal share As Long, ByVal traditional As Long, By
 End Function
 
 ' The split knots in ascending order, each once: the account schedules' knots and, with a
-' conversion, the draws at which a conversion cap is reached. Python: allocation.split_knots.
+' conversion, the draws at which a conversion cap is reached.
+' Rule: account segments, conversion caps and exhaustion points are rule changes in the draw.
+' Source: record:schedule-format
+' Python: risk_engine.allocation:split_knots
 Private Function SplitKnots(ByVal convert As Boolean, ByRef knots() As Double) As Long
     Dim found(1 To 12) As Double
     Dim total As Long
@@ -1374,7 +1456,10 @@ Private Function SplitKnots(ByVal convert As Boolean, ByRef knots() As Double) A
     SplitKnots = kept
 End Function
 
-' The nearest split knot strictly between the position and T0 past it. Python: allocation.knot_ahead.
+' The nearest split knot strictly between the position and T0 past it.
+' Rule: a knot closer than the probe offset would hide the piece beyond it, so it is looked for first.
+' Source: record:schedule-format
+' Python: risk_engine.allocation:knot_ahead
 Private Function KnotAhead(ByVal pos As Double, ByVal side As Long, ByVal convert As Boolean, _
                            ByRef found As Boolean) As Double
     Dim knots(1 To 12) As Double
@@ -1396,7 +1481,9 @@ Private Function KnotAhead(ByVal pos As Double, ByVal side As Long, ByVal conver
     Next k
 End Function
 
-' The local quote at pos on the trace of the side. Python: quote_local.local_quote after its knot check.
+' The local quote at pos on the trace of the side. In Python: quote_local.local_quote after its knot check.
+' Rule: a schedule gives the value, the piece just after the draw and the distance to the next change.
+' Source: record:schedule-format
 Private Function LocalAt(ByVal pos As Double, ByVal convert As Boolean, ByVal side As Long) As Long
     Dim draw As Long
     Dim taxable As Long
@@ -1479,8 +1566,10 @@ Private Function LocalAt(ByVal pos As Double, ByVal convert As Boolean, ByVal si
 End Function
 
 ' The local quote at pos, from the piece beyond a split knot when one lies less than T0 ahead.
-' Python: quote_local.local_quote after its first checks, and _from_knot, which calls local_quote
+' In Python: quote_local.local_quote after its first checks, and _from_knot, which calls local_quote
 ' again at the knot (so a knot within T0 of that knot is followed in turn).
+' Rule: a value "just after" a point is read on the piece beyond a knot that lies closer than T0.
+' Source: record:schedule-format
 Private Function LocalQuote(ByVal pos As Double, ByVal convert As Boolean, ByVal side As Long) As Long
     Dim knot As Double
     Dim ahead As Boolean
@@ -1516,7 +1605,10 @@ Private Function LocalQuote(ByVal pos As Double, ByVal convert As Boolean, ByVal
 End Function
 
 ' Describe the cash margin near one draw. Returns the status; the EngineQuote_Local* readers give
-' the result. Python: quote_local.local_quote.
+' the result.
+' Rule: the walk predicts from this piece, and the full quote then decides.
+' Source: record:search-tolerances
+' Python: risk_engine.quote_local:local_quote
 Public Function EngineQuote_Local(ByVal pos As Double, ByVal convert As Boolean, ByVal side As Long) As Long
     EngineFunding_RevokeAnnual
     If Not mLoaded Then Fault "No year's facts are loaded."
@@ -1540,13 +1632,17 @@ Public Function EngineQuote_Local(ByVal pos As Double, ByVal convert As Boolean,
     EngineQuote_Local = LocalQuote(pos, convert, side)
 End Function
 
-' The plain margin at the position of the last local quote. Python: LocalQuote.value.
+' The plain margin at the position of the last local quote. In Python: LocalQuote.value.
+' Rule: the first answer of a local quote is the value at the draw itself.
+' Source: record:schedule-format
 Public Function EngineQuote_LocalValue() As Double
     If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_LocalValue = mLocValue
 End Function
 
-' One part of the piece of the last local quote: 1 value, 2 slope, 3 curvature. Python: LocalQuote.piece.
+' One part of the piece of the last local quote: 1 value, 2 slope, 3 curvature. In Python: LocalQuote.piece.
+' Rule: the second answer of a local quote is its piece: a line or a quadratic.
+' Source: record:schedule-format
 Public Function EngineQuote_LocalPiece(ByVal part As Long) As Double
     If Not mLoaded Then Fault "No year's facts are loaded."
     If part = 1 Then
@@ -1558,43 +1654,57 @@ Public Function EngineQuote_LocalPiece(ByVal part As Long) As Double
     End If
 End Function
 
-' The distance to the nearest change of the last local quote. Python: LocalQuote.distance.
+' The distance to the nearest change of the last local quote. In Python: LocalQuote.distance.
+' Rule: the third answer of a local quote is the distance to the next rule change.
+' Source: record:schedule-format
 Public Function EngineQuote_LocalDistance() As Double
     If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_LocalDistance = mLocDistance
 End Function
 
-' Whether the last local quote's piece is quadratic. Python: LocalQuote.quadratic.
+' Whether the last local quote's piece is quadratic. In Python: LocalQuote.quadratic.
+' Rule: the requests that pay on a quadratic piece can form two ranges, so the walk must know.
+' Source: record:schedule-format
 Public Function EngineQuote_LocalQuadratic() As Boolean
     If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_LocalQuadratic = mLocQuadratic
 End Function
 
-' The number of nearest changes of the last local quote. Python: len(LocalQuote.changes).
+' The number of nearest changes of the last local quote. In Python: len(LocalQuote.changes).
+' Rule: rule changes at one place are all listed, each under its own name.
+' Source: record:jump-sources
 Public Function EngineQuote_LocalChanges() As Long
     If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_LocalChanges = mLocChanges
 End Function
 
 ' The distance of nearest change k of the last local quote.
+' Rule: the distance to a rule change is in draw space.
+' Source: record:schedule-format
 Public Function EngineQuote_ChangeDistance(ByVal k As Long) As Double
     If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_ChangeDistance = mLocChDistance(k)
 End Function
 
 ' The rule code of nearest change k of the last local quote.
+' Rule: rule changes at one place are all listed, each under its own name.
+' Source: record:jump-sources
 Public Function EngineQuote_ChangeRule(ByVal k As Long) As Long
     If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_ChangeRule = mLocChRule(k)
 End Function
 
 ' Whether nearest change k of the last local quote is a jump.
+' Rule: only a jump makes the cents beside it legal requests.
+' Source: record:schedule-format
 Public Function EngineQuote_ChangeJump(ByVal k As Long) As Boolean
     If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_ChangeJump = mLocChJump(k)
 End Function
 
 ' The owner code of nearest change k of the last local quote.
+' Rule: the inclusive side of a knot says which piece owns the value exactly at it.
+' Source: record:schedule-format
 Public Function EngineQuote_ChangeOwner(ByVal k As Long) As Long
     If Not mLoaded Then Fault "No year's facts are loaded."
     EngineQuote_ChangeOwner = mLocChOwner(k)

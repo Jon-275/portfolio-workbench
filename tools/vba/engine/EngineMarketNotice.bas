@@ -1,6 +1,7 @@
 Attribute VB_Name = "EngineMarketNotice"
 Option Explicit
 
+' Whether it is time to show progress again.
 ' Rule: wait a quarter second between progress updates, allowing for Timer wrapping at midnight.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Public Function EngineMarketNotice_YieldDue(ByVal previousTick As Double, ByVal currentTick As Double) As Boolean
@@ -10,6 +11,7 @@ Public Function EngineMarketNotice_YieldDue(ByVal previousTick As Double, ByVal 
     EngineMarketNotice_YieldDue = (elapsed >= 0.25)
 End Function
 
+' The sentence about paths that need review, or nothing.
 ' Rule: put the first review ahead of any subsequent refusal, cancellation or failure.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Function ReviewNotice(ByRef report() As Long) As String
@@ -25,6 +27,7 @@ Private Function ReviewNotice(ByRef report() As Long) As String
         ", piece " & CStr(report(MB_PIECE)) & ", pass " & passName & ", detail " & CStr(report(MB_DETAIL)) & ". "
 End Function
 
+' The sentence that says why and where the batch stopped.
 ' Rule: distinguish funding refusals from runtime errors even when their numeric codes coincide.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Function StopNotice(ByRef report() As Long, ByVal note As String) As String
@@ -54,6 +57,7 @@ Private Function StopNotice(ByRef report() As Long, ByVal note As String) As Str
     End Select
 End Function
 
+' The message for a batch that wrote nothing.
 ' Rule: describe only terminal unwritten outcomes. No running, ready or invalid batch can claim publication.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Public Function EngineMarketNotice_Unwritten() As String

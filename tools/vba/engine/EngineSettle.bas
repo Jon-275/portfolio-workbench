@@ -20,6 +20,7 @@ Private mHasState As Boolean
 Private mAvailableYear As Long
 Private mBalanceChecks As Long
 
+' Stop when an identity of the year is off by more than the tolerance.
 ' Rule: stop on a broken posting identity and retain its year and discrepancy.
 ' Source: record:the-year-opening-in-vba
 Private Sub CheckGap(ByVal k As Long, ByVal identity As String, ByVal gap As Double, Optional ByVal exact As Boolean = False)
@@ -31,6 +32,7 @@ Private Sub CheckGap(ByVal k As Long, ByVal identity As String, ByVal gap As Dou
     End If
 End Sub
 
+' The largest gap that rounding can explain in this year.
 ' Rule: use four units in the last place of the largest operand, down to the smallest normal binade.
 ' Source: record:the-year-opening-in-vba
 Private Function Tolerance(ByVal available As Double, ByVal due As Double) As Double
@@ -57,6 +59,7 @@ Private Function Tolerance(ByVal available As Double, ByVal due As Double) As Do
     Next j
 End Function
 
+' Check each account's draw and their total.
 ' Rule: compare the paid draws to their individual access and the posted request.
 ' Source: record:the-year-opening-in-vba
 Private Sub CheckDraws(ByVal k As Long, ByRef draws() As Double)
@@ -70,6 +73,7 @@ Private Sub CheckDraws(ByVal k As Long, ByRef draws() As Double)
     CheckGap k, "S2", draws(1) + draws(2) + draws(3) - requested
 End Sub
 
+' Check the year's cash, cost basis and closing balances.
 ' Rule: the same cash, sold basis and quote must reconcile to the posted balances before commit.
 ' Source: record:the-year-opening-in-vba
 Private Sub CheckBalance(ByVal k As Long, ByVal contribution As Double, ByVal deposit As Double, ByRef closing() As Double)
@@ -114,6 +118,7 @@ Private Sub CheckBalance(ByVal k As Long, ByVal contribution As Double, ByVal de
     CheckForced k, contribution + deposit
 End Sub
 
+' Check that the required withdrawal is counted once everywhere.
 ' Rule: the forced withdrawal is counted once: in the draw, in income, in cash, against the conversion room and in what is saved.
 ' Source: record:the-year-opening-in-vba
 Private Sub CheckForced(ByVal k As Long, ByVal savedCash As Double)
@@ -150,6 +155,7 @@ Private Sub CheckForced(ByVal k As Long, ByVal savedCash As Double)
     CheckGap k, "S12g", savedCash - PyMax(0, income - mPaidTax - mPaidSpending)
 End Sub
 
+' The most one owner may add to a Roth IRA at the year's income.
 ' Rule: apply the phased savings limit to each owner before splitting the deposit.
 ' Source: record:the-year-opening-in-vba
 ' Python: roth_contributions:reduced_limit
@@ -193,6 +199,7 @@ Private Function LimitByShare(ByVal room As Double, ByVal capacity As Double, By
     LimitByShare = PyMin(room, capacity / fraction)
 End Function
 
+' How much of the cash left over goes into the Roth IRAs.
 ' Rule: only cash left after taxes and spending can fund voluntary IRA savings.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._advance
@@ -231,6 +238,7 @@ Private Function Savings(ByVal k As Long, ByVal residual As Double, ByVal share 
     Savings = PyMin(PyMin(target, room), residual)
 End Function
 
+' Pay the year's taxes and spending, and return the cash left over.
 ' Rule: pay opening and current taxes, prior and current spending, then save any residual.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._advance
@@ -284,6 +292,7 @@ Private Function SettleCash(ByVal k As Long, ByVal currentRequired As Double, By
     SettleCash = PyMax(0, available - paidTax - paidSpending)
 End Function
 
+' Close the taxable account and its cost basis.
 ' Rule: only retained taxable assets and the deposit earn a return. Use the posted quote's basis and yields.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.quote:pooled_closing
@@ -301,6 +310,7 @@ Private Sub Brokerage(ByVal k As Long, ByVal deposit As Double, ByRef closing() 
     End If
 End Sub
 
+' Close the traditional account and the HSA, with the year's workplace saving.
 ' Rule: fixed-employer deposits arrive after growth. Other deferrals and matching arrive before growth.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._advance
@@ -348,6 +358,7 @@ Private Sub Deferred(ByVal k As Long, ByRef closing() As Double, ByRef saved() A
     closing(YS_HSA) = PyMax(0, retained) * (1 + EngineYear_Rate(k, 4))
 End Sub
 
+' Close the Roth accounts and update each owner's access history.
 ' Rule: draw each layer in order, then update each owner's contribution basis, seasoning and first years.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:roth_layer_draws
@@ -408,6 +419,7 @@ Private Sub RothLayers(ByVal k As Long, ByRef closing() As Double, ByRef saved()
     CheckGap k, "S3", EngineMath_FSum(layers, 1, 4) - draw
 End Sub
 
+' Post the selected request of the year.
 ' Rule: post the selected transaction once, preserving separate two-owner history and two lookback years.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._advance
@@ -450,6 +462,7 @@ Public Sub EngineSettle_Post(ByVal k As Long)
     mAvailableYear = k
 End Sub
 
+' Keep the posted year's figures for the reports.
 ' Rule: capture the checked annual result while the opening state and the selected quote are still available.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._advance
@@ -553,6 +566,7 @@ Private Sub Snapshot(ByVal k As Long, ByRef closing() As Double, ByVal contribut
     End If
 End Sub
 
+' Read one figure of the year just posted; False when it has none.
 ' Rule: a missing payroll or state amount is absent, even when its numerical default would be zero.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineSettle_Read(ByVal k As Long, ByVal place As Long, ByRef value As Double) As Boolean
@@ -569,12 +583,14 @@ Public Function EngineSettle_Read(ByVal k As Long, ByVal place As Long, ByRef va
     EngineSettle_Read = True
 End Function
 
+' How many balance checks the year just posted passed.
 ' Rule: count checks made by the most recent completed settlement.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineSettle_Checks() As Long
     If mAvailableYear > 0 Then EngineSettle_Checks = mBalanceChecks
 End Function
 
+' Forget the last posted year.
 ' Rule: a new run, state or opening invalidates the previous transaction.
 ' Source: record:the-year-opening-in-vba
 Public Sub EngineSettle_Reset()

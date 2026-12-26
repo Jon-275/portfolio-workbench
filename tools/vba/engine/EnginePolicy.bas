@@ -69,12 +69,16 @@ Private mSeniorLaw(1 To SENIOR_FIGURES) As Double
 Private mSenior() As Double
 
 ' Stop with the engine's error number and a plain reason.
-' Python: the ValueError TaxTables.for_year raises.
+' In Python: the ValueError TaxTables.for_year raises.
+' Rule: law the engine cannot use stops the run with its reason, and no result changes.
+' Source: record:run-states-and-invariants
 Private Sub Refuse(ByVal reason As String)
     Err.Raise ENGINE_ERROR, "EnginePolicy", reason
 End Sub
 
 ' One bracket table's rate steps: the first rate, then each rate less the one before (facts.law_cells).
+' Rule: a rate step is a rate less the one below it, taken in one fixed order in both engines.
+' Source: record:facts-results-k-3
 Private Sub RateSteps(ByVal firstRow As Long, ByVal length As Long, ByRef place As Long)
     Dim r As Long
     Dim rate As Double
@@ -93,6 +97,9 @@ Private Sub RateSteps(ByVal firstRow As Long, ByVal length As Long, ByRef place 
 End Sub
 
 ' Port of facts.law_cells: compute the 44 formula cells in registry order and put each in place.
+' Rule: both engines compute these cells, so a blank or a text in what they read stops the plan.
+' Source: record:the-cp4-gate-record
+' Python: risk_engine.facts:law_cells
 Public Sub EnginePolicy_LawCells()
     Dim place As Long
     Dim r As Long
@@ -112,13 +119,17 @@ Public Sub EnginePolicy_LawCells()
 End Sub
 
 ' One computed law cell by its registry place, LAW_D6 to LAW_E94.
-' Python: facts.law_cells, the computed cells.
+' In Python: facts.law_cells, the computed cells.
+' Rule: the computed law cells are compared with those that the Python engine computes.
+' Source: record:facts-results-k-3
 Public Function EnginePolicy_Law(ByVal place As Long) As Double
     EnginePolicy_Law = mLawCell(place)
 End Function
 
 ' The floors of one bracket table, the literals of column C (or E when published) times the factor,
 ' each with its rate step read as a number; they must start at zero and ascend (_Brackets.from_slopes).
+' Rule: a chart starts at zero and its floors ascend, or the policy is refused.
+' Source: record:schedule-format, record:engine-modules
 Private Sub Floors(ByVal k As Long, ByVal firstRow As Long, ByVal length As Long, ByVal published As Boolean, _
                    ByVal factor As Double, ByVal firstField As Long)
     Dim r As Long
@@ -138,6 +149,8 @@ End Sub
 
 ' An amount the table publishes for the year: the published row from 2027, else the older row,
 ' times the federal factor (the fed helper of TaxTables.for_year).
+' Rule: the published figure is used from its year on, and later years are indexed from it.
+' Source: record:engine-modules, doc:docs/model-methods.md#tax-rates-and-healthcare-credits
 Private Function Indexed(ByVal oldRow As Long, ByVal newRow As Long, ByVal published As Boolean, _
                          ByVal factor As Double) As Double
     If published Then
@@ -148,12 +161,16 @@ Private Function Indexed(ByVal oldRow As Long, ByVal newRow As Long, ByVal publi
 End Function
 
 ' One literal of column B (the b helper of TaxTables.for_year).
+' Rule: law is data in Tax_Tables, and a blank there stops the run.
+' Source: record:engine-modules
 Private Function Literal(ByVal r As Long) As Double
     Literal = EnginePlan_Law(r, COLUMN_B)
 End Function
 
 ' Pick the single filer's row or the joint row.
-' Python: the single or joint choice inside TaxTables.for_year.
+' In Python: the single or joint choice inside TaxTables.for_year.
+' Rule: each filing status has its own row of the law on Tax_Tables.
+' Source: record:engine-modules
 Private Function RowFor(ByVal singleFiler As Boolean, ByVal singleRow As Long, ByVal jointRow As Long) As Long
     If singleFiler Then
         RowFor = singleRow
@@ -163,6 +180,9 @@ Private Function RowFor(ByVal singleFiler As Boolean, ByVal singleRow As Long, B
 End Function
 
 ' Port of TaxTables.for_year, federal part, for plan year k: priced from the year's own facts.
+' Rule: published law is indexed to the year under the inflation of the path.
+' Source: record:engine-modules
+' Python: risk_engine.tax:TaxTables.for_year
 Private Sub YearPolicy(ByVal k As Long)
     Dim singleFiler As Boolean
     Dim published As Boolean
@@ -248,7 +268,9 @@ End Sub
 
 ' Select the Kansas candidate (1) or its nominal planning policy (2), or neither (0): a confirmed
 ' Kansas year (2026 or 2027) then prices the federal amounts at a factor of 1.
-' Python: "fed_factor = 1.0" of TaxTables.for_year when the Kansas year is not projected.
+' In Python: "fed_factor = 1.0" of TaxTables.for_year when the Kansas year is not projected.
+' Rule: 2026 and 2027 are confirmed Kansas years; from 2028 the Kansas amounts are a forecast.
+' Source: doc:docs/development/model-contracts.md#kansas-funding-estimates
 Public Sub EnginePolicy_SelectKansas(ByVal kansas As Long)
     EngineMarket_InputsChanged
     EnginePolicy_Reset
@@ -283,6 +305,7 @@ Private Sub ReadSurcharge()
     If Not usable Then Refuse SURCHARGE_REFUSAL
 End Sub
 
+' Round one income floor of the Medicare surcharge as the law says.
 ' Rule: a floor is rounded to the cent and then to the nearest thousand, a half up both times.
 ' Source: table:medicare_surcharge
 ' Python: risk_engine.facts:surcharge_table
@@ -343,7 +366,9 @@ Private Sub SeniorYear(ByVal k As Long)
 End Sub
 
 ' Price every plan year of the facts EngineFacts_Build last computed.
-' Python: engine_fixture.federal_policy for every year of facts.plan_facts.
+' In Python: engine_fixture.federal_policy for every year of facts.plan_facts.
+' Rule: every year of tax policy is bound before any year is funded.
+' Source: record:written-rows-close-the-display-boundary
 Public Sub EnginePolicy_Build()
     Dim k As Long
     EnginePolicy_Reset
@@ -367,25 +392,27 @@ Public Sub EnginePolicy_Build()
 End Sub
 
 ' One federal policy value of plan year k by its place, POLICY_FEDERAL_DEDUCTION to POLICY_ACA_BAND_6_HIGH.
-' Python: engine_fixture.federal_policy, one value.
+' In Python: engine_fixture.federal_policy, one value.
+' Rule: a year outside the build has no policy, and asking for one is refused.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EnginePolicy_Value(ByVal k As Long, ByVal place As Long) As Double
     If k < 1 Or k > mYearTotal Then Refuse "No such plan year."
     EnginePolicy_Value = mPolicy(k, place)
 End Function
 
 ' One figure of the surcharge table of plan year k: Single floors 1 to 5, Joint 6 to 10, amounts 11 to 15, the base year 16.
+' In Python: risk_engine.facts:SurchargeTable
 ' Rule: the year's surcharge table is read as it was priced, independent of later plan edits.
 ' Source: table:medicare_surcharge
-' Python: risk_engine.facts:SurchargeTable
 Public Function EnginePolicy_Surcharge(ByVal k As Long, ByVal place As Long) As Double
     If k < 1 Or k > mYearTotal Then Refuse "No such plan year."
     EnginePolicy_Surcharge = mSurcharge(k, place)
 End Function
 
 ' One figure of the deduction for people aged 65 or over in plan year k, SENIOR_AMOUNT to SENIOR_PEOPLE.
+' In Python: risk_engine.tax:SeniorDeductionLaw
 ' Rule: the year's deduction is read as it was priced, independent of later plan edits.
 ' Source: table:senior_deduction
-' Python: risk_engine.tax:SeniorDeductionLaw
 Public Function EnginePolicy_Senior(ByVal k As Long, ByVal place As Long) As Double
     If k < 1 Or k > mYearTotal Then Refuse "No such plan year."
     EnginePolicy_Senior = mSenior(k, place)
@@ -408,13 +435,14 @@ Public Function EnginePolicy_SurchargeTier(ByVal k As Long, ByVal income As Doub
 End Function
 
 ' A person's yearly surcharge in a tier of plan year k; tier 0 has none.
+' In Python: risk_engine.facts:SurchargeTable
 ' Rule: each covered person pays the amount of the household's tier.
 ' Source: table:medicare_surcharge
-' Python: risk_engine.facts:SurchargeTable
 Public Function EnginePolicy_SurchargeAmount(ByVal k As Long, ByVal tier As Long) As Double
     If tier > 0 Then EnginePolicy_SurchargeAmount = EnginePolicy_Surcharge(k, 2 * SURCHARGE_TIERS + tier)
 End Function
 
+' The source year of the federal figures that plan year k uses.
 ' Rule: report the federal source year chosen at pricing, independent of later plan edits.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.tax:TaxTables.base_year
@@ -423,6 +451,7 @@ Public Function EnginePolicy_BaseYear(ByVal k As Long) As Long
     EnginePolicy_BaseYear = mSourceYear(k)
 End Function
 
+' Drop the federal policy and everything built on it.
 ' Rule: an input edit or failed rebuild also retires all dependent pricing and saved rows.
 ' Source: record:the-year-opening-in-vba
 Public Sub EnginePolicy_Reset()
@@ -430,6 +459,7 @@ Public Sub EnginePolicy_Reset()
     EngineStatePolicy_Reset
 End Sub
 
+' Whether the federal policy of every plan year is built.
 ' Rule: only a complete build on current inputs can feed the next stage, including an empty horizon.
 ' Source: record:the-year-opening-in-vba
 Public Function EnginePolicy_Ready() As Boolean

@@ -95,9 +95,9 @@ Private Function YearRatio(ByVal numerator As Double, ByVal denominator As Doubl
 End Function
 
 ' One entered Inputs row (EnginePlan_Number; a blank or text row is refused, as Python's KeyError or arithmetic is).
+' In Python: risk_engine.annual:AnnualModel.inputs
 ' Rule: the year reads the plan's entered rows as the annual model holds them.
 ' Source: record:the-year-opening-in-vba
-' Python: risk_engine.annual:AnnualModel.inputs
 Private Function Row(ByVal r As Double) As Double
     Row = EnginePlan_Number(r)
 End Function
@@ -161,9 +161,9 @@ End Sub
 
 ' Set the state at the top of a year from a state vector: YS_TOTAL places, then the conversion history's pairs (the
 ' count at YS_HISTORY). The caller is the harness until K-5f posts the year into this state itself.
+' In Python: risk_engine.annual:State
 ' Rule: a year opens from the state its loop holds at its top.
 ' Source: record:the-year-opening-in-vba
-' Python: risk_engine.annual:State
 Public Sub EngineYear_SetState(ByRef values() As Double, ByVal stateSize As Long)
     Dim k As Long
     Dim n As Long
@@ -327,9 +327,9 @@ End Sub
 ' the state schedules: v(1 To QF_TOTAL) holds the other fixed places on entry and is grown to the whole vector.
 ' Returns the vector's length. The household places are written only for a state with a shared household (Kansas,
 ' Oregon, Missouri) and are 0 otherwise; the payroll branch may write some of them again (EngineYear_Open).
+' In Python: tests/engine_chained_fixture.py:chained_vector
 ' Rule: every policy place of the facts vector comes from the year's own policy and facts (K-4's chained leg).
 ' Source: record:the-year-opening-in-vba
-' Python: tests/engine_chained_fixture.py:chained_vector
 Public Function EngineYear_PolicyPlaces(ByVal k As Long, ByRef v() As Double) As Long
     Dim j As Long
     Dim s As Long
@@ -475,6 +475,7 @@ Public Sub EngineYear_Open(ByVal k As Long)
                          EngineFacts_Year(k, FACT_BASELINE_ROTH), EngineFacts_Year(k, FACT_BASELINE_HSA)
 End Sub
 
+' Open a plan year at the given returns of the four accounts.
 ' Rule: use one validated four-account return row for the entire transaction.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel.run
@@ -687,7 +688,6 @@ End Function
 ' brokerage and Missouri's at-par rule are not ported and stop the run (EngineYear_Open writes them 0).
 ' Rule: funding refuses facts that are not finite or not valid before any pass (funding._check_inputs).
 ' Source: record:the-year-opening-in-vba, record:the-walk-in-vba
-' Python: risk_engine.funding:solve_funding_counted
 Public Function EngineYear_Load() As Long
     If mYear = 0 Then Fault "No year is open."
     If mVector(QF_OWNED) <> 0 Or mVector(QF_MISSOURI_AT_PAR) <> 0 Then Fault "Owned brokerage is not ported."
@@ -709,6 +709,7 @@ Public Function EngineYear_Select() As Long
     If EngineFunding_AnnualSelected() Then mSelected = mYear
 End Function
 
+' Start posting the selected year, and return its spending need.
 ' Rule: current spending excludes unpaid obligations carried in from a prior year.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._advance
@@ -720,6 +721,7 @@ Public Function EngineYear_BeginPost(ByVal k As Long) As Double
     EngineYear_BeginPost = mCurrentRequired
 End Function
 
+' Take the closing state of the posted year as the next year's opening.
 ' Rule: apply the verified close once, including this year's two conversion deposits.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.annual:AnnualModel._advance
@@ -746,6 +748,7 @@ Public Sub EngineYear_Commit(ByVal k As Long, ByRef closing() As Double, ByRef c
     mYear = 0
 End Sub
 
+' One owner's conversion of one completed year.
 ' Rule: history retains a separate pair of owner deposits for every completed year.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineYear_History(ByVal place As Long) As Double
@@ -754,20 +757,22 @@ Public Function EngineYear_History(ByVal place As Long) As Double
     EngineYear_History = mHistory((place + 1) \ OWNER_COUNT, 1 + (place - 1) Mod OWNER_COUNT)
 End Function
 
+' The return of one account in the open year.
 ' Rule: growth uses the returns of this year in taxable, traditional, Roth and HSA order.
 ' Source: record:the-year-opening-in-vba
-' Python: risk_engine.annual:AnnualModel._advance
 Public Function EngineYear_Rate(ByVal k As Long, ByVal account As Long) As Double
     If k < 1 Or k <> mRateYear Or account < 1 Or account > 4 Then Fault "No matching rate row."
     EngineYear_Rate = mRates(account)
 End Function
 
+' Drop the open year.
 ' Rule: discard the pending year and last checked settlement before validating a replacement transaction.
 ' Source: record:the-year-opening-in-vba
 Public Sub EngineYear_Cancel()
     InvalidateOpening
 End Sub
 
+' Forget the open year and everything selected or settled for it.
 ' Rule: a rejected opening must revoke the previous selection and its checked results.
 ' Source: record:the-year-opening-in-vba
 Private Sub InvalidateOpening()

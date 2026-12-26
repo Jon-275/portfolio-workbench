@@ -23,10 +23,13 @@ Private mNumber() As Double
 Private mText() As String
 
 ' Stop with the engine's error number and a plain reason.
+' Rule: an input that cannot be used stops the run, and no result changes.
+' Source: record:run-states-and-invariants
 Private Sub Refuse(ByVal reason As String)
     Err.Raise ENGINE_ERROR, "EngineInputs", reason
 End Sub
 
+' Tell the engine that the raw inputs have changed.
 ' Rule: any raw input edit retires the previous base and its conversion openings.
 ' Source: record:the-year-opening-in-vba
 Private Sub InputsChanged()
@@ -34,6 +37,8 @@ Private Sub InputsChanged()
 End Sub
 
 ' Forget every block.
+' Rule: new inputs start from an empty store, and the results of the old ones are retired.
+' Source: record:written-rows-close-the-display-boundary
 Public Sub EngineInputs_Clear()
     InputsChanged
     mBlockTotal = 0
@@ -41,6 +46,8 @@ Public Sub EngineInputs_Clear()
 End Sub
 
 ' Add a block of blank cells and return its index.
+' Rule: every cell starts blank, so a cell that nobody loads is never read as 0.
+' Source: record:the-engine-skeleton
 Public Function EngineInputs_AddBlock(ByVal blockLabel As String, ByVal rowTotal As Long, _
                                       ByVal columnTotal As Long) As Long
     Dim cellTotal As Double
@@ -70,6 +77,8 @@ Public Function EngineInputs_AddBlock(ByVal blockLabel As String, ByVal rowTotal
 End Function
 
 ' Where one cell sits in the arrays. A cell outside its block is refused.
+' Rule: a cell outside its block is refused, never read from the next block.
+' Source: record:the-engine-skeleton
 Private Function CellAt(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long) As Long
     If blockIndex < 1 Then Refuse "No such input block."
     If blockIndex > mBlockTotal Then Refuse "No such input block."
@@ -81,6 +90,8 @@ Private Function CellAt(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Lo
 End Function
 
 ' Put a number into one cell.
+' Rule: a cell keeps the kind it was loaded with, here a number.
+' Source: record:the-context-marks-each-kind-of-cell
 Public Sub EngineInputs_PutNumber(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long, ByVal x As Double)
     Dim at As Long
     InputsChanged
@@ -90,6 +101,8 @@ Public Sub EngineInputs_PutNumber(ByVal blockIndex As Long, ByVal r As Long, ByV
 End Sub
 
 ' Put a text into one cell.
+' Rule: a cell keeps the kind it was loaded with, here a text.
+' Source: record:the-context-marks-each-kind-of-cell
 Public Sub EngineInputs_PutText(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long, ByVal content As String)
     Dim at As Long
     InputsChanged
@@ -99,6 +112,8 @@ Public Sub EngineInputs_PutText(ByVal blockIndex As Long, ByVal r As Long, ByVal
 End Sub
 
 ' Put a logical value into one cell.
+' Rule: a logical value is its own kind, not the number 1 or 0.
+' Source: record:the-context-marks-each-kind-of-cell
 Public Sub EngineInputs_PutFlag(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long, ByVal flag As Boolean)
     Dim at As Long
     InputsChanged
@@ -112,11 +127,15 @@ Public Sub EngineInputs_PutFlag(ByVal blockIndex As Long, ByVal r As Long, ByVal
 End Sub
 
 ' How many blocks are loaded.
+' Rule: the plan loader checks this count, because a base plan and a market plan differ in it.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineInputs_BlockTotal() As Long
     EngineInputs_BlockTotal = mBlockTotal
 End Function
 
 ' The label a block was added with.
+' Rule: the plan loader checks this name, because the blocks come in one fixed order.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineInputs_BlockLabel(ByVal blockIndex As Long) As String
     If blockIndex < 1 Then Refuse "No such input block."
     If blockIndex > mBlockTotal Then Refuse "No such input block."
@@ -124,6 +143,8 @@ Public Function EngineInputs_BlockLabel(ByVal blockIndex As Long) As String
 End Function
 
 ' The rows of a block.
+' Rule: the plan loader checks a block's rows before it reads a cell.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineInputs_RowTotal(ByVal blockIndex As Long) As Long
     If blockIndex < 1 Then Refuse "No such input block."
     If blockIndex > mBlockTotal Then Refuse "No such input block."
@@ -131,6 +152,8 @@ Public Function EngineInputs_RowTotal(ByVal blockIndex As Long) As Long
 End Function
 
 ' The columns of a block.
+' Rule: the plan loader checks a block's columns before it reads a cell.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineInputs_ColumnTotal(ByVal blockIndex As Long) As Long
     If blockIndex < 1 Then Refuse "No such input block."
     If blockIndex > mBlockTotal Then Refuse "No such input block."
@@ -138,11 +161,15 @@ Public Function EngineInputs_ColumnTotal(ByVal blockIndex As Long) As Long
 End Function
 
 ' What one cell holds: blank, number, text or flag.
+' Rule: blank, number, text and logical value are four kinds of input.
+' Source: record:the-context-marks-each-kind-of-cell
 Public Function EngineInputs_Kind(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long) As Long
     EngineInputs_Kind = mKind(CellAt(blockIndex, r, c))
 End Function
 
 ' The number in one cell. Any other content is refused.
+' Rule: a cell read as a kind it does not hold is an error, never a 0.
+' Source: record:the-engine-skeleton
 Public Function EngineInputs_Number(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long) As Double
     Dim at As Long
     at = CellAt(blockIndex, r, c)
@@ -151,6 +178,8 @@ Public Function EngineInputs_Number(ByVal blockIndex As Long, ByVal r As Long, B
 End Function
 
 ' The text in one cell. Any other content is refused.
+' Rule: a cell read as a kind it does not hold is an error, never an empty text.
+' Source: record:the-engine-skeleton
 Public Function EngineInputs_Text(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long) As String
     Dim at As Long
     at = CellAt(blockIndex, r, c)
@@ -159,6 +188,8 @@ Public Function EngineInputs_Text(ByVal blockIndex As Long, ByVal r As Long, ByV
 End Function
 
 ' The logical value in one cell. Any other content is refused.
+' Rule: a cell read as a kind it does not hold is an error, never False.
+' Source: record:the-engine-skeleton
 Public Function EngineInputs_Flag(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long) As Boolean
     Dim at As Long
     at = CellAt(blockIndex, r, c)

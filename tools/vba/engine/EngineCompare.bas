@@ -5,11 +5,15 @@ Option Explicit
 ' the loaded plan. It yields an in-memory block for the Writer, never a write.
 
 ' A failed comparison does not revoke a successful base calculation.
+' Rule: a stopped comparison changes no result of the plan and no cell.
+' Source: record:run-states-and-invariants
 Private Sub Refuse(ByVal reason As String)
     Err.Raise ENGINE_ERROR, "EngineCompare", reason
 End Sub
 
 ' Require literal workbook names. An alias may move when the prior context is cleared.
+' Rule: a name must be a direct reference, because a formula can move it once a stored row is empty.
+' Source: record:host-and-recovery-invariants
 Private Function DirectArea(ByVal areaLabel As String, ByVal sheetLabel As String, ByVal expected As String) As Range
     Dim area As Range
     Dim expression As String
@@ -26,16 +30,22 @@ Private Function DirectArea(ByVal areaLabel As String, ByVal sheetLabel As Strin
 End Function
 
 ' Only the Writer supplies the stored range name. Never accept a range on the base row.
+' Rule: the stored context names must be direct and in the place the workbook gives them.
+' Source: record:host-and-recovery-invariants, record:product-base-transaction
 Public Function EngineCompare_Stored(ByVal areaLabel As String) As Range
     Set EngineCompare_Stored = DirectArea(areaLabel, "Engine_State", "$B$105:$H$105")
 End Function
 
 ' One destination includes the visible grid, a blank separator, the custom price and two hidden rows.
+' Rule: the engine writes the comparison as values only, on Conversion Detail.
+' Source: record:layers
 Public Function EngineCompare_Destination() As Range
     Set EngineCompare_Destination = DirectArea("Engine_Out_Conversion_Detail", "Conversion Detail", "$A$5:$V$59")
 End Function
 
 ' Check the current typed value against the actual segment, including the number represented by TEXT.
+' Rule: an entry and its segment of the live context must be of the same kind and value.
+' Source: record:the-context-marks-each-kind-of-cell
 Private Sub ReadSetting(ByVal held As Variant, ByVal segment As Variant, ByVal place As String, _
                     ByRef kind As Long, ByRef value As Double)
     Dim body As String
@@ -71,9 +81,9 @@ Private Sub ReadSetting(ByVal held As Variant, ByVal segment As Variant, ByVal p
     End Select
 End Sub
 
+' Read the settings of the comparison and their live context.
 ' Rule: an error input refuses only the comparison. Blank, logical and text retain their own kinds.
 ' Source: record:the-year-opening-in-vba
-' Python: risk_engine.conversion:opening_of
 Public Function EngineCompare_Read(ByRef kinds() As Long, ByRef values() As Double) As Variant
     Dim area As Range
     Dim held As Variant
@@ -112,6 +122,8 @@ Public Function EngineCompare_Read(ByRef kinds() As Long, ByRef values() As Doub
 End Function
 
 ' After the last yield to Excel, require both snapshots to still describe the inputs just priced.
+' Rule: an input that changes while the run computes stops it before the write.
+' Source: record:the-run-state-cases
 Public Sub EngineCompare_RequireCurrent(ByVal context As Variant, ByVal baseContext As Variant)
     Dim kinds() As Long
     Dim values() As Double
@@ -123,6 +135,8 @@ Public Sub EngineCompare_RequireCurrent(ByVal context As Variant, ByVal baseCont
 End Sub
 
 ' Translate only the four registered row statuses. An unexpected code stops before publication.
+' Rule: an unknown code is refused before anything is written.
+' Source: record:written-rows-close-the-display-boundary
 Private Function RowStatus(ByVal value As Double) As String
     Select Case value
         Case CV_FUNDED
@@ -138,9 +152,9 @@ Private Function RowStatus(ByVal value As Double) As String
     End Select
 End Function
 
+' Run the comparison and build its cells.
 ' Rule: each absent amount is a true blank. Only the completed block is handed to the Writer.
 ' Source: record:the-year-opening-in-vba
-' Python: risk_engine.conversion:compare
 Public Function EngineCompare_Block(ByRef kinds() As Long, ByRef values() As Double, ByRef ledgers() As Variant) As String
     Dim question() As Double
     Dim active() As Double
