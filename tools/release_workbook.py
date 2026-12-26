@@ -52,7 +52,7 @@ APPROVED_WORKBOOKS = {
 }
 
 
-def approved_workbook_receipt(path: str | Path) -> ReleaseWorkbookReceipt:
+def approved_workbook_receipt(path: str | Path) -> ReleaseWorkbookReceipt | EngineReleaseReceipt:
     """Select the receipt from the package hash rather than editable schema markers."""
     digest = sha256(Path(path).read_bytes()).hexdigest()
     receipt = APPROVED_WORKBOOKS.get(digest)

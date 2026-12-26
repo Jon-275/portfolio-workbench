@@ -15,7 +15,7 @@ from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
 import input_order
-from release_workbook import approved_workbook_receipt
+from release_workbook import APPROVED_WORKBOOKS, EngineReleaseReceipt, approved_workbook_receipt
 from workbook_privacy import audit_fixture, audit_package
 
 
@@ -685,21 +685,34 @@ def check_protection(path: Path) -> int:
 def check_sample_workbook(path: Path) -> None:
     """Check the tracked release: its approved hash, its privacy and its sheet protection.
 
-    The hash pins the exact published bytes, so the tracked file needs no content audit of its
+    The hash pins the exact published bytes, so the tracked v1.7.0 file needs no content audit of its
     own. ``audit_sample_workbook`` stays for the candidate modes until the formula model goes (K9-4).
+    An engine workbook also passes the audit of a shipped engine build, which holds its privacy.
     """
     receipt = approved_workbook_receipt(path)
-    if not receipt.state_catalog_preflight:
+    if isinstance(receipt, EngineReleaseReceipt):
+        if audit_engine_candidate(path, shipped=True):
+            raise ValueError('The approved engine workbook failed its publication audit.')
+    elif not receipt.state_catalog_preflight:
         raise ValueError('The release uses the state catalog runner and ships with empty market results.')
-    audit_package(path)
+    else:
+        audit_package(path)
     check_protection(path)
+
+
+def refuse_unapproved_engine(path: Path, name: str) -> None:
+    """Refuse engine parts in a tracked workbook, except in the release approved with an engine receipt."""
+    receipt = APPROVED_WORKBOOKS.get(sha256(path.read_bytes()).hexdigest())
+    if name != RELEASE or not isinstance(receipt, EngineReleaseReceipt):
+        refuse_engine_parts(path)
 
 
 def main(*, tracked: bool = False) -> int:
     """Check the staged workbook files, or with ``tracked`` every workbook in the index; return the exit code.
 
     The build template is held to its approved checksum and the privacy audit; the release to
-    its approved hash, the privacy audit and sheet protection.
+    its approved hash, the privacy audit and sheet protection. Only a release approved with an
+    engine receipt may carry engine parts, and it passes the engine's publication audit.
     """
     data = (git('ls-files', '--cached', '-z') if tracked else
             git('diff', '--cached', '--name-only', '--diff-filter=AMT', '--no-renames', '-z'))
@@ -722,7 +735,7 @@ def main(*, tracked: bool = False) -> int:
             with TemporaryDirectory(prefix='retirement-workbook-check-') as directory:
                 staged = Path(directory) / Path(name).name
                 staged.write_bytes(content)
-                refuse_engine_parts(staged)
+                refuse_unapproved_engine(staged, name)
                 if name == TEMPLATE:
                     if sha256(content).hexdigest() != TEMPLATE_SHA256:
                         raise ValueError('The audited build template differs from its approved checksum.')
