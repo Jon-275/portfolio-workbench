@@ -89,7 +89,7 @@ _CLAIM_AGE_NOTE = (f'Claimed after {OLDEST_CLAIM}, or over {OLDEST_CLAIM} and no
 # Which age a benefit amount is for: the claim age, or full retirement age, where the plan applies the claim factor.
 BASIS_ROW, SPOUSE_BASIS_ROW = 148, 149
 AT_CLAIM_AGE, AT_FULL_RETIREMENT_AGE = 1, 2
-_BASIS_HELP = ' if there is no benefit. 1 means the amount at the claim age, 2 the amount at full retirement age.'
+_BASIS_HELP = ' if there is no benefit.'
 _BASIS_NOTE = ('1 = the amount at the claim age. 2 = the amount at full retirement age, then adjusted for the claim age. '
                'If benefits have started: 1. Blank = no benefit.')
 STAGED = (
@@ -152,9 +152,12 @@ class Benefit:
 
     @property
     def started(self) -> str:
-        """What the plan status and the reader say of an amount at full retirement age for a benefit in payment."""
-        return (f'Enter 1 on {SHEET} row {ROWS[self.basis]}, and the yearly amount now paid on row {ROWS[self.amount]}. '
-                'This benefit has started.')
+        """What the plan status and the reader say of an amount at full retirement age when the claim age is reached by the opening year.
+
+        Such a benefit need not be paid yet: the claim can be later in that year, or not made by someone over 70.
+        """
+        return (f'Enter 1 on {SHEET} row {ROWS[self.basis]}, and on row {ROWS[self.amount]} the yearly amount paid now, or the amount at the '
+                'claim age if nothing is paid yet. The claim age is reached by the opening year.')
 
 
 BENEFITS = (Benefit(BENEFIT_ROW, CLAIM_AGE_ROW, BASIS_ROW, 8), Benefit(SPOUSE_BENEFIT_ROW, SPOUSE_CLAIM_AGE_ROW, SPOUSE_BASIS_ROW, 9))

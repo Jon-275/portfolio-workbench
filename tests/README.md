@@ -885,7 +885,7 @@ but the test entry, or a listed module with no file that is not marked as not wr
 cannot suppress a finding. What it leaves out is counted and named:
 
 - **Left to review: 13 rules** (2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19, 23). `--review-sites`
-  lists each place a reviewer must read: 688 sites in the 40 modules today (603 in the thirty-two engine
+  lists each place a reviewer must read: 690 sites in the 40 modules today (605 in the thirty-two engine
   modules, 85 in the eight harness modules).
 - **Not in that list: the header fields of rule 21.** The lint checks only that a comment line
   with text comes directly before each procedure. The `Rule:`, `Source:` and `Python:` fields are
@@ -1126,7 +1126,7 @@ Two arms of the VBA port are for a
 plan year before 2027, which no household has: the premium bands of row 204 and the Roth phase-out rows
 256 to 259. Each has a seeded mutant that is named as a gap.
 
-The refusal cases ride in the same fixture (`refusals/`): 67 inputs, each one file of blocks with one
+The refusal cases ride in the same fixture (`refusals/`): 75 inputs, each one file of blocks with one
 number put into it, and Python's answer to each. The harness answers them after the households and the
 comparison names each answer that differs. The VBA engine names no row, cell or value in a reason (port
 rule 16), so fifteen answers are worded differently and the fixture holds the VBA wording for them. Five

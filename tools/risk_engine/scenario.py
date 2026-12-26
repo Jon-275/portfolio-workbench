@@ -874,7 +874,7 @@ def _above_zero(sheet: Any, address: str) -> bool:
 
 
 def _check_started(sheet: Any, column: str, basis: int, place: str) -> None:
-    """Refuse an amount at full retirement age for a benefit that has started by the opening year. Other rows pass."""
+    """Refuse an amount at full retirement age when the claim age is reached by the opening year. Other rows pass."""
     for benefit in input_order.BENEFITS:
         if benefit.basis != basis or sheet[f'{column}{basis}'].value != input_order.AT_FULL_RETIREMENT_AGE:
             continue

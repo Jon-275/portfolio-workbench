@@ -378,8 +378,8 @@ Private Function ClaimFactor(ByVal birthYear As Double, ByVal claimAge As Double
     ClaimFactor = EngineSocialSecurity_ClaimNumerator(EnginePlan_Count(claimAge), own, last, numerators)
 End Function
 
-' Rule: an amount needs its basis, and nothing is assumed for a blank. An amount at full retirement age is refused once the
-' benefit is in payment, so a birth year that needs a factor is never before 1957, the first of the table.
+' Rule: an amount needs its basis, and nothing is assumed for a blank. An amount at full retirement age is refused when the
+' claim age is reached by the opening year, so a birth year that needs a factor is never before 1957, the first of the table.
 ' Source: table:social_security_claim_factors
 ' Python: risk_engine.facts:_quote
 Private Sub QuoteBenefit(ByVal owner As Long, ByVal openingAge As Double, ByVal claimAge As Double)
@@ -406,8 +406,10 @@ Private Sub QuoteBenefit(ByVal owner As Long, ByVal openingAge As Double, ByVal 
     If EnginePlan_Whole(basis) <> basis Then Refuse reason
     If mQuoteAmount(owner) = 0 Or basis = AT_CLAIM_AGE Then Exit Sub
     If openingAge >= claimAge Then
-        If owner = 1 Then Refuse "Inputs row 148 needs 1: the benefit in row 44 has started, so enter the yearly amount now paid."
-        Refuse "Inputs row 149 needs 1: the benefit in row 146 has started, so enter the yearly amount now paid."
+        reason = "Inputs row 148 needs 1, and row 44 "
+        If owner = 2 Then reason = "Inputs row 149 needs 1, and row 146 "
+        Refuse reason & "the yearly amount paid now, or the amount at the claim age if nothing is paid yet: " & _
+            "the claim age is reached by the opening year."
     End If
     mQuoteBasis(owner) = AT_FULL_RETIREMENT_AGE
     mQuoteNumerator(owner) = ClaimFactor(mYearOf(0) - openingAge, claimAge)
