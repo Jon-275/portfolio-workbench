@@ -42,7 +42,7 @@ COLORS = {'enter': 'Blue', 'results': 'Navy', 'law': 'Brown', 'year by year': 'S
 # Bold texts that no cell or macro holds as they stand, by where they come from.
 OTHER = {
     'a menu, a setting or a dialog of Excel': {
-        'Automatic', 'File → Print → Active Sheets', 'Formulas → Calculation Options → Automatic', 'Review → Unprotect Sheet'},
+        'Automatic', 'File → Print → Active Sheets', 'Review → Unprotect Sheet'},
     'worked out by a formula of the sheet': {'Example plan · TX · Single'},
     'the start of a list item or a paragraph': {
         'A shortfall.', 'A review.', 'After a first death.', 'Long-term care.', 'Survivor planning.', 'Other filing statuses.', 'Federal taxes.',
@@ -50,6 +50,14 @@ OTHER = {
         'HSA contributions.', 'Roth IRA savings.', "Today's dollars:", 'Future dollars:', 'Joint:', 'Single:', 'From an earlier version:'},
     'a term of the guides': {'first shortfall'},
 }
+# What the dialogs of the product can say, as far as the buttons guide quotes it. A text that only the test fixture of the macros reaches,
+# such as one of ``EngineRunner.RequireReady``, does not belong here: read the caller before you add one.
+MESSAGES = (
+    'Calculation stopped.', 'Calculate the plan before the market results.', 'Calculate the plan and market results before requesting a path.',
+    'The inputs changed during the run. Calculate again.', 'The plan changed.', 'The market assumptions changed.', 'First review on path',
+    'Failed on path', 'The results could not be written', 'A calculation is already running. Use Cancel to stop it.', 'The plan needs review.',
+    'This is a fault in the workbook, not in your entries.', 'Calculation cancelled. The prior results are unchanged.', 'Comparison cancelled.',
+    'No cells changed. Any previous batch remains in place.')
 # What the workbook no longer does, or what cannot be said of it.
 GONE = (r'at least one cent', r'[Ee]ven one cent', r'Not used yet', r'Risk_Settings!?\.? ?A44', r'Fields marked', r'(?<!Plan )Inputs rows',
         r'\b\d+(?:\.\d+)? (?:seconds?|minutes?|hours?)\b', r'fraction of a cent')
@@ -222,6 +230,22 @@ class Tables(unittest.TestCase):
     def test_the_buttons(self) -> None:
         """The four buttons, in the order they have on Summary."""
         self.assertEqual([row[0] for row in table(guide(BUTTONS), 'Button')], [row[1] for row in engine_candidate.ACTIONS])
+
+    def test_the_messages(self) -> None:
+        """The tables of messages and of Cancel quote exactly the listed messages, and the macros hold each."""
+        rows = [line for line in section(BUTTONS, 'What the messages mean').splitlines() if line.startswith('| **')]
+        quoted = {bold for row in rows for bold in re.findall(r'\*\*(.+?)\*\*', row.split(' | ')[0])}
+        quoted |= set(re.findall(r'The message says \*\*(.+?)\*\*', section(BUTTONS, 'What Cancel keeps')))
+        self.assertEqual(quoted, set(MESSAGES))
+        self.assertEqual([message for message in MESSAGES if not says(message)], [])
+
+    def test_the_start_ages_of_required_withdrawals(self) -> None:
+        """The birth years and ages are those of the law block on Tax_Tables."""
+        with FormulaView(gate.authored()) as view:
+            law = {cell: view.cell('Tax_Tables', cell).value for cell in ('C521', 'D521', 'B522', 'D522', 'B523', 'C523', 'D523', 'B524', 'D524')}
+        self.assertEqual(law['D522'], law['D523'])
+        self.assertIn('{D521} if born in {C521} or earlier, {D522} if born from {B522} to {C523}, and {D524} if born in {B524} or later. '
+                      'The age for people born in {B523} is an estimate'.format(**law), guide(INPUTS))
 
     def test_the_tab_colors(self) -> None:
         """Each color has its sheets. The hidden sheet is not named."""

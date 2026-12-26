@@ -22,7 +22,7 @@
   {"guide": "docs/input-reference.md", "text": "$155,000", "words": "above $155,000", "value": "155000", "source": "year_policy.roth_catch_up_wage_threshold", "year": 2027},
   {"guide": "docs/input-reference.md", "text": "$4,500", "words": "$4,500 for self-only coverage", "value": "4500", "source": "year_policy.hsa_self_only_limit", "year": 2027},
   {"guide": "docs/input-reference.md", "text": "$9,000", "words": "$9,000 for family coverage", "value": "9000", "source": "year_policy.hsa_family_limit", "year": 2027},
-  {"guide": "docs/input-reference.md", "text": "$1,000", "words": "$1,000 more from age 55", "value": "1000", "source": "year_policy.hsa_catch_up_limit", "year": 2027},
+  {"guide": "docs/input-reference.md", "text": "$1,000", "words": "$1,000 more when the account owner is 55", "value": "1000", "source": "year_policy.hsa_catch_up_limit", "year": 2027},
   {"guide": "docs/input-reference.md", "text": "5%", "words": "5% takes", "value": "0.05", "source": "hand.rate"},
   {"guide": "docs/input-reference.md", "text": "$80,000", "words": "takes $80,000", "value": "80000", "source": "hand.pay"},
   {"guide": "docs/input-reference.md", "text": "$84,000", "words": "to $84,000", "value": "84000.00", "source": "hand.raised_pay"},
