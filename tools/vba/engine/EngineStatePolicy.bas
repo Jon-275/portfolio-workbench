@@ -160,10 +160,12 @@ Private mCode As Long
 Private mLaw(1 To 90) As Double
 Private mLawSet As Boolean
 Private mYearTotal As Long
-Private mValue() As Double
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+' EngineStatePolicy_Reset erases it, and mRows below, with mPrepared.
+Public mValue() As Double
 Private mCaBase() As Long
 Private mStatus() As Long
-Private mRows() As Double
+Public mRows() As Double
 Private mRowTotal As Long
 
 ' Stop with an internal fault: a use out of order. Never a refusal of a year.
@@ -346,7 +348,7 @@ Private Sub FromSlopes(ByVal k As Long, ByVal floorPlace As Long, ByVal length A
     Dim running As Double
     For j = 1 To length
         If fromPolicy Then
-            floorValues(j) = EnginePolicy_Value(k, floorPlace + j - 1)
+            floorValues(j) = EnginePolicy.mPolicy(k, floorPlace + j - 1)
         Else
             floorValues(j) = mValue(k, floorPlace + j - 1)
         End If
@@ -494,9 +496,9 @@ Private Sub CaliforniaPolicy(ByVal k As Long, ByVal calendarYear As Double, ByVa
     mValue(k, SPV_CA_CREDIT) = credit
     mValue(k, SPV_CA_CREDIT_THRESHOLD) = threshold
     If singleFiler Then
-        mValue(k, SPV_CA_CREDIT_COUNT) = 1 + EnginePolicy_Value(k, POLICY_SENIOR_DEDUCTION_COUNT)
+        mValue(k, SPV_CA_CREDIT_COUNT) = 1 + EnginePolicy.mPolicy(k, POLICY_SENIOR_DEDUCTION_COUNT)
     Else
-        mValue(k, SPV_CA_CREDIT_COUNT) = 2 + EnginePolicy_Value(k, POLICY_SENIOR_DEDUCTION_COUNT)
+        mValue(k, SPV_CA_CREDIT_COUNT) = 2 + EnginePolicy.mPolicy(k, POLICY_SENIOR_DEDUCTION_COUNT)
     End If
     mValue(k, SPV_CA_CREDIT_REDUCTION) = LawCell(k, 195, COLUMN_B)
     mValue(k, SPV_CA_CREDIT_STEP) = LawCell(k, 194, COLUMN_B)
@@ -535,8 +537,8 @@ Private Sub SharedState(ByVal k As Long, ByVal calendarYear As Double, ByVal inf
     mValue(k, SPV_STATE_SPOUSE_AGE) = spouseAge
     mValue(k, SPV_STATE_TAX_INDEX) = taxIndex
     mValue(k, SPV_STATE_INFLATION) = inflation
-    mValue(k, SPV_STATE_FEDERAL_DEDUCTION) = EnginePolicy_Value(k, POLICY_FEDERAL_DEDUCTION)
-    mValue(k, SPV_STATE_WAGE_BASE) = EnginePolicy_Value(k, POLICY_PAYROLL_WAGE_CAP)
+    mValue(k, SPV_STATE_FEDERAL_DEDUCTION) = EnginePolicy.mPolicy(k, POLICY_FEDERAL_DEDUCTION)
+    mValue(k, SPV_STATE_WAGE_BASE) = EnginePolicy.mPolicy(k, POLICY_PAYROLL_WAGE_CAP)
     amounts = SL_KS_SINGLE_DEDUCTION
     If Not singleFiler Then amounts = SL_KS_JOINT_DEDUCTION
     aged = 0
@@ -583,12 +585,12 @@ Private Sub YearState(ByVal k As Long)
         mValue(k, j) = 0
     Next j
     mStatus(k) = PS_PRICED
-    calendarYear = EngineFacts_Year(k, FACT_YEAR)
-    inflation = EngineFacts_Year(k, FACT_DATING_RATE)
-    taxIndex = EngineFacts_Year(k, FACT_TAX_INDEX)
-    age = EngineFacts_Year(k, FACT_AGE)
-    spouseAge = EngineFacts_Year(k, FACT_SPOUSE_AGE)
-    singleFiler = (EngineFacts_Year(k, FACT_FILING_STATUS) = CODE_FILING_STATUS_SINGLE)
+    calendarYear = EngineFacts.mFact(k, FACT_YEAR)
+    inflation = EngineFacts.mFact(k, FACT_DATING_RATE)
+    taxIndex = EngineFacts.mFact(k, FACT_TAX_INDEX)
+    age = EngineFacts.mFact(k, FACT_AGE)
+    spouseAge = EngineFacts.mFact(k, FACT_SPOUSE_AGE)
+    singleFiler = (EngineFacts.mFact(k, FACT_FILING_STATUS) = CODE_FILING_STATUS_SINGLE)
     published = (LawCell(k, 219, COLUMN_B) = 1)
     If mCode = SP_KANSAS_CANDIDATE Or mCode = SP_KANSAS_PLANNING Then
         If Not KansasYear(k, calendarYear, published, inflation, taxIndex, age, spouseAge, singleFiler) Then Exit Sub
@@ -984,6 +986,10 @@ End Function
 ' Source: record:the-year-opening-in-vba
 Public Sub EngineStatePolicy_Reset()
     mPrepared = False
+    mYearTotal = 0
+    mRowTotal = 0
+    Erase mValue
+    Erase mRows
     EngineKernel_Invalidate
 End Sub
 

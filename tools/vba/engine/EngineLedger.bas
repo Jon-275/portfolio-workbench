@@ -12,26 +12,26 @@ Public Sub EngineLedger_PolicyRow(ByVal k As Long, ByRef grid() As Double)
     If EngineStatePolicy_Status(k) <> PS_PRICED Then
         Err.Raise ENGINE_ERROR, "EngineLedger", "No priced state policy for this year."
     End If
-    grid(k, YEAR_POLICY_YEAR) = EngineFacts_Year(k, FACT_YEAR)
-    grid(k, YEAR_POLICY_RMD_DIVISOR) = EngineFacts_Year(k, FACT_RMD_DIVISOR)
+    grid(k, YEAR_POLICY_YEAR) = EngineFacts.mFact(k, FACT_YEAR)
+    grid(k, YEAR_POLICY_RMD_DIVISOR) = EngineFacts.mFact(k, FACT_RMD_DIVISOR)
     For j = 0 To YEAR_POLICY_HSA_CATCH_UP_LIMIT - YEAR_POLICY_DEFERRAL_LIMIT
-        grid(k, YEAR_POLICY_DEFERRAL_LIMIT + j) = EngineFacts_Year(k, FACT_CONTRIBUTION_LIMITS_DEFERRAL + j)
+        grid(k, YEAR_POLICY_DEFERRAL_LIMIT + j) = EngineFacts.mFact(k, FACT_CONTRIBUTION_LIMITS_DEFERRAL + j)
     Next j
     grid(k, YEAR_POLICY_CONTRIBUTION_LIMITS_BASE_YEAR) = LIMITS_BASE_YEAR
-    grid(k, YEAR_POLICY_EARNINGS_TEST_EXEMPT_BELOW_FRA) = EngineFacts_Year(k, FACT_EARNINGS_TEST_EXEMPT_BEFORE)
-    grid(k, YEAR_POLICY_EARNINGS_TEST_EXEMPT_FRA_YEAR) = EngineFacts_Year(k, FACT_EARNINGS_TEST_EXEMPT_DURING)
+    grid(k, YEAR_POLICY_EARNINGS_TEST_EXEMPT_BELOW_FRA) = EngineFacts.mFact(k, FACT_EARNINGS_TEST_EXEMPT_BEFORE)
+    grid(k, YEAR_POLICY_EARNINGS_TEST_EXEMPT_FRA_YEAR) = EngineFacts.mFact(k, FACT_EARNINGS_TEST_EXEMPT_DURING)
     grid(k, YEAR_POLICY_EARNINGS_TEST_BASE_YEAR) = EXEMPT_BASE_YEAR
     For j = 1 To SURCHARGE_TOTAL
-        grid(k, YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_1 + j - 1) = EnginePolicy_Surcharge(k, j)
+        grid(k, YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_1 + j - 1) = EnginePolicy.mSurcharge(k, j)
     Next j
     For j = 1 To SENIOR_TOTAL
         grid(k, YEAR_POLICY_SENIOR_DEDUCTION_PER_PERSON + j - 1) = EnginePolicy_Senior(k, j)
     Next j
     For j = 1 To POLICY_TOTAL
-        grid(k, YEAR_POLICY_FEDERAL_DEDUCTION + j - 1) = EnginePolicy_Value(k, j)
+        grid(k, YEAR_POLICY_FEDERAL_DEDUCTION + j - 1) = EnginePolicy.mPolicy(k, j)
     Next j
     For j = 1 To SPV_TOTAL
-        grid(k, YEAR_POLICY_ORDINARY_RATE_1 + j - 1) = EngineStatePolicy_Value(k, j)
+        grid(k, YEAR_POLICY_ORDINARY_RATE_1 + j - 1) = EngineStatePolicy.mValue(k, j)
     Next j
     federalBase = EnginePolicy_BaseYear(k)
     For j = YEAR_POLICY_FEDERAL_DEDUCTION_BASE_YEAR To YEAR_POLICY_GAINS_FLOORS_BASE_YEAR
@@ -618,7 +618,7 @@ End Sub
 ' Python: risk_engine.ledger_view:_surcharge_return
 Private Sub SurchargeReturn(ByVal r As Long, ByVal k As Long, ByRef grid() As Double)
     grid(r, PROJECTION_SURCHARGE_LOOKBACK_STATUS) = 3
-    If EngineFacts_Year(k, FACT_MEDICARE_COUNT) + EngineFacts_Year(k, FACT_LEGACY_IRMAA_COUNT) = 0 Then Exit Sub
+    If EngineFacts.mFact(k, FACT_MEDICARE_COUNT) + EngineFacts.mFact(k, FACT_LEGACY_IRMAA_COUNT) = 0 Then Exit Sub
     grid(r, PROJECTION_SURCHARGE_MAGI_USED) = EngineKernel_Extra(k, 26)
     grid(r, PROJECTION_SURCHARGE_LOOKBACK_STATUS) = 2
     If k <= 2 Then grid(r, PROJECTION_SURCHARGE_LOOKBACK_STATUS) = 1
@@ -860,7 +860,7 @@ Public Sub EngineLedger_PathInputs(ByVal n As Long, ByRef savedFacts() As Double
     ReDim selections(0 To n, 1 To 2)
     For k = 1 To n
         For j = 1 To 56
-            savedFacts(k, j) = EngineFacts_Saved(k, j)
+            savedFacts(k, j) = EngineFacts.mSavedCells(k, j)
         Next j
         For j = 1 To 96
             If Not EngineKernel_Entry(k, j, value) Then Err.Raise ENGINE_ERROR, "EngineLedger", "Missing annual amount."
@@ -871,7 +871,7 @@ Public Sub EngineLedger_PathInputs(ByVal n As Long, ByRef savedFacts() As Double
         End If
         selections(k, 1) = value
         ' The audit uses the published real cut converted back to nominal dollars.
-        selections(k, 2) = EngineKernel_Extra(k, 24) * EngineFacts_Year(k, FACT_CPI)
+        selections(k, 2) = EngineKernel_Extra(k, 24) * EngineFacts.mFact(k, FACT_CPI)
     Next k
 End Sub
 

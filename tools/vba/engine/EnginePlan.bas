@@ -38,8 +38,10 @@ Private mLoaded As Boolean
 Private mPlanKind(1 To 153) As Long
 Private mPlanNumber(1 To 153) As Double
 Private mPlanText(1 To 153) As String
-Private mLawHeld(1 To 265, 1 To 8) As Boolean
-Private mLaw(1 To 265, 1 To 8) As Double
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+' EnginePlan_Reset clears both, so a reader finds no held cell and asks EnginePlan_Law, which refuses.
+Public mLawHeld(1 To 265, 1 To 8) As Boolean
+Public mLaw(1 To 265, 1 To 8) As Double
 Private mSourceHeld(1 To 129, 1 To 8) As Boolean
 Private mSource(1 To 129, 1 To 8) As Double
 Private mAssetTotal As Long
@@ -362,6 +364,8 @@ Public Sub EnginePlan_Reset()
     mBaseOnly = False
     mSampleTotal = 0
     mPayrollTotal = 0
+    Erase mLawHeld
+    Erase mLaw
     Erase mSample
     Erase mPayrollKind
     Erase mPayrollNumber

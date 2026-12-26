@@ -3,7 +3,9 @@ Option Explicit
 
 Private mPrepared As Boolean
 Private mBasePrices As Boolean
-Private mSavedCells() As Double
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+' EngineFacts_Reset erases it with mPrepared.
+Public mSavedCells() As Double
 
 ' The facts of a plan: everything about a year that does not depend on its withdrawal, tax,
 ' balances or returns. Kernel code: it touches no sheet and no file. A port of
@@ -242,7 +244,9 @@ Private mQualifiedYield(1 To 2) As Double
 Private mInterestYield(1 To 2) As Double
 Private mOpening(1 To 22) As Double
 Private mAssume(1 To 13) As Double
-Private mFact() As Double
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+' EngineFacts_Reset erases it with mPrepared.
+Public mFact() As Double
 Private mCell(1 To 57) As Double
 Private mLimit() As Double
 ' The yearly exempt amounts of the earnings test by plan year: before the year of full retirement age, and in it.
@@ -2256,6 +2260,8 @@ Public Sub EngineFacts_Reset()
     mIndexFailureYear = 0
     mPrepared = False
     mBasePrices = False
+    Erase mFact
+    Erase mSavedCells
     EnginePolicy_Reset
 End Sub
 

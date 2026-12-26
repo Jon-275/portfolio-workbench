@@ -272,7 +272,9 @@ Private Const BRACKET_LIMIT As Long = 16
 Private Const BREAKPOINT_WIDTH As Long = 4
 Private Const LOCAL_CHANGE_LIMIT As Long = 1024
 
-Private mF(1 To 116) As Double
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+' EngineQuote_Load erases it, and mOut below, before it reads the next year's facts.
+Public mF() As Double
 ' The facts and the account split as the load left them, for the purity check (I6).
 Private mFSeal(1 To 116) As Double
 Private mSplitSeal(1 To 12) As Double
@@ -302,7 +304,8 @@ Private mCapacity As Double
 Private mOrdered As Boolean
 Private mMarketplace As Boolean
 Private mConversion As Boolean
-Private mStateKind As Long
+' Public as mF is; -1 while no year's facts are loaded.
+Public mStateKind As Long
 
 ' The year's schedules, built at load.
 Private mSchOrdinary As Long
@@ -318,8 +321,8 @@ Private mHomeFloor As Long
 Private mHomeCliff As Long
 Private mHomeBands As Long
 
-' Results.
-Private mOut(1 To 40) As Double
+' Results, Public as mF is.
+Public mOut() As Double
 Private mLocValue As Double
 Private mLocV As Double
 Private mLocS As Double
@@ -665,9 +668,14 @@ Public Sub EngineQuote_Load(ByRef values() As Double, ByVal total As Long)
     Dim itemCount As Long
     Dim caMarker As Double
     mLoaded = False
+    mStateKind = -1
+    Erase mF
+    Erase mOut
     EngineFunding_ClearDetail
     If total < QF_TOTAL Then Fault "The facts vector is shorter than its fixed places."
     If LBound(values) <> 1 Or UBound(values) <> total Then Fault "Wrong facts vector bounds."
+    ReDim mF(1 To QF_TOTAL)
+    ReDim mOut(1 To QO_TOTAL)
     For k = 1 To QF_TOTAL
         mF(k) = values(k)
     Next k
@@ -906,7 +914,7 @@ Public Function ClosingLoss(ByVal realized As Double, ByVal opening As Double, B
     ClosingLoss = PyMax(0, (opening - realized) - used)
 End Function
 
-' Price one candidate year's taxes on scalars, writing the tax result into mOut.
+' Price one candidate year's taxes on scalars, writing the tax result into EngineQuote_Out.
 ' Rule: one transaction is priced once: its income measures, federal tax, premium credit and state tax.
 ' Source: record:engine-modules
 ' Python: risk_engine.tax:YearTax._candidate
@@ -996,8 +1004,8 @@ Private Sub Candidate(ByVal traditionalDraw As Double, ByVal conversion As Doubl
     End If
     EngineState_PricePoint agi, taxableSs, traditionalDraw, conversion, realizedGain, fedCap, _
         ((federalOrdinary + federalGains) + amt) - credit, share
-    stateTax = EngineState_IncomeTax()
-    statePayroll = EngineState_Payroll()
+    stateTax = EngineState.mPlainTax()
+    statePayroll = EngineState.mPlainPayroll()
     mOut(QO_TOTAL_TAX) = (((((federalOrdinary + federalGains) + niit) + amt) + mF(QF_PAYROLL_TAX)) + stateTax) + _
         statePayroll
     mOut(QO_AGI) = agi
@@ -1014,19 +1022,19 @@ Private Sub Candidate(ByVal traditionalDraw As Double, ByVal conversion As Doubl
     mOut(QO_FEDERAL_GAINS) = federalGains
     mOut(QO_NIIT) = niit
     mOut(QO_AMT) = amt
-    mOut(QO_CALIFORNIA_TAXABLE) = EngineState_Taxable()
+    mOut(QO_CALIFORNIA_TAXABLE) = EngineState.mPlainTaxable()
     If mStateKind = STATE_CALIFORNIA Then
         mOut(QO_CALIFORNIA_TAX) = stateTax
     Else
         mOut(QO_CALIFORNIA_TAX) = 0
     End If
     mOut(QO_FEDERAL_CAPITAL_INCOME) = fedCap
-    mOut(QO_CA_CAPITAL_INCOME) = EngineState_Capital()
+    mOut(QO_CA_CAPITAL_INCOME) = EngineState.mPlainCapital()
     mOut(QO_AMT_TAXABLE) = amtTaxable
     mOut(QO_AMT_PREFERENTIAL) = amtPreferential
     mOut(QO_AMT_TENTATIVE) = tentative
-    mOut(QO_CALIFORNIA_AGI) = EngineState_Agi()
-    mOut(QO_CALIFORNIA_EXEMPTION_CREDIT) = EngineState_Credit()
+    mOut(QO_CALIFORNIA_AGI) = EngineState.mPlainAgi()
+    mOut(QO_CALIFORNIA_EXEMPTION_CREDIT) = EngineState.mPlainCredit()
     mOut(QO_STATE_INCOME_TAX) = stateTax
 End Sub
 
@@ -1060,8 +1068,8 @@ Private Function PlainQuote(ByVal draw As Double, ByVal convert As Boolean) As L
     ElseIf mStateKind = STATE_NOT_PORTED Then
         EngineSchedule_Refuse QS_NOT_PORTED
     End If
-    If EngineSchedule_Status() <> QS_PRICED Then
-        PlainQuote = EngineSchedule_Status()
+    If EngineSchedule.mStatus <> QS_PRICED Then
+        PlainQuote = EngineSchedule.mStatus
         Exit Function
     End If
     PlainDraws draw, convert, taxable, traditional, roth, conversion
@@ -1072,8 +1080,8 @@ Private Function PlainQuote(ByVal draw As Double, ByVal convert As Boolean) As L
     End If
     PooledSale mF(QF_TAXABLE_AVAILABLE), basis, mF(QF_BASIS_RATIO), taxable, mF(QF_INVESTMENT_INTEREST), _
         mF(QF_QUALIFIED_DIVIDENDS), share, basisSold, gain, soldInterest, soldDividends
-    If EngineSchedule_Status() <> QS_PRICED Then
-        PlainQuote = EngineSchedule_Status()
+    If EngineSchedule.mStatus <> QS_PRICED Then
+        PlainQuote = EngineSchedule.mStatus
         Exit Function
     End If
     If soldInterest = mF(QF_INVESTMENT_INTEREST) And soldDividends = mF(QF_QUALIFIED_DIVIDENDS) Then
@@ -1085,8 +1093,8 @@ Private Function PlainQuote(ByVal draw As Double, ByVal convert As Boolean) As L
         dividends = soldDividends
     End If
     Candidate traditional, conversion, gain, interest, dividends, share
-    If EngineSchedule_Status() <> QS_PRICED Then
-        PlainQuote = EngineSchedule_Status()
+    If EngineSchedule.mStatus <> QS_PRICED Then
+        PlainQuote = EngineSchedule.mStatus
         Exit Function
     End If
     If mMarketplace Then
@@ -1197,7 +1205,7 @@ End Function
 ' Source: record:run-time-checks-on-every-walk
 ' Python: risk_engine.allocation:_valued
 Private Function Valued(ByVal value As Double, ByVal a As Long) As Long
-    Valued = LNew(value, LS(a), LQ(a))
+    Valued = LNew(value, EngineSchedule.mS(a), EngineSchedule.mQ(a))
 End Function
 
 ' The three draws and the conversion as local values; their values are the plain split's.
@@ -1214,7 +1222,7 @@ Private Sub LocalDraws(ByVal d As Long, ByVal convert As Boolean, ByRef taxable 
     Dim leftOver As Long
     Dim used As Long
     Dim unused As Long
-    PlainDraws LV(d), convert, pt, ptr, pr, pc
+    PlainDraws EngineSchedule.mV(d), convert, pt, ptr, pr, pc
     taxable = Valued(pt, Lookup(mSchBrokerage, d))
     traditional = Valued(ptr, Lookup(mSchTraditional, d))
     roth = Valued(pr, Lookup(mSchRoth, d))
@@ -1472,7 +1480,7 @@ Private Function KnotAhead(ByVal pos As Double, ByVal side As Long, ByVal conver
     itemCount = SplitKnots(convert, knots)
     For k = 1 To itemCount
         gap = CDbl(side) * (knots(k) - pos)
-        If 0 < gap And gap < EngineSchedule_T0() Then
+        If 0 < gap And gap < EngineSchedule.mT0 Then
             If Not found Or gap < best Then
                 best = gap
                 KnotAhead = knots(k)
@@ -1511,17 +1519,17 @@ Private Function LocalAt(ByVal pos As Double, ByVal convert As Boolean, ByVal si
     EngineSchedule_Reset side
     If pos > mCapacity Then
         EngineSchedule_Refuse QS_DRAW_ABOVE_CAPACITY
-        LocalAt = EngineSchedule_Status()
+        LocalAt = EngineSchedule.mStatus
         Exit Function
     End If
     ' Allocation
     draw = LNew(pos, 1, 0)
     LocalDraws draw, convert, taxable, traditional, roth, conversion
     realized = LScale(1 - mF(QF_BASIS_RATIO), taxable)
-    PooledSale mF(QF_TAXABLE_AVAILABLE), 0, mF(QF_BASIS_RATIO), LV(taxable), 0, 0, kept, basisSold, gain, _
+    PooledSale mF(QF_TAXABLE_AVAILABLE), 0, mF(QF_BASIS_RATIO), EngineSchedule.mV(taxable), 0, 0, kept, basisSold, gain, _
         soldInterest, soldDividends
     If mF(QF_TAXABLE_AVAILABLE) > 0 Then
-        slope = -LS(taxable) / mF(QF_TAXABLE_AVAILABLE)
+        slope = -EngineSchedule.mS(taxable) / mF(QF_TAXABLE_AVAILABLE)
     Else
         slope = 0
     End If
@@ -1542,28 +1550,28 @@ Private Function LocalAt(ByVal pos As Double, ByVal convert As Boolean, ByVal si
                                LConst(mF(QF_REQUIRED_SPENDING))), LConst(mF(QF_HSA_PAID))), _
                      LConst(mF(QF_OPENING_TAX_PAYABLE)))
     piece = LAdd(LSub(beforeTax, total), credit)
-    EngineSchedule_SetQuadratic (LQ(piece) <> 0)
-    mLocV = LV(piece)
-    mLocS = LS(piece)
-    mLocQ = LQ(piece)
+    EngineSchedule_SetQuadratic (EngineSchedule.mQ(piece) <> 0)
+    mLocV = EngineSchedule.mV(piece)
+    mLocS = EngineSchedule.mS(piece)
+    mLocQ = EngineSchedule.mQ(piece)
     mLocQuadratic = EngineSchedule_Quadratic()
     nearest = EngineSchedule_Nearest()
     mLocDistance = nearest
     mLocChanges = 0
-    For k = 1 To EngineSchedule_ChangeTotal()
-        If EngineSchedule_IsNear(k, nearest) Then
+    For k = 1 To EngineSchedule.mChTotal
+        If EngineSchedule.mChDistance(k) - nearest <= EngineSchedule.mNear Then
             mLocChanges = mLocChanges + 1
-            mLocChDistance(mLocChanges) = EngineSchedule_ChangeDistance(k)
-            mLocChRule(mLocChanges) = EngineSchedule_ChangeRule(k)
-            mLocChJump(mLocChanges) = EngineSchedule_ChangeJump(k)
-            mLocChOwner(mLocChanges) = EngineSchedule_ChangeOwner(k)
+            mLocChDistance(mLocChanges) = EngineSchedule.mChDistance(k)
+            mLocChRule(mLocChanges) = EngineSchedule.mChRule(k)
+            mLocChJump(mLocChanges) = EngineSchedule.mChJump(k)
+            mLocChOwner(mLocChanges) = EngineSchedule.mChOwner(k)
         End If
     Next k
-    If EngineSchedule_Status() = QS_PRICED Then
+    If EngineSchedule.mStatus = QS_PRICED Then
         k = PlainQuote(pos, convert)
         mLocValue = mOut(QO_MARGIN)
     End If
-    LocalAt = EngineSchedule_Status()
+    LocalAt = EngineSchedule.mStatus
 End Function
 
 ' The local quote at pos, from the piece beyond a split knot when one lies less than T0 ahead.
@@ -1586,7 +1594,7 @@ Private Function LocalQuote(ByVal pos As Double, ByVal convert As Boolean, ByVal
         Exit Function
     End If
     If LocalQuote(knot, convert, side) <> QS_PRICED Then
-        LocalQuote = EngineSchedule_Status()
+        LocalQuote = EngineSchedule.mStatus
         Exit Function
     End If
     gap = knot - pos
@@ -1602,7 +1610,7 @@ Private Function LocalQuote(ByVal pos As Double, ByVal convert As Boolean, ByVal
     Next k
     k = PlainQuote(pos, convert)
     mLocValue = mOut(QO_MARGIN)
-    LocalQuote = EngineSchedule_Status()
+    LocalQuote = EngineSchedule.mStatus
 End Function
 
 ' Describe the cash margin near one draw. Returns the status; the EngineQuote_Local* readers give
@@ -1626,8 +1634,8 @@ Public Function EngineQuote_Local(ByVal pos As Double, ByVal convert As Boolean,
     ElseIf Not mOrdered Then
         EngineSchedule_Refuse QS_TAKEOVER_ORDER
     End If
-    If EngineSchedule_Status() <> QS_PRICED Then
-        EngineQuote_Local = EngineSchedule_Status()
+    If EngineSchedule.mStatus <> QS_PRICED Then
+        EngineQuote_Local = EngineSchedule.mStatus
         Exit Function
     End If
     EngineQuote_Local = LocalQuote(pos, convert, side)

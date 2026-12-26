@@ -59,12 +59,14 @@ Private mLawCell(1 To 44) As Double
 Private mKansas As Long
 Private mYearTotal As Long
 Private mSourceYear() As Long
-Private mPolicy() As Double
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+' EnginePolicy_Reset erases it, and mSurcharge below, with mPrepared.
+Public mPolicy() As Double
 Private mFloor(1 To SURCHARGE_TIERS) As Double
 Private mMinimum(1 To SURCHARGE_TIERS) As Double
 Private mYearly(1 To SURCHARGE_TIERS) As Double
 Private mStep As Double
-Private mSurcharge() As Double
+Public mSurcharge() As Double
 Private mSeniorLaw(1 To SENIOR_FIGURES) As Double
 Private mSenior() As Double
 
@@ -196,12 +198,12 @@ Private Sub YearPolicy(ByVal k As Long)
     Dim first As Long
     Dim band As Long
     Dim r As Long
-    calendarYear = EngineFacts_Year(k, FACT_YEAR)
-    inflation = EngineFacts_Year(k, FACT_DATING_RATE)
-    taxIndex = EngineFacts_Year(k, FACT_TAX_INDEX)
-    age = EngineFacts_Year(k, FACT_AGE)
-    spouseAge = EngineFacts_Year(k, FACT_SPOUSE_AGE)
-    singleFiler = (EngineFacts_Year(k, FACT_FILING_STATUS) = CODE_FILING_STATUS_SINGLE)
+    calendarYear = EngineFacts.mFact(k, FACT_YEAR)
+    inflation = EngineFacts.mFact(k, FACT_DATING_RATE)
+    taxIndex = EngineFacts.mFact(k, FACT_TAX_INDEX)
+    age = EngineFacts.mFact(k, FACT_AGE)
+    spouseAge = EngineFacts.mFact(k, FACT_SPOUSE_AGE)
+    singleFiler = (EngineFacts.mFact(k, FACT_FILING_STATUS) = CODE_FILING_STATUS_SINGLE)
     published = False
     If Literal(219) = 1 Then
         If calendarYear >= FIRST_PUBLISHED_YEAR Then published = True
@@ -321,7 +323,7 @@ End Function
 Private Sub SurchargeTable(ByVal k As Long)
     Dim factor As Double
     Dim j As Long
-    factor = EngineFacts_Year(k, FACT_TAX_INDEX) / (1 + EngineFacts_Year(k, FACT_DATING_RATE))
+    factor = EngineFacts.mFact(k, FACT_TAX_INDEX) / (1 + EngineFacts.mFact(k, FACT_DATING_RATE))
     For j = 1 To SURCHARGE_TIERS
         If j < SURCHARGE_TIERS Then
             mSurcharge(k, j) = RoundedFloor(PyMax(mFloor(j) * factor, mMinimum(j)))
@@ -357,7 +359,7 @@ End Sub
 ' Source: table:senior_deduction
 ' Python: risk_engine.tax:SeniorDeductionLaw.of_return
 Private Sub SeniorYear(ByVal k As Long)
-    If EngineFacts_Year(k, FACT_YEAR) < mSeniorLaw(5) Or EngineFacts_Year(k, FACT_YEAR) > mSeniorLaw(6) Then Exit Sub
+    If EngineFacts.mFact(k, FACT_YEAR) < mSeniorLaw(5) Or EngineFacts.mFact(k, FACT_YEAR) > mSeniorLaw(6) Then Exit Sub
     mSenior(k, SENIOR_AMOUNT) = mSeniorLaw(1)
     mSenior(k, SENIOR_RATE) = mSeniorLaw(2)
     mSenior(k, SENIOR_START_SINGLE) = mSeniorLaw(3)
@@ -428,9 +430,9 @@ Public Function EnginePolicy_SurchargeTier(ByVal k As Long, ByVal income As Doub
     Dim tier As Long
     If Not singleFiler Then first = SURCHARGE_TIERS
     For j = 1 To SURCHARGE_TIERS - 1
-        If income > EnginePolicy_Surcharge(k, first + j) Then tier = tier + 1
+        If income > mSurcharge(k, first + j) Then tier = tier + 1
     Next j
-    If income >= EnginePolicy_Surcharge(k, first + SURCHARGE_TIERS) Then tier = tier + 1
+    If income >= mSurcharge(k, first + SURCHARGE_TIERS) Then tier = tier + 1
     EnginePolicy_SurchargeTier = tier
 End Function
 
@@ -439,7 +441,7 @@ End Function
 ' Rule: each covered person pays the amount of the household's tier.
 ' Source: table:medicare_surcharge
 Public Function EnginePolicy_SurchargeAmount(ByVal k As Long, ByVal tier As Long) As Double
-    If tier > 0 Then EnginePolicy_SurchargeAmount = EnginePolicy_Surcharge(k, 2 * SURCHARGE_TIERS + tier)
+    If tier > 0 Then EnginePolicy_SurchargeAmount = mSurcharge(k, 2 * SURCHARGE_TIERS + tier)
 End Function
 
 ' The source year of the federal figures that plan year k uses.
@@ -456,6 +458,9 @@ End Function
 ' Source: record:the-year-opening-in-vba
 Public Sub EnginePolicy_Reset()
     mPrepared = False
+    mYearTotal = 0
+    Erase mPolicy
+    Erase mSurcharge
     EngineStatePolicy_Reset
 End Sub
 

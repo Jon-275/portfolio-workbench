@@ -32,10 +32,11 @@ Private mCentLimit As Double
 Private mClose As Double
 Private mMandatory As Double
 Private mCapacity As Double
-' The listed points, 1 to mCount, and the size of mPoints, held in its own variable (in LibreOffice an array whose
+' The listed points, 1 to mCount, and the size of EngineLegal_Point, held in its own variable (in LibreOffice an array whose
 ' own UBound sizes it loses what is written to it; ParityCodec_ReadLines).
-Private mPoints() As Double
-Private mCount As Long
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+Public mPoints() As Double
+Public mCount As Long
 Private mRoom As Long
 
 ' Stop with an internal fault that names the rule broken.
