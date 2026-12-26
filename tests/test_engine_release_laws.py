@@ -38,6 +38,7 @@ import input_order
 from risk_engine import facts, market
 from risk_engine.annual import AnnualModel, YearResult
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
+from shared_state_baseline import zero_returns
 import xlsx_acceptance
 
 # aca_inflation_acceptance compared numbers within this; survivor_floor_acceptance compared exactly.
@@ -106,7 +107,8 @@ class SurvivorShare(EngineBuild):
             with self.subTest(combined=combined, share=share):
                 inputs = plan(self.book, {
                     'D8': 66, 'D9': 66, 'D10': 67, 'D53': 68, 'D54': 66, 'D43': MEDICAL_COST, 'D44': combined, 'D45': 67,
-                    'D55': SURVIVOR_BENEFIT_SHARE, 'D57': share, 'D101': 0, 'B132': 0}, {'B29': 1})
+                    'D55': SURVIVOR_BENEFIT_SHARE, 'D57': share, 'D101': 0, 'B132': 0,
+                    **zero_returns('D', joint=True, opening=2026)}, {'B29': 1})
                 benefit = SURVIVOR_BENEFIT_SHARE * combined
                 self.hold('Annual survivor benefit in dollars', inputs.values[55], benefit)
                 self.hold('Survivor healthcare share', inputs.values[57], share)

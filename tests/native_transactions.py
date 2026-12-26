@@ -39,6 +39,7 @@ from risk_engine.market import path_model, path_specs
 from risk_engine.paths import Guardrail
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
 from saved_ledger import same
+from shared_state_baseline import zero_returns
 from view_transaction import BANNERS, NEEDS_BATCH, SHEET
 from workbook_formulas import Cell, FormulaView
 
@@ -50,11 +51,12 @@ Coord = tuple[str, str]
 Record = dict[str, Any]
 
 
-def inputs(short: bool) -> dict[str, dict[str, int]]:
+def inputs(short: bool) -> dict[str, dict[str, Any]]:
     """Only these edits differentiate this proof from the packaged example."""
-    changes = {'Risk_Settings': {'B29': 1, 'B30': 137}, TARGET: {'B21': 1234}}
+    changes: dict[str, dict[str, Any]] = {'Risk_Settings': {'B29': 1, 'B30': 137}, TARGET: {'B21': 1234}}
     if short:
-        changes['Plan Inputs'] = fixture_entries({'D8': 124, 'D10': 124, 'D53': 125})
+        changes['Plan Inputs'] = fixture_entries({
+            'D8': 124, 'D10': 124, 'D53': 125, **zero_returns('D', joint=False, opening=2026)})
     return changes
 
 

@@ -24,7 +24,11 @@ class Transactions(unittest.TestCase):
         self.assertIn(('run', '103', '2'), [s.args for s in steps])
         self.assertIn(('run', '203', '1'), [s.args for s in steps])
         self.assertIn(('run', '303', '1'), [s.args for s in steps])
-        self.assertEqual(len(driver.inputs(True)['Plan Inputs']), 3)
+        self.assertEqual(len(driver.inputs(True)['Plan Inputs']), 9)
+        script = driver.SCRIPT.read_text(encoding='utf-8')
+        for sheet, changes in driver.inputs(True).items():
+            for address, value in changes.items():
+                self.assertIn(f'"{sheet}!{address}={value}"', script)
         self.assertNotIn('Plan Inputs', driver.inputs(False))
 
     def test_wrong_receipts(self) -> None:

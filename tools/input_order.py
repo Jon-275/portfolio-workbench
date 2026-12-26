@@ -31,7 +31,8 @@ class StagedInput:
     ``carry`` is what an earlier workbook, which has no such cell, stands for; blank is ''. A Single plan stands for
     it too in a ``joint_only`` row, whatever the cell holds. ``style`` names the number format of its cells. The row
     accepts a number from ``low`` to ``high``, whole unless its style is a share or an amount, and a blank where the
-    carry value is blank. ``ask`` says so to the person.
+    carry value is blank. A row with ``needed_with`` accepts a blank too, while each of those amounts is 0: a blank then
+    stands for the carry value. ``ask`` says so to the person.
     """
 
     key: str
@@ -46,6 +47,7 @@ class StagedInput:
     style: str = 'input'
     joint_only: bool = False
     used: bool = False
+    needed_with: tuple[int, ...] = ()
 
     @property
     def whole(self) -> bool:
@@ -104,7 +106,17 @@ STAGED = (
                 'Joint only. Use the employer that sponsors the 401(k) plan. Enter 0 for no wages. Blank = not given.', '',
                 *_AMOUNT, 'money', joint_only=True),
 )
-# Inputs column I holds the check of each of these rows and row 154 their status. Rows 155 to 160 are spare.
+# Two older rows that move the money of an HSA in both healthcare modes, so each has the same kind of check. The owner of a
+# Single plan has a check of its own.
+HSA_CHECKS = (
+    StagedInput('hsa_owner', 121, 'HSA account owner', '',
+                '1 = you own it, 2 = your spouse does. Used in both healthcare modes.', 1, *_CHOICE, joint_only=True,
+                used=True, needed_with=(31, 34)),
+    StagedInput('hsa_share_of_care', 124, 'HSA-qualified share of long-term care', '',
+                'Share of long-term care costs your HSA can cover. 0% means the HSA pays none of this care.', 0, *_SHARE,
+                'percent', used=True),
+)
+# Inputs column I holds the check of each of these rows and row 154 their status. Rows 156, 157, 159 and 160 are spare.
 STAGED_STATUS_ROW = 154
 # What the status column of Plan Inputs says beside each of them that no rule uses. The task that first uses a row marks it.
 NOT_USED_YET = 'Not used yet'
