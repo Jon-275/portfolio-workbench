@@ -62,11 +62,12 @@ def verify_engine_save(source: Path) -> None:
         verify_engine_candidate(copy, excel_saved=True)
 
 
-def verify_catalog_report(source: Path, desktop: Path) -> str:
+def verify_catalog_report(source: Path, desktop: Path, release: Path | None = None) -> str:
     """Admit the fictional Texas report and its matched full-size Mac capture.
 
     For an engine workbook ``source`` is the Mac save itself, and ``desktop`` the independent run of the
-    release (``release_example_run.py``), which has no macros and cannot be printed.
+    release (``release_example_run.py``), which has no macros and cannot be printed. ``release`` is then the
+    release workbook itself: the save must have its formulas, protection and entries.
     """
     from check_workbook_commit import check_native_package
     from desktop_evidence import vba_identity
@@ -79,7 +80,12 @@ def verify_catalog_report(source: Path, desktop: Path) -> str:
         with ZipFile(desktop) as run:
             if 'xl/vbaProject.bin' in run.namelist():
                 raise ValueError('Give the independent run of the release here, not another Excel save.')
+        if release is None:
+            raise ValueError('Name the release workbook that Excel opened (--release).')
+        from six_state_release_matrix import verify_workbook_contents
+
         verify_engine_save(source)
+        verify_workbook_contents(release, source)
     else:
         check_release_package(source)
         check_native_package(source)
@@ -109,12 +115,12 @@ def verify_catalog_report(source: Path, desktop: Path) -> str:
 
 def verify_report_source(source: Path, *, california_candidate: bool = False, florida_candidate: bool = False,
                          single_reference: Path | None = None, state_filing_candidate: bool = False,
-                         state_catalog_desktop: Path | None = None) -> str | None:
+                         state_catalog_desktop: Path | None = None, release: Path | None = None) -> str | None:
     """Keep the qualified fictional Single report separate from release workbook admission."""
     if state_catalog_desktop is not None:
         if california_candidate or florida_candidate or single_reference is not None or state_filing_candidate:
             raise ValueError('Choose one report candidate.')
-        return verify_catalog_report(source, state_catalog_desktop)
+        return verify_catalog_report(source, state_catalog_desktop, release)
     if single_reference is None:
         audit_sample_workbook(source, california_candidate=california_candidate, florida_candidate=florida_candidate,
                               state_filing_candidate=state_filing_candidate)
@@ -155,7 +161,7 @@ def project(source: Path, output: Path, title: str, paper: str,
             dollar_view: str | None, fictional_footer: bool, *, calc_export: bool = False,
             california_candidate: bool = False, florida_candidate: bool = False,
             single_reference: Path | None = None, state_filing_candidate: bool = False,
-            state_catalog_desktop: Path | None = None) -> None:
+            state_catalog_desktop: Path | None = None, release: Path | None = None) -> None:
     """Keep the original data, chart and print ranges in an isolated workbook copy."""
     if calc_export and (title != 'Summary' or dollar_view is not None):
         raise ValueError('Calc export requires Summary and the saved dollar view. Save the desired view before exporting.')
@@ -164,7 +170,7 @@ def project(source: Path, output: Path, title: str, paper: str,
     catalog_scope = verify_report_source(source, california_candidate=california_candidate,
                                          florida_candidate=florida_candidate, single_reference=single_reference,
                                          state_filing_candidate=state_filing_candidate,
-                                         state_catalog_desktop=state_catalog_desktop)
+                                         state_catalog_desktop=state_catalog_desktop, release=release)
     engine = bool(engine_parts(source))
     context = report_context(source) if fictional_footer else None
     tax_scope = report_tax_scope(catalog_scope, florida_candidate=florida_candidate,
@@ -361,10 +367,12 @@ if __name__ == '__main__':
     candidate.add_argument('--state-catalog-desktop', type=Path,
                            help='Use the fictional Texas candidate and its matched saved Mac workbook; for an engine '
                                 'workbook print the Mac save and give the independent run of the release here')
+    parser.add_argument('--release', type=Path, help='The engine release workbook that the printed Mac save was made from')
     args = parser.parse_args()
     project(args.source, args.output, args.sheet, args.paper, args.dollar_view, args.fictional_footer,
             calc_export=args.calc_export, california_candidate=args.california_candidate,
             florida_candidate=args.florida_candidate, single_reference=args.single_reference,
-            state_filing_candidate=args.state_filing_candidate, state_catalog_desktop=args.state_catalog_desktop)
+            state_filing_candidate=args.state_filing_candidate, state_catalog_desktop=args.state_catalog_desktop,
+            release=args.release)
     with args.output.open('rb') as exported:
         print(f'Fictional print projection SHA-256 {file_digest(exported, "sha256").hexdigest()}')

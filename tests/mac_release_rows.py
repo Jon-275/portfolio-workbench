@@ -2,14 +2,19 @@
 
 A release needs thirteen rows: the first open of the shipped Example and the twelve state cases. Each row
 names what was compared, how much of it, and two digests: one of the values Excel saved, one of the values
-this Mac's Python works out from the same entries. ``build_site.verify_mac_runs`` holds the counts.
+Python works out from the same entries. ``build_site.verify_mac_runs`` holds the counts.
+
+Two things the rows do not show. The assumption record and the run time are Excel's own, so "contexts" shows
+only that every stored copy equals the live record, not that Python reached the same record. Excel saves no
+market tape, so its yearly returns and inflation are compared only through the balances and price indexes they
+lead to.
 
     mac_release_rows.py case BUNDLE CASE
         Compare one audited case and print its row. The other cases may still be missing.
     mac_release_rows.py write BOOK BASE APPROVED TIMES BUNDLE EVIDENCE SPEC
         Check everything again, then write the two public files. BASE is the folder of
         ``mac_qualification.py``, APPROVED its approval file, BUNDLE the audited matrix and TIMES the
-        repeated runs in seconds: {"texas-example": {"cold": 1, "warm": [1, 1, 1]}, "ca-single": {"warm": [1, 1]}}.
+        times entered by hand, in seconds: {"texas-example": {"cold": 1, "warm": [1, 1, 1]}, "ca-single": {"warm": [1, 1]}}.
 """
 from __future__ import annotations
 
@@ -54,10 +59,15 @@ TIMED = (EXAMPLE, *matrix.CASES)
 SLOW, REPEAT, WARM_RUNS = 30.0, 27.0, 3
 SPEC_NOTE = ('The portable spec is the staged spec with the two local paths in each verify command replaced by '
              '$python and $verifier (tests/shared_state_verify.py). spec_sha256 is the staged file the receipts name.')
-TAPE_NOTE = ('Excel saves no market tape. "returns" compares each outcome\'s balance in future dollars year by year, '
-             'and "inflation" its price index at the first shortfall and at the end. tapes are the Python tapes of '
-             'the audit, which must be the ones priced here.')
-PRIVATE = re.compile(r'/users/|/home/|\\users\\|[\w.+-]+@[\w-]+\.', re.IGNORECASE)
+TAPE_NOTE = ('Excel saves no market tape, so its returns and inflation are shown only through the balances they lead to: '
+             '"returns" compares each outcome\'s balance in future dollars year by year, and "inflation" its price index '
+             'at the first shortfall and at the end. tapes are the Python tapes of the audit, which must be the ones '
+             'priced here. The assumption record and the run time are Excel\'s own, so "contexts" shows only that every '
+             'stored copy equals the live record.')
+TIMES_NOTE = ('Seconds of the whole button press. The first cold and warm run of the twelve cases were measured by the '
+              'capture script (tests/shared_state_mac.py). The times of the Texas Example and every further warm run '
+              'were entered by hand.')
+PRIVATE = re.compile(r'/users/|/home/|\\users\\|/volumes/|/var/folders/|\.local\b|@', re.IGNORECASE)
 
 
 @lru_cache(maxsize=1024)
@@ -230,11 +240,13 @@ def over_limit(times: Mapping[str, Mapping[str, Any]]) -> list[str]:
 
 
 def with_repeats(times: dict[str, dict[str, Any]], repeats: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """Add the Texas Example and the repeated warm runs to the two times of every case."""
+    """Add the Texas Example and the repeated warm runs, both entered by hand, to the two times of every case."""
     if EXAMPLE not in repeats or repeats.keys() - {EXAMPLE, *times}:
         raise ValueError(f'The times file must name {EXAMPLE} and otherwise only cases of the matrix.')
     result = {EXAMPLE: dict(repeats[EXAMPLE]), **times}
     for name in repeats.keys() - {EXAMPLE}:
+        if repeats[name].keys() != {'warm'}:
+            raise ValueError(f'{name}: give only warm repeats. The capture measured its cold run.')
         result[name] = dict(times[name], warm=[*times[name]['warm'], *repeats[name]['warm']])
     return result
 
@@ -258,7 +270,7 @@ def write(book: Path, base: Path, approved: Path, times: Path, bundle: Path, evi
         build_tree=stamp['tree'], host=stamp['host_key'], host_sha256=sha256(host).hexdigest(),
         chip=check_output(['/usr/sbin/sysctl', '-n', 'machdep.cpu.brand_string'], text=True).strip(),
         excel_build=report['excel_build'], reconciled_runs=len(cases), total_runs=len(site.MAC_CASES), cases=cases,
-        tape_note=TAPE_NOTE, times=measured,
+        tape_note=TAPE_NOTE, times_note=TIMES_NOTE, times=measured,
         over_30_seconds=over_limit(measured),
         spec_sha256=digest(bundle / 'spec.json'), portable_spec=SPEC, portable_spec_note=SPEC_NOTE)
     public = portable_spec(staged)
@@ -324,6 +336,8 @@ def check_evidence(evidence: Mapping[str, Any], spec: Mapping[str, Any], workboo
     """Hold the two public records to the release workbook, the thirteen sessions, their times and privacy."""
     if (evidence['schema'], evidence['release']) != (SCHEMA, RELEASE):
         raise ValueError('Unexpected evidence format or release.')
+    if (evidence.get('tape_note'), evidence.get('times_note')) != (TAPE_NOTE, TIMES_NOTE):
+        raise ValueError('Say in the evidence what the comparisons and the times do not show.')
     if evidence['candidate_sha256'] != workbook or spec['candidate_sha256'] != workbook:
         raise ValueError('The Mac evidence names another workbook.')
     cases: Sequence[Mapping[str, Any]] = evidence['cases']

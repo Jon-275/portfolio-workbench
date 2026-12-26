@@ -109,12 +109,13 @@ class ExamplePdfTests(unittest.TestCase):
                         'xl/workbook.xml': f'<workbook xmlns="{MAIN}"><sheets><sheet name="Summary"/></sheets></workbook>',
                         'xl/_rels/workbook.xml.rels': '<Relationships/>', '[Content_Types].xml': '<Types/>',
                         'xl/worksheets/sheet1.xml': f'<worksheet xmlns="{MAIN}"><pageSetup/></worksheet>',
+                        '_rels/.rels': '<Relationships/>', 'docProps/app.xml': '<Properties/>',
+                        'docProps/core.xml': '<core><by>someone@example.com</by></core>', 'xl/calcChain.xml': '<calcChain/>',
                         prepare_report_print.PORTFOLIO_CHART: etree.tostring(self.excel_chart()),
                     }.items():
                         saved.writestr(name, text)
                 with (patch.object(prepare_report_print, 'verify_report_source', return_value='Texas scope'),
                       patch.object(prepare_report_print, 'engine_parts', return_value=['Engine_State'] * engine),
-                      patch.object(prepare_report_print, 'without_excel_metadata', side_effect=lambda path, _: path),
                       patch.object(prepare_report_print, 'sheet_parts',
                                    return_value={'Summary': 'xl/worksheets/sheet1.xml'})):
                     options = dict(calc_export=True, state_catalog_desktop=reference)
@@ -125,6 +126,9 @@ class ExamplePdfTests(unittest.TestCase):
                         continue
                     prepare_report_print.project(*arguments, **options)
                 with ZipFile(printed) as copy:
+                    # The print is made from the cleaned copy, not from the save.
+                    self.assertNotIn('xl/calcChain.xml', copy.namelist())
+                    self.assertNotIn(b'someone', copy.read('docProps/core.xml'))
                     chart = etree.fromstring(copy.read(prepare_report_print.PORTFOLIO_CHART))
                 for series in chart.iter(CHART + 'ser'):
                     labels = [node.text for node in series.findall(f'.//{CHART}strLit/{CHART}pt/{CHART}v')]

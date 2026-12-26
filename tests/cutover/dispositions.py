@@ -1894,11 +1894,28 @@ CP5_M1 = TaskCount('cp5-m1', added=58, gone=3, modules=('test_policy_m1', 'test_
 CP6_U3 = TaskCount('cp6-u3', added=12, modules=('test_sheet_layers', 'test_cp6_scope'))
 CP6_U2 = TaskCount('cp6-u2', added=15, modules=('test_summary_assumptions',))
 
+# Milestone L08 (checkpoint CP7) prepares the release build and its checks.
+CP7_MAC = TaskCount('cp7-mac', added=29, modules=('test_native_release_receipts',), tests=(
+    'test_engine_packaging.EnginePackagingTests.test_what_excel_adds_to_a_project_is_refused_in_a_build',
+    'test_native_catalog_report_admission.CatalogReportAdmissionTests.test_an_engine_report_is_the_mac_save_held_to_the_independent_run',
+    'test_native_catalog_report_admission.CatalogReportAdmissionTests.test_an_engine_report_refuses_a_second_save_a_failed_audit_and_a_short_batch',
+    'test_native_catalog_report_admission.CatalogReportAdmissionTests.test_the_print_copy_drops_what_excel_adds_about_its_user',
+    'test_prepare_example_pdf.ExamplePdfTests.test_a_save_without_a_market_run_has_no_chart_to_print',
+    'test_prepare_example_pdf.ExamplePdfTests.test_the_chart_of_an_engine_save_prints_its_numeric_ages',
+    'test_six_state_release_matrix.WithheldChartTests.test_every_other_error_is_refused',
+    'test_six_state_release_matrix.WithheldChartTests.test_exactly_the_withheld_chart_sources_are_accepted',
+    'test_six_state_release_matrix.WithheldChartTests.test_only_the_stale_save_may_hold_them',
+    'test_workbook_privacy.EngineReleaseCommitTests.test_an_approved_engine_release_is_audited_and_admitted',
+    'test_workbook_privacy.EngineReleaseCommitTests.test_an_engine_file_without_an_engine_receipt_is_refused',
+    'test_workbook_privacy.EngineReleaseCommitTests.test_an_engine_template_is_refused_even_with_an_engine_receipt',
+    'test_workbook_privacy.WorkbookNameTests.test_templates_and_add_ins_are_workbooks_too'))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
                                        CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5,
-                                       CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, CP6_U3, CP6_U2)
+                                       CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, CP6_U3, CP6_U2,
+                                       CP7_MAC)
 
 
 def tests_now() -> int:

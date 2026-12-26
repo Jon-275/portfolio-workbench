@@ -20,7 +20,7 @@ from state_policy import TEXAS_POLICY
 class CatalogReportAdmissionTests(unittest.TestCase):
     def catalog_report(self, *, runners: tuple[str, str] = ('texas', 'texas'),
                        pairs: int = 1000, seed: int = 2026, ordered: bool = False, engine: bool = False,
-                       run_part: str = 'xl/workbook.xml', audit: int = 0) -> str:
+                       run_part: str = 'xl/workbook.xml', audit: int = 0, release: str | None = 'release.xlsm') -> str:
         """Isolate file I/O while exercising the real report and batch admission."""
         inputs = {address: SimpleNamespace(value=value, formula=None)
                   for address, value in {'B4': 1, 'B136': 'TX', 'B137': 'Single',
@@ -51,6 +51,7 @@ class CatalogReportAdmissionTests(unittest.TestCase):
                     run.writestr(run_part, 'fictional')
                 mocks.enter_context(patch('prepare_report_print.without_excel_metadata', side_effect=lambda _, copy: copy))
                 mocks.enter_context(patch('prepare_report_print.audit_engine_candidate', return_value=audit))
+                self.contents = mocks.enter_context(patch('six_state_release_matrix.verify_workbook_contents'))
                 self.modules = mocks.enter_context(patch('prepare_report_print.verify_engine_candidate'))
             for dependency in ('check_workbook_commit.check_native_package', 'model_acceptance.check_release_package',
                                'workbook_privacy.audit_package', 'workbook_privacy.audit_fixture'):
@@ -64,7 +65,7 @@ class CatalogReportAdmissionTests(unittest.TestCase):
                 mocks.enter_context(patch(f'multi_state_native_acceptance.{dependency}', return_value=result))
             model = mocks.enter_context(patch('multi_state_native_acceptance.NativeAnnualModel'))
             model.return_value.baseline_returns = ()
-            scope = verify_catalog_report(source, desktop)
+            scope = verify_catalog_report(source, desktop, Path(release) if engine and release else None)
             self.reconciled = [call.args[0].name for call in batches.call_args_list]
             return scope
 
@@ -81,6 +82,7 @@ class CatalogReportAdmissionTests(unittest.TestCase):
         self.assertEqual(self.catalog_report(engine=True, runners=('unused', 'unread')), TEXAS_REPORT_TAX_SCOPE)
         self.assertEqual(self.reconciled, ['desktop.xlsm', 'reference.xlsm'])
         self.assertEqual(self.modules.call_args.kwargs, {'excel_saved': True})
+        self.assertEqual([path.name for path in self.contents.call_args.args], ['release.xlsm', 'reference.xlsm'])
 
     def test_an_engine_report_refuses_a_second_save_a_failed_audit_and_a_short_batch(self) -> None:
         """Another Excel save proves nothing, and the save itself must be the audited release."""
@@ -88,6 +90,8 @@ class CatalogReportAdmissionTests(unittest.TestCase):
             self.catalog_report(engine=True, run_part='xl/vbaProject.bin')
         with self.assertRaisesRegex(ValueError, 'failed its audit'):
             self.catalog_report(engine=True, audit=1)
+        with self.assertRaisesRegex(ValueError, 'Name the release workbook'):
+            self.catalog_report(engine=True, release=None)
         with self.assertRaisesRegex(AssertionError, 'different pair count'):
             self.catalog_report(engine=True, pairs=100)
 
@@ -137,7 +141,7 @@ class CatalogReportAdmissionTests(unittest.TestCase):
         desktop = Path('desktop.xlsm')
         with patch('prepare_report_print.verify_catalog_report', return_value='Texas scope') as verify:
             self.assertEqual(verify_report_source(workbook, state_catalog_desktop=desktop), 'Texas scope')
-        verify.assert_called_once_with(workbook, desktop)
+        verify.assert_called_once_with(workbook, desktop, None)
 
     def test_catalog_proof_cannot_use_an_earlier_report_mode(self) -> None:
         """Reject mixed release selectors before opening workbook files."""

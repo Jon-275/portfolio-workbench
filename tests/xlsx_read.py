@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
 import re
-from typing import BinaryIO, Iterator
+from typing import Any, BinaryIO, Iterator
 from xml.etree import ElementTree as ET
 import zipfile
 
@@ -164,12 +164,15 @@ class Workbook:
                 element.clear()
 
 
-def scan_errors(wb) -> None:
+def scan_errors(wb: Any, allowed: frozenset[str] = frozenset()) -> None:
+    """Refuse every error in a workbook but in the cells named in ``allowed``, which the caller has checked."""
     failures = []
     count = 0
     for sheet in wb:
         for row in sheet.iter_rows():
             for cell in row:
+                if f"{sheet.title}!{cell.coordinate}" in allowed:
+                    continue
                 if cell.data_type == "e" or (isinstance(cell.value, str) and cell.value in ERRS):
                     count += 1
                     if len(failures) < 12:

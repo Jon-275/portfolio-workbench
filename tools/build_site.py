@@ -133,7 +133,8 @@ def verify_mac_runs(manifest_bytes: bytes, *, release: MacRelease, rows: Sequenc
     """Bind the public counts to the release auditor's ordered, independently checked comparisons.
 
     The auditor supplies the reviewed identity and row pin separately from the candidate.
-    It owns proof of the edit cycles, tape generation, raw, saved and reopened observations.
+    It owns proof of the edit cycles, and of the raw, saved and reopened observations. Excel saves no market tape:
+    ``returns`` and ``inflation`` compare the balances and price indexes the tapes lead to.
     This handoff neither creates receipts nor approves publication.
     """
     version, guides, downloads, _ = read_manifest(manifest_bytes)

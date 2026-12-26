@@ -245,6 +245,19 @@ class WorkbookPrivacyTests(unittest.TestCase):
                 check_sample_workbook(path)
 
 
+class WorkbookNameTests(unittest.TestCase):
+    """The commit check looks at every file type that can hold a workbook."""
+
+    def test_templates_and_add_ins_are_workbooks_too(self) -> None:
+        """A template or an add-in outside private/ is refused like any other extra workbook."""
+        for name in ('workbook/copy.xltm', 'workbook/copy.xltx', 'tools/Copy.XLAM', 'workbook/copy.xlsm'):
+            errors = StringIO()
+            with (self.subTest(name=name), patch('check_workbook_commit.git', return_value=name.encode() + b'\0'),
+                  redirect_stderr(errors)):
+                self.assertEqual(check_index(), 1)
+                self.assertIn('Keep extra workbook copies', errors.getvalue())
+
+
 class EngineReleaseCommitTests(unittest.TestCase):
     """Only a release approved with an engine receipt may carry engine parts into a commit."""
 
