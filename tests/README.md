@@ -208,16 +208,16 @@ To build a Florida v4 candidate, follow the [state-policy build and comparison](
 
 Seven records freeze what v1.7.0 does, so a later change can show exactly what it moved.
 
-- `tests/audit/v170_cases.json` holds the 23 audit cases: inputs, the v1.7.0 value of each
-  checked cell, and the correct value where the audit records one or arithmetic gives one. A check marked `open` must still
-  show the v1.7.0 value. A check marked `fixed` must show the correct value and be listed in a
-  move file. An owner decision that settles a value is recorded as `decided` with its date. A
-  decision that settles the rule but not the value is `decided_rule`: no number, and
-  `computed_by` names the plan unit that will compute it, and must name a known one.
+- `tests/audit/v170_cases.json` holds the 23 audit cases: inputs, the v1.7.0 value of each checked cell, and what became of
+  each of the 190 checks. `fixed`: v1.7.0 was wrong, `correct` has the value with its basis, and a move file names the check.
+  `control`: the v1.7.0 value stands. `refused`: this release refuses the plan (a claim age of 45). None is open.
+  `tests/test_audit_closure.py` holds every value, and every year of every case to its end and to age 125, to
+  `tests/reference/annual.py`, a price worked out without the engine: 25 amounts a year of the 478 registered fields.
+  To age 125, `other/oregon` and `control/smaller` first fall short at 73, beyond their plan end of 70.
   `tests/test_audit_record_figures.py` prices each Oregon figure the record quotes and finds it in
-  the record's text. The replay reads the v1.7.0 workbook,
-  where every check must show its v1.7.0 value, or a later workbook named with `--current`,
-  where a fixed check must show its correct value. It prints which one it read. The engine
+  the record's text. The replay reads the published v1.7.0 workbook, where every check must show its v1.7.0 value, and
+  refuses any other file. A v1.8.0 workbook cannot be replayed this way: a recalculation in LibreOffice does not start the
+  VBA engine, which writes the yearly amounts. The engine
   leg reconciles each case only up to its first brokerage sale with a yield (see
   reconcile-to-first-sale below): `audit_cases.H2_PREFIX` pins each case's sale year and the
   years compared and not compared, and `test_audit_cases` derives the pins from the v1.7.0
@@ -226,11 +226,11 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   all 101 of theirs (printed by `EngineLegTests`). Each case also runs with H2 undone
   (`tests/h2_undone.py`) and must reconcile in every year with 0 values beyond a cent, so its
   later years differ by H2 alone. VBA parity does not hold those years: it compares VBA with
-  Python. The six H2 checks with a correct value stay
-  open in the workbook and must show that value in the engine. Each case's output names the
+  Python. `tests/test_audit_closure.py` does. The six H2 checks with a correct value still show the old value in the
+  v1.7.0 workbook and must show the correct one in the engine. Each case's output names the
   years its engine leg compared.
-  `PYTHONPATH=tools python tests/audit_cases.py [--current workbook.xlsm]` replays the cases in LibreOffice
-  Calc (about 15 minutes) and prints `reproduced / fixed / failed / skipped`. Each Calc process
+  `PYTHONPATH=tools python tests/audit_cases.py` replays the cases in LibreOffice
+  Calc (about 15 minutes) and prints `reproduced / failed / skipped`. Each Calc process
   needs about 5 GB of memory, so CI runs two at a time.
 - `tests/golden/shared_state_v170/` holds twelve state cases and `confirmation.json`, the
   receipt that they match the v1.7.0 tag. `tests/golden/texas_example_v170.json` records the
@@ -940,6 +940,7 @@ cases run in headless LibreOffice on every pull request and in Excel for Mac whe
 | `test_risk_senior_deduction` | The deduction for people aged 65 or over inside the quote of both engines (cp5-m1); `test_policy_m1` holds it in a plan: the worked cases and 2,088 incomes against `tests/reference`, the two points where the deduction starts to fall and is gone, the recorded populations by hex without it, the `cp5-m1` mistakes of `mutants_cp5.json`, and VBA against Python by hex on 25 years: a part in an interpreter, all 8,278 quotes in LibreOffice |
 | `test_m1_end_state` | Every recorded and added plan, and the example, with the deduction for people aged 65 or over (cp5-m1): each year is the reference's, only a plan with a taxed person of 65 or over moves, the 13 audit checks of the task show their correct values, and one place in each engine works it out | Python |
 | `test_combined_households` | Six households where the policy rules meet (CX1 to CX6): the first year against the figures worked by hand, the identities of every year, the points of the quote, and VBA against Python | Python; the VBA comparison in Calc |
+| `test_audit_closure` | The July 2026 audit is closed (audit-close): the result of each of the 190 checks and 23 cases, 25 amounts of every year to the plan's end and to age 125 against `tests/reference/annual.py`, each first gap before and after, no mutant that waits, and `golden/policy_final` as the v1.7.0 base with every unit's moves | Python |
 | `test_engine_state_policy` | The VBA state policy (K-4a, invariant I7) against `TaxTables.for_year`. `EngineStatePolicy`'s value places, state law places, policy codes and statuses are the Python lists they copy, and `ParityHarness` holds the digest of the policy field list; every policy a workbook input names (the six of the shared state table and `ca-individual-v1`) is ported and admitted, while the two Kansas 2027 policies (the candidate and its nominal planning policy) are refused by every resolver, are named in only the 3 modules that define and price them (by name, attribute, import or version text, and by a plain text search), and are priced for parity but refused as not admitted, counted and named; the Missouri owner preview is no `for_year` policy (`TaxTables` refuses it); the statuses no household reaches are named with the reason. The policy fixture (the 71 households of the facts fixture and 20 constructed policy households: California on `ca-individual-v1`, on the unpublished tables, without the published disability rate, with a credit interval off whole dollars, a missing surcharge cell and floors that do not ascend; the Kansas candidate and its planning policy; California with an indexed credit at an even and at an odd dollar and a half, with two equal floors and with a credit reduction of 0; a deflation price path, where the tax index falls below 1, in Oregon (single and joint), Missouri and California) is pinned at 91 households, 7,884 years, 260 refused years and 1,795,938 values. In Calc, `ParityQuote_Run` in mode `policy` builds every year's federal policy, state policy and state schedules from the entered inputs, and every value equals Python's by hex, none missing, extra or repeated, with 4 refusal statuses answered as Python answers them and the 5 households on a Kansas 2027 policy not admitted (it prints its figures by state and its time). With `ENGINE_POLICY_MUTANTS=1` the 9 seeded policy mutants run, and each must end as `POLICY_EXPECTED` says: 8 caught (the SDI year off by one, the Kansas factor set to the tax index, a Kansas projected year using the published table, the Oregon 50 floor set to 5, whole dollars rounded to even, the Oregon floor not held at its 2026 value, equal floors refused, California steps reviewed at a zero reduction) and 1 equivalent with the reason (the Kansas factor not reset to 1: the facts already give a factor of exactly 1 there). K-4c: on every year of the policy fixture, both price paths, the Kansas 2027 policies included, `for_year` builds no dated California credit and a Kansas return only on its own year and filing status (7,624 priced years, 20 of them Kansas; the 260 it refuses are the statuses named above), so it builds none of the seeded years VBA refuses as not ported (2 tests in Calc, 1 opt-in; 10 tests that need no Calc). | Python; Calc for 2 |
 | `test_excel_equals` | Checks the throwaway precision measurement and rejects missing or stale native results. Run `python tests/excel_equals.py` with the Mac funding check, no open workbooks and automatic calculation. Keep the boolean comparison and saved operand precision separate in `private/v18-evidence/k6/excel-equals-probe.json`. | Python |
 | `test_port_state`, `test_port_paths`, `test_port_transport` | Run with continuous years in the funding job and Devloop K-5f. Check settlement invalidation and recovery, extreme path arithmetic, whole-number selectors and malformed requests in Calc. | Python and Calc |
@@ -1552,10 +1553,10 @@ every figure and every part of the build that a unit does not name. It took the 
 no-movement gate at task `cp5-h7-a`. It starts no spreadsheet program and needs no built workbook.
 
 ```sh
-PYTHONPATH=tools:tests python3 -m unittest test_policy_h7_a test_policy_h7_b test_policy_c1 test_policy_h5a test_policy_h5b test_policy_h4_1 test_policy_h4_2 test_policy_h4_3 test_policy_h4_4 test_policy_h4_5 test_policy_h1_1 test_policy_h1_2 test_policy_h1_3 test_policy_h1_4 test_policy_h1_5 test_policy_m1
+PYTHONPATH=tools:tests python3 -m unittest test_policy_h7_a test_policy_h7_b test_policy_c1 test_policy_h5a test_policy_h5b test_policy_h4_1 test_policy_h4_2 test_policy_h4_3 test_policy_h4_4 test_policy_h4_5 test_policy_h1_1 test_policy_h1_2 test_policy_h1_3 test_policy_h1_4 test_policy_h1_5 test_policy_m1 test_audit_closure
 ```
 
-It takes about seven minutes. `tests/policy_moves.py` says what it holds:
+It takes about nine minutes. `tests/policy_moves.py` says what it holds:
 
 - the 55 recorded base plans and seven more households near the ages at which withdrawals start;
 - the facts of each plan, the 312 price paths and the example's market run;

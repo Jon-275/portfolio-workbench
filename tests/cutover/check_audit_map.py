@@ -22,7 +22,7 @@ class AuditMap(unittest.TestCase):
     def test_posting(self) -> None:
         """Do not silently shift a missing, reordered or wrong-household ledger."""
         name = 'audit-age-base'
-        case = {'id': 'age/base', 'checks': [{'cell': 'Summary!B8', 'v170': 'Original', 'status': 'open'},
+        case = {'id': 'age/base', 'checks': [{'cell': 'Summary!B8', 'v170': 'Original', 'status': 'control'},
                                              {'cell': 'Projection!AA6', 'v170': 1, 'status': 'fixed'}]}
         meta = {'household': name, 'kind': 'audit', 'key': case['id']}
         years = [{'year': 2027, 'audit': {'Projection': {'AA': '0x1.0p+0'}}}]

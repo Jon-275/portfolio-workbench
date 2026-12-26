@@ -39,9 +39,9 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (RELEASE, "Check each state's payroll rules"): (
         '00064f195c81a5e603f7a6fdfa643806c4bef3e8dda3d5d2c2b6d06e4e5e5a06', (3,), {}),
     (RELEASE, 'Price the representative scenarios and check the engine build'): (
-        '0f47527efdbe6c9abbd7372031c25cbef7ce1187b74727e023672bed64ee0311',
+        '942373324bd17f80e3e907f4c65564edec1710fc0edfdfa124ca68ab651c9f8b',
         (8, 2, 21, 13, 13, 10, 15, 22, 3, 29, 15, 25, 9, 32, 17, 31, 25, 30, 28, 22, 26, 34, 41, 23, 30, 36, 46, 20, 38, 6, 10,
-         16),
+         13, 16),
         {'ENGINE_PARITY_REQUIRE_CALC': '1'}),
     (RELEASE, "Check the six states' recorded baseline"): (
         '2d925c962fb2b49bb08eda08bd27fda1b7b2cac483834d0726edc2a904c4c2cc', (11,), {}),
@@ -60,7 +60,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
         'bc17d71f6bf2094482dcca6edbb5703da0412893ba613cfebca124f27c0214ef', (15, 22, 12, 10, 12), {}),
     (STRUCTURE, 'Run financial, report and runner tests'): (
         '0d5999fbfeac378d919a8284a7aa870b02d4759ae76b36e81b99afa77f8a3e5e',
-        (9, 152, 14, 10, 21, 12, 9, 49, 6, 6, 26, 7, 7, 165, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
+        (9, 152, 14, 10, 21, 12, 9, 41, 6, 6, 26, 7, 7, 171, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
         'e9061a356ea65d450d09aeb68acefe7c49da83fa4aba1fc912a7eb1c1e86a459',
         (39, 9, 27, 12, 33, 55, 34, 11, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6,
@@ -75,7 +75,7 @@ SKIPS = {
     'test_excel_digits_record.py': ((5, 7), 'two private Excel receipts are absent'),
     'test_python_baseline.py': ((1,), 'market hex record is darwin-arm64 only'),
     'test_native_*.py': ((90,), 'AppleScript requires macOS'),
-    'test_audit_cases.py': ((22,), NO_CALC),
+    'test_audit_cases.py': ((19,), NO_CALC),
     'test_engine_facts_export.py': ((20, 21, 22, 26), 'Calc and the full seeded mutant review are separate'),
     'test_engine_payroll_facts.py': ((8, 9), NO_CALC),
     'test_engine_fixture.py': ((27,), 'Linux distinguishes path case'),
