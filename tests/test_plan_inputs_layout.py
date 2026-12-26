@@ -35,7 +35,8 @@ UNITS: dict[str, tuple[int, ...]] = {
     'years': (128,),
     'age': (16, 17, 22, 24, 66, 67, 85, 86, 91, 92, 102, 103, 120, 122, 126),
     'year': (8, 12, 14, 48, 51, 71, 76, 82, 83, 84),
-    'month': (13, 15, 72),
+    'month': (13, 15),
+    'months': (72,),
     '1 or 2': (19, 25, 26, 36, 37, 75, 79, 88),
     '0 or 1': (87, 93, 99, 114, 115),
     'code': (56, 57, 100, 101),
@@ -46,8 +47,8 @@ SHARED_ROWS = (8, 60, 61)
 LIMIT_CELLS = ('H32', 'H34')
 AGE_CELLS = ('H12', 'H14')
 SAVINGS = ('2027 limit for each person: $25,500, plus $8,500 from age 50 or $11,750 at ages 60 to 63. '
-           'This plan makes no catch-up if 2026 wages were above $155,000.')
-HSA = '2027 limit: $4,500 for self-only coverage or $9,000 for family, plus $1,000 from age 55.'
+           'This plan makes no catch-up for a person whose 2026 wages from this employer were above $155,000.')
+HSA = '2027 limit: $4,500 for self-only coverage or $9,000 for family, plus $1,000 from age 55. None from the year Medicare starts.'
 # Example amounts of the first plan year by the heading of their column on Year_Policy. The formulas read them from there.
 FIRST_YEAR = {'Year': 2027, 'Deferral limit': 25500, 'Catch-up limit': 8500, 'Catch-up 60-63 limit': 11750,
               'Roth catch-up wage threshold': 155000, 'HSA self-only limit': 4500, 'HSA family limit': 9000, 'HSA catch-up limit': 1000}
@@ -176,6 +177,8 @@ class Status(TestCase):
 
     def test_the_limits_of_the_first_plan_year(self) -> None:
         self.assertEqual(limits('current'), (SAVINGS, HSA))
+        # Two lines of the status column, which every entry row has room for, hold 200 characters.
+        self.assertLessEqual(max(map(len, limits('current'))), 200)
         for status in ('stale', 'none', 'invalid', 'review', ''):
             with self.subTest(status=status):
                 self.assertEqual(limits(status), ('', ''))
