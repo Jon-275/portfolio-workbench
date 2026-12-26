@@ -48,6 +48,7 @@ Public Function EngineSheetRead_Text(ByVal areaLabel As String) As String
     EngineSheetRead_Text = held
 End Function
 
+' Read the live context and check its form.
 ' The context is one cell in a fixture or a row of nonempty text chunks in a product.
 ' Rule: the engine reads the context that the workbook's formula built, and builds none itself.
 ' Source: record:the-context-marks-each-kind-of-cell
@@ -75,6 +76,7 @@ Public Sub EngineSheetRead_ValidateContext(ByVal area As Range, ByVal r As Long)
     If area.Address <> expected Then Refuse "Expected the context in " & expected
 End Sub
 
+' Refuse a live context with a missing, empty or incomplete chunk.
 ' Every live chunk must be complete before any result is written.
 ' Rule: a missing, nontext, empty or overlong chunk is refused before writing.
 ' Source: record:written-rows-close-the-display-boundary
@@ -100,6 +102,7 @@ Public Sub EngineSheetRead_RequireChunks(ByVal held As Variant)
     Next c
 End Sub
 
+' Whether two contexts are the same.
 ' Blank prior cells can be restored. A change of type, position or boundary is a change of context.
 ' Rule: the chunks are compared in binary mode, each at its own place.
 ' Source: record:written-rows-close-the-display-boundary
@@ -224,6 +227,7 @@ Public Function EngineSheetRead_Load() As Variant
     EngineSheetRead_Load = EngineSheetRead_LiveContext()
 End Function
 
+' Whether an expense entry is blank.
 ' Only a missing entry and an empty string count as blank. Zero is an entered value.
 ' Rule: a missing expense is told apart from an entered 0.
 ' Source: record:written-rows-close-the-display-boundary
@@ -371,6 +375,7 @@ Private Sub ApplySingleDefaults(ByRef held As Variant)
     held(153, 1) = Empty
 End Sub
 
+' The formula that one expense cell of Inputs must hold.
 ' Check each link before using its resolved year or amount.
 ' Rule: each generated link to Plan Inputs is checked against the built workbook.
 ' Source: record:written-rows-close-the-display-boundary
@@ -458,6 +463,7 @@ Private Function ExpenseSource() As Range
     Set ExpenseSource = ThisWorkbook.Worksheets("Plan Inputs").Range("B132:C139")
 End Function
 
+' Read the six input blocks of the plan.
 ' All six ranges must refer to this workbook's own input cells.
 ' Rule: the six blocks are read in the registry's order.
 ' Source: record:written-rows-close-the-display-boundary
@@ -650,6 +656,7 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
     Next r
 End Sub
 
+' Load the numbers of the tax tables into the Law block.
 ' Match the numeric literals of the tax tables. Do not import a formula's cached number.
 ' Rule: a number in Tax_Tables is law only when it is typed there, not when a formula gives it.
 ' Source: record:written-rows-close-the-display-boundary
@@ -674,6 +681,7 @@ NextLawCell:
     Next r
 End Sub
 
+' Whether the content of a cell is a formula.
 ' Range.Formula can represent numeric constants as strings too.
 ' Rule: an entry must be a value, so a formula in its place is refused.
 ' Source: record:written-rows-close-the-display-boundary
@@ -681,6 +689,7 @@ Private Function FormulaEntry(ByVal content As Variant) As Boolean
     If VarType(content) = vbString Then FormulaEntry = (InStr(1, content, "=") = 1)
 End Function
 
+' Check the expense entries and the cells of Inputs that repeat them.
 ' Entry cells are literals. The protected mirrors must match their source even on a blank row.
 ' Rule: each generated link must be intact, and its editable source must hold no formula.
 ' Source: record:written-rows-close-the-display-boundary
@@ -972,6 +981,7 @@ Discard:
     Refuse reason
 End Function
 
+' Refuse the state tax catalog when one of its cells does not hold the expected value.
 ' Reject formula replacements and type changes, even when the displayed value is unchanged.
 ' Rule: every marker of the state catalog is a typed value that equals the one compiled in.
 ' Source: record:written-rows-close-the-display-boundary
@@ -1032,6 +1042,7 @@ Private Function CatalogPolicy(ByVal jurisdiction As String) As Long
     CatalogPolicy = code
 End Function
 
+' Set the state law figures and the constants of the calculation.
 ' Every emitted value is checked against the test transport.
 ' Rule: all 90 policy values are set before the facts are built.
 ' Source: record:written-rows-close-the-display-boundary
@@ -1167,6 +1178,7 @@ Private Sub CheckEntries(ByRef held As Variant, ByRef expressions As Variant, By
     Next i
 End Sub
 
+' Stop when the workbook reports an error in an input or an amount above the cap.
 ' Formula diagnostics preserve block and input addresses even when Value2 returns a number for an error.
 ' Rule: an entry above the cap, or a calculation error, is refused with its address.
 ' Source: record:inputs-that-v180-adds, record:owner-decisions
@@ -1318,6 +1330,7 @@ Discard:
     Refuse reason
 End Function
 
+' Whether this workbook is the test fixture. A damaged product is refused.
 ' The small runner fixture has its own entry sheet and a scalar live context at B2.
 ' Never switch a damaged product to the fixture run on a missing name or a scalar alone.
 ' Rule: only the test fixture has its live context at Engine_State!B2 and its plan on Engine_Inputs.
@@ -1335,6 +1348,7 @@ Public Function EngineSheetRead_IsFixture() As Boolean
     End If
 End Function
 
+' Whether a range is on the named sheet of this workbook.
 ' Calc may wrap the same sheet twice. Use the exact workbook path and worksheet name.
 ' Rule: a range belongs to a workbook by its full path, and to a sheet by its index.
 ' Source: record:product-base-transaction
@@ -1346,6 +1360,7 @@ Public Function EngineSheetRead_Owns(ByVal area As Range, ByVal sheetLabel As St
     EngineSheetRead_Owns = (area.Worksheet.index = ThisWorkbook.Worksheets(sheetLabel).index)
 End Function
 
+' Whether this is the only open workbook.
 ' A calculation of the whole application is safe only when it contains this one workbook.
 ' Recheck after any yield. Never infer ownership from the active sheet.
 ' Rule: a run is meant for this workbook alone, with the others closed.
@@ -1360,6 +1375,7 @@ Public Function EngineSheetRead_Alone() As Boolean
     EngineSheetRead_Alone = (seenBooks = 1)
 End Function
 
+' Calculate one sheet, or only check that it can calculate.
 ' Fail closed on a missing or disabled sheet. Do not select it or change the calculation flag.
 ' Rule: a written result must show the expected status, so the sheets are calculated first.
 ' Source: record:product-base-transaction
@@ -1370,6 +1386,7 @@ Private Sub RefreshSheet(ByVal sheetLabel As String, Optional ByVal refresh As B
     End With
 End Sub
 
+' Calculate the report sheets, or only check that they can calculate.
 ' Resolve indicators before their consumers. The plan and conversion summaries read detail back.
 ' Rule: the named destinations are checked again after calculation.
 ' Source: record:product-base-transaction
@@ -1401,6 +1418,7 @@ Private Sub RefreshReports(ByVal refresh As Boolean)
     RefreshSheet "Funding_Paths", refresh
 End Sub
 
+' Calculate the sheets that a run reads, and the reports when asked.
 ' The shared session keeps its calculation mode and pending edits in other workbooks.
 ' This order covers the allocation and tax paths back to the validation cells on Inputs.
 ' Rule: a written result must show the expected status, so the sheets are calculated first.
@@ -1481,6 +1499,7 @@ Private Function MarketRows() As Variant
     MarketRows = Array(5, 6, 7, 8, 9, 29, 30, 31, 32, 33, 34, 35, 36, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26)
 End Function
 
+' The range of a name, refused unless the name points straight at its expected place.
 ' A name must identify this rectangle directly even when an alias currently resolves to it.
 ' Rule: a name must be a direct reference, because a formula can move it during the write.
 ' Source: record:host-and-recovery-invariants, record:product-base-transaction
@@ -1498,6 +1517,7 @@ Public Function EngineSheetRead_DirectArea(ByVal areaLabel As String, ByVal shee
     Set EngineSheetRead_DirectArea = area
 End Function
 
+' Calculate every sheet that a market run reads.
 ' A market read needs current status and rank formulas even before the first write.
 ' Rule: a batch can be current only while the plan is current, so both are calculated first.
 ' Source: record:run-states-and-invariants
@@ -1604,6 +1624,7 @@ Private Sub ReadMarketValues(ByRef valuesIn() As Double)
     Next k
 End Sub
 
+' Load the plan and the market settings for a market run.
 ' Prepare the six validated plan blocks first. The seventh contains real market inputs only.
 ' Rule: a failure at any stage retires the old plan and its projection.
 ' Source: record:written-rows-close-the-display-boundary
@@ -1676,6 +1697,7 @@ Public Sub EngineSheetRead_CheckMarket(ByRef baseKey As Variant, ByVal marketKey
     Next k
 End Sub
 
+' The date and time that a batch is stored with.
 ' Use one serial number for all records and the completion header, in this workbook's date system.
 ' Rule: the outcomes of a batch are staged under one run identity, and this is its time.
 ' Source: doc:docs/development/model-contracts.md#market-paths-execution-and-publication
@@ -1684,6 +1706,7 @@ Public Function EngineSheetRead_MarketStamp() As Double
     If ThisWorkbook.Date1904 Then EngineSheetRead_MarketStamp = EngineSheetRead_MarketStamp - 1462
 End Function
 
+' Whether the state sheet can calculate.
 ' Some hosts make a worksheet's flag mirror the application mode. Never change the flag directly.
 ' Rule: the status is a formula, so a sheet that does not calculate cannot say what is current.
 ' Source: record:run-states-and-invariants

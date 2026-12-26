@@ -40,6 +40,7 @@ def render() -> str:
     lines.extend(('    code = EngineStatePolicy_Resolve(jurisdiction, version)',
                   '    If Not EngineStatePolicy_Admitted(code) Then Refuse "Unsupported workbook policy."',
                   '    CatalogPolicy = code', 'End Function', '',
+                  "' Set the state law figures and the constants of the calculation.",
                   "' Every emitted value is checked against the test transport.",
                   "' Rule: all 90 policy values are set before the facts are built.",
                   "' Source: record:written-rows-close-the-display-boundary",

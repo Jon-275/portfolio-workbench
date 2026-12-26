@@ -689,6 +689,7 @@ def reader_mapping() -> str:
         if staged.joint_only:
             lines.append(f'    held({staged.row}, 1) = ' + ('Empty' if staged.optional else f'{staged.carry}#'))
     lines.extend(('End Sub', '',
+                  "' The formula that one expense cell of Inputs must hold.",
                   "' Check each link before using its resolved year or amount.",
                   "' Rule: each generated link to Plan Inputs is checked against the built workbook.",
                   "' Source: record:written-rows-close-the-display-boundary",
@@ -709,6 +710,7 @@ def reader_mapping() -> str:
                   f'    Set ExpenseSource = ThisWorkbook.Worksheets("{input_order.SHEET}").Range('
                   f'"{input_order.ENTRIES["B75"]}:{input_order.ENTRIES["C82"]}")',
                   'End Function', '',
+                  "' Read the six input blocks of the plan.",
                   "' All six ranges must refer to this workbook's own input cells.",
                   "' Rule: the six blocks are read in the registry's order.",
                   "' Source: record:written-rows-close-the-display-boundary",
