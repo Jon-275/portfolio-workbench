@@ -723,7 +723,7 @@ def cases() -> dict[str, PlanInputs]:
         **{f'h14-claim-{claim}': worker(60, claim, 24_000.37, 71_234.56, 9, r10=70, r13=0.01, r14=0.0251) for claim in (62, 64, 66, 67, 70)},
         'h14-saving': worker(r32=25_000, r33=5_000, r34=4_000, r14=0.02), 'h14-full-retirement-amount': h5b.changed(worker(r14=0.02), {BASIS: 2}),
         'h14-pair': workers(share=0.6, r14=0.0196), 'h14-pair-months': workers((63, 65), share=0.5, months=(9, 11), wages=140_000, r10=70, r14=0.02),
-        'h14-survivor': workers((63, 65), (62, 64), share=0.4, alive=65, months=(12, None), r10=70, r14=0.03),
+        'h14-survivor': workers((63, 65), (62, 64), share=0.4, alive=65, months=(12, 5), r10=70, r14=0.03),
         'h14-survivor-of-the-spouse': workers((63, 63), (62, 62), (0, 30_000), share=0, alive=65, months=(12, None), r10=70),
         'h14-survivor-without-a-share': h5b.changed(workers(alive=64), {SHARE: 0}),
         'h14-prices-fall': worker(r14=-0.03, wages=60_000), 'h14-single': h5b.changed(worker(), {THEIRS: 50_000, THEIR_BASIS: 1, THEIR_MONTH: 14}),
@@ -734,8 +734,9 @@ def cases() -> dict[str, PlanInputs]:
 
 def probes() -> list[reader.Probe]:
     """Return the entries the workbook itself must refuse on the example, and those it must take."""
-    works = {'D8': 66, 'D10': 70, f'D{CLAIM}': 62, 'D137': 'Single', 'D11': 1}
-    joint = {**works, 'D137': 'Joint', 'D9': 66, 'D11': 2, 'D126': 0.5, 'D54': 90, f'D{CLAIM}': 67, f'D{THEIRS}': 9_000, f'D{THEIR_CLAIM}': 62, f'D{THEIR_BASIS}': 1}
+    # The example's own ages, so the plan keeps its 61 rows.
+    works = {'D10': 70, f'D{CLAIM}': 62, 'D137': 'Single', 'D11': 1}
+    joint = {**works, 'D137': 'Joint', 'D11': 2, 'D126': 0.5, 'D54': 90, f'D{CLAIM}': 67, f'D{THEIRS}': 9_000, f'D{THEIR_CLAIM}': 62, f'D{THEIR_BASIS}': 1}
     found = [reader.plan(f'month-{value}', {**works, f'D{MONTH}': value}, f'{CELL[MONTH]}: {STATUS[MONTH]}', STATUS[MONTH]) for value in (None, 0, 13, 6.5, 'x', '7')]
     found += [reader.plan(f'spouse-month-{value}', {**joint, f'D{THEIR_MONTH}': value}, f'{CELL[THEIR_MONTH]}: {STATUS[THEIR_MONTH]}', STATUS[THEIR_MONTH])
               for value in (None, 0, 13, 6.5, 'x', '7')]
@@ -782,7 +783,7 @@ class Movement(chain.ChainTests):
     def reference(self, plan: chain.Recorded, year: int) -> Mapping[str, float]:
         """Return the benefits and exempt amounts of a year by the reference, on that plan's own prices and wages.
 
-        The chain records no ``Projection!N``. ``Rule`` holds the household's cash to what its people receive.
+        The chain does not record the cash the household receives. ``Rule`` holds the household's cash to what its people receive.
         """
         wanted = reference(plan.inputs)[year - plan.opening - 1]
         return {**dict(zip(h12.GROSS, wanted.gross, strict=True)), **dict(zip(WITHHELD, wanted.withheld, strict=True)),
