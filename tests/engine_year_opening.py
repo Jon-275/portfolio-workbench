@@ -23,6 +23,7 @@ pass's walk under that pass's number), under the year's number in the run; the c
 
 from __future__ import annotations
 
+import re
 import sys
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
@@ -464,13 +465,16 @@ def detail_ledger(plans: Sequence[Household]) -> dict[Key, float]:
 
 
 def policy_ledger(plans: Sequence[Household]) -> dict[Key, float]:
-    """Federal and state values and the RMD divisor are always present. Four base years apply only to California."""
+    """Every column of the field list is present but the staged ones. Four base years apply only to California."""
+    columns = {index: name for index, name in enumerate(POLICY_FIELDS, 1) if name not in registry.STAGED}
+    elsewhere = tuple(index for index, name in columns.items() if not re.fullmatch(r'year_policy\.ca_\w+_base_year', name))
+    state = POLICY_FIELDS.index('year_policy.state_kind') + 1
+    california = registry.CODES['year_policy.state_kind'].index('California') + registry.CODE_BASES['year_policy.state_kind']
     rows = {}
     for path, plan in enumerate(plans, 1):
         for opened in plan.opened:
             indices = tuple(index for index, _ in opened.policy)
-            end = 145 if dict(opened.policy).get(76) == 1 else 141
-            if indices != (*range(1, end + 1), RMD_DIVISOR):
+            if indices != (tuple(columns) if dict(opened.policy).get(state) == california else elsewhere):
                 raise ValueError('Wrong conditional policy columns.')
             for index, value in opened.policy:
                 key = path, 0, opened.calendar_year, index

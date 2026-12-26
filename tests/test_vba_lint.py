@@ -583,7 +583,7 @@ class RepositorySourceTests(unittest.TestCase):
         self.assertGreater(qualified, 0)
         self.assertIn(f'{qualified} of those name the Python counterpart as `module:qualname` (the walk\'s '
                       f'procedures, K-5b and K-5c, the quote\'s allocation and conversion readers, K-5b and K-5d, the '
-                      f'year\'s passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, conversion comparisons, K-8a, and the Social Security functions, cp5-h1), and the other '
+                      f'year\'s passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, conversion comparisons, K-8a, the Social Security functions, cp5-h1, and the deduction for people aged 65 or over, cp5-m1), and the other '
                       f'{tagged["Python"] - qualified} name the Python counterpart in free text, not as `module:qualname`.', record)
         self.assertNotIn('21', REVIEW_RULES)
         self.assertIn(f'It lists {len(REVIEW_RULES)} rules left to review in whole or in part: '

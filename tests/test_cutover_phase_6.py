@@ -77,7 +77,6 @@ import example_pdf_acceptance
 import formula_split
 import fresh_risk_fixture
 import phase_readiness_acceptance as readiness
-import policy_moves
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import ScenarioError, workbook_has_explicit_state_policy
 from shared_state_baseline import zero_returns
@@ -559,10 +558,9 @@ class Sources(unittest.TestCase):
         self.assertEqual(len(current), dispositions.tests_now())
 
     def test_engine_is_untouched(self) -> None:
-        """No engine module changed with this unit, nor since but as declared: the CP3 record has the digest of phase 4."""
+        """No engine module changed with this unit: the CP3 record has the digest of phase 4. test_cp6_scope holds the code since."""
         lines = cp4_gate.recorded_engine()
         self.assertEqual((len(lines), digest(lines)), MODULES)
-        self.assertEqual(policy_moves.engine_module_findings(), [])
         self.assertEqual(MODULES, (31, '771509e3794c52776e22db0cce503680b606a9bea3aa28b6bfbcb0a56812420f'))
         self.assertEqual(LIMIT, 800)
 
@@ -1029,7 +1027,8 @@ class Corpus(unittest.TestCase):
         # Inputs!B125 is shorter since task cp5-c1, and one helper fewer holds an error with a wrong selector: 41.
         # Since cp5-h5b the past-return checks count a condition that is an error as a missing entry, inside the helper. So fewer
         # of their helpers hold one: with a wrong selector 34 on Inputs and 10 on Engine_State, and 14 on Inputs with that text.
-        selector = {'Inputs': 34, 'Engine_State': 10}
+        # Since cp5-h1-2 three helpers of Summary!B58 read the benefits and claim ages of the selected scenario.
+        selector = {'Inputs': 34, 'Summary': 3, 'Engine_State': 10}
         self.assertEqual(by_sheet, {'current age is text': {'Inputs': 14, 'Engine_State': 10},
                                     'first Roth year is text': {'Inputs': 2}, 'healthcare coverage is text': {'Inputs': 2},
                                     'selector 4': selector, 'selector blank': selector, 'selector text': selector})

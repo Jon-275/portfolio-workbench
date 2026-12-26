@@ -61,11 +61,12 @@ class ReportStructureTests(unittest.TestCase):
     def test_first_use_opens_the_fictional_comparison_before_market_risk(self) -> None:
         """Keep the shortest route available through ordinary sheet links."""
         self.assertEqual(start_here.CONTENT['B7'][0], 'Try the example')
-        self.assertIn('Example plan', start_here.CONTENT['B8'][0])
-        self.assertIn('choose 2 (Retire at 65) in Inputs B4', start_here.CONTENT['B11'][0])
+        self.assertIn('choose Enable Macros', start_here.CONTENT['B8'][0])
+        self.assertIn('change only Retirement age in Example plan to 65', start_here.CONTENT['B11'][0])
+        self.assertIn('choose Calculate plan', start_here.CONTENT['B11'][0])
         self.assertIn('100 paired paths', start_here.CONTENT['B15'][0])
         self.assertIn('macro policy', start_here.CONTENT['B15'][0])
-        self.assertIn('Print the base plan', start_here.CONTENT['B15'][0])
+        self.assertIn('Print Summary when the plan is current', start_here.CONTENT['B15'][0])
         self.assertIn('.xlsm', start_here.CONTENT['B19'][0])
         self.assertIn('sheet tabs', start_here.CONTENT['B19'][0])
         self.assertEqual(start_here.LINKS['B12'], 'Inputs!A1')

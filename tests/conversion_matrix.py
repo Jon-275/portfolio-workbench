@@ -109,9 +109,9 @@ def positive(test: TestCase, folder: Path, profile: Path | None) -> fixture.Ledg
 
 # Per limit: complete values, openings, solve counters, reverse chained and reverse isolated.
 GROUP_COUNTS = {
-    250000.: (260150, 72618, 60840, 230972, 230972),
-    .49: (19484, 72618, 3510, 13178, 13178),
-    0.: (14570, 72618, 2340, 8732, 8732),
+    250000.: (260150, 73554, 60840, 230972, 230972),
+    .49: (19484, 73554, 3510, 13178, 13178),
+    0.: (14570, 73554, 2340, 8732, 8732),
 }
 STATUS_COUNTS = {250000.: {1: 12058, 3: 110}, .49: {1: 622, 3: 80}, 0.: {1: 388, 3: 80}}
 
@@ -214,7 +214,7 @@ def run(test: TestCase, profile: Path | None, folder: Path, *, slot: int = 0, sl
         cells += len(values)
         del values
     if slots == 1 and limits == LIMITS:
-        test.assertEqual(cells, 1_084_512)
+        test.assertEqual(cells, 1_087_320)
         print(f'Entire matrix: 702 comparisons, {cells} values.', flush=True)
 
 

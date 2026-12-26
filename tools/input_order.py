@@ -12,8 +12,10 @@ MARKER = 'J1'
 V1_VERSION = 'ordered-inputs-native-v1'
 NATIVE_VERSION = 'ordered-inputs-native-v2'
 START_HERE = {
-    'B8': 'Open Plan Inputs and confirm Example plan. Use Summary to read the base result.',
-    'B11': 'Save the first Summary. On Plan Inputs, change only Retirement age in Example plan.',
+    'B8': ('This needs desktop Excel for Mac. Save a copy first. Open Summary and note the result for retirement at 60. To calculate, '
+           'macros must be on: if you did not choose Enable Macros, close the workbook and open it again.'),
+    'B11': ('On Plan Inputs, change only Retirement age in Example plan to 65. Summary then says its results are out of date. '
+            'On Summary, choose Calculate plan, on the right.'),
     'B12': 'Open Plan Inputs',
 }
 SECTION_START = 7

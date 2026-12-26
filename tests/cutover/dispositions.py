@@ -708,6 +708,15 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h1_3.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h1_4.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h1_5.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_policy_m1.py'",
+         # Milestone L06: the recorded plans with the deduction for people of 65 or over, and six households where the rules meet.
+         "release_workbook: python -m unittest discover -s tests -p 'test_m1_end_state.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_combined_households.py'",
+         # Milestone L06: the closed audit against a price that is not the engine's, and the final record.
+         "release_workbook: python -m unittest discover -s tests -p 'test_audit_closure.py'",
+         # Milestone L07: the groups and links of the sheets, and what the milestone may change.
+         "release_workbook: python -m unittest discover -s tests -p 'test_sheet_layers.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_cp6_scope.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
          "release_workbook: python -m unittest discover -s tests -p 'test_social_security.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
@@ -1865,11 +1874,60 @@ CP5_H1_5 = TaskCount('cp5-h1-5', added=23, modules=('test_policy_h1_5',), tests=
     'test_engine_quote_parity.MissouriOffline.test_the_vba_quote_is_pythons_on_the_constructed_missouri_years',
     'test_risk_state_schedules.LocalValueTests.test_a_missouri_couple_with_no_income_pays_nothing'))
 
+# The deduction for people aged 65 or over inside the quote. The next record puts it in the plans.
+CP5_M1_QUOTE = TaskCount('cp5-m1-quote', added=25, modules=('test_risk_senior_deduction',))
+CP5_M1 = TaskCount('cp5-m1', added=58, gone=3, modules=('test_policy_m1', 'test_m1_end_state', 'test_combined_households'), tests=(
+    'test_risk_missouri_editable_tax.MissouriPlanTaxTests.test_the_senior_deduction_comes_from_the_year_once',
+    'test_audit_cases.Record.test_the_oregon_draws_and_taxes_are_those_with_the_senior_deduction',
+    'test_audit_record_figures.QuotedDraws.test_the_figures_after_the_senior_deduction_fix',
+    'test_audit_record_figures.QuotedDraws.test_control_smaller_covers_every_year'), retired=(
+    RetiredTests(
+        'It held the private copy of the deduction in the Missouri quote, which no plan used. The copy is deleted, so the deduction cannot '
+        'be counted twice. One assertion of test_rejects_incomplete_or_stale_facts went with the copy that the owner handoff kept.',
+        ('test_policy_m1.Rule.test_sunset', 'test_policy_m1.Rule.test_couple_one_and_two',
+         'test_m1_end_state.EndState.test_one_place_works_it_out'),
+        ('test_risk_missouri_editable_tax.MissouriPlanTaxTests.test_enhanced_senior_deduction_is_temporary_and_per_eligible_owner',)),
+    RetiredTests(
+        'They held that the audit record has no draw or tax with the deduction. It has them now, each worked by hand.',
+        ('test_audit_cases.Record.test_the_oregon_draws_and_taxes_are_those_with_the_senior_deduction',
+         'test_audit_record_figures.QuotedDraws.test_the_figures_after_the_senior_deduction_fix'),
+        ('test_audit_cases.Record.test_no_oregon_draw_or_tax_is_recorded_before_the_senior_deduction_fix',
+         'test_audit_record_figures.QuotedDraws.test_no_figure_after_the_senior_deduction_fix_is_quoted')),
+))
+
+# The audit closes: no check is open, and the replay reads the published v1.7.0 workbook only.
+AUDIT_CLOSE = TaskCount('audit-close', added=17, gone=12, modules=('test_audit_closure',), tests=(
+    'test_audit_cases.Outcome.test_reproduced_or_moved', 'test_audit_cases.Outcome.test_the_three_counts_must_cover_23_cases',
+    'test_audit_cases.WorkbookIdentity.test_any_other_workbook_is_refused',
+    'test_audit_cases.WorkbookIdentity.test_every_check_must_show_v170_even_where_it_is_fixed'), retired=(
+    RetiredTests(
+        'They held the mode that replayed a later workbook. A recalculation in LibreOffice does not start the VBA engine, so the mode is gone. '
+        'A corrected value is held in the engine and in the reference.',
+        ('test_audit_cases.Outcome.test_reproduced_or_moved', 'test_audit_cases.Outcome.test_the_three_counts_must_cover_23_cases',
+         'test_audit_cases.WorkbookIdentity.test_any_other_workbook_is_refused',
+         'test_audit_cases.WorkbookIdentity.test_every_check_must_show_v170_even_where_it_is_fixed',
+         'test_audit_closure.Values.test_each_check_has_the_value_of_the_reference_and_the_engine_shows_it',
+         'test_audit_closure.FirstGaps.test_each_first_gap'),
+        _tests('test_audit_cases.Outcome', 'fixed', 'open', 'text_is_compared_exactly', 'the_engine_age_moves_only_with_a_fixed_summary_line',
+               'the_four_counts_must_cover_23_cases')
+        + _tests('test_audit_cases.WorkbookIdentity', 'a_fixed_check_is_judged_by_the_workbook_the_run_reads',
+                 'a_later_workbook_with_nothing_fixed_must_still_show_v170', 'a_workbook_is_the_baseline_or_named_current_or_refused',
+                 'the_baseline_must_show_v170_even_where_a_check_is_fixed')),
+    RetiredTests(
+        'They held what the record says of a check that waits for a later unit to compute its value. None waits, so the field is gone.',
+        ('test_audit_closure.Record.test_every_check_is_closed', 'test_audit_cases.Schema.test_check_rules'),
+        _tests('test_audit_cases.Schema', 'a_decided_rule_has_no_number_and_says_what_will_compute_it',
+               'computed_by_names_a_known_plan_unit', 'decided_and_computed_by_are_absent_not_null_on_other_bases')),
+))
+
+# Milestone L07 (checkpoint CP6) changes what the workbook says and how it looks, and no figure.
+CP6_U3 = TaskCount('cp6-u3', added=12, modules=('test_sheet_layers', 'test_cp6_scope'))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
                                        CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5,
-                                       CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5)
+                                       CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE, CP6_U3)
 
 
 def tests_now() -> int:

@@ -81,7 +81,7 @@
     "role": "witness",
     "years": 5,
     "before_sale": 5,
-    "active_first_gap": 67
+    "active_first_gap": null
   },
   "other/large": {
     "role": "witness",
@@ -123,7 +123,7 @@
     "role": "paired",
     "years": 5,
     "before_sale": 5,
-    "active_first_gap": 67
+    "active_first_gap": null
   },
   "control/nonqualified": {
     "role": "witness",

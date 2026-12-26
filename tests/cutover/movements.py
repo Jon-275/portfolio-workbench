@@ -45,10 +45,12 @@ REVIEW = {
 # three files of SOURCES. Task cp5-c1 added one of eight entries, cp5-c1.json, renamed it in the README and edited
 # precision_moves.py. Task cp5-h5a did the same with one of five entries, cp5-h5a.json. Task cp5-h4-1 added
 # cp5-h4-1.json and named it in the README, and cp5-h4-5 did the same with cp5-h4-5.json. Task cp5-h1-1 edited
-# precision_moves.py. The E5 review (REVIEW) is of the 20 files before them: verify_review accepts it on that tree only.
-LEAVES = 1_443_502
-RAW = '7ccc1ddaa115cd1e076e9aa687414f12baf043cd3c37b09dec72cf7f5e7e80b5'
-TYPED = '1487c831b9e6ec637a02958590920a8d1ef5801ffe072ab71e350de2ade82910'
+# precision_moves.py. Task cp5-m1 added cp5-m1.json with 13 audit checks and named it in the README.
+# Task audit-close added audit-close.json with 25 audit checks and named it in the README.
+# The E5 review (REVIEW) is of the 20 files before them: verify_review accepts it on that tree only.
+LEAVES = 1_443_548
+RAW = '9c52c01cf115d394f2dda2e9b20b1690cfcdb129ea2dee5852ccf15273a7e562'
+TYPED = '9a6b001d89109e2e8e719273c41e63c9f5cd73ec206087bc5d5a68e500fa948b'
 FROZEN = 'd5c05544839f92499f7bb124a4f7dca79782148f5baefa5e98708c3e669c51db'
 M2_ROWS = '7bab58c504c954081d5718358e45d1812ddaeefb9e83f7f6b7c05214276b3c3b'
 
@@ -179,9 +181,9 @@ def snapshot(root: Path, name: str) -> dict:
 
 def check_pins(raw: dict, frozen: dict, commitments: dict) -> None:
     """Reject an altered membership, original source or typed entry, even at the same counts."""
-    require(len(raw) == 25 and fingerprint(raw) == RAW, 'Movement file inventory')
+    require(len(raw) == 27 and fingerprint(raw) == RAW, 'Movement file inventory')
     require(fingerprint(frozen) == FROZEN, 'Frozen manifests')
-    require(len(commitments) == 26 and sum(row['leaves'] for row in commitments.values()) == LEAVES
+    require(len(commitments) == 28 and sum(row['leaves'] for row in commitments.values()) == LEAVES
             and fingerprint(commitments) == TYPED, 'Typed movement entries')
 
 

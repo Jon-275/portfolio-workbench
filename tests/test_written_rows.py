@@ -251,11 +251,11 @@ class ReportContract(unittest.TestCase):
         self.assertEqual(len(LABELS) + len(ledger.CODES), 24)
 
     def test_numeric_and_code_keys(self) -> None:
-        """Only 251 opening values: the 1 staged fields of the release sheets are blank. Opening search width is zero, later width is absent."""
+        """All 252 opening values: no field of the release sheets is staged. Opening search width is zero, later width is absent."""
         name = 'tx-single'
         rows = expected(name, opening.opening_households()[name], (None,))
         self.assertEqual(len(FIELDS), 478)
-        self.assertEqual(sum(r == 5 and j <= 252 for _, _, r, j in rows), 251)
+        self.assertEqual(sum(r == 5 and j <= 252 for _, _, r, j in rows), 252)
         self.assertFalse([key for key in rows if FIELDS[key[3] - 1].name in ledger.STAGED])
         self.assertEqual(rows[1, 1, 5, 140], 0.)
         self.assertNotIn((1, 1, 6, 140), rows)
@@ -693,6 +693,13 @@ Private Sub ExercisePlan()
         rawIn(14, 1) = 0.03
         rawIn(41, 1) = 0.04
         rawIn(44, 1) = 500#
+        ' Both claim at 67 (cp5-h1-1). A blank says nothing of last year's wages, the basis and month of a benefit, or HSA coverage.
+        rawIn(45, 1) = 67#
+        rawIn(147, 1) = 67#
+        rawIn(143, 1) = Empty
+        For r = 148 To 153
+            rawIn(r, 1) = Empty
+        Next r
         rawIn(53, 1) = 95#
         rawIn(54, 1) = 90#
         rawIn(55, 1) = 100#

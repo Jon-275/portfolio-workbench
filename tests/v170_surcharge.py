@@ -1,4 +1,4 @@
-"""The Medicare surcharge rule of v1.7.0 and its split of a couple's benefits, put back into a model: a test-side oracle.
+"""Three rules of v1.7.0 put back into a model: its Medicare surcharge, its split of a couple's benefits and its federal deduction.
 
 Tasks cp5-h5a and cp5-h5b replaced the rule. v1.7.0 took the floors and amounts of 2026 and indexed them from 2026, with a tier 4
 amount 0.10 a month too high. With costs by person it rounded a floor to the nearest thousand once and kept no minimum.
@@ -8,7 +8,9 @@ that income of 0 itself (``saved_ledger.confirmed_zero``).
 
 v1.7.0 also gave each spouse of a Missouri couple half of the taxable Social Security, whoever received it (task cp5-h1-5).
 
-``put_back`` gives each year of a model the table of that rule and the equal halves, so a figure recorded from v1.7.0 can still be compared
+Its federal return had no deduction for people aged 65 or over beyond the standard one (task cp5-m1).
+
+``put_back`` gives each year of a model the table of that rule, the equal halves and no such deduction, so a figure recorded from v1.7.0 can still be compared
 with the engine. Everything else in the model stays this release's. Nothing under ``tools/`` imports this module.
 """
 
@@ -26,6 +28,7 @@ from unittest import mock
 from risk_engine import market
 from risk_engine.annual import AnnualModel
 from risk_engine.facts import SurchargeTable
+from risk_engine.tax import NO_SENIOR_DEDUCTION
 
 Model = TypeVar('Model', bound=AnnualModel)
 # The primary's part of a couple's taxable benefits in v1.7.0.
@@ -72,7 +75,7 @@ def table(tax: Mapping[str, Any], year: int, index: float, rate: float, detailed
 
 
 def put_back(model: AnnualModel) -> None:
-    """Give every year of a model the surcharge table and the equal split of benefits of v1.7.0.
+    """Give every year of a model the surcharge table, the equal split of benefits and the federal deduction of v1.7.0.
 
     With yearly budgets the floors are those of the year's own filing status.
     """
@@ -80,7 +83,7 @@ def put_back(model: AnnualModel) -> None:
         replace(period, surcharge=table(model.scenario.tax, period.sheet.year, period.tax_index, period.dating_rate,
                                         model.detailed_health),
                 irmaa_single=period.irmaa_single if model.detailed_health else period.filing_status == 'Single',
-                primary_benefit_share=HALF_EACH)
+                primary_benefit_share=HALF_EACH, year_tax=replace(period.year_tax, senior=NO_SENIOR_DEDUCTION))
         for period in model.periods)
 
 

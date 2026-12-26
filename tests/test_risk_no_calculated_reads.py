@@ -111,6 +111,8 @@ DYNAMIC: dict[tuple[str, str], int] = {
     # the engine's own results, never a saved cell.
     ('risk_engine/ledger_view', '_funding_row'): 2,
     ('risk_engine/ledger_view', '_year_rows'): 2,
+    # The figures of the law's deduction for people of 65 or over, by the names of ``ledger_view._SENIOR``: the plan's own law, never a saved cell.
+    ('risk_engine/ledger_view', '_policy_row'): 1,
     # The year's federal policy (unit K-6a, ``policy_view``), read from its ``YearTax`` by the names of the facts
     # registry, as ``tests/engine_fixture.federal_values`` reads it: a computed quote, never a saved cell.
     ('risk_engine/policy_view', 'federal_policy'): 2,

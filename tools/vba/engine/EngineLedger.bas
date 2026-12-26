@@ -23,6 +23,9 @@ Public Sub EngineLedger_PolicyRow(ByVal k As Long, ByRef grid() As Double)
     For j = 1 To SURCHARGE_TOTAL
         grid(k, YEAR_POLICY_SURCHARGE_FLOOR_SINGLE_1 + j - 1) = EnginePolicy_Surcharge(k, j)
     Next j
+    For j = 1 To SENIOR_TOTAL
+        grid(k, YEAR_POLICY_SENIOR_DEDUCTION_PER_PERSON + j - 1) = EnginePolicy_Senior(k, j)
+    Next j
     For j = 1 To POLICY_TOTAL
         grid(k, YEAR_POLICY_FEDERAL_DEDUCTION + j - 1) = EnginePolicy_Value(k, j)
     Next j
@@ -622,6 +625,26 @@ Private Sub SurchargeTiers(ByVal r As Long, ByVal k As Long, ByVal joint As Bool
     End If
 End Sub
 
+' Rule: each person of 65 or over has the year's amount less the rate on the adjusted gross income above the start for the
+' filing status, and never less than 0. The figures are those the year was priced with.
+' Source: table:senior_deduction
+' Python: risk_engine.tax:SeniorDeduction.at
+Private Sub SeniorDeduction(ByVal r As Long, ByVal k As Long, ByRef grid() As Double)
+    Dim people As Double
+    Dim amount As Double
+    Dim rate As Double
+    Dim start As Double
+    Dim place As Long
+    place = YEAR_POLICY_SENIOR_PHASEOUT_START_JOINT
+    If grid(r, PROJECTION_FILING_STATUS) = CODE_FILING_STATUS_SINGLE Then place = YEAR_POLICY_SENIOR_PHASEOUT_START_SINGLE
+    If Not (EngineKernel_Policy(k, YEAR_POLICY_SENIOR_DEDUCTION_QUALIFIED_COUNT, people) And _
+            EngineKernel_Policy(k, YEAR_POLICY_SENIOR_DEDUCTION_PER_PERSON, amount) And _
+            EngineKernel_Policy(k, YEAR_POLICY_SENIOR_PHASEOUT_RATE, rate) And EngineKernel_Policy(k, place, start)) Then
+        Err.Raise ENGINE_ERROR, "EngineLedger", "Missing policy."
+    End If
+    grid(r, PROJECTION_SENIOR_DEDUCTION) = people * PyMax(0, amount - rate * PyMax(0, grid(r, PROJECTION_FEDERAL_AGI) - start))
+End Sub
+
 ' Rule: with costs by person an HSA may pay COBRA premiums and, from its owner's 65, Medicare premiums. A survivor is the owner.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.ledger_view:_qualified_premiums
@@ -740,10 +763,13 @@ Private Sub DecisionRows(ByVal r As Long, ByVal k As Long, ByRef grid() As Doubl
                 kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER
             End If
         Next j
-        If EngineKernel_Policy(k, YEAR_POLICY_RMD_DIVISOR, value) Then
-            grid(r, POLICY_AT + YEAR_POLICY_RMD_DIVISOR) = value
-            kinds(r, POLICY_AT + YEAR_POLICY_RMD_DIVISOR) = ENGINE_CELL_NUMBER
-        End If
+        ' The divisor, then the five figures of the deduction for people aged 65 or over.
+        For j = YEAR_POLICY_RMD_DIVISOR To YEAR_POLICY_SENIOR_DEDUCTION_QUALIFIED_COUNT
+            If EngineKernel_Policy(k, j, value) Then
+                grid(r, POLICY_AT + j) = value
+                kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER
+            End If
+        Next j
         kinds(r, POLICY_AT + YEAR_POLICY_STATE_KIND) = ENGINE_CELL_TEXT
     End If
     For j = 1 To FUNDING_DETAIL_REVIEW_DETAIL
@@ -785,6 +811,7 @@ Public Sub EngineLedger_Base(ByRef grid() As Double, ByRef kinds() As Long)
         RowKinds r, kinds
         PostedAmounts r, k, savedFacts, amounts, grid
         AnnualAmounts r, k, grid
+        SeniorDeduction r, k, grid
         InvestmentRow r, k, grid, kinds
         HealthRow r, k, grid, kinds
         CashRow r, k, grid, kinds

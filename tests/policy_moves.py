@@ -23,6 +23,11 @@ Numbers are hex floats. A blank and a missing cell are one thing.
 - ``formulas``, ``literals``, ``looks``, ``names``, ``modules``: the build this tree authors, and a hash of each part of
   each VBA engine module. A change to a workbook cell or a procedure is a move like any other.
 
+L06 is closed, and this tree is held in three places since then. ``test_audit_closure`` holds the plan and market figures to
+``golden/policy_final``. ``test_cp6_scope`` holds the build to the end of this chain, but for what L07 may change. The newest
+unit here holds the facts (``HELD``), which neither has. The units' files stay as the history of L06, and each is still
+compared with the chain before it.
+
 The base (``golden/policy_moves/base.json.gz``) is not a copy. It takes the 55 plans, the price paths and the tapes from
 the stage LS record and the example and the build from the CP3 record, and stores what those do not hold: the added
 households, the facts, the audit checks, and what L05 changed in the inputs read and the build (``after_cp3``). The tree
@@ -78,10 +83,12 @@ SCHEMA = 1
 CP4_TOOLS = '344b1f6f4e478bbf31e70d4e59d9314805c47074'
 CP4_CONTRACTS = '8dcb664534a69718dd8b8d04d838c1b1deedba82'
 # The policy units whose movement is recorded, in the order they landed.
-UNITS: tuple[str, ...] = ('cp5-h7-a', 'cp5-h7-b', 'cp5-c1', 'cp5-h5a', 'cp5-h5b', 'cp5-h4-1', 'cp5-h4-2', 'cp5-h4-3', 'cp5-h4-4', 'cp5-h4-5', 'cp5-h1-1', 'cp5-h1-2', 'cp5-h1-3', 'cp5-h1-4', 'cp5-h1-5')
+UNITS: tuple[str, ...] = ('cp5-h7-a', 'cp5-h7-b', 'cp5-c1', 'cp5-h5a', 'cp5-h5b', 'cp5-h4-1', 'cp5-h4-2', 'cp5-h4-3', 'cp5-h4-4', 'cp5-h4-5', 'cp5-h1-1', 'cp5-h1-2', 'cp5-h1-3', 'cp5-h1-4', 'cp5-h1-5', 'cp5-m1')
 BUILD = ('formulas', 'literals', 'looks', 'names', 'modules')
 REFUSALS = 'refusals'
 POPULATIONS = ('households', 'older_plans', 'added', 'facts', 'price_paths', 'tapes', 'readings', 'checks', REFUSALS, *BUILD)
+# What the newest unit still compares with this tree.
+HELD = ('facts',)
 # What the base stores whole, and what it stores as moves from the CP3 record.
 WHOLE, AFTER_CP3 = ('added', 'facts', 'checks'), ('readings', *BUILD)
 # Figures that pass through the host's power function and exponential, and the digests of them.
@@ -498,12 +505,6 @@ def shown_value(value: Any) -> str:
     return text if len(text) <= 60 else f'{text[:60]}...'
 
 
-def engine_module_findings() -> list[str]:
-    """Hold the VBA engine modules of this tree to the chain, for the cutover checks that read nothing else."""
-    found = module_cells(gate.modules_of(gate.sources()))
-    return findings(moves_between({'modules': chain()['modules']}, {'modules': found}))
-
-
 def refusal(task: str, trees: tuple[str, str], status: str, present: bool, machine: str) -> str | None:
     """Say why a file may not be written from a checkout in this state, or return nothing.
 
@@ -562,7 +563,7 @@ class ChainTests(TestCase):
     """What every policy unit shows about its movement. Its test module types the expectations and names a test for each ``hold``.
 
     The typed figures and the reference are compared with what the unit's own file records, for every unit and in every run,
-    so a later unit cannot silence them. The engine of this tree is compared with the whole chain, once, by the newest unit.
+    so a later unit cannot silence them. The facts of this tree are compared with the whole chain, once, by the newest unit.
     Before any unit has landed the class holds the engine to the base alone.
     """
 
@@ -598,15 +599,15 @@ class ChainTests(TestCase):
         return not UNITS or self.TASK == UNITS[-1]
 
     def hold_the_engine(self) -> None:
-        """The base and every unit's moves are what this tree gives; for an older unit, its moves fit the chain before it."""
+        """The base and every unit's moves give the facts of this tree; for an older unit, its moves fit the chain before it."""
         if not self._live():
             self.assertEqual(moves_between(chain(before(self.TASK)), chain((*before(self.TASK), self.TASK))), self._moved())
             return
-        self.assertEqual(findings(engine_moves()), [])
-        sizes = {population: sum(len(steps) for cells in now(population).values() for steps in cells.values()) for population in POPULATIONS}
+        self.assertEqual(findings(moves_between({population: chain()[population] for population in HELD},
+                                                {population: now(population) for population in HELD})), [])
+        sizes = {population: sum(len(steps) for cells in now(population).values() for steps in cells.values()) for population in HELD}
         print(f'\npolicy chain at {self.TASK}: ' + ', '.join(f'{population} {len(now(population))} plans {size} cells'
-                                                             for population, size in sizes.items())
-              + ('' if by_hex_here() else '; market figures to the cent, digests not compared on this machine'))
+                                                             for population, size in sizes.items()))
 
     def hold_the_named_plans(self) -> None:
         """The plans with a moved result, the first year of each, the facts and the new fields are those typed here."""

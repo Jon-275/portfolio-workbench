@@ -44,6 +44,7 @@ from .scenario import (CACHED_INPUT_ROWS, HSA_RETURN_ROWS, OLDEST_START, START_A
                        ScenarioError, claim_age_allowed)
 from .social_security import (claim_amount, claim_numerator, full_retirement_months, gross, monthly_exempt, received, survivor_gross,
                               tested, withheld)
+from .tax import SeniorDeductionLaw
 
 Cells = dict[tuple[str, str], Cell]
 
@@ -77,6 +78,9 @@ SURCHARGE_BASE_YEAR = 2027
 LIMIT_CELLS: tuple[tuple[str, str | None], ...] = (
     ('C413', 'B421'), ('C414', 'B421'), ('C415', 'B421'), ('C416', 'B422'), ('C417', 'B423'), ('C418', 'B424'), ('C419', 'B424'), ('C420', None))
 LIMITS_BASE_YEAR = 2027
+# The deduction for people aged 65 or over, in its block on Tax_Tables: the amounts and the rate, then its first and last tax year.
+SENIOR_AMOUNTS, SENIOR_YEARS = ('B507', 'B508', 'B509', 'B510'), ('B511', 'B512')
+
 # From the first age on a person may save a catch-up above the limit on deferrals. From the second to before the third it is larger.
 CATCH_UP_AGE, LARGER_CATCH_UP_AGE, LARGER_CATCH_UP_END = 50, 60, 64
 NOT_SAVING, WITHIN_LIMITS, ABOVE_LIMIT = 'Not saving', 'Within limits', 'Above the limit'
@@ -507,6 +511,23 @@ def _positive(inputs: PlanInputs, address: str) -> float:
     if not value > 0:
         raise ValueError(f'Tax_Tables!{address} needs a number above 0.')
     return value
+
+
+def _whole_year(inputs: PlanInputs, address: str) -> int:
+    """Return a tax year of the law source blocks."""
+    value = _source(inputs, address)
+    if value % 1:
+        raise ValueError(f'Tax_Tables!{address} needs a whole year.')
+    return int(value)
+
+
+def senior_law(inputs: PlanInputs) -> SeniorDeductionLaw:
+    """Read the deduction for people aged 65 or over, in the block's order: what it is and the tax years that have it."""
+    amount, rate, single, joint = (_positive(inputs, address) for address in SENIOR_AMOUNTS)
+    first, last = (_whole_year(inputs, address) for address in SENIOR_YEARS)
+    if last < first:
+        raise ValueError(f'Tax_Tables!{SENIOR_YEARS[1]} needs a year that is not before Tax_Tables!{SENIOR_YEARS[0]}.')
+    return SeniorDeductionLaw(amount, rate, single, joint, first, last)
 
 
 def _raised(published: float, step: float, factor: float, before: float, year: int) -> float:

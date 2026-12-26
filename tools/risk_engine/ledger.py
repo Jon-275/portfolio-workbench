@@ -1005,10 +1005,4 @@ CODE_BASES: dict[str, int] = {
 }
 # The staged fields, blank in every row, each with the task that will write it.
 STAGED: dict[str, str] = {
-    'projection.senior_deduction': 'cp5-m1',
-    'year_policy.senior_deduction_per_person': 'cp5-m1',
-    'year_policy.senior_phaseout_start_single': 'cp5-m1',
-    'year_policy.senior_phaseout_start_joint': 'cp5-m1',
-    'year_policy.senior_phaseout_rate': 'cp5-m1',
-    'year_policy.senior_deduction_qualified_count': 'cp5-m1',
 }

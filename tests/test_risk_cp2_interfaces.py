@@ -146,7 +146,8 @@ class InterfaceTests(TestCase):
         self.assertEqual(ledger_fields.RELEASE_SHEETS, ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks'))
         # Schema 2 (unit K-6a) adds the two sheets only the engine writes.
         self.assertEqual(ledger_fields.SHEETS, ledger_fields.RELEASE_SHEETS + ('Year_Policy', 'Funding_Detail'))
-        self.assertEqual(schedule_rules.RULES, schedule_rules.FEDERAL_RULES + state_schedules.STATE_RULES)
+        self.assertEqual(schedule_rules.RULES, schedule_rules.FEDERAL_RULES + state_schedules.STATE_RULES
+                         + schedule_rules.SENIOR_RULES)
         self.assertTrue(issubclass(schedule.NeedsReview, ValueError))
         self.assertIsInstance(ledger.BY_NAME, dict)
         self.assertIsInstance(ledger.COLUMNS, dict)
