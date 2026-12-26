@@ -26,6 +26,7 @@ import mutation_cp5
 import policy_moves as chain
 import python_baseline as baseline
 import python_baseline_model
+import saved_ledger
 import test_policy_c1 as c1
 import test_policy_h1_2 as h12
 import test_policy_h1_3 as h13
@@ -380,7 +381,8 @@ class Movement(chain.ChainTests):
     def reference(self, plan: chain.Recorded, year: int) -> Mapping[str, float]:
         """Return the state return of a year by the reference, on that plan's own incomes, draws and benefits."""
         name = next(name for name in self.MOVED['households'] if chain.household_inputs(name) == plan.inputs)
-        found = chain.priced('households', name)
+        # As this unit left it: the senior deduction of cp5-m1 moves the income and the draws of one of the three.
+        found = priced(saved_ledger.without_senior_deduction(chain.household_inputs(name)))
         step = year - found.opening
         wanted = reference(found.model, h12.years(plan.inputs)[step - 1], shown_in(found.view, step))
         return {STATE_AGI: sum(wanted.owner_adjusted_gross_income), STATE_TAXABLE: sum(wanted.owner_taxable_income), STATE_TAX: wanted.total_tax}
