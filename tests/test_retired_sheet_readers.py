@@ -21,6 +21,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import candidate_layout
 import conversion_context
 import conversion_layout
 import check_workbook_commit
@@ -332,6 +333,7 @@ class CandidateWorkbookTest(unittest.TestCase):
             for sheet, last in zip(('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks',
                                     'Year_Policy', 'Funding_Detail'), ('DJ', 'AW', 'AH', 'AP', 'M', 'FW', 'AU'),
                                    strict=True):
+                self.assertEqual(candidate_layout.headers()[sheet][-1][0], last, 'the last ledger column')
                 root = ElementTree.fromstring(archive.read(self.candidate.parts[sheet]))
                 rules = [r for form in root.findall('{*}conditionalFormatting')
                          if form.get('sqref') == f'A5:{last}130' for r in form.findall('{*}cfRule')
