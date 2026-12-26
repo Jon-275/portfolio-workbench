@@ -36,7 +36,7 @@ import reader_refusal_census_live as live
 import saved_ledger
 import test_policy_c1 as c1
 import test_policy_h1_1 as h11
-import test_policy_h4_4 as h44
+import test_policy_h4_5 as h45
 import test_policy_h5b as h5b
 import test_written_rows as written_rows
 from parity_fields import LEDGER_FIELDS, fields_digest
@@ -311,7 +311,7 @@ class Entries(unittest.TestCase):
         self.assertIn('In a Joint plan it still sets when a survivor’s benefit starts.', literals['G22'][''])
         unused = {row: literals.get(f'H{input_order.ROWS[row]}', {}).get('', '') for row in (THEIRS, THEIR_CLAIM, 148, 149, 150, 151)}
         self.assertEqual({row for row, text in unused.items() if 'Not used yet' in text}, {148, 149, 150, 151})
-        self.assertEqual([entry.row for entry in input_order.STAGED if entry.used], [144, 145, 146, 147, 152, 153])
+        self.assertEqual([entry.row for entry in input_order.STAGED if entry.used], [143, 144, 145, 146, 147, 152, 153])
 
 
 class Written(unittest.TestCase):
@@ -334,6 +334,12 @@ class Written(unittest.TestCase):
         """The reader of a saved workbook accepts each year of both benefits, a survivor's too, and refuses another figure."""
         held = couple((68, 60), (66, 62), alive=73, r14=0.02)
         found = chain.price(c1.model(held))
+        computed = facts.entry_rows(held)
+        # The spouse claims in 2028 and dies after 2031, when the primary is 73. The survivor is paid 60% of 40,000, on the primary's index.
+        both, alone = (sum(amount * found.ledger(index, year) for amount, index in zip(paid, INDEXES, strict=True))
+                       for year, paid in ((2031, (30_000, 10_000)), (2032, (24_000, 0))))
+        self.assertAlmostEqual(found.ledger(BENEFIT, 2031), both, 6)
+        self.assertAlmostEqual(found.ledger(BENEFIT, 2032), alone, 6)
         sheets = {sheet: {column for name, _, column in found.view.values if name == sheet}
                   for sheet in ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')}
 
@@ -343,7 +349,8 @@ class Written(unittest.TestCase):
             cells = [{column: found.view.values[sheet, row, column] for column in columns} for sheet, columns in sheets.items()]
             cells[0] |= changes
             lookback = {column: found.view.values['Projection', row - 2, column] for column in ('AK', 'AG')} if year > found.opening + 2 else None
-            scenario._validate_year(row, *cells, held.values, held.one_offs, held.conventions.real_wage_growth, lookback_projection=lookback)
+            scenario._validate_year(row, *cells, held.values, held.one_offs, held.conventions.real_wage_growth, lookback_projection=lookback,
+                                    computed=computed[year - found.opening - 1])
 
         for year in c1.years(found):
             with self.subTest(year=year):
@@ -546,12 +553,12 @@ class Movement(chain.ChainTests):
         'names': {'names': ('Engine_InputErrors',)},
         'modules': {
             'EngineFactFields': ('(end)',),
-            'EngineFacts': ('(declarations)', '(order)', 'BenefitCells', 'BenefitIndex', 'Calendar', 'CheckBenefits', 'YearCells', 'YearFacts'),
+            'EngineFacts': ('(declarations)', '(order)', 'BenefitCells', 'BenefitIndex', 'Calendar', 'CheckBenefits', 'CheckedClaimAge', 'ClaimAge', 'YearCells', 'YearFacts'),
             'EngineLedger': ('EngineLedger_PathInputs', 'PostedAmounts'),
             'EngineLedgerFields': ('EngineLedgerFields_BlankStaged',),
             'EnginePlan': ('IsMoneyRow',),
             'EngineSheetRead': ('ReadPlanEntries',), 'EngineSocialSecurity': ('(declarations)',)}}
-    UNUSED = tuple(name for name in h44.Movement.UNUSED if name not in ('spouse_benefit_amount', 'spouse_claim_age'))
+    UNUSED = tuple(name for name in h45.Movement.UNUSED if name not in ('spouse_benefit_amount', 'spouse_claim_age'))
 
     def test_chain_is_the_engine_now(self) -> None:
         """(a, b) The base and every unit's moves are, by hex, what this tree gives in every population."""

@@ -263,8 +263,8 @@ SEEDED: tuple[Mutant, ...] = (
            'mCell(H_BUDGET) = (budgetAmount + 0) + careCost',
            'mCell(H_BUDGET) = budgetAmount + careCost'),
     Mutant('min_tie_swapped', 'negative-zero', F,
-           'MinOf(MaxOf(0, wages - deferral), Entered(34) * cpi)',
-           'MinOf(Entered(34) * cpi, MaxOf(0, wages - deferral))'),
+           'MinOf(MaxOf(0, payLeft), Entered(34) * mCpi(k))',
+           'MinOf(Entered(34) * mCpi(k), MaxOf(0, payLeft))'),
     Mutant('spouse_wages_sign', 'negative-zero', F,
            'mCell(P_SPOUSE_WAGES) = wages - primary',
            'mCell(P_SPOUSE_WAGES) = -(primary - wages)'),
@@ -519,7 +519,8 @@ PINNED: dict[str, dict[str, list[str]]] = {
     'max_tie_second': {fixture.SIGNED_ZERO: ['Year!deferral']},
     'dental_spouse_row': {name: ['Year!medical', 'Year!qualified_medical']
                           for name in (KS_SURVIVOR, 'older-joint-survivor', 'older-single-profile', CARE)},
-    'legacy_spouse_dropped': {fixture.ABSENT_ROWS: ['Year!legacy_irmaa_count']},
+    # Since cp5-h5b one line counts the people of every plan with yearly budgets, whether or not the plan has row 130.
+    'legacy_spouse_dropped': {name: ['Year!legacy_irmaa_count'] for name in (fixture.ABSENT_ROWS, fixture.UNPUBLISHED_JOINT)},
     'guideline_year_lt': {fixture.LATE_MARKETPLACE: ['Year!aca_guideline']},
     'older_single_step': {'older-joint-survivor': ['Year!irmaa_single']},
     'projected_single_step': {KS_SURVIVOR: ['Year!irmaa_single'], CARE: ['Year!irmaa_single']},

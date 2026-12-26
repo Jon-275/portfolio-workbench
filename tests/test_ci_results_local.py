@@ -54,7 +54,7 @@ def arm(part: str) -> str:
         alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
         fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
-        result = ('K8a isolation 45cdf61ca00ca20a03a43afe4227b7283e492c96 probe '
+        result = ('K8a isolation 155ff8607d5a1503e7a6eace796714ceea698cb5 probe '
                   'bab54111248b0bf137e40768bfbb429f984dee5ab85c4c6ea31ef773fc636ba4 census (240, 212). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
@@ -158,7 +158,7 @@ class Results(unittest.TestCase):
                     self.engine(part, bad)
         for part, before, after in [('grid-3', '0.49', '0.4'), ('grid-0', '[1, 5, 9, 13]', '[5, 9, 13]'),
                                     ('reader-0', '15 edits', '14 edits'), ('reader-1', '15 edits', '14 edits'),
-                                    ('reader-2', '15 edits', '14 edits'), ('reader-3', '14 edits', '13 edits'),
+                                    ('reader-2', '15 edits', '14 edits'), ('reader-3', '15 edits', '14 edits'),
                                     ('recovery', EXCEL, 'partial'),
                                     ('recovery', 'Reader mapping only', 'Nothing')]:
             with self.assertRaises(ValueError):
@@ -224,7 +224,7 @@ class Results(unittest.TestCase):
             self.engine('conversion', raw.replace(tree, 'c06a7d14c1dcd4f57316262fedca639a0e70a20d'))
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace('240, 212', '239, 212'))
-        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '45cdf61c', 'bab54111',
+        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '155ff860', 'bab54111',
                          '240, 212', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):
@@ -299,10 +299,10 @@ class Results(unittest.TestCase):
         xml = ('/usr/lib/python3.12/xml/etree/ElementTree.py:1284: ResourceWarning: unclosed file '
                "<_io.BufferedReader name='/tmp/job-jlbff14n/work/workbook/retirement-model.xlsm'>\n"
                "  self._parser.feed(data)\n" + trace)
-        field_marks = '.' * 11 + xml + '.' * 19 + '\n' + census + '.' * 7
+        field_marks = '.' * 11 + xml + '.' * 17 + '\n' + census + '.' * 7
         with patch.object(results, 'FIELD_CENSUS', hashlib.sha256(census.encode()).hexdigest()):
             replay(name, field_marks)
-            complete = '.' * 37
+            complete = '.' * 35
             replay(name, complete + '\n' + census)
             replay(name, census + '\n' + complete)
             for bad in (complete + '\n' + census + 's', complete + '\n' + census.replace('663', '664'),
@@ -422,10 +422,10 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
-        self.assertEqual(sum(len(r['commands']) for r in records), 164)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2264, 2197, 67])
+        self.assertEqual(sum(len(r['commands']) for r in records), 172)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2504, 2437, 67])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [100, 1646, 67], 'release_workbook': [18, 270, 0],
+        self.assertEqual(totals, {'structure_and_reports': [100, 1647, 67], 'release_workbook': [26, 509, 0],
                                   'published_workbook_calc': [9, 125, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -462,9 +462,9 @@ class Results(unittest.TestCase):
     def test_every_command_discovers_the_reviewed_ids_in_order(self) -> None:
         """Hash the ordered IDs with their owner and exact command. Never run the suites."""
         expected = {
-            'release_workbook': 'c20ece73b8b193676f89fb6d0085f36c9c32cc6b782c828805c2b2fc8f88add2',
+            'release_workbook': 'c62ae386a3c5b317ad99a64829d9d8a66d5bffe1b59b17b967684ead7aafe303',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
-            'structure_and_reports': 'd80abd1027e19c35cede1d7f8444bcaad7bc325fa39be15c30549d45aad26f23',
+            'structure_and_reports': '3f17e4ed3f9c711fe1dbc440e1e398ee8644e1a738c73d26900ed2f5df93f005',
             'engine_base_calc': 'b838e657a0a7c23694998db5e662f6044864f2aca5ca1cedd318ba7ab8be2639',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}

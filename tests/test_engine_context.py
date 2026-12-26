@@ -269,8 +269,8 @@ class CandidateContextTest(unittest.TestCase):
         graph = order.precedents(self.view)
         helpers = long_formula_helpers(self.view)
         self.assertEqual(Counter(s for s, _ in set(graph) - helpers), {
-            'Inputs': 476, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1138 + 797 + 42 + 1559})
-        self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 91, 'Inputs': 59, 'Asset_Allocation': 4})
+            'Inputs': 478, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1138 + 797 + 42 + 1559})
+        self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 91, 'Inputs': 65, 'Asset_Allocation': 4})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
             [('Inputs', 'B136'), ('Tax_Tables', 'B281'), ('Tax_Tables', 'H284'), ('Inputs', 'B129')],
@@ -308,9 +308,14 @@ class CandidateContextTest(unittest.TestCase):
         # and so are the segment and the error check of each of the 98 law figures (cp4-l2b).
         helpers = long_formula_helpers(self.view)
         # Task cp5-h7-a added 21 formulas (see test_cutover_phase_5) and six helpers; the reports read five of those.
-        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21)
+        # Task cp5-c1 added four: the checks of two HSA rows, and the notice of unused HSA money in two places.
+        # Task cp5-h5b added five helpers: the past-return check, Inputs!B142, is split into more parts.
+        # Task cp5-h4-4 added eight: the notice of last year's wages and its parts, and the two cells of Plan Inputs that show it.
+        # Task cp5-h4-5 added ten: the notice of the HSA coverage and its parts, what the report pages show of all notices, and a cell of Plan Inputs.
+        # Task cp5-h1-1 added one helper: the core checks, Inputs!B71, also ask for a claim age from 62 to 70.
+        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
-                         {'Engine_State': 91, 'Inputs': 67, 'Summary': 5, 'Asset_Allocation': 4})
+                         {'Engine_State': 91, 'Inputs': 73, 'Summary': 5, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
             'Risk_Data': {'Summary': 64, 'Risk Results': 768, 'Report_Data': 378, 'Risk_Settings': 2}})
         self.assertEqual({s: sorted(set(items) & helpers) for s, items in readers.items()}, {
@@ -319,8 +324,8 @@ class CandidateContextTest(unittest.TestCase):
         # The market identity is on the state sheet, so the base visits settle it before any report visit.
         controls = order.market_controls(self.view)
         self.assertEqual(Counter(s for s, _ in set(controls) - helpers), {
-            'Engine_State': 1544, 'Inputs': 475, 'Asset_Allocation': 60, 'Tax_Tables': 46})
-        self.assertEqual(Counter(s for s, _ in set(controls) & helpers), {'Engine_State': 35, 'Inputs': 59, 'Asset_Allocation': 4})
+            'Engine_State': 1544, 'Inputs': 477, 'Asset_Allocation': 60, 'Tax_Tables': 46})
+        self.assertEqual(Counter(s for s, _ in set(controls) & helpers), {'Engine_State': 35, 'Inputs': 65, 'Asset_Allocation': 4})
         self.assertFalse(order.unresolved(controls, first))
         for i in range(len(first)):
             with self.subTest(omit=i):

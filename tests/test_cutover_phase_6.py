@@ -80,6 +80,7 @@ import phase_readiness_acceptance as readiness
 import policy_moves
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import ScenarioError, workbook_has_explicit_state_policy
+from shared_state_baseline import zero_returns
 from state_policy import WORKBOOK_JURISDICTION_ROW
 from test_cutover_phase_3 import known_tests
 from test_cutover_phase_4 import MODULES, digest
@@ -97,6 +98,7 @@ LIMIT = engine_context.MAX_FORMULA
 # of cp4-l1a1. With each such row number blanked, the last three are the texts of K9-5; Inputs!B71 also names the
 # opening year and the two birth years where it named the two ages, and since cp5-h7-a the ages a person may enter as
 # the start of required withdrawals. Inputs!B155, the notice of that start age, is an eighteenth, added by cp5-h7-a.
+# Task cp5-c1 took the HSA's owner in a Joint plan and its share of care out of Inputs!B125: each has a check of its own.
 # Since cp5-h5b the three past-return checks (Inputs!B142, Engine_State!AL5 and AL6) also ask with yearly budgets, and name
 # the row a person sees. Since cp5-h1-1 Inputs!B71 asks for a Social Security claim age from 62 to 70 by its row, and since
 # cp5-h1-2 for the survivor's share of Social Security. Summary!B58 is a nineteenth, added by cp5-h1-2: it names both people.
@@ -104,7 +106,7 @@ FROZEN = {
     ('Inputs', 'B71'): (6146, '96a5fb23d5dc93311eaa76f9d2f374b956678599e41ad51a2b25b244822ac457'),
     ('Inputs', 'B84'): (1744, '94aff8c35553aea0f78b70c150b25b8e8d3a689d82fbe844f0e3ba41e53d3f7a'),
     ('Inputs', 'B99'): (1105, '80f26831fd56b15d41ff55f8b7419fba471ac08d839d929d1fbad4a3ee00ff26'),
-    ('Inputs', 'B125'): (1087, '70257388f253f58a34cf9486a498f45b6bd5c5da430a280a8ec2989f148880b5'),
+    ('Inputs', 'B125'): (980, '81cdfba7726c4288f07f5a51cee997a3ba57955ad1629b36d888dcb08e849cf4'),
     ('Inputs', 'B129'): (2239, '47ed02ac7e6e12cdf64337319b0470e137f82e6fdd1b762804cc2ed6b92256d7'),
     ('Inputs', 'B142'): (4382, '4e2a5f46a266dc01a8e4c32fc36a5c06790804963229b916f4eb0226414017f6'),
     ('Inputs', 'B155'): (1263, '183d76d3e593093c4c47ba28a5c745f0a6597897c3fc57ed782afaa04a2f6be3'),
@@ -135,11 +137,12 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None, ('Summary', 'B
 # cp4-l1a1, and the opening year they are read with comes before them. Task cp4-l1b added the 33 entry cells of the
 # inputs no rule uses yet, one segment each, and cp4-l2b the 98 law figures no rule uses yet. Neither moved another.
 # Since cp5-h7-a the start age of the example is blank, not 75: one entry of the identity and three of the context.
-IDENTITY = '285b4f2199f70ba7d5a027d5dac4a2baf73c9f6f492ff1aaea6300de330b85b4'
-CONTEXT = '92100c80f87fb4c903452484707d31378de4ebb52e77fd612e30569eac2b3d70'
-# The first row a later unit may use on Inputs, and the last: no helper lies there. Task cp4-l1a1 took 143 to 153
-# cp4-l1a2 took 154 and cp5-h7-a took 155.
-KEPT_ROWS = (156, 160)
+# Task cp5-h5a corrected Tax_Tables!C93 to 446.30: two entries of the identity, C93 and its yearly sum E93, and one of the context.
+IDENTITY = 'e87656fcce8f92005503b816c7fb61ee69ba8a9d47baf81f38d1eaaa2cf00053'
+CONTEXT = '09ef6cd9cae5f589a0a2e24a00dcb4767f090e82ad5ec4f4f779b1401ffe6966'
+# The rows a later unit may use on Inputs: no helper lies there. Task cp4-l1a1 took 143 to 153
+# cp4-l1a2 took 154, cp5-h7-a took 155, cp5-c1 took 158, cp5-h4-4 took 157 and cp5-h4-5 took 156 and 160.
+KEPT_ROWS = (159,)
 PASTED = 'pasted text'
 HOME = engine_context.STATE_SHEET
 
@@ -658,8 +661,9 @@ class Built(unittest.TestCase):
                         dearer[f'{sheet}!{address}'] = (len(helpers), count)
         print(f'guarded cuts: {sum(cuts.values())} of {sum(map(len, found.values()))} helpers, in {sum(map(bool, cuts.values()))} '
               f'of {len(found)} formulas; no split without one: {len(stuck)}; more helpers without one: {dearer}')
-        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (77, 12, 10))
-        self.assertEqual(dearer, {'Inputs!B129': (18, 26), 'Inputs!B84': (3, 50)})
+        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (79, 12, 9))
+        # Since task cp5-c1 Inputs!B125 is short enough to split without a guarded cut, with 25 helpers in place of 2.
+        self.assertEqual(dearer, {'Inputs!B125': (2, 25), 'Inputs!B129': (18, 26), 'Inputs!B84': (3, 50)})
         # Every helper has one owner, and no other formula of the workbook changes when helpers are put back.
         helpers = [(sheet, helper) for (sheet, _), items in found.items() for helper in items]
         held = [(sheet, helper) for sheet in blocks(self.view) for helper in engine_candidate.formula_parts(self.view, sheet)]
@@ -730,8 +734,8 @@ class Built(unittest.TestCase):
             workbook_protection_acceptance.check(archive)
         # The rows kept for later inputs are empty, and the Inputs helpers lie below them.
         self.assertEqual([address for address in self.view.sheet('Inputs')
-                          if KEPT_ROWS[0] <= address_of(address)[1] <= KEPT_ROWS[1]], [])
-        self.assertGreater(areas['Inputs'].min_row, KEPT_ROWS[1])
+                          if address_of(address)[1] in KEPT_ROWS], [])
+        self.assertGreater(areas['Inputs'].min_row, KEPT_ROWS[-1])
         self.assertEqual(sorted(areas), sorted({sheet for sheet, _ in FROZEN}))
 
     def test_reader_reads_long_formulas_whole(self) -> None:
@@ -784,8 +788,9 @@ class Built(unittest.TestCase):
         column = formula_split.HELPER_CELLS[HOME].rstrip('0123456789')
         free = f'{column}{len(parts) + 9}'
         self.assertNotIn(absolute(free), parts)
-        # A comparison whose left side stays and whose right side moves: B9+1>=B105 read as B9+(1>=B105).
-        compared = 'Inputs!$B$9+1>=Inputs!$B$105'
+        # A comparison whose left side stays and whose right side moves: B9+1>=start read as B9+(1>=start).
+        start = 'IF(Inputs!$B$101=1,Inputs!$B$105,65)'
+        compared = f'Inputs!$B$9+1>={start}'
         regrouped = next(helper for helper in found[HOME, 'AL5'] if compared in parts[helper])
         # Two helpers of one check that hold the same text: the second read replaced by the first.
         twice = next((first, second) for first in found[HOME, 'AL5'] for second in found[HOME, 'AL5']
@@ -801,7 +806,7 @@ class Built(unittest.TestCase):
 
         def regroup(root: etree._Element, cells: Mapping[str, etree._Element]) -> None:
             text(cells, regrouped).text = parts[regrouped].replace(compared, f'Inputs!$B$9+{absolute(free)}', 1)
-            plant(root, free, '1>=Inputs!$B$105')
+            plant(root, free, f'1>={start}')
 
         def read_twice(root: etree._Element, cells: Mapping[str, etree._Element]) -> None:
             text(cells, reader).text = parts[reader].replace(twice[1], twice[0], 1)
@@ -844,7 +849,7 @@ class Built(unittest.TestCase):
                     self.assertIn(f'{HOME}!{refused}: expected the authored', str(caught.exception))
         # The tampered texts are the authored ones once every helper is put back blindly: only the place
         # of a helper tells them apart.
-        moved = dict(parts) | {absolute(free): '1>=Inputs!$B$105',
+        moved = dict(parts) | {absolute(free): f'1>={start}',
                                regrouped: parts[regrouped].replace(compared, f'Inputs!$B$9+{absolute(free)}', 1)}
         self.assertEqual(blind(self.view.cell(HOME, owner[regrouped]).formula, moved), whole[owner[regrouped]])
         self.assertEqual(blind(parts[reader].replace(twice[1], twice[0], 1), parts), blind(parts[reader], parts))
@@ -910,6 +915,8 @@ def states(book: Path) -> dict[str, dict[str, dict[str, object]]]:
     complete = {'Z6': 'complete', 'Z8': record, 'Z10': pairs, 'Z11': seed}
     # Funding_Detail row 20 is the year 2042, which is row 21 of Cash_Flow and Projection.
     shortfall = {'Funding_Detail': {'M20': 1}, 'Cash_Flow': {'O21': 300, 'Q21': 200}}
+    # On Medicare in the first plan year, so the plan needs both past returns.
+    born_1959 = {'D8': 2026 - 1959, **zero_returns('D', joint=False, opening=2026)}
     found: dict[str, dict[str, dict[str, object]]] = {
         'the shipped example': {},
         # One pasted text for each status cell.
@@ -929,9 +936,9 @@ def states(book: Path) -> dict[str, dict[str, dict[str, object]]]:
         # Each part of the start age notice.
         'start age after the law': {'Inputs': {'D67': 80}},
         'start age a year before the law': {'Inputs': {'D67': 74}},
-        'born in 1959': {'Inputs': {'D8': 2026 - 1959}},
-        'born in 1959, another start age': {'Inputs': {'D8': 2026 - 1959, 'D67': 75}},
-        'born in 1959, no year of withdrawals': {'Inputs': {'D8': 2026 - 1959, 'D53': 70}},
+        'born in 1959': {'Inputs': born_1959},
+        'born in 1959, another start age': {'Inputs': {**born_1959, 'D67': 75}},
+        'born in 1959, no year of withdrawals': {'Inputs': {**born_1959, 'D53': 70}},
         # Plans at an edge.
         'no balances': {'Inputs': {'D25': 0, 'D26': 0, 'D27': 0}},
         'no spending': {'Inputs': {'D36': 0, 'D37': 0}},
@@ -1016,8 +1023,11 @@ class Corpus(unittest.TestCase):
         # fewer, one that held an error in those states: 34 on Inputs again.
         # The start age notice (task cp5-h7-a) is blank in these states, and seven of its eight helpers hold an error. The
         # task also moved a cut of Inputs!B71: 42 on Inputs with a wrong selector, 17 where 10 with a text as the current age.
-        selector = {'Inputs': 42, 'Engine_State': 28}
-        self.assertEqual(by_sheet, {'current age is text': {'Inputs': 17, 'Engine_State': 10},
+        # Inputs!B125 is shorter since task cp5-c1, and one helper fewer holds an error with a wrong selector: 41.
+        # Since cp5-h5b the past-return checks count a condition that is an error as a missing entry, inside the helper. So fewer
+        # of their helpers hold one: with a wrong selector 34 on Inputs and 10 on Engine_State, and 14 on Inputs with that text.
+        selector = {'Inputs': 34, 'Engine_State': 10}
+        self.assertEqual(by_sheet, {'current age is text': {'Inputs': 14, 'Engine_State': 10},
                                     'first Roth year is text': {'Inputs': 2}, 'healthcare coverage is text': {'Inputs': 2},
                                     'selector 4': selector, 'selector blank': selector, 'selector text': selector})
         for key in FROZEN:

@@ -1451,7 +1451,7 @@ WORDED_DIFFERENTLY: tuple[tuple[str, str], ...] = (
      'A start age on Tax_Tables!D521:D524 must be a whole age from 72 to 120.'),
     (r'Tax_Tables!B\d+ needs the year after Tax_Tables!C\d+\.', BIRTH_YEARS),
     (r'Tax_Tables!C\d+ needs a whole year that is not before the first birth year of its row\.', BIRTH_YEARS),
-    (r'Tax_Tables!(?:C41[3-7]|B42[1-3]) needs a number above 0\.', LIMIT_REFUSED),
+    (r'Tax_Tables!(?:C41[3-9]|C420|B42[1-4]) needs a number above 0\.', LIMIT_REFUSED),
     (r'Tax_Tables![A-H]\d+ needs a number above 0\.', 'A life-expectancy divisor on Tax_Tables must be a number above 0.'),
     (r'InputAboveCap: PlanInputs\.values\[\d+\] is \S+\. A money input must be a number from '
      r'-1,000,000,000,000 to 1,000,000,000,000 dollars\.',

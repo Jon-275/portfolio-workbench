@@ -144,7 +144,7 @@ SPECS: dict[str, tuple[Spec, ...]] = {
         ('deferral_by_owner', 'number', 'usd_nominal', ('primary', 'spouse'), False, ''),
         ('primary_hsa_contribution', 'number', 'usd_nominal', (), False, ''),
         ('benefit_by_owner', 'number', 'usd_nominal', ('primary', 'spouse'), False, ''),
-        ('contribution_limits', 'number', 'usd_nominal', ('deferral', 'catch_up', 'catch_up_60_63', 'annual_additions', 'roth_catch_up_wage_threshold'), False, ''),
+        ('contribution_limits', 'number', 'usd_nominal', ('deferral', 'catch_up', 'catch_up_60_63', 'annual_additions', 'roth_catch_up_wage_threshold', 'hsa_self_only', 'hsa_family', 'hsa_catch_up'), False, ''),
     ),
     'policy': (
         ('federal_deduction', 'number', 'usd_nominal', (), False, ''),
@@ -322,6 +322,9 @@ VALUES: dict[str, tuple[str, ...]] = {
         'contribution_limits_catch_up_60_63',
         'contribution_limits_annual_additions',
         'contribution_limits_roth_catch_up_wage_threshold',
+        'contribution_limits_hsa_self_only',
+        'contribution_limits_hsa_family',
+        'contribution_limits_hsa_catch_up',
     ),
     'policy': (
         'federal_deduction',
@@ -482,7 +485,7 @@ VALUES: dict[str, tuple[str, ...]] = {
     ),
 }
 LISTS: dict[str, str] = {'year': 'Year', 'policy': 'Policy', 'opening': 'Opening', 'assumptions': 'Assume', 'law': 'Law', 'payroll': 'Pay'}
-BASES: dict[str, int] = {'year': 0, 'policy': 61, 'opening': 115, 'assumptions': 137, 'law': 150, 'payroll': 194}
+BASES: dict[str, int] = {'year': 0, 'policy': 64, 'opening': 118, 'assumptions': 140, 'law': 153, 'payroll': 197}
 FIELDS: tuple[str, ...] = tuple(f'{LISTS[group]}!{name}' for group, names in VALUES.items() for name in names)
 KINDS: dict[str, str] = {
     'Year!year': 'whole',
@@ -546,6 +549,9 @@ KINDS: dict[str, str] = {
     'Year!contribution_limits_catch_up_60_63': 'number',
     'Year!contribution_limits_annual_additions': 'number',
     'Year!contribution_limits_roth_catch_up_wage_threshold': 'number',
+    'Year!contribution_limits_hsa_self_only': 'number',
+    'Year!contribution_limits_hsa_family': 'number',
+    'Year!contribution_limits_hsa_catch_up': 'number',
     'Policy!federal_deduction': 'number',
     'Policy!loss_limit': 'number',
     'Policy!ss_low': 'number',
@@ -757,7 +763,10 @@ FACT_CONTRIBUTION_LIMITS_CATCH_UP = 58
 FACT_CONTRIBUTION_LIMITS_CATCH_UP_60_63 = 59
 FACT_CONTRIBUTION_LIMITS_ANNUAL_ADDITIONS = 60
 FACT_CONTRIBUTION_LIMITS_ROTH_CATCH_UP_WAGE_THRESHOLD = 61
-FACT_TOTAL = 61
+FACT_CONTRIBUTION_LIMITS_HSA_SELF_ONLY = 62
+FACT_CONTRIBUTION_LIMITS_HSA_FAMILY = 63
+FACT_CONTRIBUTION_LIMITS_HSA_CATCH_UP = 64
+FACT_TOTAL = 64
 
 # Policy: engine_fixture.federal_policy over risk_engine.tax.TaxTables.for_year
 POLICY_FEDERAL_DEDUCTION = 1

@@ -7,7 +7,7 @@ The engine prices each year; this module authors the inputs, the headers and bla
 
 from types import ModuleType
 
-from input_order import SPOUSE_MARKETPLACE_START_ROW as SPOUSE_START_ROW
+from input_order import HSA_CHECKS, SPOUSE_MARKETPLACE_START_ROW as SPOUSE_START_ROW
 from input_validation import WORKBOOK_HOUSEHOLD_PROFILE_ROW
 import irmaa_history
 
@@ -18,6 +18,7 @@ TRANSFERRED_HSA = "HSA treated as the surviving spouse's"
 # The statuses of a year whose healthcare is priced. Any other names a figure a person must still enter.
 READY = ('OK', 'Legacy budget', TRANSFERRED_HSA)
 
+_OWNER, _CARE_SHARE = HSA_CHECKS
 CONTROL_ROWS = (
     ('Detailed healthcare model?', 0, 'Use 0 for a household budget or 1 for costs by person.', 'integer'),
     ('Primary pre-Medicare coverage', 0, '0 None, 1 Marketplace, 2 Other, 3 COBRA. See the Model guide for 4.', 'integer'),
@@ -39,10 +40,10 @@ CONTROL_ROWS = (
     ('Marketplace benchmark: both eligible', 0, 'Enter the yearly benchmark quote for both eligible people.', 'dollar'),
     ('Marketplace benchmark: primary only', 0, 'Enter the yearly benchmark quote for you alone.', 'dollar'),
     ('Marketplace benchmark: spouse only', 0, 'Enter the yearly benchmark quote for your spouse alone.', 'dollar'),
-    ('HSA account owner', 1, '1 = you own it, 2 = your spouse does. Used in both healthcare modes.', 'integer'),
+    (_OWNER.label, _OWNER.carry, _OWNER.note, 'integer'),
     ('Medicare surcharge income, prior year', -1, 'Enter income for the year before row 130. Use -1 if unknown.', 'dollar'),
     ('Medicare surcharge income, opening year', -1, 'Enter income for the year in row 130. Use -1 if unknown.', 'dollar'),
-    ('HSA-qualified share of long-term care', 0, 'Enter the share of care costs your HSA can cover. Use 0% if unsure.', 'percent'),
+    (_CARE_SHARE.label, _CARE_SHARE.carry, _CARE_SHARE.note, _CARE_SHARE.style),
 )
 
 SPOUSE_START_LABEL = 'Spouse Marketplace credit starts at age'
@@ -117,28 +118,30 @@ def _inputs(m, *, with_single_filing_profile=False, with_irmaa_history=False):
         (102, 0, 4), (103, 0, 4), (104, 0, 126), (105, 0, 126),
         (116, 0, 1), (117, 0, 1), (121, 1, 2),
     ))
+    # The current workbook checks the HSA's owner in a Joint plan and its share of care on their own (``HSA_CHECKS``).
+    joint_ints = ints[:-1] if with_irmaa_history else ints
+    share = () if with_irmaa_history else ('B124>=0', 'B124<=1')
     history_minimum = () if with_irmaa_history else ('MIN(B122:B123)>=-1',)
-    numeric = ('COUNT(INDEX(D101:F121,0,B4),INDEX(D124:F124,1,B4))=22' if with_irmaa_history
+    numeric = ('COUNT(INDEX(D101:F120,0,B4))=20' if with_irmaa_history
                else 'COUNT(INDEX(D101:F124,0,B4))=24')
     checks = ','.join((
         numeric,
-        *(f'B{row}=INT(B{row}),B{row}>={low},B{row}<={high}' for row, low, high in ints),
-        'MIN(B106:B115,B118:B120)>=0', *history_minimum,
-        'B124>=0', 'B124<=1',
+        *(f'B{row}=INT(B{row}),B{row}>={low},B{row}<={high}' for row, low, high in joint_ints),
+        'MIN(B106:B115,B118:B120)>=0', *history_minimum, *share,
         'OR(B116=0,B102=1,B102=4)', 'OR(B117=0,B103=1,B103=4)', SPOUSE_START_CHECK,
     ))
     ready = f'AND(B101=1,{checks})'
     if with_single_filing_profile:
         primary_rows = (101, 102, 104, 106, 108, 110, 112, 114, 116, 119, 121, 122, 123, 124)
         if with_irmaa_history:
-            primary_rows = tuple(row for row in primary_rows if row not in (122, 123))
+            primary_rows = tuple(row for row in primary_rows if row not in (122, 123, 124))
         primary_sources = ','.join(f'INDEX(D{r}:F{r},1,B4)' for r in primary_rows)
         primary_checks = ','.join((
             f'COUNT({primary_sources})={len(primary_rows)}',
             *(f'B{row}=INT(B{row}),B{row}>={low},B{row}<={high}'
               for row, low, high in ints if row in primary_rows),
-            'MIN(B106,B108,B110,B112,B114,B119)>=0', *history_minimum,
-            'B124>=0', 'B124<=1', 'OR(B116=0,B102=1,B102=4)',
+            'MIN(B106,B108,B110,B112,B114,B119)>=0', *history_minimum, *share,
+            'OR(B116=0,B102=1,B102=4)',
         ))
         solo = f'EXACT(B{WORKBOOK_HOUSEHOLD_PROFILE_ROW},"Single")'
         ready = f'IF({solo},AND(B101=1,{primary_checks}),{ready})'
