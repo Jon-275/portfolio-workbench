@@ -223,8 +223,8 @@ def _conversion_witnesses(text: str) -> list[str]:
     for row in (1, 26, 53):
         expected.extend((r'one-request: 1 inputs, 190 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
     expected.extend((
-        re.escape('K8a isolation 30b1af7763f0d763569b2b35aaef97d477a5cd22 probe '
-                  '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (241, 212). '
+        re.escape('K8a isolation 19a4c2fa47ad967b4198bcb413b3752daf17a219 probe '
+                  '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (221, 213). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
         r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))
     if len(lines) != len(expected) or not all(re.fullmatch(pattern, line)

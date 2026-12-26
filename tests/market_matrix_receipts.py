@@ -30,8 +30,8 @@ TREE = '4bf7322e05f9f3e36e546f72ef7bf668256a0468'
 # and with cp4-l1b (EngineFactFields and EnginePlan). Task cp6-d2b changed their comments only: the headers of the procedures.
 # Task cp6-speed changed how the modules read stored values, not the values.
 # The measurement of COMMIT stands for COMMIT alone: ``require_source`` refuses it for any later source.
-LOADER = '3e75203ebd6d88d46df68c9397ce0bfa772b0fe7a8baa3a9aa66e999180546a8'
-OBSERVER = '059b86f0bda1718db3be2d09226a19729cc78de5dbd0e6e9ccd5edbcc4a37f48'
+LOADER = '651e4d6b48dd124675d32df35fe23dec0809ed74d2eec5d72c1517a119e523d5'
+OBSERVER = '0303c204a83f3690de48f64da3d17270ba12f972c00904348bcfc620a8fc510b'
 HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
 NAMES = ('texas-example', *(s + '-' + f for s in ('ca', 'fl', 'ks', 'mo', 'or', 'tx') for f in ('single', 'joint')))
 MODES = ('normal', 'no-reuse', 'no-facts-reuse')
