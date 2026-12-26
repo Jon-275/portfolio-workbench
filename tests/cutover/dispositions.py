@@ -1955,7 +1955,8 @@ CP6_U1 = TaskCount('cp6-u1', added=13, modules=('test_plan_inputs_layout',), tes
 CP6_U4 = TaskCount('cp6-u4', added=15, modules=('test_docs_guides',), tests=(
     'test_docs_figures.QuotedFigures.test_no_guide_quotes_a_figure_before_its_first_section',))
 CP6_FRESHNESS = TaskCount('cp6-freshness', added=3, modules=('test_public_freshness',))
-CP6_SPEED = TaskCount('cp6-speed', added=17, modules=('test_engine_storage',), tests=(
+CP6_SPEED = TaskCount('cp6-speed', added=18, modules=('test_engine_storage',), tests=(
+    'test_base_transaction.BaseTransaction.test_the_sheets_that_repeat_the_risk_message_are_calculated_after_it',
     'test_vba_lint.StorageRuleTests.test_a_bare_name_outside_the_owner_is_a_finding_unless_the_module_has_its_own',
     'test_vba_lint.StorageRuleTests.test_a_write_from_another_module_is_a_finding',
     'test_vba_lint.StorageRuleTests.test_storage_given_to_a_parameter_that_can_change_it_is_a_finding',

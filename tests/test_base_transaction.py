@@ -58,6 +58,19 @@ class BaseTransaction(unittest.TestCase):
         self.assertIn('If mModeChanged Then Application.Calculation = mCalculation', self.runner)
         self.assertEqual(self.writer.count('EngineSheetRead_Refresh mProduct, True'), 3)
 
+    def test_the_sheets_that_repeat_the_risk_message_are_calculated_after_it(self) -> None:
+        """With another workbook open in manual calculation, line A3 of the two stored sheets must not lag behind Risk Results."""
+        reader = (ENGINE / 'EngineSheetRead.bas').read_text(encoding='ascii')
+        reports = reader.split('Private Sub RefreshReports(', 1)[1].split('End Sub', 1)[0]
+        visits = re.findall(r'^    RefreshSheet "([^"]+)", refresh$', reports, re.M)
+        message = visits.index('Risk Results')
+        self.assertLess(visits.index('Risk_Trials'), message)
+        for sheet in ('Risk_Trials', 'Funding_Path_Data'):
+            with self.subTest(sheet=sheet):
+                self.assertIn(sheet, visits[message + 1:visits.index('Funding_Paths')])
+        # The first pass over the sheets still refuses a stored sheet that cannot calculate.
+        self.assertIn('RefreshSheet "Funding_Path_Data", False', reports)
+
     def test_all_metadata_names_match_the_worksheet(self) -> None:
         for row, name in enumerate(engine_context.STORED, 6):
             self.assertEqual(engine_context.CELLS[name], f'B{row}')
