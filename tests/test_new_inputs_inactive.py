@@ -40,6 +40,7 @@ import law_sources
 from openpyxl import load_workbook
 import python_baseline as baseline
 import python_baseline_model
+import saved_ledger
 import shared_state_baseline
 from risk_engine import scenario as reader
 from risk_engine.facts import plan_facts
@@ -78,12 +79,14 @@ def household(name: str, values: Mapping[int, Any]) -> PlanInputs:
     """Enter a recorded household on this tree's build, with values in some staged rows of its scenario."""
     found = next(item for item in baseline.households() if item.name == name)
     if found.kind == 'state':
-        cells = next(case for case in shared_state_baseline.CASES if case.name == found.key).overrides(input_order.NATIVE_VERSION)
+        cells = next(case for case in shared_state_baseline.CASES if case.name == found.key).overrides(input_order.NATIVE_VERSION, confirmed=True)
         filled_in = input_order.ENTRIES[f'F{input_order.START_AGE_ROW}']
         if cells[input_order.SHEET].get(filled_in) == python_baseline_model.OLD_START_AGE:
             cells[input_order.SHEET][filled_in] = None  # as python_baseline_model.inputs reads it
     else:
-        cells = input_order.route_entries({'Inputs': dict(baseline.CONSTRUCTED[found.key])}, ordered=True,
+        confirmed = saved_ledger.confirmed_rows(baseline.read(name))  # A past return it needs is entered with an income of 0.
+        inputs = dict(baseline.CONSTRUCTED[found.key]) | {f'D{row}': value for row, value in confirmed.items()}
+        cells = input_order.route_entries({'Inputs': inputs}, ordered=True,
                                           held=input_order.EXAMPLE_ENTRIES)
     cells = {sheet: dict(entries) for sheet, entries in cells.items()}
     column = COLUMN[int(load_plan_inputs(cp4_gate.authored(), overrides=cells).values[4])]

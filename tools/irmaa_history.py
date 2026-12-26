@@ -1,4 +1,4 @@
-"""Two dated tax returns used by the detailed Medicare surcharge calculation."""
+"""The two past tax returns that the Medicare surcharge of the first two plan years tests, in both healthcare modes."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -10,6 +10,8 @@ Cell = int | float | str | None
 HISTORY_CHECK_ROW = 142
 HISTORY_LABEL = 'Medicare return history check'
 FILING_STATUSES = ('MFJ', 'Single')
+# With yearly healthcare budgets everyone retired has Medicare from this age. With costs by person rows 104 and 105 give the age.
+MEDICARE_AGE = 65
 
 
 @dataclass(frozen=True)
@@ -37,15 +39,14 @@ def selector_formula(row: int) -> str:
 
 
 def covered_beneficiaries(inputs: Mapping[int, Cell], step: int, *, end_age: int) -> tuple[int, int]:
-    """Count primary and spouse coverage using the forecast horizon and enrollment ages."""
+    """Say who of the two has Medicare in a plan year: alive, retired and from the start age of the healthcare mode."""
     age = int(inputs[8]) + step
-    if inputs[101] != 1 or age < int(inputs[10]) or age > end_age:
+    if age < int(inputs[10]) or age > end_age:
         return 0, 0
-    primary_start = int(inputs[104])
+    primary_start, spouse_start = (int(inputs[row]) if inputs[101] == 1 else MEDICARE_AGE for row in (104, 105))
     primary = int(primary_start < 126 and age >= primary_start)
     if inputs.get(PROFILE_ROW) == 'Single' or age > int(inputs[54]):
         return primary, 0
-    spouse_start = int(inputs[105])
     spouse = int(spouse_start < 126 and int(inputs[9]) + step >= spouse_start)
     return primary, spouse
 
@@ -91,19 +92,28 @@ def record_error(magi: Cell, filing: Cell, year: Cell, expected_year: int, benef
     return None
 
 
-def error_message(entry: ReturnRows, kind: str) -> str:
-    """Record the specific missing or ambiguous return information."""
+def error_row(entry: ReturnRows, kind: str) -> int:
+    """Return the ``Inputs`` row that an error of ``record_error`` is about."""
+    return {'magi': entry.magi, 'year': entry.year}.get(kind, entry.status)
+
+
+def error_message(entry: ReturnRows, kind: str, where: str = '') -> str:
+    """Say what the return lacks. ``where`` names the place to enter it, such as `` on Plan Inputs row 49``."""
     requirement = {
         'status': 'Enter MFJ (married filing jointly) or Single',
         'joint': 'Two covered people need joint return information',
         'magi': 'Enter Medicare income',
         'year': 'Enter the matching tax year',
     }[kind]
-    return f'{requirement} for the {entry.name}'
+    return f'{requirement} for the {entry.name}{where}'
 
 
-def workbook_status_formula(*, end_age: str, prefix: str = '') -> str:
-    """Compile readiness without depending on an active projection or trial row."""
+def workbook_status_formula(*, end_age: str, prefix: str = '', published: bool = False) -> str:
+    """Compile readiness without depending on an active projection or trial row.
+
+    Each message names its ``Inputs`` row, and a condition that is an error counts as a missing entry. ``published`` gives
+    the formula of the v1.7.0 workbook, which asked for the returns with costs by person only.
+    """
     def active(row: int) -> str:
         """Refer to the active selected input."""
         return f'{prefix}$B${row}'
@@ -117,13 +127,17 @@ def workbook_status_formula(*, end_age: str, prefix: str = '') -> str:
         formulas = ','.join(f'_xlfn.ISFORMULA({prefix}${col}${row})' for col in 'DEF')
         return f'CHOOSE({active(4)},{formulas})'
 
+    def start(row: int) -> str:
+        """Refer to the age a person's Medicare starts at."""
+        return active(row) if published else f'IF({active(101)}=1,{active(row)},{MEDICARE_AGE})'
+
     readiness = '"OK"'
     for entry in reversed(HISTORY):
         step = entry.year_offset + 2
         age = f'({active(8)}+{step})'
-        primary = f'AND({active(104)}<126,{age}>={active(104)})'
+        primary = f'AND({start(104)}<126,{age}>={start(104)})'
         spouse = (f'IF(EXACT({active(PROFILE_ROW)},"Joint"),'
-                  f'IF({age}<={active(54)},AND({active(105)}<126,{active(9)}+{step}>={active(105)}),FALSE()),FALSE())')
+                  f'IF({age}<={active(54)},AND({start(105)}<126,{active(9)}+{step}>={start(105)}),FALSE()),FALSE())')
         status = active(entry.status)
         opening_year = active(130)
         year = f'{opening_year}-1' if entry.year_offset == -1 else opening_year
@@ -135,7 +149,10 @@ def workbook_status_formula(*, end_age: str, prefix: str = '') -> str:
         )
         result = readiness
         for condition, kind in reversed(issues):
-            result = f'IF({condition},"{error_message(entry, kind)}",{result})'
+            missing = condition if published else f'IFERROR({condition},TRUE())'
+            where = '' if published else f' on Inputs row {error_row(entry, kind)}'
+            result = f'IF({missing},"{error_message(entry, kind, where)}",{result})'
         when_used = f'AND({age}>={active(10)},{age}<={end_age},OR({primary},{spouse}))'
         readiness = f'IF({when_used},{result},{readiness})'
-    return f'=IFERROR(IF({active(101)}=1,{readiness},"OK"),"Check Medicare return history inputs")'
+    needed = f'IF({active(101)}=1,{readiness},"OK")' if published else readiness
+    return f'=IFERROR({needed},"Check Medicare return history inputs")'

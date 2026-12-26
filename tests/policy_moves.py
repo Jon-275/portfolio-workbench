@@ -16,6 +16,10 @@ Numbers are hex floats. A blank and a missing cell are one thing.
 - ``readings``: the example of the build in the four readings of ``cp4_gate``, its three scenarios and one with detailed
   healthcare: the inputs read, the base view by field and, for the scenarios, 2,000 endings and 33 stress codes.
 - ``checks``: what the engine shows for each of the 190 recorded audit checks.
+- ``refusals``: what the reader says of each of those base plans that this release refuses, in the words and rows of the
+  layout the plan was recorded on. From the unit that refuses it on, a plan stands in every other population as its twin,
+  which enters what is missing the way v1.7.0 took it (``saved_ledger.confirmed_zero``). So the chain holds each figure of
+  the twin to that of the plan before, and a unit's moves name every difference.
 - ``formulas``, ``literals``, ``looks``, ``names``, ``modules``: the build this tree authors, and a hash of each part of
   each VBA engine module. A change to a workbook cell or a procedure is a move like any other.
 
@@ -27,8 +31,8 @@ the precision change. Their live comparisons ended with it. The stage tests of c
 from it only in notes of ``law_sources.py``: check that commit out to run them again.
 
 A unit's file (``golden/policy_moves/<task>.json.gz``) holds ``task``, ``base`` (the file before it), ``commit`` and
-``tools_tree`` (the checkout that gave the new figures), and ``plans``: by population and plan its ``status`` (``money``
-or ``words``), ``first_cause_year`` and each moved cell as ``[old, new]``.
+``tools_tree`` (the checkout that gave the new figures), and ``plans``: by population and plan its ``status`` (``money``,
+``words`` or ``refused``), ``first_cause_year`` and each moved cell as ``[old, new]``.
 
 ``ChainTests`` is the class each unit's test module fills in with figures typed by hand (``test_policy_h7_a.Movement``).
 
@@ -74,9 +78,10 @@ SCHEMA = 1
 CP4_TOOLS = '344b1f6f4e478bbf31e70d4e59d9314805c47074'
 CP4_CONTRACTS = '8dcb664534a69718dd8b8d04d838c1b1deedba82'
 # The policy units whose movement is recorded, in the order they landed.
-UNITS: tuple[str, ...] = ('cp5-h7-a', 'cp5-h7-b', 'cp5-c1', 'cp5-h5a')
+UNITS: tuple[str, ...] = ('cp5-h7-a', 'cp5-h7-b', 'cp5-c1', 'cp5-h5a', 'cp5-h5b')
 BUILD = ('formulas', 'literals', 'looks', 'names', 'modules')
-POPULATIONS = ('households', 'older_plans', 'added', 'facts', 'price_paths', 'tapes', 'readings', 'checks', *BUILD)
+REFUSALS = 'refusals'
+POPULATIONS = ('households', 'older_plans', 'added', 'facts', 'price_paths', 'tapes', 'readings', 'checks', REFUSALS, *BUILD)
 # What the base stores whole, and what it stores as moves from the CP3 record.
 WHOLE, AFTER_CP3 = ('added', 'facts', 'checks'), ('readings', *BUILD)
 # Figures that pass through the host's power function and exponential, and the digests of them.
@@ -308,6 +313,13 @@ def shown(plan: Priced, cell: str) -> Any:
     return plan.view.values[field.sheet, row, field.column]
 
 
+def refusals() -> dict[str, Cells]:
+    """Return what the reader says of each base plan it refuses for want of a past return."""
+    said = {name: saved_ledger.refusal(added_record(name) if population == 'added' else baseline.read(name))
+            for population in ('households', 'added') for name in names(population)}
+    return {name: {'says': {'': text}} for name, text in said.items() if text}
+
+
 def household_inputs(name: str) -> PlanInputs:
     """Return the inputs a recorded household has in this release."""
     return python_baseline_model.inputs(baseline.read(name))
@@ -338,6 +350,8 @@ def now(population: str) -> dict[str, Cells]:
         return {name: _reading(name) for name in gate.READINGS}
     if population == 'checks':
         return {case['id']: check_cells(case) for case in audit_cases.load()['cases']}
+    if population == REFUSALS:
+        return refusals()
     return _build_now()[population]
 
 
@@ -366,6 +380,7 @@ def base() -> Plans:
     found: Plans = {population: {name: plan_cells(ls_record.read(population, name)) for name in moves.names(population)}
                     for population in moves.RECORDED}
     found.update({population: stored[population] for population in WHOLE})
+    found[REFUSALS] = {}
     found['price_paths'] = {name: path_cells(entries) for name, entries in market['price_paths'].items()}
     found['tapes'] = {'tapes': cells_of(market['tapes'])}
     return {**found, **applied(cp3(), stored['after_cp3'])}
@@ -444,13 +459,13 @@ def moves_between(was: Mapping[str, Mapping[str, Cells]], found: Mapping[str, Ma
                 years = [int(step) for field, steps in money.items() if not _market_figure(population, field)
                          for step in steps if step]
                 listed.setdefault(population, {})[plan] = {
-                    'status': 'money' if money else 'words', 'first_cause_year': min(years, default=None), 'fields': moved}
+                    'status': 'refused' if population == REFUSALS else 'money' if money else 'words', 'first_cause_year': min(years, default=None), 'fields': moved}
     return listed
 
 
 def is_money(population: str, field: str) -> bool:
     """Say whether a cell is a result of a plan, not an input, a fact, a field L05 staged or a part of the build."""
-    return population not in ('facts', *BUILD) and not field.startswith(('inputs.', 'field.')) and (
+    return population not in ('facts', REFUSALS, *BUILD) and not field.startswith(('inputs.', 'field.')) and (
         field.removeprefix('view.') not in NEW_FIELDS)
 
 
@@ -554,6 +569,8 @@ class ChainTests(TestCase):
     TASK: str
     # Every plan with a moved result, with the first year a result moves (None for a market run or an audit check).
     MOVED: Mapping[str, Mapping[str, int | None]] = {}
+    # What the reader says of each plan the unit refuses. The plan's figures are those of its twin from then on.
+    REFUSED: Mapping[str, str] = {}
     # A row for each reason a plan moves.
     CAUSES: tuple[Cause, ...] = ()
     # The facts the rule may move, and the ledger fields it fills.
@@ -597,6 +614,8 @@ class ChainTests(TestCase):
         results = {population: {plan: entry['first_cause_year'] for plan, entry in own.items() if entry['status'] == 'money'}
                    for population, own in moved.items()}
         self.assertEqual({population: own for population, own in results.items() if own}, self.MOVED)
+        self.assertEqual({plan: entry['fields']['says'][''] for plan, entry in moved.get(REFUSALS, {}).items()},
+                         {plan: [None, says] for plan, says in self.REFUSED.items()})
         self.assertEqual({field for entry in moved.get('facts', {}).values() for field in entry['fields']}, self.FACTS)
         filled = {field.split('.', 1)[1] for own in moved.values() for entry in own.values() for field in entry['fields']
                   if field.startswith('field.')}

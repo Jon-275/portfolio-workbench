@@ -123,26 +123,26 @@ def people(values: Mapping[int, Any], opening: int, year: int) -> tuple[str, tup
     return 'mfj' if both else 'single', (first, second and both)
 
 
-def tested(values: Mapping[int, Any], found: Any, year: int) -> tuple[Fraction, str]:
-    """Return the income and the status a year's surcharge tests: with costs by person those of the return two years back.
+def tested(values: Mapping[int, Any], found: Any, year: int, interim: bool = False) -> tuple[Fraction, str]:
+    """Return the income and the status a year's surcharge tests: those of the return two years back.
 
-    With yearly budgets the engine still uses the year's own status, and an income of 0 in the first two years. That is
-    interim: task cp5-h5b brings the past returns to that mode.
+    ``interim`` gives what this unit recorded before cp5-h5b: with yearly budgets the year's own status, and an income of 0 in
+    the first two years.
     """
     step = year - found.opening
-    detailed = values[101] == 1
+    own = interim and values[101] == 0
     if step <= 2:
         entered = {'MFJ': 'mfj', 'Single': 'single'}.get(values[137 + step], '')
-        return (Fraction(values[121 + step]), entered) if detailed else (Fraction(0), people(values, found.opening, year)[0])
+        return (Fraction(0), people(values, found.opening, year)[0]) if own else (Fraction(values[121 + step]), entered)
     exempt = Fraction(values[46]) * (1 + Fraction(values[14])) ** (step - 2)
     income = Fraction(found.ledger('projection.federal_agi', year - 2)) + exempt
-    return income, people(values, found.opening, year - 2 if detailed else year)[0]
+    return income, people(values, found.opening, year if own else year - 2)[0]
 
 
-def reference(values: Mapping[int, Any], found: Any, year: int) -> dict[str, float]:
+def reference(values: Mapping[int, Any], found: Any, year: int, interim: bool = False) -> dict[str, float]:
     """Return the surcharge, the tiers and the table of a year by the independent reference, on that plan's past income."""
     f = growth(values, year)
-    income, status = tested(values, found, year)
+    income, status = tested(values, found, year, interim)
     covered = people(values, found.opening, year)[1]
     floors = {name: medicare.floors(LAW, name, f) for name in ('single', 'mfj')}
     amounts = medicare.yearly_amounts(LAW, f)
@@ -253,7 +253,7 @@ class Rule(unittest.TestCase):
             self.assertEqual(period.surcharge.single, tuple(map(float, medicare.floors(LAW, 'single', f))))
 
     def test_both_healthcare_modes_use_one_rule(self) -> None:
-        """With yearly budgets the year's own income sets the tier two years later. Interim: the first two years test an income of 0."""
+        """With yearly budgets the year's own income sets the tier two years later. The first two test a confirmed 0."""
         compared = 0
         for income in (0, 100_000, 125_000, 160_000, 260_000, 600_000):
             for birth, changes in ((1960, {}), (1960, {'r9': 63, **c1.JOINT}), (1960, {'r9': 68, 'r54': 69, **c1.JOINT}), (1964, {'r10': 64})):
@@ -482,7 +482,7 @@ class Movement(chain.ChainTests):
 
     def reference(self, plan: chain.Recorded, year: int) -> Mapping[str, float]:
         """The surcharge, the tiers and the table of a year by the reference, on the income recorded two years before it."""
-        return reference(plan.inputs.values, plan, year)
+        return reference(plan.inputs.values, plan, year, interim=True)
 
     def test_chain_is_the_engine_now(self) -> None:
         """(a, b) The base and every unit's moves are, by hex, what this tree gives in every population."""

@@ -547,19 +547,22 @@ def _state_runtime_layout(raw: Workbook, *, with_state_filing: bool = False,
         # workbook, on Engine_State, and the draft its build starts from, on Market_Paths. A workbook
         # with a Trial_Inputs sheet is the published v1.7.0 layout, whose gate on Market_Paths compares
         # the profile and the state with their copies there; the shorter gate is refused for it.
+        # That layout also asks for past returns with costs by person only.
         inspections: set[str] = set()
-        if 'Trial_Inputs' not in raw.sheetnames:
+        published = 'Trial_Inputs' in raw.sheetnames
+        if not published:
             inspections |= catalog_trial_gates(with_state_catalog=with_state_catalog, trial_identity=False)
         if home == _MARKET_CONTROL_SHEETS[-1]:
             inspections |= catalog_trial_gates(with_state_catalog=with_state_catalog)
         for address, formulas in (
             ('AL3', {state_filing.BATCH_STATUS_FORMULA}),
             ('AL4', inspections),
-            ('AL5', {irmaa_history.workbook_status_formula(end_age='$F$3', prefix='Inputs!')}),
-            ('AL6', {irmaa_history.workbook_status_formula(end_age=BATCH_HISTORY_HORIZON, prefix='Inputs!')}),
+            ('AL5', {irmaa_history.workbook_status_formula(end_age='$F$3', prefix='Inputs!', published=published)}),
+            ('AL6', {irmaa_history.workbook_status_formula(end_age=BATCH_HISTORY_HORIZON, prefix='Inputs!', published=published)}),
         ):
             if isinstance(raw, OrderedInputWorkbook):
-                formulas = {input_order.editor_instructions(input_order.entry_checks(formula, raw.version)) for formula in formulas}
+                formulas = {input_order.editor_instructions(input_order.visible_rows(input_order.entry_checks(formula, raw.version)))
+                            for formula in formulas}
             if _whole_formula(raw, home, address) not in formulas:
                 _invalid(f'{home}!{address}', 'expected the authored combined market validation formula')
     elif (gate.data_type != 'f' or not isinstance(gate.value, str) or not gate.value.startswith(gate_start)
@@ -772,27 +775,45 @@ def _has_irmaa_history(raw_inputs: ReadOnlyWorksheet, profile: str | None) -> bo
     return True
 
 
+def past_returns(sheet: Any, column: str, inputs: Mapping[int, Cell], *, end_age: int) -> dict[int, Cell]:
+    """Read the past returns that the Medicare surcharge of a plan to ``end_age`` tests, by ``Inputs`` row, in both healthcare modes.
+
+    A return nobody needs reads as -1 with no status and no year, whatever its cells hold. One that is needed is refused when
+    an entry is missing or wrong: nothing stands in for it. The refusal names the cell a person sees, in the words of the
+    workbook's own check. A cell with an error, a formula or anything but a number or a text counts as missing.
+    """
+    found: dict[int, Cell] = {}
+    for entry in irmaa_history.HISTORY:
+        rows = (entry.magi, entry.status, entry.year)
+        found.update(zip(rows, (-1, None, None), strict=True))
+        covered = irmaa_history.covered_beneficiaries(inputs, entry.year_offset + 2, end_age=end_age)
+        if not any(covered):
+            continue
+        cells = [sheet[f'{column}{row}'] for row in rows]
+        values = [None if cell.data_type in ('e', 'f') or type(cell.value) not in (int, float, str) else cell.value for cell in cells]
+        opening_year = int(_number(inputs[130], 'Inputs!B130'))
+        reason = irmaa_history.record_error(*values, opening_year + entry.year_offset, sum(covered))
+        if reason:
+            address = f'{column}{irmaa_history.error_row(entry, reason)}'
+            place = f'{input_order.SHEET}!{sheet.places[address]}' if isinstance(sheet, OrderedInputs) else f'Inputs!{address}'
+            page, line = place.split('!')
+            _invalid(place, irmaa_history.error_message(entry, reason, f' on {page} row {line.lstrip(column)}'))
+        found.update(zip(rows, values, strict=True))
+    return found
+
+
 def _read_irmaa_history(raw_inputs: ReadOnlyWorksheet, cached_inputs: ReadOnlyWorksheet,
                         inputs: dict[int, Cell], selected_col: str, *, end_age: int | None = None) -> None:
     """Read the exact returns needed by the two-year lookback and verify their caches."""
     horizon = int(inputs[53]) if end_age is None else end_age
+    found = past_returns(raw_inputs, selected_col, inputs, end_age=horizon)
     for entry in irmaa_history.HISTORY:
-        rows = (entry.magi, entry.status, entry.year)
-        inputs.update({entry.magi: -1, entry.status: None, entry.year: None})
-        coverage = irmaa_history.covered_beneficiaries(inputs, entry.year_offset + 2, end_age=horizon)
-        if not any(coverage):
+        if found[entry.status] is None:
             continue
-        locations = tuple(f'Inputs!{selected_col}{row}' for row in rows)
-        values = tuple(_cell(raw_inputs[f'{selected_col}{row}'], location)
-                       for row, location in zip(rows, locations, strict=True))
-        reason = irmaa_history.record_error(*values, int(inputs[130]) + entry.year_offset, sum(coverage))
-        if reason:
-            index = ('magi', 'status', 'year').index('status' if reason == 'joint' else reason)
-            _invalid(locations[index], irmaa_history.error_message(entry, reason))
-        for row, value in zip(rows, values, strict=True):
+        for row in (entry.magi, entry.status, entry.year):
             location = f'Inputs!B{row}'
-            _matches(_cell(cached_inputs[f'B{row}'], location), value, location)
-            inputs[row] = value
+            _matches(_cell(cached_inputs[f'B{row}'], location), found[row], location)
+    inputs.update(found)
     check = irmaa_history.HISTORY_CHECK_ROW
     if _cell(cached_inputs[f'B{check}'], f'Inputs!B{check}') != 'OK':
         _invalid(f'Inputs!B{check}', 'Medicare return history has not passed validation')
@@ -1192,9 +1213,9 @@ def is_joint_plan_survivor(step: int, age: int | float, first_death_age: int | f
 
 def _validate_irmaa_year(row: int, health: Cells, inputs: Mapping[int, Cell],
                         lookback_projection: Cells | None) -> None:
-    """Reconcile each beneficiary and the income and status used by the stored calculation."""
+    """Reconcile each beneficiary and the income and status used by the stored calculation. Yearly budgets show none of them."""
     step = row - _FIRST_ROW
-    primary, spouse = irmaa_history.covered_beneficiaries(inputs, step, end_age=int(inputs[53]))
+    primary, spouse = irmaa_history.covered_beneficiaries(inputs, step, end_age=int(inputs[53])) if inputs[101] == 1 else (0, 0)
     for column, expected in (('W', primary), ('X', spouse)):
         _matches(health[column], expected, f'Healthcare!{column}{row}')
     if not primary and not spouse:

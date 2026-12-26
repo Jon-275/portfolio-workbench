@@ -71,8 +71,10 @@ class ConversionControls(unittest.TestCase):
             self.assertEqual(cells[cv.TARGET, 'A2'], f'Check Income_Targeting!{address}.')
         import input_order
         import python_baseline_model
+        from shared_state_baseline import zero_returns
 
-        entries = input_order.fixture_entries({'D8': 124, 'D10': 124, 'D53': 125}, input_order.V1_VERSION)
+        entries = input_order.fixture_entries({'D8': 124, 'D10': 124, 'D53': 125, **zero_returns('D', joint=False, opening=2026)},
+                                              input_order.V1_VERSION)
         inputs = python_baseline_model.entered({input_order.SHEET: entries})
         model = cv.AnnualModel.from_facts(inputs, cv.plan_facts(inputs))
         over = cv.price(model, steps['above'].live)

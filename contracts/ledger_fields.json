@@ -557,8 +557,6 @@
   "projection.benefit_withheld_total": "cp5-h1-4",
   "projection.benefit_timing_status_primary": "cp5-h1-4",
   "projection.benefit_timing_status_spouse": "cp5-h1-4",
-  "projection.surcharge_magi_used": "cp5-h5b",
-  "projection.surcharge_lookback_status": "cp5-h5b",
   "projection.senior_deduction": "cp5-m1",
   "year_policy.deferral_limit": "cp5-h4-1",
   "year_policy.catch_up_limit": "cp5-h4-2",

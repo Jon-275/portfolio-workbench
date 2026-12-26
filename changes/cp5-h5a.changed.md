@@ -10,6 +10,6 @@
 
 **One 2026 figure is corrected.** On **Tax_Tables**, the tier 4 Part B amount for 2026 is $446.30 a month, not $446.40. No plan year uses the 2026 table now.
 
-**Projection** has two new columns with each person's surcharge tier, and a dash means no surcharge. With yearly budgets the plan still assumes no surcharge in the first two years, because that mode does not ask for past tax returns.
+**Projection** has two new columns with each person's surcharge tier, and a dash means no surcharge.
 
 For maintainers: both engines take the floors and amounts from the `medicare_surcharge` block and write the year's table to `Year_Policy`. `test_policy_h5a` holds the rule in both engines, and the policy movement chain names every plan that moved.

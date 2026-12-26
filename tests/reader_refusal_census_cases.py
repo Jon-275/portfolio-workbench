@@ -9,6 +9,7 @@ from traceback import extract_tb
 from typing import Any
 
 import input_order
+import irmaa_history
 from openpyxl import load_workbook
 
 from risk_engine import facts, plan_inputs
@@ -25,6 +26,10 @@ REFERENCE = ('Enter a positive legacy Marketplace income reference on '
 START_AGE = (f'Enter a whole age from 72 to 120 on Plan Inputs row {input_order.ROWS[input_order.START_AGE_ROW]}, '
              'or leave it blank.')
 STAGED = input_order.STAGED[0].refusal
+# What both engines and the workbook say of a past return: its status, its income and its year, by the row a person sees.
+NO_STATUS, NO_INCOME, NO_YEAR = (
+    f'{irmaa_history.error_message(entry, kind, f" on Plan Inputs row {input_order.ROWS[irmaa_history.error_row(entry, kind)]}")}.'
+    for entry, kind in ((irmaa_history.HISTORY[0], 'status'), (irmaa_history.HISTORY[0], 'magi'), (irmaa_history.HISTORY[1], 'year')))
 SELECTOR = 'Calculation error at Inputs!B7 formula'
 MARKET = 'Check the market assumptions.'
 CORRELATIONS = 'Check correlations at Asset_Allocation!B16:F20.'
@@ -59,7 +64,7 @@ class Probe:
 
     @property
     def mapping(self) -> str:
-        return 'invalid' if self.vba in (INVALID, SELECTOR, RATE, REFERENCE, START_AGE, STAGED) else 'vba'
+        return 'invalid' if self.vba in (INVALID, SELECTOR, RATE, REFERENCE, START_AGE, STAGED, NO_STATUS, NO_INCOME, NO_YEAR) else 'vba'
 
 
 def plan(name: str, edits: dict[str, Any], python: str, vba: str = INVALID) -> Probe:
@@ -106,10 +111,9 @@ PROBES = (
     plan('fee', {'B131': 'bad'}, f'Inputs!B131: {NUMBER}'),
     plan('medical', {'B132': 'bad'}, f'Inputs!B132: {NUMBER}'),
     plan('fee-range', {'B131': 1}, 'Inputs!B131:B132: fee or healthcare inflation is outside the supported range.'),
-    plan('history', {**HISTORY, 'D138': None},
-         'Inputs!D138: Enter MFJ (married filing jointly) or Single for the return before the opening year.'),
-    plan('history-income', {**HISTORY, 'D122': -1}, 'Inputs!D122: Enter Medicare income for the return before the opening year.'),
-    plan('history-year', {**HISTORY, 'D141': 2025}, 'Inputs!D141: Enter the matching tax year for the opening-year return.'),
+    plan('history', {**HISTORY, 'D138': None}, f'Plan Inputs!D47: {NO_STATUS}', NO_STATUS),
+    plan('history-income', {**HISTORY, 'D122': -1}, f'Plan Inputs!D49: {NO_INCOME}', NO_INCOME),
+    plan('history-year', {**HISTORY, 'D141': 2025}, f'Plan Inputs!D51: {NO_YEAR}', NO_YEAR),
     plan('end', {'D53': 34}, f'Inputs!B53: {INTEGER}'),
     plan('pay', {'D12': -1}, 'Inputs!B12: expected a nonnegative amount.'),
     plan('fraction', {'D61': 1.25}, f'Inputs!B61: {RANGE}'),

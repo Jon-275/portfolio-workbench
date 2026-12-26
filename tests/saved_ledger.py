@@ -18,9 +18,12 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from dataclasses import replace
+from functools import cache
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
+
+from openpyxl import load_workbook
 
 import python_baseline as baseline
 import input_order
@@ -32,8 +35,9 @@ from payroll_policy import PayrollReturnQuote
 from risk_engine.annual import Period, State
 from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
-from risk_engine.scenario import Cell, Scenario, YearSnapshot, is_joint_plan_survivor, load_state_runtime_scenario
+from risk_engine.scenario import Cell, Scenario, ScenarioError, YearSnapshot, is_joint_plan_survivor, load_state_runtime_scenario
 from roth_contributions import annual_limits
+from shared_state_baseline import zero_returns
 
 Record = Mapping[str, Any]
 # Validation results the v1.7.0 loader required to read OK; they have no value to compute.
@@ -48,19 +52,79 @@ DETAILED_ROW = 101
 V170_HSA_SHARES: Mapping[int, Cell] = MappingProxyType({124: 1, 144: 1, 145: 1})
 
 
-_LOADED: dict[str, PlanInputs] = {}
+Entries = Mapping[str, Mapping[str, Any]]
+_LOADED: dict[str, tuple[PlanInputs, str]] = {}
+
+
+@cache
+def _tracked_entry(address: str) -> Any:
+    """Return what the tracked workbook holds in a cell of its Plan Inputs."""
+    book = load_workbook(baseline.WORKBOOK, read_only=True)
+    try:
+        return book[input_order.SHEET][address].value
+    finally:
+        book.close()
+
+
+def confirmed_zero(overrides: Entries) -> dict[str, dict[str, Any]]:
+    """Return a plan's entries with an income of 0 on both past returns that the Medicare surcharge can test.
+
+    With yearly budgets v1.7.0 asked for no past return and tested an income of 0. This release needs the returns when someone
+    is on Medicare in the first two plan years, so there such a plan says the same with a confirmed 0 (task cp5-h5b). The
+    status of the returns is that of the household's profile. A return that holds an entry is an error: a 0 never replaces it.
+    """
+    entered = dict(overrides.get(input_order.SHEET, {}))
+
+    def held(source: str) -> Any:
+        """Return an entry of the plan by its Inputs address."""
+        address = input_order.V1_ENTRIES[source]
+        return entered[address] if address in entered else _tracked_entry(address)
+
+    column = 'DEF'[int(entered.get('B4', _tracked_entry('B4'))) - 1]
+    returns = zero_returns(column, joint=held(f'{column}{PROFILE_ROW}') == 'Joint', opening=int(held('B130')))
+    unknown = {f'{column}{entry.magi}' for entry in HISTORY}
+    for address in returns:
+        if held(address) not in ((None, '', -1) if address in unknown else (None, '')):
+            raise ValueError(f'Inputs!{address} already holds {held(address)!r}; a confirmed 0 would replace it.')
+    entered.update({input_order.V1_ENTRIES[address]: value for address, value in returns.items()})
+    return {**{sheet: dict(cells) for sheet, cells in overrides.items()}, input_order.SHEET: entered}
+
+
+def _read(record: Record) -> tuple[PlanInputs, str]:
+    """Load a recorded household once in a test run: its inputs, and what the reader says of its own entries, if it refuses them."""
+    name = record['household']
+    if name not in _LOADED:
+        overrides, refused = record['entered']['overrides'], ''
+        try:
+            found = load_plan_inputs(baseline.WORKBOOK, overrides=overrides)
+        except ScenarioError as error:
+            refused = str(error)
+            if not any(f' {entry.name} on ' in refused for entry in HISTORY):
+                raise
+            found = load_plan_inputs(baseline.WORKBOOK, overrides=confirmed_zero(overrides))
+        _LOADED[name] = replace(found, sources=LAW_FIGURES), refused
+    return _LOADED[name]
+
+
+def entries(record: Record) -> Entries:
+    """Return what to enter for a recorded household in this release: its own entries, with ``confirmed_zero`` where it needs them."""
+    found: Entries = record['entered']['overrides']
+    return confirmed_zero(found) if refusal(record) else found
 
 
 def plan_inputs(record: Record) -> PlanInputs:
     """Load a recorded household's entered inputs from the tracked workbook, never recalculated, with ``LAW_FIGURES``.
 
-    Each household is read from the file once in a test run; the inputs cannot be changed.
+    A household this release refuses for want of a past return is read as its twin, with ``confirmed_zero`` entered, so
+    every figure recorded for it is still compared. ``refusal`` says which households those are. Each household is read
+    from the file once in a test run; the inputs cannot be changed.
     """
-    name = record['household']
-    if name not in _LOADED:
-        _LOADED[name] = replace(load_plan_inputs(baseline.WORKBOOK, overrides=record['entered']['overrides']),
-                                sources=LAW_FIGURES)
-    return _LOADED[name]
+    return _read(record)[0]
+
+
+def refusal(record: Record) -> str:
+    """Return what the reader says of a household it refuses for want of a past return, or nothing for one it accepts."""
+    return _read(record)[1]
 
 
 def forget_inputs() -> None:
@@ -71,13 +135,14 @@ def forget_inputs() -> None:
 def scenario(record: Record) -> Scenario:
     """Return the scenario the v1.7.0 loader produced, holding the saved cells the engine read, with ``LAW_FIGURES``.
 
-    The rows such a workbook does not have are what this release reads for it (``carried_rows``): each HSA share is 0%.
+    The rows such a workbook does not have are what this release reads for it (``carried_rows``): each HSA share is 0%. A
+    household refused for want of a past return has the ``confirmed_zero`` of its twin.
     """
     stored = record['scenario']
     one_offs = {int(year): baseline.unnumber(amount) for year, amount in stored['one_offs'].items()}
     held = baseline.scenario_from(record)
-    return replace(held, inputs=MappingProxyType({**held.inputs, **carried_rows()}), one_offs=MappingProxyType(one_offs),
-                   sources=LAW_FIGURES, **stored['conventions'])
+    inputs = MappingProxyType({**held.inputs, **carried_rows(), **confirmed_rows(record)})
+    return replace(held, inputs=inputs, one_offs=MappingProxyType(one_offs), sources=LAW_FIGURES, **stored['conventions'])
 
 
 def as_v170(values: Mapping[int, Cell]) -> Mapping[int, Cell]:
@@ -235,6 +300,14 @@ def entered_rows(record: Record) -> dict[int, Cell]:
 def carried_rows() -> dict[int, Cell]:
     """Return the ``Inputs`` rows of ``input_order.STAGED`` as the loader gives them for a workbook without them."""
     return {staged.row: None if staged.optional else staged.carry for staged in input_order.STAGED}
+
+
+def confirmed_rows(record: Record) -> dict[int, Cell]:
+    """Return the past returns that ``confirmed_zero`` enters for a refused household, by ``Inputs`` row; none for another one."""
+    if str(HISTORY[0].status) not in record['scenario']['inputs']:
+        return {}  # A workbook from before the dated returns is not entered again.
+    values = plan_inputs(record).values
+    return {row: values[row] for entry in HISTORY for row in (entry.magi, entry.status, entry.year)} if refusal(record) else {}
 
 
 def law_literals(record: Record) -> dict[str, Cell]:

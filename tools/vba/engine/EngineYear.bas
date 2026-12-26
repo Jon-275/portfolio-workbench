@@ -43,8 +43,8 @@ Public Const YS_WORKPLACE_YEAR_2_SET As Long = 28
 Public Const YS_WORKPLACE_YEAR_2 As Long = 29
 Public Const YS_HISTORY As Long = 30
 Public Const YS_TOTAL As Long = 30
-' The opening amounts a caller reads (EngineYear_Opened): the SEPP balance after the loop's rule, the surcharge and
-' its tier, and each owner's seasoned conversions.
+' The opening amounts a caller reads (EngineYear_Opened): the SEPP balance after the loop's rule, the surcharge,
+' its tier and the income that the tier tests, and each owner's seasoned conversions.
 Public Const YO_SEPP_BALANCE As Long = 1
 Public Const YO_SURCHARGE As Long = 2
 Public Const YO_SEASONED_1 As Long = 3
@@ -54,7 +54,8 @@ Public Const YO_RMD As Long = 6
 Public Const YO_HEALTHCARE As Long = 7
 Public Const YO_QUALIFIED As Long = 8
 Public Const YO_SURCHARGE_TIER As Long = 9
-Public Const YO_TOTAL As Long = 9
+Public Const YO_SURCHARGE_INCOME As Long = 10
+Public Const YO_TOTAL As Long = 10
 ' The constants of the facts vector that travel in the exact transport (QF_BIG to QF_PAYING).
 Private Const TRANSPORTED As Long = 7
 ' The Roth access layers: each owner's IRA, then each owner's workplace Roth.
@@ -217,9 +218,8 @@ Public Sub EngineYear_SetConstants(ByRef values() As Double, ByVal first As Long
     mConstantsSet = True
 End Sub
 
-' The tier of the year's Medicare surcharge: that of the income two years back, or 0 in a year when nobody is covered.
-' FACT_IRMAA_SINGLE says which floors apply. With yearly budgets it is still the year's own filing status, and the first
-' two years still see an income of 0, until cp5-h5b.
+' The tier of the year's Medicare surcharge: that of the return two years back, or 0 in a year when nobody is covered.
+' FACT_IRMAA_SINGLE says whether that return is a Single one. In plan years 1 and 2 a person entered both.
 ' Rule: the Medicare surcharge follows the income two years back.
 ' Source: table:medicare_surcharge
 ' Python: risk_engine.annual:AnnualModel._surcharge_tier
@@ -522,6 +522,7 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     working = (EngineFacts_Year(k, FACT_WORKING) <> 0)
     detailed = (Row(101) = 1)
     mOpened(YO_SURCHARGE_TIER) = SurchargeTier(k)
+    mOpened(YO_SURCHARGE_INCOME) = mState(YS_IRMAA_MAGI_1)
     surchargeAmount = EnginePolicy_SurchargeAmount(k, mOpened(YO_SURCHARGE_TIER)) * _
                       (EngineFacts_Year(k, FACT_MEDICARE_COUNT) + EngineFacts_Year(k, FACT_LEGACY_IRMAA_COUNT))
     mOpened(YO_SURCHARGE) = surchargeAmount
@@ -635,7 +636,7 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     mYear = k
 End Sub
 
-' One opening amount of the year opened last, YO_SEPP_BALANCE to YO_SURCHARGE_TIER.
+' One opening amount of the year opened last, YO_SEPP_BALANCE to YO_SURCHARGE_INCOME.
 ' Rule: the year's opening amounts are read only through its procedures.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineYear_Opened(ByVal place As Long) As Double

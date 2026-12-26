@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections import Counter
 from copy import deepcopy
 from hashlib import sha256
@@ -24,6 +25,8 @@ import python_baseline as baseline
 import s2_record
 import saved_ledger
 from risk_engine.annual import first_yielding_sale
+from risk_engine.plan_inputs import load_plan_inputs
+from risk_engine.scenario import ScenarioError
 
 # The evidence kit's ``cases`` dictionaries, keyed by legacy Inputs row (scenario column D).
 JOINT = {8: 65, 9: 65, 10: 65, 53: 70, 14: 0, 25: 0, 26: 760, 27: 0, 30: 0, 31: 0, 51: 0, 44: 0, 42: 0, 43: 0,
@@ -234,6 +237,21 @@ class Record(TestCase):
                 self.assertEqual(len(routed.get(input_order.SHEET, {})), len(entry['inputs']))
                 self.assertEqual(entry['recalculate'], entry['id'] != 'age/base')
 
+    def test_the_refused_cases_are_those_this_release_refuses(self) -> None:
+        """The reader refuses exactly the marked cases, in the words recorded, and accepts each with its confirmed returns."""
+        marked = {entry['id'] for entry in RECORD['cases'] if 'refused' in entry}
+        self.assertEqual(marked, {'cohort/cohort73', 'cohort/default75', 'control/smaller', 'edge/oregon', 'edge/senior',
+                                  'other/oregon'})
+        for entry in RECORD['cases']:
+            with self.subTest(entry['id']):
+                own, twin = (input_order.route_entries({'Inputs': dict(cells)}, ordered=True, held=input_order.EXAMPLE_ENTRIES,
+                                                       version=input_order.V1_VERSION)
+                             for cells in (entry['inputs'], audit.entered(entry)))
+                if entry['id'] in marked:
+                    with self.assertRaisesRegex(ScenarioError, re.escape(entry['refused']['says'])):
+                        load_plan_inputs(audit.WORKBOOK, overrides=own)
+                self.assertGreater(load_plan_inputs(audit.WORKBOOK, overrides=twin).values[53], 0)
+
     def test_every_finding_has_a_case_and_a_check(self) -> None:
         self.assertEqual({entry['finding'] for entry in RECORD['cases']} - {None}, set(audit.FINDINGS))
         named = {finding for entry in RECORD['cases'] for item in entry['checks'] for finding in item['findings']}
@@ -348,6 +366,17 @@ class Schema(TestCase):
                 self.assertEqual(record['cases'][1]['checks'][0]['cell'], audit.SUMMARY)
                 edit(record['cases'])
                 self.assertTrue(any(name in text for text in audit.problems(record, ())), name)
+
+    def test_a_refusal_names_its_unit_its_words_and_whole_returns_of_0(self) -> None:
+        for name, change in (('needs unit, says and confirmed', {'note': 'x'}), ('unknown unit', {'unit': 'cp5-h5a'}),
+                             ('must say what the reader says', {'says': ''}), ('an income of 0', {'confirmed': {
+                                 'D122': 1, 'D138': 'MFJ', 'D140': 2025}}),
+                             ('whole past returns', {'confirmed': {'D122': 0}}), ('whole past returns', {'confirmed': {}})):
+            with self.subTest(name):
+                record = deepcopy(RECORD)
+                case = next(entry for entry in record['cases'] if entry['id'] == 'edge/oregon')
+                case['refused'].update(change)
+                self.assertTrue(any(name in text for text in audit.problems(record, audit.listed_fixes())), name)
 
     def test_check_rules(self) -> None:
         self.broken('must differ from v1.7.0', correct=30750.01, correct_basis='derived')

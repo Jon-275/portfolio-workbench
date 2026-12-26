@@ -433,10 +433,10 @@ class AnnualModel:
                      first_workplace_roth_year=workplace_years)
 
     def _surcharge_tier(self, state: State, period: Period) -> int:
-        """Return the Medicare surcharge tier of the income two years back, or 0 in a year when nobody is covered.
+        """Return the Medicare surcharge tier of the return two years back, or 0 in a year when nobody is covered.
 
-        ``irmaa_single`` says which floors apply. With yearly budgets it is still the year's own filing status, and the
-        first two years still see an income of 0, until cp5-h5b.
+        ``irmaa_magi`` holds the incomes of the last two settled years, and ``irmaa_single`` says whether that return is a
+        Single one. In the first two years both are what a person entered.
         """
         if not period.medicare_count + period.legacy_irmaa_count:
             return 0
@@ -535,7 +535,7 @@ class AnnualModel:
                 raise ValueError('Use a retired Single or Joint plan with unchanged brokerage ownership.')
             if any(i[row] for row in (63, 64, 65, 66)):
                 raise ValueError('The owned brokerage check requires zero investment yields.')
-        surcharge, tier = self._surcharge(state, p), self._surcharge_tier(state, p)
+        surcharge, tier, tested = self._surcharge(state, p), self._surcharge_tier(state, p), state.irmaa_magi[0]
         healthcare = p.medical + (surcharge if self.detailed_health or not p.working else 0)
         qualified = min(healthcare, p.qualified_medical + (surcharge if p.surcharge_qualifies else 0))
         hsa_paid = min(state.hsa, qualified)
@@ -739,10 +739,11 @@ class AnnualModel:
             # that nothing that reads every audited key (reconcile, the price-route digests, the precision
             # records) sees it: the settled pass's record (None under a substitute
             # solver), the posted status, the year's tax detail, the seasoned conversion basis the Roth
-            # access was measured from, the year's returns and its Medicare surcharge tier.
+            # access was measured from, the year's returns, its Medicare surcharge tier and
+            # the income that the tier tests.
             ledger = {'funding': funding.record, 'status': 'Unfunded' if funding.unfunded else 'Funded',
                       'tax': tax, 'seasoned': seasoned, 'rates': tuple(rates),
-                      'surcharge_tier': tier}
+                      'surcharge_tier': tier, 'surcharge_income': tested}
         return YearResult(year, p.age, balance / p.cpi, balance, float(shortfall) / p.cpi,
                           float(shortfall), cut / p.cpi, checks, brokerage, state.brokerage_cash_by_owner,
                           funding.unfunded, funding.walk, None if checks is None else MappingProxyType(ledger))

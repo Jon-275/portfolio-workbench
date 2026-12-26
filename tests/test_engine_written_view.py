@@ -154,7 +154,7 @@ class FieldSourceTests(unittest.TestCase):
         rows = [(f.name, f.sheet, f.column, f.v170_column, f.index, f.unit, f.type, f.written_by,
                  ledger_view.field_source(f.name)) for f in ledger.BY_NAME.values()]
         self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
-                         '8688aa9c06379a580e85314ce3011302c4a5141e1a08f6300b728773bdf9cab0')
+                         'ec87bacdeac398f503df4c268cc059f47815356b8a8b05d93483178fcd7e6d84')
 
     def test_every_field_has_one_known_source(self) -> None:
         """Every one of the 478 registered fields names one source kind; the not-sourced and staged ones are named."""
@@ -308,7 +308,7 @@ class TexasExampleTests(unittest.TestCase):
         for row in years:
             for sheet, values in row.audit.items():
                 self.assertLessEqual(set(values), expected[sheet] | set(ledger_view.SOMETIMES_AUDITED))
-            self.assertEqual(set(row.ledger), {'funding', 'status', 'tax', 'seasoned', 'rates', 'surcharge_tier'})
+            self.assertEqual(set(row.ledger), {'funding', 'status', 'tax', 'seasoned', 'rates', 'surcharge_tier', 'surcharge_income'})
             self.assertIsNotNone(row.ledger['funding'])
         self.assertFalse(next(f for f in dataclass_fields(annual.YearResult) if f.name == 'ledger').compare)
         self.assertFalse(hasattr(annual, 'solve_funding'))

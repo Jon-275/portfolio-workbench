@@ -33,7 +33,7 @@ from types import MappingProxyType
 from typing import NamedTuple
 
 from filing_profile import PROFILE_ROW
-from irmaa_history import HISTORY, older_return_status, projected_return_status
+from irmaa_history import HISTORY, MEDICARE_AGE, older_return_status, projected_return_status, record_error
 from roth_contributions import annual_limits
 
 from .paths import AccountReturns
@@ -725,8 +725,7 @@ def _opening_facts(inputs: PlanInputs, cells: Cells) -> OpeningFacts:
         """Return two ``Roth_Access`` cells."""
         return cell('Roth_Access', first), cell('Roth_Access', second)
 
-    lookback = ((_number(inputs, 122), _number(inputs, 123)) if _number(inputs, 101) == 1
-                else (cell('Projection', 'AK') + cell('Projection', 'AG'),) * 2)
+    lookback = _number(inputs, HISTORY[0].magi), _number(inputs, HISTORY[1].magi)
     return OpeningFacts(
         int(cell('Projection', 'B')), cell('Projection', 'BC'), cell('Projection', 'BD'),
         cell('Projection', 'BE'), cell('Projection', 'BG'), (*pair('AI', 'AJ'), *pair('AK', 'AL')),
@@ -753,6 +752,12 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
         """Return an entered number by row."""
         return _number(inputs, row)
 
+    def tested_as_single(covered: bool) -> bool:
+        """Say whether the return two years back, whose income the year's surcharge tests, is a Single one."""
+        # A workbook without the dated return history has the status its own formula gave.
+        return (projected_return_status(i, step) if HISTORY[0].status in i
+                else older_return_status(i, step, covered=covered)) == 'Single'
+
     i = inputs.values
     step, year, age, spouse_age = int(p('A')), int(p('B')), int(p('C')), int(p('D'))
     owner = _owner(inputs) - 1
@@ -775,10 +780,6 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
     qualified: float = 0
     if entered(101) == 1:
         medicare_count = int(h('W') + h('X'))
-        # A workbook without the dated return history saved the status its own formula gave.
-        return_status = (projected_return_status(i, step) if HISTORY[0].status in i
-                         else older_return_status(i, step, covered=medicare_count > 0))
-        irmaa_single = return_status == 'Single'
         medical = _total(h(c) for c in 'FGHIJK')
         if not working:
             qualified = h('H') + h('I') + h('AH')
@@ -789,13 +790,12 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
         legacy_irmaa_count = 0
     else:
         medicare_count = 0
-        irmaa_single = single_filer
-        legacy_irmaa_count = (1 + int(has_spouse and spouse_age >= 65)) if age >= 65 else 0
-        if 130 in i:
-            legacy_irmaa_count = int(not working) * (int(age >= 65) + int(has_spouse and spouse_age >= 65))
+        # With yearly budgets everyone alive has Medicare from 65 on in a retired year.
+        legacy_irmaa_count = retired * (int(age >= MEDICARE_AGE) + int(has_spouse and spouse_age >= MEDICARE_AGE))
         medical = p('AY') if working else h('P')
         # The order of the terms is that of the budget and care cost, so with every share at 100% the two are the same number.
         qualified = h('AG') + h('AH')
+    irmaa_single = tested_as_single(medicare_count + legacy_irmaa_count > 0)
     divisor = divisors[min(owner_age, OLDEST_START) - YOUNGEST_START] if owner_age >= start_age else 0
     sepp_owner_age = int(entered(8 + owner)) + max(1, int(entered(10)) - int(entered(8)))
     sepp = entered(68) == 1 and not working and sepp_owner_age < 60 and owner_age < max(60, sepp_owner_age + 5)
@@ -824,6 +824,19 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
         sepp_window=sepp, dating_rate=dating_rate)
 
 
+def _check_returns(inputs: PlanInputs, years: Sequence[YearFacts]) -> None:
+    """Refuse a plan with someone on Medicare in its first two years when the return that year tests has no income or status.
+
+    The income is never estimated and never read as 0. A 0 that a person entered is an income of 0.
+    """
+    for entry, year in zip(HISTORY, years, strict=False):
+        filed = inputs.values.get(entry.status) if HISTORY[0].status in inputs.values else 'MFJ'
+        if record_error(inputs.values.get(entry.magi), filed, year.year, year.year,
+                        year.medicare_count + year.legacy_irmaa_count):
+            raise ValueError(f'Someone has Medicare in plan year {entry.year_offset + 2}. Enter the income and the filing status of '
+                             f'the {entry.name} (Inputs rows {entry.magi} and {entry.status}).')
+
+
 def plan_facts(inputs: PlanInputs, inflation: Sequence[float] | None = None, *,
                end_age: int | None = None) -> PlanFacts:
     """Compute every year's facts at full precision; pure, so equal arguments give equal results.
@@ -837,8 +850,9 @@ def plan_facts(inputs: PlanInputs, inflation: Sequence[float] | None = None, *,
     tax = law_cells(inputs)
     base = assumptions(inputs)
     start_age, divisors = rmd_start(inputs).age, rmd_divisors(inputs)
+    years = tuple(_year_facts(inputs, _year_cells(inputs, row), rates, tax, row.medical_index, row.dating_rate, start_age, divisors)
+                  for row in rows)
+    _check_returns(inputs, years)
     return PlanFacts(
         Assumptions(base.returns_working, base.returns_retired, base.yields_working, base.yields_retired, len(rows)),
-        _opening_facts(inputs, _opening_cells(inputs, first)),
-        tuple(_year_facts(inputs, _year_cells(inputs, row), rates, tax, row.medical_index, row.dating_rate, start_age, divisors)
-              for row in rows))
+        _opening_facts(inputs, _opening_cells(inputs, first)), years)

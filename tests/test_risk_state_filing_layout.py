@@ -51,6 +51,15 @@ def workbook(state: str, profile: str) -> Workbook:
     return raw
 
 
+def publish(raw: Workbook, home: str) -> None:
+    """Give a layout the trial model of the published v1.7.0 workbook, with that release's state and past-return formulas."""
+    raw.create_sheet('Trial_Inputs')
+    raw['Inputs']['B136'] = '=' + PUBLISHED_STATE_POLICY_SELECTOR_FORMULA
+    raw['Inputs']['B142'] = irmaa_history.workbook_status_formula(end_age='$B$53', published=True)
+    for address, end_age in (('AL5', '$F$3'), ('AL6', BATCH_HISTORY_HORIZON)):
+        raw[home][address] = irmaa_history.workbook_status_formula(end_age=end_age, prefix='Inputs!', published=True)
+
+
 class StateFilingLayoutTests(unittest.TestCase):
     def test_all_four_combinations_use_the_combined_admission(self) -> None:
         """Leave the earlier v4 parser unable to open combined books."""
@@ -74,8 +83,7 @@ class StateFilingLayoutTests(unittest.TestCase):
         raw['Market_Paths']['AL4'] = short
         self.assertIs(validate_state_filing_layout(raw), FLORIDA_POLICY)
         # The published v1.7.0 layout has the trial model, so the shorter gate is not its gate.
-        raw.create_sheet('Trial_Inputs')
-        raw['Inputs']['B136'] = '=' + PUBLISHED_STATE_POLICY_SELECTOR_FORMULA
+        publish(raw, 'Market_Paths')
         with self.assertRaisesRegex(ScenarioError, 'Market_Paths!AL4'):
             validate_state_filing_layout(raw)
         raw['Market_Paths']['AL4'] = full
@@ -87,8 +95,7 @@ class StateFilingLayoutTests(unittest.TestCase):
             validate_state_filing_layout(engine)
         engine['Engine_State']['AL4'] = short
         self.assertIs(validate_state_filing_layout(engine), FLORIDA_POLICY)
-        engine.create_sheet('Trial_Inputs')
-        engine['Inputs']['B136'] = '=' + PUBLISHED_STATE_POLICY_SELECTOR_FORMULA
+        publish(engine, 'Engine_State')
         with self.assertRaisesRegex(ScenarioError, 'Engine_State!AL4'):
             validate_state_filing_layout(engine)
 
@@ -104,8 +111,15 @@ class StateFilingLayoutTests(unittest.TestCase):
         with self.assertRaisesRegex(ScenarioError, 'Inputs!B136: expected the authored selection formula'):
             validate_state_filing_layout(build)
         # A workbook with the trial model is the published v1.7.0 layout.
-        build.create_sheet('Trial_Inputs')
+        publish(build, 'Market_Paths')
         self.assertIs(validate_state_filing_layout(build), FLORIDA_POLICY)
+        # Its past-return checks ask nothing of yearly budgets, so this release's text is not its own.
+        current = irmaa_history.workbook_status_formula(end_age='$F$3', prefix='Inputs!')
+        build['Market_Paths']['AL5'], older = current, build['Market_Paths']['AL5'].value
+        self.assertNotEqual(older, current)
+        with self.assertRaisesRegex(ScenarioError, 'Market_Paths!AL5'):
+            validate_state_filing_layout(build)
+        build['Market_Paths']['AL5'] = older
         build['Inputs']['B136'] = bare
         with self.assertRaisesRegex(ScenarioError, 'Inputs!B136: expected the authored selection formula'):
             validate_state_filing_layout(build)

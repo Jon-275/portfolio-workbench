@@ -38,7 +38,7 @@ For plans that include a survivor, the workbook uses single-filer rules starting
 
 **Tax_Tables** lists published rates and the years they apply. The model estimates later amounts where applicable. The calculation includes federal income tax, payroll tax, the alternative minimum tax and the net investment income tax. The active state selection determines the state tax estimate. The federal estimate includes the additional standard deduction at age 65. See the [annual tax review](annual-tax-review.md) for sources and updates. For higher-income Medicare enrollees, the workbook calculates the income surcharge using income from two years earlier. A Roth conversion can raise future Medicare costs.
 
-The household filing profile sets the opening federal filing logic. `Joint` starts with Married Filing Jointly. `Single` starts with one person’s tax, income and account rules. For a detailed Medicare estimate, enter the applicable past return income, tax year and filed status. The opening profile and those past returns are stored separately. [Medicare return inputs](input-reference.md#detailed-healthcare-and-medicare-returns)
+The household filing profile sets the opening federal filing logic. `Joint` starts with Married Filing Jointly. `Single` starts with one person’s tax, income and account rules. If someone has Medicare in the first two plan years, enter the applicable past return income, tax year and filed status. The opening profile and those past returns are stored separately. [Medicare return inputs](input-reference.md#detailed-healthcare-and-medicare-returns)
 
 The Marketplace estimate uses published 2026 and 2027 contribution percentages and keeps the 2027 percentages for later years. Income for the credit includes items such as traditional withdrawals, Roth conversions, investment gains and tax-exempt interest. A gain can raise that income even when its federal tax rate is zero.
 
@@ -60,7 +60,9 @@ People with Medicare pay more when their income of two years earlier is high. Th
 
 **From 2028 the surcharges are an estimate.** The plan raises the 2027 income limits and amounts by your inflation rate. It rounds each limit to the nearest $1,000, keeps the first four at or above the minimum in the law and never lowers the last one. For a couple, the first four limits are twice the single limits and the last is 1.5 times. Actual figures are published each fall for the next year. Surcharge amounts usually grow faster than prices, so later surcharges may be too low.
 
-Yearly healthcare budgets do not ask for past tax returns, so the plan assumes no surcharge in the first two years and uses each later year's own filing status. If your recent income was high, use detailed healthcare. **Projection** shows each person's tier.
+Each year tests the income and filing status of the tax return two years earlier. For the first two plan years you enter those returns. From the third year on, the plan uses its own adjusted gross income plus tax-exempt interest. After a first death the survivor is therefore tested on the couple's limits for two more years. With yearly healthcare budgets, everyone who is retired and 65 or over counts as having Medicare.
+
+A past return that is needed and missing is never estimated. The plan has no result until you enter it. **Projection** shows each person's tier, the income tested and where that income comes from.
 
 ### What an HSA pays
 

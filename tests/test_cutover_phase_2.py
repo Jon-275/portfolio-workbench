@@ -88,6 +88,8 @@ ENTRY_RULES: dict[str, Entries] = {
     'joint rates': {'Tax_Tables': {f'B{row}': 0 for row in range(30, 39)}},
     # A household that reaches Medicare needs both dated returns: status, tax year and income.
     'returns': {'Inputs': {'D138': 'MFJ', 'D140': 2025, 'D139': 'MFJ', 'D141': 2026, 'D123': 0}},
+    # v1.7.0 let the HSA pay every healthcare cost of a yearly budget. Since cp5-c1 it pays the shares a person enters.
+    'hsa shares': {'Inputs': {'D144': 1, 'D145': 1}},
 }
 MOVED: dict[str, str] = {
     'grossup_crosses_progressive_bracket': 'cent',
@@ -98,6 +100,7 @@ MOVED: dict[str, str] = {
     'liquidated_brokerage_reopens_with_only_the_new_deposit_basis': 'h2 undone',
     'california_senior_credit_and_phaseout_use_federal_agi': 'california',
     'scenario_selector_uses_active_cash_controls': 'joint rates',
+    'hsa_covers_eligible_healthcare_once': 'hsa shares',
     'health_mixed_medicare_and_marketplace': 'returns',
     'health_irmaa_prior_return_filing_status': 'returns',
     'health_hsa_owner_under65_excludes_spouse_medicare': 'returns',
@@ -115,8 +118,10 @@ REFUSED: dict[str, tuple[str, str | None]] = {
 REASONS = {
     'D53': 'integer outside the supported range.', 'B83:C83': 'move one-time expenses to rows 75–82.',
     'D10': 'expected a finite number.', 'D37': 'expected a finite number.',
-    'D122': 'Enter Medicare income for the return before the opening year.',
+    'D122': 'Enter Medicare income for the return before the opening year on Plan Inputs row 49.',
 }
+# A past return is refused at the cell a person sees (cp5-h5b).
+PLACES = {'D122': 'Plan Inputs!D49'}
 # The phase 2 cases the release workflow recalculated on the formula workbook (workbook-checks.yml).
 WORKFLOW_CASES = (
     'full_horizon_to125_dashboard', 'late_shortfall_reaches_dashboard', 'report_explains_missing_retirement_age',
@@ -245,7 +250,7 @@ class FixturesOnPython(unittest.TestCase):
         self.assertEqual((len(ledger_expectations(case)), len(report_expectations(case))), (41, 1))
 
     def test_phase2_ledger_expectations(self) -> None:
-        """76 of the 93 cases hold as written; the 12 moved and 5 refused cases are counted beside them."""
+        """75 of the 93 cases hold as written; the 13 moved and 5 refused cases are counted beside them."""
         every = cases(2)
         self.assertFalse(MOVED.keys() & REFUSED.keys())
         self.assertLessEqual(MOVED.keys() | REFUSED.keys(), every.keys())
@@ -258,11 +263,11 @@ class FixturesOnPython(unittest.TestCase):
             """The ledger expectations of the named cases."""
             return sum(len(ledger_expectations(every[name])) for name in names)
 
-        self.assertEqual((len(every), len(as_written), len(MOVED), len(REFUSED)), (93, 76, 12, 5))
-        # 427 ledger expectations: 361 held as written and 64 under a named rule. The other 2 belong to refused
+        self.assertEqual((len(every), len(as_written), len(MOVED), len(REFUSED)), (93, 75, 13, 5))
+        # 427 ledger expectations: 353 held as written and 72 under a named rule. The other 2 belong to refused
         # cases, which have no rows to read: the blank opening age of invalid_age126 and the healthcare status
         # of health_missing_medicare_lookback_blocks_decision.
-        self.assertEqual((count(as_written), count(MOVED), count(REFUSED)), (361, 64, 2))
+        self.assertEqual((count(as_written), count(MOVED), count(REFUSED)), (353, 72, 2))
 
     def test_moved_cases_hold_under_the_named_rule(self) -> None:
         """Each moved case holds in full under its rule and not without it; a cent case moves by under a dollar."""
@@ -290,7 +295,7 @@ class FixturesOnPython(unittest.TestCase):
         every = cases(2)
         for name, (cell, rule) in REFUSED.items():
             with self.subTest(case=name), self.assertRaisesRegex(
-                    ScenarioError, '^' + re.escape(f'Inputs!{cell}: {REASONS[cell]}') + '$'):
+                    ScenarioError, '^' + re.escape(f'{PLACES.get(cell, f"Inputs!{cell}")}: {REASONS[cell]}') + '$'):
                 load_plan_inputs(self.book, overrides=entries(self.book, 2, every[name], rule))
 
     def test_comparison_expectations_on_the_python_reference(self) -> None:

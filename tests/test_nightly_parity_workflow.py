@@ -1001,6 +1001,7 @@ class MarketNightly(TestCase):
         import engine_year_opening as opening
         import python_baseline as baseline
         import python_baseline_model
+        import saved_ledger
 
         @dataclass
         class Risk:
@@ -1050,7 +1051,8 @@ class MarketNightly(TestCase):
                 patch.object(parity, 'SOFFICE', 'stand-in'), patch.object(parity, 'create_profile', return_value=ok), \
                 patch.object(parity, 'install_profile') as install, patch.object(parity, 'run_macro', run), \
                 patch.object(opening, 'run_household', lambda name, plan: (name, plan)), \
-                patch.object(baseline, 'read', recorded), patch.object(python_baseline_model, 'entered', load):
+                patch.object(baseline, 'read', recorded), patch.object(python_baseline_model, 'entered', load), \
+                patch.object(saved_ledger, 'entries', lambda record: record['entered']['overrides']):
             fault = ''
             receipts = [nightly.run_shard(self.suite, i, Path(tmp), named=NAMED, on=ON) for i in range(1, 14)]
             self.assertEqual(nightly.suite_state(self.suite, receipts), ('pass', []))

@@ -424,7 +424,7 @@ class ReaderPopulationTests(TestCase):
             for case in cases:
                 with self.subTest(case=case['id']):
                     copy = Path(directory) / f"{case['id'].replace('/', '-')}.xlsx"
-                    write_values(baseline.WORKBOOK, copy, {'Inputs': dict(case['inputs'])})
+                    write_values(baseline.WORKBOOK, copy, {'Inputs': audit.entered(case)})
                     load_plan_inputs(copy)
                     try:
                         load_scenario(copy)

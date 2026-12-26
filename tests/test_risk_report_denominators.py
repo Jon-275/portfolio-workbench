@@ -89,8 +89,9 @@ class Divisors(TestCase):
         import engine_denominators as rules
         self.assertIn(f'Case "{rules._RATE}", _', reader)
         self.assertIn(f'"{rules._REFERENCE}"', reader)
-        # Only the status of the inputs no rule uses yet is given as it is.
-        self.assertEqual(reader.count('Then Refuse ready'), 1)
+        # Two checks say it in their own words: the past returns, and the inputs no rule uses yet.
+        self.assertEqual(reader.count('Then Refuse ready'), 2)
+        self.assertIn('Range("B142").Value2', reader)
         self.assertIn('Range("B154").Value2\n        If VarType(ready) = vbString Then\n'
                       '            If ready <> "OK" Then Refuse ready\n', reader)
 

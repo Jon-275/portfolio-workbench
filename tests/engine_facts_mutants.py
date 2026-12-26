@@ -198,9 +198,6 @@ SEEDED: tuple[Mutant, ...] = (
     Mutant('phase_bridge_as_premedicare', 'code-table', F,
            '        Phase = CODE_PHASE_BRIDGE',
            '        Phase = CODE_PHASE_PRE_MEDICARE'),
-    Mutant('legacy_has130_ignored', 'present-flag', F,
-           '        If EnginePlan_Has(130) Then\n            legacy =',
-           '        If False Then\n            legacy ='),
     Mutant('fee_has131_ignored', 'present-flag', F,
            'If EnginePlan_Has(131) Then fee = Entered(131)',
            ''),
@@ -335,8 +332,8 @@ SEEDED: tuple[Mutant, ...] = (
            'mCell(H_DENTAL) = Entered(112) * index',
            'mCell(H_DENTAL) = Entered(113) * index'),
     Mutant('legacy_spouse_dropped', 'spouse-swap', F,
-           'If age >= 65 Then legacy = 1 + OneIf(hasSpouse And spouseAge >= 65)',
-           'If age >= 65 Then legacy = 1'),
+           '(OneIf(age >= MEDICARE_AGE) + OneIf(hasSpouse And spouseAge >= MEDICARE_AGE))',
+           'OneIf(age >= MEDICARE_AGE)'),
     Mutant('medical_care_first', 'sum-order', F,
            '        medical = 0\n'
            '        medical = medical + mCell(H_OWN)\n'
@@ -523,7 +520,8 @@ PINNED: dict[str, dict[str, list[str]]] = {
     'max_tie_second': {fixture.SIGNED_ZERO: ['Year!deferral']},
     'dental_spouse_row': {name: ['Year!medical', 'Year!qualified_medical']
                           for name in (KS_SURVIVOR, 'older-joint-survivor', 'older-single-profile', CARE)},
-    'legacy_spouse_dropped': {fixture.ABSENT_ROWS: ['Year!legacy_irmaa_count']},
+    # Since cp5-h5b one line counts the people of every plan with yearly budgets, whether or not the plan has row 130.
+    'legacy_spouse_dropped': {name: ['Year!legacy_irmaa_count'] for name in (fixture.ABSENT_ROWS, fixture.UNPUBLISHED_JOINT)},
     'guideline_year_lt': {fixture.LATE_MARKETPLACE: ['Year!aca_guideline']},
     'older_single_step': {'older-joint-survivor': ['Year!irmaa_single']},
     'projected_single_step': {KS_SURVIVOR: ['Year!irmaa_single'], CARE: ['Year!irmaa_single']},

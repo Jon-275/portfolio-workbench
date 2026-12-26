@@ -42,9 +42,9 @@ Choose the opening Roth account type and identify who owns the balances. Enter t
 
 ### Detailed healthcare and Medicare returns
 
-Use the annual retirement healthcare budgets for an estimate before and after Medicare. This mode also includes a Medicare income surcharge when applicable, by the same table as detailed healthcare. It does not ask for past returns, so it assumes no surcharge in the first two years. For coverage and costs by person, use **Detailed healthcare** and resolve any missing coverage or return information.
+Use the annual retirement healthcare budgets for an estimate before and after Medicare. This mode also includes a Medicare income surcharge when applicable, by the same table as detailed healthcare. It counts everyone who is retired and 65 or over as having Medicare. For coverage and costs by person, use **Detailed healthcare** and resolve any missing coverage or return information.
 
-For the detailed Medicare surcharge, enter the filing status, tax year and income for each past return requested. Use the status on each return. The household filing profile applies to the opening year of the plan.
+The surcharge of a year follows the tax return of two years earlier. If someone has Medicare in the first or second plan year, enter the filing status, tax year and income of the past return that year uses, in either healthcare mode. The rows are at the end of **Spending and healthcare**. The first plan year uses the return for the year before the opening year, and the second uses the opening year's return. Use the status on each return. The household filing profile applies to the opening year of the plan. A plan with a past return missing has no result, and the message at the top of the sheet names the row to fill in. Enter **0** only if the income was 0.
 
 ### One-time expense example
 
@@ -147,7 +147,7 @@ Keep row 101 at **0** to use household budgets in rows 42–43. Set it to **1** 
 | 116–117 | **1** after confirming Marketplace-credit eligibility, **0** otherwise. Check employer and government coverage, including Medicaid and Medicare. |
 | 118–120 | Annual second-lowest-cost silver-plan quotes for both eligible people, you only and your spouse only. |
 | 121 | The HSA owner, used in both healthcare modes. **1** is you and **2** is your spouse. A `Joint` plan accepts a blank only when it has no HSA balance or contribution. |
-| 122–123 | Federal adjusted gross income plus tax-exempt interest for the year before the opening year, then the opening year. Use **-1** if unknown or **0** if it was zero. |
+| 122–123 | Federal adjusted gross income plus tax-exempt interest for the year before the opening year, then the opening year. Enter **0** if it was zero. Leave **-1** when no return is needed; a needed return must be entered. |
 | 124 | The share of long-term care costs confirmed eligible for HSA reimbursement, used in both healthcare modes. Enter **0%** to **100%**. At **0%** the HSA pays none of this care. |
 | 72 | Your spouse's age in the first year their Marketplace credit applies, for example after employer coverage ends. Leave blank or **0** to start it at retirement. Row 117 must still be **1**. |
 
@@ -174,12 +174,12 @@ For `Single`, use only your coverage and costs. Assign the HSA to yourself in ro
 | B132 | Medical inflation, or blank to use general inflation. |
 | 136 | State tax jurisdiction. In the highlighted scenario column, choose `CA` for California or `FL` for Florida. The household must live there all year. Column B shows the active choice. |
 | 137 | Household filing profile. In the same shaded column, choose `Joint` for Married Filing Jointly or `Single` for one person. Column B shows the active choice. |
-| 138–139 | Filing statuses used on the two past returns for detailed Medicare. Choose `MFJ` or `Single` as actually filed. |
+| 138–139 | Filing statuses used on the two past returns. Choose `MFJ` or `Single` as actually filed. |
 | 140–141 | Tax years of those returns, in the same order as rows 138–139 and the income amounts in rows 122–123. |
 | B142 | Medicare return history check. Follow the message if a past return needed by the plan is missing or invalid. |
 
 For `Single`, enter one person’s wages, benefits, spending and account balances. Set wage earners to **1** in row **11**. Choose yourself as the traditional account owner in row **97** and HSA owner in row **121**. Spouse and survivor assumptions apply to `Joint` plans.
 
-**Summary** shows the opening filing status, state and tax rules version. Run market risk again after changing the filing profile or state. Past-return entries apply only to the detailed Medicare estimate.
+**Summary** shows the opening filing status, state and tax rules version. Run market risk again after changing the filing profile or state. Past-return entries apply when someone has Medicare in plan year 1 or 2, in either healthcare mode.
 
 Check the status messages on Inputs before returning to **Summary**.

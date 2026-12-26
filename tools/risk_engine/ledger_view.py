@@ -261,6 +261,7 @@ def _opening(plan: _Plan) -> dict[str, dict[str, Value]]:
     proj['BW'], proj['BY'] = b(127), b(128)
     proj['CG'] = 1.0
     proj['CH'] = household
+    proj['DG'] = 'Opening balances'
     for column in ('DC', 'DD', 'DE'):
         proj[column] = plan.opening['Projection', column]
     flow = _zeros('Cash_Flow')
@@ -361,6 +362,7 @@ def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapp
     tier = extra['surcharge_tier']
     care['AA'] = plan.model.periods[position].surcharge.amounts[tier] if medicare else 0.0
     proj['DH'], proj['DI'] = _surcharge_tiers(plan, care, proj, float(tier))
+    proj['DF'], proj['DG'] = _surcharge_return(plan, position, extra['surcharge_income'])
     care['AB'] = _qualified_premiums(plan, care, proj)
     care['AD'] = float(care['AC']) / float(care['O']) if float(care['O']) > 0 else 0.0
     care['AF'] = max(0.0, float(care['S']) - float(care['AE']))
@@ -427,6 +429,18 @@ def _irmaa_lookback(plan: _Plan, position: int, medicare: float,
         return plan.b(122 + position), plan.text(138 + position)
     before = earlier[position - 2]
     return float(before['AK']) + float(before['AG']), before['F']
+
+
+def _surcharge_return(plan: _Plan, position: int, tested: float) -> tuple[float, str]:
+    """Return ``projection.surcharge_magi_used`` and ``surcharge_lookback_status``: the income the year tests and where it is from.
+
+    The first two plan years test a return a person entered and later years the plan's own year two before. In a year when
+    nobody has Medicare nothing is tested: the income is 0 and the status says so.
+    """
+    period = plan.model.periods[position]
+    if not period.medicare_count + period.legacy_irmaa_count:
+        return 0.0, 'Not covered'
+    return float(tested), 'Entered return' if position < 2 else 'Plan year'
 
 
 def _surcharge_tiers(plan: _Plan, care: Mapping[str, Value], proj: Mapping[str, Value], tier: float) -> tuple[float, float]:

@@ -23,6 +23,7 @@ import market_full as full
 import market_matrix as matrix
 import market_thousand as runs
 import python_baseline_model
+import saved_ledger
 from base_population import CORRECTED_LAW
 from package_macro import verify_engine_candidate
 from reader_refusal_census_cases import moved_entries
@@ -40,8 +41,7 @@ class PreviewControls(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         """Generate a short independent plan without requiring a downloaded candidate."""
-        edits = pilot.baseline.read(CASE)['entered']['overrides']
-        cls.raw = tracked_household(edits)
+        cls.raw = tracked_household(saved_ledger.entries(pilot.baseline.read(CASE)))
         cls.plan = export.run_inputs(cls.raw, pairs=5, seed=2026, vary=True)
         cls.cache = TemporaryDirectory()
         cls.addClassCleanup(cls.cache.cleanup)
@@ -208,7 +208,7 @@ def candidate_setting() -> export.DrawSetting:
         raise ValueError('The preview requires the downloaded ENGINE_CANDIDATE.')
     path = candidate.candidate(build=False)
     verify_engine_candidate(path)
-    edits = pilot.baseline.read(CASE)['entered']['overrides']
+    edits = saved_ledger.entries(pilot.baseline.read(CASE))
     tracked = tracked_household(edits)
     actual = load_plan_inputs(path, overrides={
         **edits, input_order.SHEET: moved_entries(edits[input_order.SHEET], input_order.V1_VERSION, input_order.NATIVE_VERSION)})

@@ -43,16 +43,19 @@ class RecordTests(TestCase):
             inputs, old = saved_ledger.plan_inputs(record), saved_ledger.scenario(record)
             with self.subTest(household.name):
                 entered = saved_ledger.entered_rows(record)
-                self.assertEqual(dict(inputs.values), entered | saved_ledger.carried_rows())
+                confirmed = saved_ledger.confirmed_rows(record)
+                self.assertEqual(dict(inputs.values), entered | saved_ledger.carried_rows() | confirmed)
                 self.assertEqual({row for row, value in inputs.values.items() if isinstance(value, str)},
-                                 {row for row, value in entered.items() if isinstance(value, str)})
+                                 {row for row, value in (entered | confirmed).items() if isinstance(value, str)})
                 self.assertEqual(dict(inputs.law), saved_ledger.law_literals(record))
                 self.assertEqual(dict(inputs.one_offs), {int(year): baseline.uncell(amount) for year, amount
                                                          in record['scenario']['one_offs'].items()})
                 self.assertEqual(inputs.allocation, old.allocation)
                 self.assertEqual(inputs.state_policy, old.state_policy)
-                self.assertEqual(inputs.digest, record['input_digest'])
-                self.assertEqual(inputs.digest, old.digest)
+                self.assertEqual(old.digest, record['input_digest'])
+                # A household refused for want of a past return is read with a confirmed 0, which its digest covers.
+                self.assertEqual(bool(confirmed), bool(saved_ledger.refusal(record)))
+                self.assertEqual(inputs.digest == old.digest, not confirmed)
                 conventions = record['scenario']['conventions']
                 self.assertEqual(
                     (inputs.conventions.real_wage_growth, inputs.conventions.benefit_floor, inputs.conventions.retained_basis),

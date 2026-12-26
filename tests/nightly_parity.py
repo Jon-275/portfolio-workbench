@@ -453,12 +453,12 @@ def market_full_batch(shard: int, of: int, limit: float) -> Measured:
     import market_full
     import python_baseline as baseline
     import python_baseline_model
+    import saved_ledger
 
     if of != len(MARKET_CASES) or not 1 <= shard <= of:
         raise ValueError('Each market shard requires exactly one recorded household.')
     name = MARKET_CASES[shard - 1]
-    entered = baseline.read(name)['entered']['overrides']
-    inputs = python_baseline_model.entered(entered)
+    inputs = python_baseline_model.entered(saved_ledger.entries(baseline.read(name)))
     plan = replace(inputs, risk=replace(inputs.risk, pairs=5))
     with TemporaryDirectory(prefix='nightly-market-') as scratch:
         profile, folder = Path(scratch).resolve() / 'profile', Path(scratch).resolve() / 'fixture'

@@ -800,6 +800,8 @@ Private Function ReportText(ByVal position As Long, ByVal value As Double) As St
             labels = Split("Single|Joint|Survivor", "|")
         Case 109
             labels = Split("Law|Provisional|Hypothetical", "|")
+        Case 111
+            labels = Split("Entered return|Plan year|Not covered|Opening balances", "|")
         Case 126
             labels = Split("Funded|Unfunded|Opening balances", "|")
         Case 153

@@ -20,6 +20,7 @@ import engine_state_calc as calc
 from input_order import ENTRIES, ROWS, fixture_entries
 import market_transaction as market
 import product_cases
+from shared_state_baseline import zero_returns
 from workbook_formulas import FormulaView
 from xlsx_values import X, sheet_parts, write_values
 
@@ -168,6 +169,7 @@ def prepare(book: Path, root: Path) -> Path:
     flag_cell = ENTRIES['E25']
     entries = fixture_entries({
         'D8': 124, 'D9': 122, 'D10': 124, 'D53': 125, 'D137': 'Joint', 'D44': 40000.03, 'D55': .57, 'D12': 1e12, 'E25': 1,
+        **zero_returns('D', joint=True, opening=2026),
         **{f'{c}{r}': v for r in range(75, 83) for c, v in [('B', 2027), ('C', 1e12)]}})
     write_values(book, staged, {'Plan Inputs': entries, 'Risk_Settings': {'B29': 1, 'B30': 137, 'B32': 0}})
     with ZipFile(staged) as original, ZipFile(plan, 'x', ZIP_DEFLATED) as target:
