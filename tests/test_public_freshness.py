@@ -268,7 +268,7 @@ class Judge(TestCase):
         self.assertEqual(findings(*self.honest()), [])
         for rule, tag, cell, text in (
                 ('F1', 'entry changed', BALANCE, '$1'), ('F1', 'entry refused', 'Annual Detail!J7', '$1'),
-                ('F1', 'opened', 'Projection!B1', ''), ('F1', 'calculated again', BALANCE, '$1'),
+                ('F1', 'opened', BANNERS[-1], ''), ('F1', 'calculated again', BALANCE, '$1'),
                 ('F1', 'stale copy opened', 'Planning Metrics!B29', '$1'), ('F1', 'entry refused', SHEETS, '101'),
                 ('F1', 'calculated again', 'Planning Metrics!B29', '$1'), ('F1', 'calculated again', 'Annual Detail!J7', '$1'),
                 ('F1', 'calculated again', 'Report_Data!AE3', '$1'), ('F1', 'second batch', 'Report_Data!AF3', '$1'),
