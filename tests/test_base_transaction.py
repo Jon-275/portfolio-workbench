@@ -1,8 +1,10 @@
 """Base transaction invariants shared by normal, review and interrupted runs."""
 
 from pathlib import Path
+import re
 import unittest
 
+import engine_candidate
 import engine_context
 
 ENGINE = Path(__file__).resolve().parents[1] / 'tools/vba/engine'
@@ -64,6 +66,16 @@ class BaseTransaction(unittest.TestCase):
         self.ordered(self.writer, 'Private Function ReportMetadata(', 'EngineKernel_Posted() + 1',
                      'FUNDING_DETAIL_YEAR', 'FUNDING_DETAIL_REVIEW_RULE',
                      'PROJECTION_PRIMARY_AGE', 'PROJECTION_PRIMARY_AGE')
+
+    def test_a_message_names_the_sheet_and_the_button_as_the_workbook_shows_them(self) -> None:
+        """A person looks for the words of the message on the sheet tabs and the buttons."""
+        labels = {macro: label for _, label, macro, _ in engine_candidate.ACTIONS}
+        messages = [text for source in (self.runner, self.writer) for line in source.splitlines()
+                    if not line.lstrip().startswith("'") for text in re.findall(r'"([^"]*)"', line) if ' ' in text]
+        self.assertEqual([text for text in messages if 'Funding Detail' in text], [])
+        self.assertEqual([text for text in messages for macro in labels if re.search(rf'\b{macro}\b', text)], [])
+        self.assertEqual(sum('See Funding_Detail for the first affected year.' in text for text in messages), 1)
+        self.assertEqual(sum(f"Run {labels['ViewPath']} again." in text for text in messages), 2)
 
     def test_commit_and_recovery_read_back_state(self) -> None:
         self.ordered(self.writer, 'Public Function EngineWriter_Commit(', 'ClearContext',
