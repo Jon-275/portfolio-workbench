@@ -43,7 +43,7 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     # AL4 is read whole here. The build keeps its middle, with the text about the plan's length, in BF57.
     'Engine_State': ('B3', 'AL4'),
     # cp6-u1: the units, three notes that say an entry is shared, six that name the guide, two ages and two limits. No entry, link or
-    # rule is among them. On three other sheets, texts that name the page and the button a person sees.
+    # rule is among them. On five other sheets, texts that name the page and the button a person sees.
     'Plan Inputs': ('C8', 'C11', 'C16:C17', 'C19', 'C22', 'C24', 'C36', 'C48:C49', 'C51:C52', 'C56:C61', 'C65:C67', 'C69:C70', 'C73',
                     'C75', 'C79:C88', 'C91:C93', 'C96:C97', 'C99:C118', 'C120', 'C122', 'C126', 'C129', 'G8', 'G60:G61',
                     'G100:G101', 'G106:G107', 'G114:G115',
@@ -51,6 +51,8 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     'Planning Metrics': ('A2', 'C30'),
     'Income_Targeting': ('B7',),
     'Path_Ledger': ('A4',),
+    'Annual Detail': ('B3',),
+    'Tax_Tables': ('D68', 'D76'),
     'names': ('Summary!_xlnm.Print_Area',),
 }
 # The parts of a sheet's look that may change on every sheet (the tab colour), and those of one sheet by its name.
