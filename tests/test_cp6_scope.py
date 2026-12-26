@@ -105,7 +105,7 @@ CODE: dict[str, str] = {
     'EngineSocialSecurity': '3af8f67fc8ff9a4cabee9546939337008346a5e0fc9872569ad0ca7f10ffc63b',
     'EngineMarketRows': '8ffd611009e76cf3ee4d3dc933d3ff4ea6de3e65c8f2411b18955e53833b10ed',
     'EngineMarketNotice': '1612f326624c18894f2725e5a2646dfcaa01d2b986419ac867ed6f38f099b2d4',
-    'EngineSheetRead': '02f7a5218fafe823ea13004caa398631a1c5c57935dc679c36f2bb4d41c13237',  # cp6-u2: message text
+    'EngineSheetRead': '13172301440ac89f41560d7e10dfecb90cf51fa691c4d4bdca1406da069f5360',  # cp6-u2: message text; cp6-speed: two sheets are calculated once more
     'EngineCompare': 'f5b7efc0d882da12ab96f31f43899c64d43aa361ada0575ee36c7da6be2443e8',
     'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
     'EngineRunner': 'febb5fc3c7dc2a8cab385b15c8480057caa09853d548894c1b7c39c9e3032306',  # cp6-u2: message text; cp6-speed: message text
