@@ -717,6 +717,9 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          # Milestone L07: the groups and links of the sheets, and what the milestone may change.
          "release_workbook: python -m unittest discover -s tests -p 'test_sheet_layers.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cp6_scope.py'",
+         # Milestone L07: the worked year and the figures the guides quote.
+         "structure_and_reports: python -m unittest discover -s tests -p 'test_docs_worked_year.py'",
+         "structure_and_reports: python -m unittest discover -s tests -p 'test_docs_figures.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
          "release_workbook: python -m unittest discover -s tests -p 'test_social_security.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
