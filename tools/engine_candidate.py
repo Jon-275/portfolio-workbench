@@ -327,11 +327,11 @@ def limit_formulas() -> dict[str, str]:
     texts = (
         (('deferral_limit', 'catch_up_limit', 'catch_up_60_63_limit', 'roth_catch_up_wage_threshold'),
          f'" limit for each person: {dollars("deferral_limit")}, plus {dollars("catch_up_limit")} from age 50 or '
-         f'{dollars("catch_up_60_63_limit")} at ages 60 to 63. This plan makes no catch-up if "&({year}-1)&" wages were above '
-         f'{dollars("roth_catch_up_wage_threshold")}."'),
+         f'{dollars("catch_up_60_63_limit")} at ages 60 to 63. This plan makes no catch-up for a person whose "&({year}-1)&" wages '
+         f'from this employer were above {dollars("roth_catch_up_wage_threshold")}."'),
         (('hsa_self_only_limit', 'hsa_family_limit', 'hsa_catch_up_limit'),
          f'" limit: {dollars("hsa_self_only_limit")} for self-only coverage or {dollars("hsa_family_limit")} for family, plus '
-         f'{dollars("hsa_catch_up_limit")} from age 55."'))
+         f'{dollars("hsa_catch_up_limit")} from age 55. None from the year Medicare starts."'))
     return {f'H{input_order.ROWS[source]}':
             f'IF({GATE},IF(COUNT({",".join((year, *map(cell, names)))})={len(names) + 1},{year}&{text},""),"")'
             for source, (names, text) in zip(input_order.SAVING_LIMITS, texts, strict=True)}
