@@ -54,7 +54,7 @@ def arm(part: str) -> str:
         alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
         fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
-        result = ('K8a isolation 3a437f2c70b59aba204a337af292145a30850fa2 probe '
+        result = ('K8a isolation a1b9682a468d2dd03a5edea7b97766f8aca68b44 probe '
                   '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (221, 213). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
@@ -224,7 +224,7 @@ class Results(unittest.TestCase):
             self.engine('conversion', raw.replace(tree, 'c06a7d14c1dcd4f57316262fedca639a0e70a20d'))
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace('221, 213', '239, 212'))
-        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '3a437f2c', '6c0aeedb',
+        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', 'a1b9682a', '6c0aeedb',
                          '221, 213', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):
@@ -423,9 +423,9 @@ class Results(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
         self.assertEqual(sum(len(r['commands']) for r in records), 191)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2807, 2740, 67])
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2810, 2743, 67])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [105, 1692, 67], 'release_workbook': [40, 766, 0],
+        self.assertEqual(totals, {'structure_and_reports': [105, 1692, 67], 'release_workbook': [40, 769, 0],
                                   'published_workbook_calc': [9, 125, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -462,7 +462,7 @@ class Results(unittest.TestCase):
     def test_every_command_discovers_the_reviewed_ids_in_order(self) -> None:
         """Hash the ordered IDs with their owner and exact command. Never run the suites."""
         expected = {
-            'release_workbook': 'c280043bfb64dc1ac27f88529faf69ceb368c74a3cd810ead7690f502194d96e',
+            'release_workbook': '34e1afb59df33bba29ce4b08c3c2df4385ca34051f86ac618b41698d39ff6ea0',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
             'structure_and_reports': 'ddcb561115f006aa140a7571369ee146a566c473cbe3e792a0189706750415bf',
             'engine_base_calc': '066cdb24a33b19f936b342202a9204f6d804e29c08466bbddcbc2a1372657ed8',
