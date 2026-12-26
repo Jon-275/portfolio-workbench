@@ -21,11 +21,13 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import candidate_layout
 import conversion_context
 import conversion_layout
 import check_workbook_commit
 import engine_candidate
 import engine_candidate_workbook
+import engine_context
 import input_order
 import ledger_fields
 import package_macro
@@ -49,7 +51,7 @@ GONE_SHEETS = ('Funding_Calc', 'Targeting_Calc')
 # The listed differences of the build from its draft, by kind, with the number of cells of each.
 LISTED = {'Summary action guidance': 13, 'banner': 9, 'base verdict and gap': 3, 'comparison banner': 2,
           'comparison summary': 22, 'header of an added column': 30, 'helper cell of a long formula': 96,
-          'marker of a staged column': 1, 're-pointed': 1, 'verified candidate repair': 97, 'withheld': 4424}
+          're-pointed': 1, 'text that reads the engine': 3, 'verified candidate repair': 97, 'withheld': 4424}
 # The cells whose text the build inherits and re-points to the market identity's home on Engine_State (K9-3m).
 MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'))
 # The market input message: always shown, as v1.7.0 showed it. Only the run status it reads is withheld.
@@ -330,8 +332,9 @@ class CandidateWorkbookTest(unittest.TestCase):
         with ZipFile(self.candidate.path) as archive:
             styles = ElementTree.fromstring(archive.read('xl/styles.xml')).find('{*}dxfs')
             for sheet, last in zip(('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks',
-                                    'Year_Policy', 'Funding_Detail'), ('DI', 'AW', 'AH', 'AP', 'M', 'FR', 'AU'),
+                                    'Year_Policy', 'Funding_Detail'), ('DJ', 'AW', 'AH', 'AP', 'M', 'FW', 'AU'),
                                    strict=True):
+                self.assertEqual(candidate_layout.headers()[sheet][-1][0], last, 'the last ledger column')
                 root = ElementTree.fromstring(archive.read(self.candidate.parts[sheet]))
                 rules = [r for form in root.findall('{*}conditionalFormatting')
                          if form.get('sqref') == f'A5:{last}130' for r in form.findall('{*}cfRule')
@@ -645,6 +648,11 @@ def _listed(sheet: str, address: str, before: object, after: object, columns: di
         return 'comparison summary' if right.formula == conversion_layout._summary()[address] and left.formula else None
     if right.formula == 'Engine_Banner' and left.formula is None and left.value in (None, ''):
         return 'banner'
+    # The result line of Summary (cp6-u2) and the savings limits of Plan Inputs (cp6-u1) read the engine, so the build writes them.
+    written = {('Summary', engine_candidate.RESULT_LINE): engine_context.result_formula(),
+               **{('Plan Inputs', cell): formula for cell, formula in engine_candidate.limit_formulas().items()}}
+    if (sheet, address) in written and left.formula is None and left.value in (None, ''):
+        return 'text that reads the engine' if right.formula == written[sheet, address] else None
     if sheet == 'Summary' and address in engine_candidate.ACTION_NOTES:
         if before is None and right.formula is None and right.value == engine_candidate.ACTION_NOTES[address]:
             return 'Summary action guidance'

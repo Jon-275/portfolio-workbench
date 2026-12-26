@@ -106,7 +106,8 @@ class EndState(unittest.TestCase):
         named = json.loads((audit_cases.EXPECTED_MOVES / 'cp5-m1.json').read_text(encoding='utf-8'))['audit_checks']
         checks = {f'{case["id"]}:{check["cell"]}': (case, check) for case in audit_cases.load()['cases'] for check in case['checks']}
         self.assertEqual(len(named), 13)
-        self.assertLessEqual({name for name, (_, check) in checks.items() if 'M1' in check['findings']}, set(named))
+        # The lifetime result of other/oregon also needs this deduction. audit-close.json names it: its correct value came with the closed audit.
+        self.assertEqual({name for name, (_, check) in checks.items() if 'M1' in check['findings']} - set(named), {'other/oregon:Summary!B8'})
         for name in named:
             case, check = checks[name]
             plan = chain.priced('households', f'audit-{case["id"].replace("/", "-")}')

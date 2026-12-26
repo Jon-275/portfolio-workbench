@@ -71,8 +71,8 @@ def _validations(root: ET._Element, model: ET._Element) -> None:
 
 def apply(root: ET._Element, model: ET._Element, styles: dict, numbers: list[str], active_fill: int) -> None:
     """Apply the editor's layout, number formats, navigation and validation."""
-    # The status column holds a sentence of 200 characters on the two lines every entry row has room for.
-    report_layout._columns(root, (39, 16, 13, 15, 15, 16, 43, 90, 3, 31))
+    # The status column holds a sentence of 200 characters on the two lines every entry row has room for, and the notes column 140.
+    report_layout._columns(root, (39, 16, 13, 15, 15, 16, 60, 90, 3, 31))
     view = root.find(f'{X}sheetViews/{X}sheetView')
     view.set('zoomScale', '90')
     view.set('zoomScaleNormal', '90')
@@ -98,9 +98,9 @@ def apply(root: ET._Element, model: ET._Element, styles: dict, numbers: list[str
     first = input_order.EXPENSE_FIRST
     last = first + 7
     headings = input_order.HEADINGS
-    # A line of the notes column holds about 50 characters. A row has room for each line of a note over two.
+    # A line of the notes column holds about 70 characters. A row has room for each line of a note over two.
     lengths = {row: len(''.join(note.itertext())) for row in input_order.ROWS.values() if (note := inputs.get(f'G{row}')) is not None}
-    long_notes = {row: 2 + 14 * math.ceil(length / 50) for row, length in lengths.items() if length > 100}
+    long_notes = {row: 2 + 14 * math.ceil(length / 70) for row, length in lengths.items() if length > 140}
     report_layout._rows(root, last, 31, {**long_notes, 1: 38, 2: 27, 3: 29, 4: 25, 5: 23, 6: 28,
                                          input_order.EXPENSE_HEADING + 1: 43,
                                          **dict.fromkeys(headings.values(), 26)})

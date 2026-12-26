@@ -14,7 +14,8 @@ from pathlib import Path
 from types import ModuleType
 
 FOLDER = Path(__file__).resolve().parent / 'reference'
-NAMES = ('law', 'cash', 'rmd', 'hsa', 'medicare', 'contributions', 'social_security', 'combined_households', 'worked_cases')
+NAMES = ('law', 'cash', 'rmd', 'hsa', 'medicare', 'contributions', 'social_security', 'combined_households', 'worked_cases',
+         'brokerage', 'annual')
 
 
 def _load() -> dict[str, ModuleType]:
@@ -33,5 +34,5 @@ def _load() -> dict[str, ModuleType]:
 MODULES = _load()
 law, cash, rmd, hsa = (MODULES[name] for name in ('law', 'cash', 'rmd', 'hsa'))
 medicare, contributions, social_security = (MODULES[name] for name in ('medicare', 'contributions', 'social_security'))
-worked_cases = MODULES['worked_cases']
+worked_cases, annual = MODULES['worked_cases'], MODULES['annual']
 LAW = law.load()

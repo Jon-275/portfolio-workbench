@@ -57,6 +57,7 @@ import engine_market_layout
 import engine_view_layout
 import candidate_layout
 import formula_split
+import input_order
 import input_record
 import conversion_context
 import conversion_layout
@@ -306,6 +307,34 @@ def _insert(root: etree._Element, element: etree._Element) -> None:
 def _cell_sort(address: str) -> int:
     """Sort cells of one row by column."""
     return address_of(address)[0]
+
+
+def limit_formulas() -> dict[str, str]:
+    """Return what Plan Inputs says beside the two savings that have a legal limit, by cell.
+
+    The limits and their year come from the first plan year of ``Year_Policy``, which the engine writes, so they show only while
+    the base result is current. A catch-up that must be Roth is not made, so the text names the wages that rule it out.
+    """
+    def cell(name: str) -> str:
+        """Return the cell of the first plan year that holds a field."""
+        return candidate_layout.column_range(f'year_policy.{name}').partition(':')[0]
+
+    def dollars(name: str) -> str:
+        """Return the expression of an amount as text."""
+        return f'"&TEXT({cell(name)},"$#,##0")&"'
+
+    year = cell('year')
+    texts = (
+        (('deferral_limit', 'catch_up_limit', 'catch_up_60_63_limit', 'roth_catch_up_wage_threshold'),
+         f'" limit for each person: {dollars("deferral_limit")}, plus {dollars("catch_up_limit")} from age 50 or '
+         f'{dollars("catch_up_60_63_limit")} at ages 60 to 63. This plan makes no catch-up for a person whose "&({year}-1)&" wages '
+         f'from this employer were above {dollars("roth_catch_up_wage_threshold")}."'),
+        (('hsa_self_only_limit', 'hsa_family_limit', 'hsa_catch_up_limit'),
+         f'" limit: {dollars("hsa_self_only_limit")} for self-only coverage or {dollars("hsa_family_limit")} for family, plus '
+         f'{dollars("hsa_catch_up_limit")} from age 55. None from the year Medicare starts."'))
+    return {f'H{input_order.ROWS[source]}':
+            f'IF({GATE},IF(COUNT({",".join((year, *map(cell, names)))})={len(names) + 1},{year}&{text},""),"")'
+            for source, (names, text) in zip(input_order.SAVING_LIMITS, texts, strict=True)}
 
 
 def _set_formula(root: etree._Element, cells: Mapping[str, etree._Element], address: str, formula: str) -> None:
@@ -678,6 +707,9 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
                     if sheet == 'Summary':
                         _set_formula(root, cells, RESULT_LINE, engine_context.result_formula())
                         _action_panel(root)
+                    elif sheet == input_order.SHEET:
+                        for address, formula in limit_formulas().items():
+                            _set_formula(root, cells, address, formula)
                     elif sheet == 'Risk_Settings':
                         _market_link(root)
                     data = etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)

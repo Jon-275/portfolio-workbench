@@ -316,7 +316,8 @@ class CandidateContextTest(unittest.TestCase):
         # Task cp5-h1-2 added three formulas and eight helpers of Summary!B58, and took out two (see test_cutover_phase_5).
         # Task cp5-h1-3 added one formula, the label of the primary's benefit on Summary (B145), and no helper.
         # Task cp5-h1-4 added six: the notice of withheld benefits and its parts, its cell of Plan Inputs, and two counts on Report_Data.
-        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10 + 3 - 2 + 1 + 6)
+        # Task cp6-u2 added the result line of Summary, and cp6-u1 two ages and two limits on Plan Inputs.
+        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10 + 3 - 2 + 1 + 6 + 1 + 4)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
                          {'Engine_State': 91, 'Inputs': 73, 'Summary': 5 + 8, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {

@@ -22,6 +22,117 @@ The workbook uses whole ages. Ordinary withdrawals from traditional savings requ
 
 A shortfall records spending or taxes the plan could not pay when due. A plan can show a shortfall while traditional savings are still unavailable. [Read the first-shortfall result](model-guide.md#first-shortfall)
 
+## One year, step by step
+
+This section works through one year of the example plan. You need a calculator and no tax knowledge. The household is fictional: one person in Texas who is 35 in 2026 and retires at 60. The year is **2051**, the first year of retirement. To see it in the workbook, keep the example inputs, choose **Calculate plan** and find 2051 on **Projection**.
+
+All amounts are in dollars of 2051. Most are rounded to a cent here. The plan keeps more digits, so your own answer can differ by a cent.
+
+No other money comes in during 2051. There are no wages, Social Security starts at 67, and interest and dividends stay in the account. Savings pay for everything, so three rules tie this year together:
+
+- **Need** = spending + healthcare + tax.
+- **Withdrawal** = the need, rounded up to a whole dollar that pays it.
+- **Left over** = withdrawal − need. It is saved again.
+
+Do not use these rules as they stand for a year with other income. Wages, benefits and other cash pay bills first, and the withdrawal covers only the rest.
+
+### 1. Add up the bills
+
+| Figure | 2051 | Where it comes from |
+| --- | --- | --- |
+| Price index | 1.8539440983 | Prices rise 2.5% a year. Start with 1 and multiply by 1.025, 25 times. |
+| Spending | $77,865.65 | The retirement spending you enter, $42,000, × the price index |
+| Healthcare | $22,247.33 | The yearly budget before Medicare, $12,000, × the price index |
+| Need before tax | $100,112.9813 | Spending + healthcare, or $54,000 × the price index. Step 5 needs the four decimals. |
+
+### 2. Choose the withdrawal
+
+The example uses withdrawal order **1**, so the brokerage account pays first. It holds enough, and nothing comes from traditional or Roth savings.
+
+| Figure | 2051 | Where it comes from |
+| --- | --- | --- |
+| Brokerage account at the start | $1,249,367.60 | The balance at the end of 2050 |
+| Withdrawal | $100,113 | The need, rounded up to a whole dollar. Steps 3 to 5 check that it also covers the tax. |
+| Stays invested | $1,149,254.60 | Balance at the start − withdrawal |
+
+### 3. Work out the income
+
+The withdrawal is a sale of investments. Part of each dollar sold is money you paid in or income you were already taxed on. This is the **cost basis**, and it is not income again. The rest is a gain.
+
+| Figure | 2051 | Where it comes from |
+| --- | --- | --- |
+| Cost basis at the start | $863,999.03 | The cost basis at the end of 2050 |
+| Cost basis in each dollar sold | 0.69154909 | Cost basis ÷ balance, both at the start |
+| Gain on the sale | $30,879.95 | Withdrawal × (1 − cost basis in each dollar sold) |
+| Interest | $22,123.15 | 1.925% of what stays invested |
+| Qualified dividends | $12,469.41 | 1.085% of what stays invested |
+| Adjusted gross income | $65,472.51 | Gain + interest + qualified dividends |
+
+The two rates are the income yields of the retirement mix on **Asset_Allocation**. Interest and dividends count as income, but the model leaves them in the account. They do not pay the bills.
+
+### 4. Work out the tax
+
+For 2051, the federal amounts the law indexes rise with your inflation input. The workbook's latest published federal amounts are for 2027, so the indexed ones rise for the 24 years to 2051. Other amounts are fixed by law and stay the same.
+
+| Figure | 2051 | Where it comes from |
+| --- | --- | --- |
+| Standard deduction | $30,024.85 | $16,600 for a single person in 2027, multiplied by 1.025, 24 times |
+| Income after the deduction | $35,447.66 | Adjusted gross income − standard deduction |
+| Top of the 0% band | $92,335.46 | $51,050 for a single person in 2027, multiplied by 1.025, 24 times |
+| Federal and state tax | $0.00 | See below |
+
+**Why the tax is zero.** The deduction comes off the interest first and covers all of it. What is left, $35,447.66, is gain and dividends. The plan taxes these at long-term rates, and that rate is 0% up to the top of the 0% band, $92,335.46. Texas has no income tax, and there are no wages for payroll tax.
+
+Two more federal taxes do not apply either. The 3.8% net investment income tax starts above $200,000 of income, a fixed amount. The alternative minimum tax starts above an exemption of $168,211.51 in 2051. The income is below both. **Year_Policy** lists the tax amounts of each year.
+
+### 5. Check that it pays
+
+| Figure | 2051 | Where it comes from |
+| --- | --- | --- |
+| Need | $100,112.9813 | Need before tax + tax |
+| Left over | $0.0187 | Withdrawal − need, saved again in the brokerage account |
+
+One dollar less would not do: $100,112 leaves $0.98 of the bills unpaid. Version 1.7.0 withdrew $100,112.98 in this year, the need itself. The plan now asks for whole dollars and saves the change.
+
+### 6. Close the year
+
+The retirement mix returns 6.1375% a year before the 0.25% fee. After the fee each dollar grows to 1.061375 × 0.9975 = 1.0587215625 dollars. Interest and dividends are part of that return.
+
+| Figure | 2051 | Where it comes from |
+| --- | --- | --- |
+| Brokerage account at the end | $1,216,740.65 | (Stays invested + left over) × 1.0587215625 |
+| Traditional savings at the end | $632,440.64 | $597,362.57 at the start × 1.0587215625 |
+| Roth savings at the end | $345,501.87 | $326,338.75 at the start × 1.0587215625 |
+
+Other years add more lines, such as wages, benefits, required withdrawals and tax.
+
+## How a withdrawal is found
+
+A withdrawal can raise the tax, and a higher tax raises the need. The plan looks for the smallest withdrawal that pays every bill and tax of the year.
+
+**What it can ask for.** Any withdrawal you are required to take comes first, at its exact amount. Above that the plan can ask for:
+
+- a whole dollar, counting the required withdrawal;
+- the exact amount that empties an account, or one of the parts Roth savings are paid out in;
+- the cent just before or just after a point where tax or a credit jumps.
+
+**How it searches.** Tax and credits change their rules at known points, such as the top of a tax band. Between two points, the money left after bills and tax follows a line, or a simple curve, that can be solved directly.
+
+1. The plan first tests the year with only the required withdrawal, or none.
+2. If that does not pay, it goes up from there, from one point to the next, and solves each stretch for the first amount that pays.
+3. It then calculates the whole year for that amount, with every tax and credit the model includes. It does the same for the next smaller amount it can ask for.
+4. It accepts the amount if it pays and the smaller one does not.
+
+In 2051 no tax is due, so each dollar withdrawn pays one dollar of bills. The line reaches the need at $100,112.9813, and the next whole dollar is $100,113.
+
+**If nothing pays.** If the year has a Roth conversion, the plan first tries again without it. If still nothing pays, the year has a shortfall, and the plan uses the amount that leaves the least unpaid. This can happen when only an amount between two whole dollars would pay. The shortfall can then be less than a dollar.
+
+**How sure the answer is.** The search goes up in order and passes no point on its list, so the first amount that pays is the smallest it can ask for, as long as the list is complete. A rule missing from the list is noticed only where the plan calculates the whole year. If such a rule changed the result for just a few dollars below the answer, the plan would not see it and the withdrawal could be wrong. The project's tests compare the search with a second, slower one on a set of recorded plan years.
+
+**What "Needs review" means.** The full calculation did not match the line, or the search could not go on. The plan does not guess. It keeps the years before and shows no results from that year on. A message names the year and the check that failed, and **Funding_Detail** holds the details. If this happens in a market run, the run is not saved and the results you had stay in place.
+
+It does not mean that your money runs out. Do not try other inputs just to make the message go away: the result would be for a different plan. [Report the problem](https://github.com/Jon-275/financial-model/issues/new/choose) with the year and the name of the check, and leave your own figures out. [How the search is built](decisions/engine-architecture.md#the-walk-as-built-p-5)
+
 ## When Roth savings become available
 
 The workbook tracks regular Roth IRA contributions, conversion principal and earnings separately for each owner. Conversion principal generally becomes available in the model after five tax years or at age 60. Earnings require the five-year account period and age 60. The workbook uses age 60 for the age-59½ rule because it projects whole years.
