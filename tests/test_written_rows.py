@@ -693,6 +693,13 @@ Private Sub ExercisePlan()
         rawIn(14, 1) = 0.03
         rawIn(41, 1) = 0.04
         rawIn(44, 1) = 500#
+        ' Both claim at 67 (cp5-h1-1). A blank says nothing of last year's wages, the basis and month of a benefit, or HSA coverage.
+        rawIn(45, 1) = 67#
+        rawIn(147, 1) = 67#
+        rawIn(143, 1) = Empty
+        For r = 148 To 153
+            rawIn(r, 1) = Empty
+        Next r
         rawIn(53, 1) = 95#
         rawIn(54, 1) = 90#
         rawIn(55, 1) = 100#
