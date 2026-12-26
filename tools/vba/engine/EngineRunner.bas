@@ -656,7 +656,7 @@ Private Sub RunProductMarket(ByVal faultStage As Long, ByVal faultCount As Long)
     mOutcome = ENGINE_OUTCOME_DONE
 End Sub
 
-' Set Excel to manual calculation for the write, when this is the only open workbook.
+' Set Excel to manual calculation for the rest of the run, when this is the only open workbook.
 ' Enter manual mode only after the final yield, when no other workbook can be disturbed.
 ' Rule: Excel's calculation setting comes back when the run ends.
 ' Source: doc:docs/macro-runner.md#how-excel-verifies-a-run

@@ -77,8 +77,8 @@ Public Sub ParityCodec_Begin(ByVal folderName As String)
 End Sub
 
 ' Close and delete the scratch file. Safe to call when it is not open.
-' Rule: the scratch file belongs to one run.
-' Source: record:harness-results
+' Rule: only the harness writes files, never the engine.
+' Source: record:vba-port-rules
 Public Sub ParityCodec_End()
     If mScratch = 0 Then Exit Sub
     Close #mScratch
@@ -172,7 +172,7 @@ Public Function ParityCodec_Encode(ByVal x As Double) As String
 End Function
 
 ' A plain whole number from its text. Refuses any text CStr would not print for it.
-' Rule: neither side of the transport parses or prints decimal text.
+' Rule: only whole numbers travel as decimal text; a fraction never does.
 ' Source: record:parity-contract
 Public Function ParityCodec_Whole(ByVal token As String) As Long
     Dim n As Long

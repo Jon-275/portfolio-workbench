@@ -1418,7 +1418,8 @@ Private Sub RefreshReports(ByVal refresh As Boolean)
     RefreshSheet "Funding_Paths", refresh
 End Sub
 
-' Calculate the sheets that a run reads, and the reports when asked.
+' Calculate the whole workbook when it is the only one open; otherwise the sheets that a run reads, and the
+' reports when asked.
 ' The shared session keeps its calculation mode and pending edits in other workbooks.
 ' This order covers the allocation and tax paths back to the validation cells on Inputs.
 ' Rule: a written result must show the expected status, so the sheets are calculated first.

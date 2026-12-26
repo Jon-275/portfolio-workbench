@@ -25,7 +25,7 @@ Public Function EngineViewRead_Area(ByVal areaLabel As String) As Range
     End Select
 End Function
 
-' Calculate the path sheet, after a check that its status is a formula.
+' Calculate the path sheet, or only check that it can calculate and that its status is a formula.
 ' The displayed code and status depend on the committed row, not on the next selector value.
 ' Rule: the status is a formula of the workbook, never a text that the engine writes.
 ' Source: record:run-states-and-invariants
