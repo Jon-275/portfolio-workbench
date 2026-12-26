@@ -310,7 +310,8 @@ class CandidateContextTest(unittest.TestCase):
         # Task cp5-h7-a added 21 formulas (see test_cutover_phase_5) and six helpers; the reports read five of those.
         # Task cp5-c1 added four: the checks of two HSA rows, and the notice of unused HSA money in two places.
         # Task cp5-h5b added five helpers: the past-return check, Inputs!B142, is split into more parts.
-        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4)
+        # Task cp5-h4-4 added eight: the notice of last year's wages and its parts, and the two cells of Plan Inputs that show it.
+        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
                          {'Engine_State': 91, 'Inputs': 72, 'Summary': 5, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {

@@ -1020,7 +1020,6 @@ STAGED: dict[str, str] = {
     'projection.benefit_timing_status_primary': 'cp5-h1-4',
     'projection.benefit_timing_status_spouse': 'cp5-h1-4',
     'projection.senior_deduction': 'cp5-m1',
-    'year_policy.roth_catch_up_wage_threshold': 'cp5-h4-4',
     'year_policy.hsa_self_only_limit': 'cp5-h4-5',
     'year_policy.hsa_family_limit': 'cp5-h4-5',
     'year_policy.hsa_catch_up_limit': 'cp5-h4-5',

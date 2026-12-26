@@ -72,12 +72,14 @@ Private Const START_STATUS_ROW As Long = 525
 Private Const DIVISOR_72_ROW As Long = 535
 ' The yearly limits on saving, in their block on Tax_Tables: how many are in use, the row of each amount of 2027 and the
 ' row of the step its increases are rounded down to (facts.LIMIT_CELLS). They follow each other as in the facts grid.
-Private Const LIMIT_TOTAL As Long = 4
+Private Const LIMIT_TOTAL As Long = 5
 Private Const ADDITIONS_LIMIT As Long = 4
+Private Const ROTH_THRESHOLD As Long = 5
 Public Const LIMITS_BASE_YEAR As Long = 2027
 Private Const DEFERRAL_LIMIT_ROW As Long = 413
 Private Const DEFERRAL_STEP_ROW As Long = 421
 Private Const ADDITIONS_STEP_ROW As Long = 422
+Private Const ROTH_STEP_ROW As Long = 423
 Private Const CATCH_UP_AGE As Long = 50
 Private Const LARGER_CATCH_UP_AGE As Long = 60
 Private Const LARGER_CATCH_UP_END As Long = 64
@@ -86,6 +88,9 @@ Private Const LIMIT_REFUSAL As String = "A contribution limit and its step on Ta
 Private Const SAVING_NONE As Long = 1
 Private Const SAVING_WITHIN As Long = 2
 Private Const SAVING_ABOVE As Long = 3
+Private Const SAVING_ROTH As Long = 4
+' What is added to one of the three above when an estimate of last year's wages decided on it.
+Private Const SAVING_ESTIMATED As Long = 3
 ' The codes of the start age's basis, in the order the report writes them.
 Private Const START_BASIS_LAW As Long = 1
 Private Const START_BASIS_PROVISIONAL As Long = 2
@@ -167,6 +172,8 @@ Private mLimit() As Double
 ' What each person saves in the year whose cells were computed last, and what of the request is above the limit.
 Private mSaved(1 To 2) As Double
 Private mExcess(1 To 2) As Double
+Private mMustBeRoth(1 To 2) As Boolean
+Private mEstimated(1 To 2) As Boolean
 ' What the employer is asked to add for each person in that year but may not.
 Private mUnmade(1 To 2) As Double
 Private mStartAge As Double
@@ -818,6 +825,7 @@ Private Sub ContributionLimits()
     For j = 1 To LIMIT_TOTAL
         stepRow = DEFERRAL_STEP_ROW
         If j = ADDITIONS_LIMIT Then stepRow = ADDITIONS_STEP_ROW
+        If j = ROTH_THRESHOLD Then stepRow = ROTH_STEP_ROW
         size(j) = EnginePlan_Source(stepRow, COLUMN_B)
         If Not size(j) > 0 Then Refuse LIMIT_REFUSAL
     Next j
@@ -854,11 +862,18 @@ Private Function OwnerCatchUp(ByVal k As Long, ByVal age As Double) As Double
 End Function
 
 ' Rule: a person saves the least of pay, request and limit with catch-up. What pay allows of a request above that is the excess.
-' It stays in pay.
+' It stays in pay. The plan saves before tax only, so a catch-up that must be Roth, for wages above the threshold in the year
+' before, is not made.
 ' Source: table:contribution_limits
 ' Python: risk_engine.facts:_owner_saving
 Private Sub OwnerSaving(ByVal owner As Long, ByVal k As Long, ByVal age As Double, ByVal wages As Double, ByVal asked As Double)
-    mSaved(owner) = MaxOf(0, MinOf(MinOf(wages, asked), mLimit(k, 1) + OwnerCatchUp(k, age)))
+    Dim estimate As Boolean
+    Dim catchUpRoom As Double
+    mMustBeRoth(owner) = False
+    If age >= CATCH_UP_AGE Then mMustBeRoth(owner) = (PriorWages(owner, k, estimate) > mLimit(k, ROTH_THRESHOLD))
+    mEstimated(owner) = estimate
+    If Not mMustBeRoth(owner) Then catchUpRoom = OwnerCatchUp(k, age)
+    mSaved(owner) = MaxOf(0, MinOf(MinOf(wages, asked), mLimit(k, 1) + catchUpRoom))
     mExcess(owner) = MinOf(MaxOf(0, wages), asked) - mSaved(owner)
 End Sub
 
@@ -872,6 +887,38 @@ Private Function FirstShare(ByVal joint As Boolean, ByVal total As Double) As Do
     End If
 End Function
 
+' Rule: the wages of the opening year from this employer decide on the catch-up of the first plan year. A blank entry takes the
+' person's part of this year's salary, as an estimate. An entered 0 is 0.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:first_year_prior_wages
+Private Function FirstYearPriorWages(ByVal owner As Long, ByRef estimate As Boolean) As Double
+    Dim wageRow As Long
+    Dim first As Double
+    wageRow = 152
+    If owner = 2 Then wageRow = 153
+    estimate = Not EnginePlan_Has(wageRow)
+    If Not estimate Then
+        FirstYearPriorWages = Entered(wageRow)
+        Exit Function
+    End If
+    first = FirstShare(mHousehold(0) = CODE_HOUSEHOLD_JOINT, Entered(12))
+    FirstYearPriorWages = first
+    If owner = 2 Then FirstYearPriorWages = Entered(12) - first
+End Function
+
+' Rule: from the second plan year on the wages of the year before are the plan's own, shared as in that year.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:_plan_years
+Private Function PriorWages(ByVal owner As Long, ByVal k As Long, ByRef estimate As Boolean) As Double
+    If k = 1 Then
+        PriorWages = FirstYearPriorWages(owner, estimate)
+    ElseIf owner = 1 Then
+        PriorWages = mSavedCells(k - 1, P_PRIMARY_WAGES)
+    Else
+        PriorWages = mSavedCells(k - 1, P_SPOUSE_WAGES)
+    End If
+End Function
+
 ' Rule: each person has a limit of their own. Two earners split the request as they split pay; one earner, and a survivor, has all.
 ' Source: table:contribution_limits
 ' Python: risk_engine.facts:_savings
@@ -881,6 +928,8 @@ Private Sub OwnerSavings(ByVal k As Long, ByVal working As Boolean, ByVal joint 
     Dim first As Double
     Erase mSaved
     Erase mExcess
+    Erase mMustBeRoth
+    Erase mEstimated
     If Not working Then Exit Sub
     asked = Entered(32) * mCpi(k)
     first = FirstShare(joint, asked)
@@ -914,13 +963,17 @@ Private Sub EmployerUnmade(ByVal k As Long, ByVal working As Boolean, ByVal join
 End Sub
 
 ' Rule: a person's saving is above the limit, by more than half a cent, within it, or there is none. Less than that is what the
-' split of a request leaves in the last bits.
+' split of a request leaves in the last bits. The text says when the catch-up must be Roth, and when an estimate decided on it.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:OwnerSaving.status
 Private Function SavingStatus(ByVal owner As Long) As Double
     SavingStatus = SAVING_NONE
     If mSaved(owner) > 0 Then SavingStatus = SAVING_WITHIN
-    If mExcess(owner) * 200 > 1 Then SavingStatus = SAVING_ABOVE
+    If mExcess(owner) * 200 > 1 Then
+        SavingStatus = SAVING_ABOVE
+        If mMustBeRoth(owner) Then SavingStatus = SAVING_ROTH
+    End If
+    If mEstimated(owner) And SavingStatus <> SAVING_NONE Then SavingStatus = SavingStatus + SAVING_ESTIMATED
 End Function
 
 ' Port of facts._year_cells: one plan year's cells, each in its workbook formula's order.

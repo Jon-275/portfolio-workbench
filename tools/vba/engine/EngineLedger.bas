@@ -13,7 +13,7 @@ Public Sub EngineLedger_PolicyRow(ByVal k As Long, ByRef grid() As Double)
     End If
     grid(k, YEAR_POLICY_YEAR) = EngineFacts_Year(k, FACT_YEAR)
     grid(k, YEAR_POLICY_RMD_DIVISOR) = EngineFacts_Year(k, FACT_RMD_DIVISOR)
-    For j = 0 To YEAR_POLICY_ANNUAL_ADDITIONS_LIMIT - YEAR_POLICY_DEFERRAL_LIMIT
+    For j = 0 To YEAR_POLICY_ROTH_CATCH_UP_WAGE_THRESHOLD - YEAR_POLICY_DEFERRAL_LIMIT
         grid(k, YEAR_POLICY_DEFERRAL_LIMIT + j) = EngineFacts_Year(k, FACT_CONTRIBUTION_LIMITS_DEFERRAL + j)
     Next j
     grid(k, YEAR_POLICY_CONTRIBUTION_LIMITS_BASE_YEAR) = LIMITS_BASE_YEAR
@@ -695,7 +695,7 @@ Private Sub DecisionRows(ByVal r As Long, ByVal k As Long, ByRef grid() As Doubl
                 kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER
             End If
         Next j
-        For j = YEAR_POLICY_DEFERRAL_LIMIT To YEAR_POLICY_ANNUAL_ADDITIONS_LIMIT
+        For j = YEAR_POLICY_DEFERRAL_LIMIT To YEAR_POLICY_ROTH_CATCH_UP_WAGE_THRESHOLD
             If EngineKernel_Policy(k, j, value) Then
                 grid(r, POLICY_AT + j) = value
                 kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER

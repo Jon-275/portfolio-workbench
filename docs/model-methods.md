@@ -70,11 +70,19 @@ With two wage earners each person has a limit of their own, by their own age. **
 
 **A second limit covers your saving and the employer match together.** It is $75,000 for each person in 2027, or the person's pay if that is less. A catch-up does not count toward it. If you save $25,500 and enter a match of $60,000, the employer adds $49,500. The other $10,500 is not made: it does not become pay or cash, and **Projection** shows it for each person.
 
-**From 2028 the limits are an estimate.** The plan raises the 2027 limits and each catch-up by your inflation rate, or by the inflation of each market trial. It rounds each increase down to a multiple of $500, or $1,000 for the second limit, as the law does, and never lowers an amount. Actual limits are published each fall for the next year.
+**From 2028 the limits are an estimate.** The plan raises the 2027 limits and each catch-up by your inflation rate, or by the inflation of each market trial. It rounds each increase down to a multiple of $500, or $1,000 for the second limit and $5,000 for the wage threshold below, as the law does, and never lowers an amount. Actual limits are published each fall for the next year.
 
 **Projection** shows what each person asked for above the limit and whether their saving is within it. A person who earns less than the amount asked for saves no more than their pay, and the difference does not count as above the limit.
 
 Missouri taxes each spouse of a joint return on their own income. The plan starts from each person's own pay, less their own 401(k) saving. Health savings account contributions come off the pay of the account's owner.
+
+#### Catch-ups that must be Roth
+
+From age 50 the law lets you save a catch-up before tax only if your wages from this employer were not above a threshold in the year before. Above it, the catch-up must be Roth. The threshold is $155,000 for 2027. Wages of exactly $155,000 are not above it. The plan has no Roth 401(k) saving, so such a catch-up is not made. The money stays in pay, is taxed once, and then pays that year's costs or is saved in the brokerage account.
+
+A person of 55 with wages of $160,000 in 2026 who asks to save $40,000 in 2027 saves $25,500. The other $14,500 stays in pay. **Projection** shows **Catch-up must be Roth**. With wages of $150,000 in 2026 the same person saves $34,000.
+
+Only a person's own wages count, not those of the household. For the first plan year you enter last year's wages. If you leave them blank, the plan uses that person's current salary. It then shows a notice, and the status ends in **(wages estimated)**. Enter 0 if there were no such wages. Every later year uses the plan's own wages of the year before.
 
 ### Medicare income surcharges
 

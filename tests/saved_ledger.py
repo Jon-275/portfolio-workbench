@@ -53,7 +53,7 @@ LAW_FIGURES: Mapping[str, Cell] = MappingProxyType(dict(law_sources.FIGURES))
 DETAILED_ROW = 101
 # v1.7.0 had no limit on what a person saves or an employer adds: one that no request reaches stands for that.
 NO_LIMIT = 1e12
-NO_LIMITS = SavingLimits(NO_LIMIT, 0, 0, NO_LIMIT)
+NO_LIMITS = SavingLimits(NO_LIMIT, 0, 0, NO_LIMIT, NO_LIMIT)
 # With household budgets v1.7.0 let the HSA pay every healthcare cost, which this release says as three shares of 100%.
 V170_HSA_SHARES: Mapping[int, Cell] = MappingProxyType({124: 1, 144: 1, 145: 1})
 

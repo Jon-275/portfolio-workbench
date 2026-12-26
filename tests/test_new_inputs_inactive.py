@@ -310,17 +310,17 @@ class Wired(TestCase):
 
     def test_no_rule_reads_a_staged_input(self) -> None:
         """Only the two readers name a staged input in Python, and only the sheet reader names a row in VBA. The facts name the
-        two rows in use."""
+        four rows in use."""
         python = {path.name: named_by_python(path.read_text(encoding='utf-8'))
                   for path in sorted((TOOLS / 'risk_engine').glob('*.py'))}
         vba = {module.name: named_by_vba(module.path.read_text(encoding='ascii')) for module in ENGINE}
         print(f'scanned {len(python)} Python and {len(vba)} VBA modules')
-        self.assertEqual([staged.row for staged in input_order.STAGED if staged.used], [144, 145])
-        self.assertEqual(python.pop('facts.py'), {144, 145})
+        self.assertEqual([staged.row for staged in input_order.STAGED if staged.used], [144, 145, 152, 153])
+        self.assertEqual(python.pop('facts.py'), {144, 145, 152, 153})
         self.assertEqual({name for name, found in python.items() if found}, {'plan_inputs.py', 'scenario.py'})
         # EnginePlan has the length of its block and the rows of the money cap, and EngineWriter a report column.
         self.assertEqual({name: found for name, found in vba.items() if found}, {
-            'EngineFacts': {'144', '145'}, 'EngineSheetRead': {str(row) for row in STAGED}, 'EnginePlan': {'146', '152', '153'}, 'EngineWriter': {'153'}})
+            'EngineFacts': {'144', '145', '152', '153'}, 'EngineSheetRead': {str(row) for row in STAGED}, 'EnginePlan': {'146', '152', '153'}, 'EngineWriter': {'153'}})
 
     def test_replaced_caches_load_the_same(self) -> None:
         """A saved value of a formula cell is never read: the draft, which has none, loads the same with one in each."""

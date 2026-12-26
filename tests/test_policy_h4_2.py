@@ -59,7 +59,7 @@ class Rule(unittest.TestCase):
         for age, then in ((49, ('25500 / 24500', '34000 / 16000')), (59, ('34000 / 16000', '37250 / 12750')),
                           (63, ('37250 / 12750', '34000 / 16000'))):
             with self.subTest(turns=age + 1):
-                found = h41.plan(h41.earner(age, 200_000, 50_000))
+                found = h41.plan(h41.earner(age, 150_000, 50_000))
                 self.assertEqual(tuple(h41.words(found, year) for year in (2027, 2028)), then)
         # At the larger limit nothing is above it, and a dollar more is.
         self.assertEqual([h41.words(h41.plan(h41.earner(55, 200_000, request))) for request in (34_000, 34_001)], ['34000 / 0', '34000 / 1'])
@@ -183,7 +183,7 @@ class SavedPlan(unittest.TestCase):
 
     def test_a_capped_year_with_a_catch_up_is_read(self) -> None:
         """A saved engine run of someone of 61 in 2027 who asks for more than the larger limit is read, to the end of their work."""
-        found, read = h41.read_back({8: 1966, 10: 65, h41.SALARY: 150_000, h41.REQUEST: 60_000})
+        found, read = h41.read_back({8: 1966, 10: 65, h41.SALARY: 120_000, h41.REQUEST: 60_000})
         self.assertEqual([year.projection[h41.SAVED_COLUMN] for year in read.years], [found.ledger(h41.SAVED, year) for year in c1.years(found)])
         # With prices of 2.5%: 25,500 + 11,750 at 61, 26,000 + 11,750, 26,500 + 12,250, and 27,000 + 9,000 at 64.
         self.assertEqual([year.projection[h41.SAVED_COLUMN] for year in read.years[:5]], [37_250, 37_750, 38_750, 36_000, 0])

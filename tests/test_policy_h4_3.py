@@ -82,8 +82,8 @@ def reference(values: Mapping[int, Any], found: Any, year: int) -> dict[str, flo
     split = [contributions.owner_split(total, Fraction(values[h41.SHARE]), not alone and values[h41.EARNERS] == 2)
              for total in (wages, Fraction(values[h41.REQUEST]) * prices, Fraction(values[MATCH]) * prices)]
     parts = []
-    for age, pay, asked, employer in zip(ages, *split, strict=True):
-        saved, _ = contributions.deferral(LAW, now, age, pay, asked, Fraction(0))
+    for age, (prior, _), pay, asked, employer in zip(ages, h41.prior_wages(values, found.opening, year), *split, strict=True):
+        saved, _ = contributions.deferral(LAW, now, age, pay, asked, prior)
         parts.append(contributions.match(now, pay, saved, employer))
     return {MADE: float(sum(made for made, _ in parts)), **dict(zip(UNMADE, (float(short) for _, short in parts), strict=True)),
             LIMIT: float(now.additions)}

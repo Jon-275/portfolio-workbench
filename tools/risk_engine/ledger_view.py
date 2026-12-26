@@ -79,6 +79,8 @@ FACT_COLUMNS: dict[str, tuple[str, ...]] = {
                    'CI', 'CJ', 'CL', 'CM', 'CN', 'CO', 'DC', 'DD', 'DE'),
     'Healthcare': ('D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'M', 'N', 'O', 'W', 'X', 'AG', 'AH'),
 }
+# The Year_Policy names of ``SavingLimits``, in its order. A limit says so in its name; the wage threshold is no limit.
+_SAVING_LIMITS = tuple(name if name.endswith('_threshold') else f'{name}_limit' for name in SavingLimits._fields)
 _FUNDING_RECORD = ('selected_draw', 'posted_request', 'posted_lower_request', 'legal_kind', 'only_draw_is_m',
                    'edge_cent', 'exhaustion_point', 'passes', 'conversion_pass')
 
@@ -112,7 +114,7 @@ def field_source(name: str) -> str:
         return 'not sourced'
     if sheet == 'Year_Policy':
         if name in ('year_policy.rmd_divisor', 'year_policy.contribution_limits_base_year',
-                    *(f'year_policy.{short}_limit' for short in SavingLimits._fields)):
+                    *(f'year_policy.{name}' for name in _SAVING_LIMITS)):
             return 'facts'
         if name.startswith('year_policy.surcharge_'):
             return 'surcharge'
@@ -502,7 +504,7 @@ def _policy_row(model: Any, position: int, year: int) -> dict[str, Value]:
     for name, figures in (('floor_single', table.single), ('floor_joint', table.joint), ('amount', table.amounts[1:])):
         row.update({f'surcharge_{name}_{place}': float(figure) for place, figure in enumerate(figures, 1)})
     row['surcharge_base_year'] = float(SURCHARGE_BASE_YEAR)
-    row.update({f'{short}_limit': figure for short, figure in model.periods[position].contribution_limits._asdict().items()})
+    row.update(zip(_SAVING_LIMITS, model.periods[position].contribution_limits, strict=True))
     row['contribution_limits_base_year'] = float(LIMITS_BASE_YEAR)
     row.update(policy_view.federal_policy(tax))
     state = policy_view.state_policy(tax)

@@ -383,11 +383,11 @@ class Notice(unittest.TestCase):
         """It stands beside the first share and on the three report pages, and adds nothing to the count of estimates."""
         build = chain.now('formulas')
         self.assertEqual(build['Plan Inputs'][f'H{input_order.ROWS[BEFORE]}'][''], 'Inputs!B158')
-        both = 'TRIM(Inputs!$B$155&" "&Inputs!$B$158)'  # one notice alone has no space beside it
-        self.assertEqual(build['Summary']['B14'][''], both)
+        every = 'TRIM(Inputs!$B$155&" "&Inputs!$B$157&" "&Inputs!$B$158)'  # one notice alone has no space beside it
+        self.assertEqual(build['Summary']['B14'][''], every)
         for sheet, cell in (('Annual Detail', 'B4'), ('Risk Results', 'B5')):
-            self.assertIn(f'IF({both}="",""," "&{both})', build[sheet][cell][''])
-        self.assertIn('SUM(Inputs!C155,Inputs!C158)', build['Plan Inputs']['A3'][''])
+            self.assertIn(f'IF({every}="",""," "&{every})', build[sheet][cell][''])
+        self.assertIn('SUM(Inputs!C155,Inputs!C157,Inputs!C158)', build['Plan Inputs']['A3'][''])
         self.assertNotIn('C158', {**build['Inputs'], **chain.now('literals')['Inputs']})
 
 

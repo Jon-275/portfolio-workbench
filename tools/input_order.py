@@ -99,12 +99,12 @@ STAGED = (
                 'Joint only. Enter 1 to 12, the month you were born. Blank = not given.', '', *_MONTH, joint_only=True),
     StagedInput('primary_prior_sponsor_wages', 152,
                 'Primary opening-year Social Security wages from this employer (W-2 box 3)', '$',
-                'Use the employer that sponsors the 401(k) plan. Enter 0 for no wages. Blank = not given.', '', *_AMOUNT,
-                'money'),
+                'For the catch-up test from age 50. Use the employer that sponsors the 401(k) plan. Enter 0 for no wages. '
+                "Blank uses this year's salary.", '', *_AMOUNT, 'money', used=True),
     StagedInput('spouse_prior_sponsor_wages', 153,
                 'Spouse opening-year Social Security wages from this employer (W-2 box 3)', '$',
-                'Joint only. Use the employer that sponsors the 401(k) plan. Enter 0 for no wages. Blank = not given.', '',
-                *_AMOUNT, 'money', joint_only=True),
+                'Joint only. For the catch-up test from age 50. Use the employer that sponsors the 401(k) plan. Enter 0 for no '
+                "wages. Blank uses this year's salary.", '', *_AMOUNT, 'money', joint_only=True, used=True),
 )
 # Two older rows that move the money of an HSA in both healthcare modes, so each has the same kind of check. The owner of a
 # Single plan has a check of its own.
@@ -116,7 +116,7 @@ HSA_CHECKS = (
                 'Share of long-term care costs your HSA can cover. 0% means the HSA pays none of this care.', 0, *_SHARE,
                 'percent', used=True),
 )
-# Inputs column I holds the check of each of these rows and row 154 their status. Rows 156, 157, 159 and 160 are spare.
+# Inputs column I holds the check of each of these rows and row 154 their status. Rows 155 to 160 are for notices (plan_notices.ROWS).
 STAGED_STATUS_ROW = 154
 # What the status column of Plan Inputs says beside each of them that no rule uses. The task that first uses a row marks it.
 NOT_USED_YET = 'Not used yet'
