@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -279,10 +280,37 @@ def build_from_template(template: Path, destination: Path, *,
     return receipt
 
 
+def build_owner_release(template: Path, destination: Path, pin: Path, approval: Path) -> ExampleReceipt:
+    """Build the release values on the Mac named in a reviewed pin file, and write what the build is.
+
+    The pin file is written and read before the build. It holds the four host key fields of the
+    owner's Mac, so the build is never compared with itself. The approval file holds the stamp, the
+    workbook's digest and each module's digest, which ``mac_qualification.py`` asks for.
+    """
+    from pyopenvba import ExcelFile
+
+    key = json.loads(pin.read_text(encoding='utf-8'))
+    if not isinstance(key, dict):
+        raise ValueError('The pin file must hold the host key of the owner Mac.')
+    if approval.exists():
+        raise FileExistsError(approval)
+    receipt = build_from_template(template, destination, owner_pin=key)
+    with ExcelFile(destination) as book:
+        modules = {name: sha256(text.encode()).hexdigest() for name, text in book.vba_modules().items()}
+    record = dict(stamp=receipt.stamp, sha256=sha256(destination.read_bytes()).hexdigest(), modules=modules)
+    with approval.open('x', encoding='utf-8') as stream:
+        stream.write(json.dumps(record, indent=2, sort_keys=True) + '\n')
+    return receipt
+
+
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description='Build a current base plan with both optional analyses unrun.')
     parser.add_argument('template', type=Path)
     parser.add_argument('destination', type=Path)
+    parser.add_argument('--owner-mac', nargs=2, type=Path, metavar=('PIN', 'APPROVAL'),
+                        help='Build the release: PIN is the reviewed host key of the owner Mac, APPROVAL a new file')
     args = parser.parse_args()
-    print(json.dumps(asdict(build_from_template(args.template, args.destination)), sort_keys=True))
+    built = (build_owner_release(args.template, args.destination, *args.owner_mac) if args.owner_mac
+             else build_from_template(args.template, args.destination))
+    print(json.dumps(asdict(built), sort_keys=True))
