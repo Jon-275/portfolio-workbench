@@ -181,10 +181,11 @@ class _Ops:
 
         At one point the whole percent is the return's own rounding of ``num`` and ``other``
         (``owner_percent``), so a true half-percent tie takes the higher percent. With a trace
-        the piece is chosen just past the position, where no tie remains; a zero denominator
-        reads the schedule at zero.
+        the piece is chosen just past the position, where no tie remains. A return with no income
+        above zero there, exactly or by a rounding, has no taxable income to split. Its share is
+        read at zero, as the return's percent of no income is.
         """
-        if self.tr is not None and den != (0.0, 0.0, 0.0):
+        if self.tr is not None and schedule.above_zero(self.tr, den):
             return schedule.ratio_lookup(self.tr, sch, num, den)
         if self.tr is not None:
             return _const(sch.value_at(0.0))

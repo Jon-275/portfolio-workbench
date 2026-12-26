@@ -373,7 +373,7 @@ class Movement(chain.ChainTests):
     FILLED = frozenset((h5b.TESTED,))
     EDITS: Mapping[str, Mapping[str, tuple[str, ...]]] = {'modules': {
         'EngineQuote': ('(declarations)',), 'EngineSocialSecurity': ('(declarations)', '(order)', 'EngineSocialSecurity_PrimaryShare'),
-        'EngineState': ('PriceMissouri',), 'EngineYear': ('EngineYear_PolicyPlaces',)}}
+        'EngineSchedule': ('(order)', 'AboveZero', 'RatioLookup'), 'EngineState': ('PriceMissouri',), 'EngineYear': ('EngineYear_PolicyPlaces',)}}
     UNUSED = h14.Movement.UNUSED
     ROUNDING = 1e-9
 

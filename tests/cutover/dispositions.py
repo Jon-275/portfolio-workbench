@@ -1858,7 +1858,10 @@ CP5_H1_2 = TaskCount('cp5-h1-2', added=45, gone=1, modules=('test_policy_h1_2', 
 ))
 CP5_H1_3 = TaskCount('cp5-h1-3', added=36, modules=('test_policy_h1_3',))
 CP5_H1_4 = TaskCount('cp5-h1-4', added=45, modules=('test_policy_h1_4',))
-CP5_H1_5 = TaskCount('cp5-h1-5', added=20, modules=('test_policy_h1_5',), tests=('test_social_security.Rule.test_h1_5_split',))
+CP5_H1_5 = TaskCount('cp5-h1-5', added=23, modules=('test_policy_h1_5',), tests=(
+    'test_social_security.Rule.test_h1_5_split',
+    'test_engine_quote_parity.MissouriOffline.test_the_vba_quote_is_pythons_on_the_constructed_missouri_years',
+    'test_risk_state_schedules.LocalValueTests.test_a_missouri_couple_with_no_income_pays_nothing'))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141

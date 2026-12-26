@@ -532,6 +532,11 @@ nothing received. It takes place 53 of the quote's facts, which held the househo
 moves. Every quote of a year reads that place: the base plan, both orders of withdrawal, conversions, the comparison, the market
 trials and the stresses. The primary's part is the share x the taxable benefits and the spouse's is the rest, never a product of
 its own. Each part is exempt from its own person's 62. The replay of a v1.7.0 workbook keeps the halves (`v170_surcharge.HALF_EACH`).
+A search can pass a draw at which a couple has no income above zero: exactly 0, a loss, or a rounding below 0 where a loss cancels a
+draw. The household's Missouri taxable income is then 0, so there is nothing to split and the share is read at 0, as the return's
+percent of no income is (`schedule.above_zero`, `AboveZero`). Before, the rounding below 0 stopped the run as `NeedsReview`. The start of
+taxable income is still a change ahead of that draw, so the search asks again, with the share of the income, before any tax is due.
+The premium credit's ratio keeps its refusal: its denominator is the poverty guideline, which is never near 0.
 The five-path check uses the written ledger. The old path hint remains a refusal control.
 
 | Mode | What the harness must write |
@@ -1459,7 +1464,7 @@ What the lint checks today: `tools/vba_lint.py` finds a procedure whose line dir
 - The lint's list of rules left to review does not name rule 21, although its fields are reviewed. The lint paragraph above says so.
 - Six source blocks have a rule, so only six `table:` ids are cited: `rmd_start_age` and `uniform_lifetime` (task cp5-h7-a), `medicare_surcharge` (task cp5-h5a), `contribution_limits` (task cp5-h4-1), `social_security_claim_factors` (task cp5-h1-3) and `earnings_test_exempt` (task cp5-h1-4). The ids are the seven blocks of `tools/law_sources.py`: `contribution_limits`, `medicare_surcharge`, `social_security_claim_factors`, `earnings_test_exempt`, `senior_deduction`, `rmd_start_age` and `uniform_lifetime`. `test_new_fields_inactive` refuses a header that cites any other.
 - No step register exists until D-2a, so no test checks that a `Python:` line names a step or a function that exists.
-- Older code predates the form: the 40 linted modules hold 968 procedures: 463 have a `Rule:` line, 463 a `Source:` line and 318 a `Python:` line; 232 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, conversion comparisons, K-8a, and the Social Security functions, cp5-h1), and the other 86 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
+- Older code predates the form: the 40 linted modules hold 969 procedures: 464 have a `Rule:` line, 464 a `Source:` line and 319 a `Python:` line; 233 of those name the Python counterpart as `module:qualname` (the walk's procedures, K-5b and K-5c, the quote's allocation and conversion readers, K-5b and K-5d, the year's passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, conversion comparisons, K-8a, and the Social Security functions, cp5-h1), and the other 86 name the Python counterpart in free text, not as `module:qualname`. Plan unit D-2b gives them full headers, and drops the `Python:` line of each one that is not a registered step.
 
 The old runner, `RunMarketRisk.bas`, was never held to this form. It was deleted with the trial model in cutover unit K9-4, and the lint now excludes no module.
 

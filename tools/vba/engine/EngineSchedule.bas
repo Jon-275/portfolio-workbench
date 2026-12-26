@@ -711,14 +711,22 @@ Public Function Lookup(ByVal sch As Long, ByVal x As Long) As Long
     Lookup = LNew(SchPieceValue(sch, index, mV(x)), b * mS(x), b * mQ(x))
 End Function
 
+' Whether a denominator is not below zero at the position and is above it T0 past, where a piece is chosen.
+' Rule: only a ratio with such a denominator is read; a couple with no income above zero has nothing to split.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.schedule:above_zero
+Public Function AboveZero(ByVal den As Long) As Boolean
+    Dim t As Double
+    t = CDbl(mSide) * mT0
+    AboveZero = Not (mV(den) < 0 Or mV(den) + mS(den) * t + (mQ(den) * t) * t <= 0)
+End Function
+
 ' The schedule on the ratio num / den; a crossing is a root of num - knot * den. Python: schedule.ratio_lookup.
 Public Function RatioLookup(ByVal sch As Long, ByVal num As Long, ByVal den As Long) As Long
-    Dim t As Double
     Dim index As Long
     Dim a As Double
     Dim b As Double
-    t = CDbl(mSide) * mT0
-    If mV(den) < 0 Or mV(den) + mS(den) * t + (mQ(den) * t) * t <= 0 Then
+    If Not AboveZero(den) Then
         EngineSchedule_Refuse QS_REVIEW_RATIO_DENOMINATOR
         RatioLookup = LConst(0)
         Exit Function
