@@ -1,0 +1,1 @@
+For maintainers: two tests now check the header of every VBA procedure. `test_vba_declarations` checks the rule and its sources, and lists by name the procedures that still need a full header. `test_engine_step_names` checks each procedure that follows a Python function against the new register `contracts/engine_steps.json`. No result changes.

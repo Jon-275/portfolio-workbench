@@ -52,14 +52,14 @@ Step = dict[str, Any]
 # test selectors and ordering. Re-review changed jobs before updating their pins.
 JOB_PINS = {
     FRESH: '564e322288799ffbd069618e3700edd8b2ee03f24eee784f0da7c84461f3a7db',
-    'release_workbook': 'f550be5e8143ad3cb20bca2cdc3a0abab403bf476d153f9f60ca44db3c546c9e',
+    'release_workbook': 'cf1b657ef73fbdf8421f6f2ea5033a624320a776076e2a5657ad16faa9aece2d',
     'published_workbook_calc': '7f47aada7f14787cd89df3f478209b83e291ef4834bdc0642b7b868f864f0271',
-    'structure_and_reports': 'd2e6537d485893934ded29bdab4335b375e90cffe516295123dfc53d0060edf6',
+    'structure_and_reports': '1e45e7764546d90e26994f60342800894e564e4e8ba7abfdb8a9686546a2f13b',
     ENGINE: '636b255adf4b582307ad28a901bd51a8f8d3cd48f7b31a7e4355bed477f0ca71',
 }
 # Digest of the two reviewed --step plans after removing exactly one identical
 # producer. Bind setup, shell bodies, selected matrix arm, flags and exclusions.
-PAIR_PIN = '58f0cb86d2b3ab088703d5ad395798dd8859c71c7146c2d1c476ec9f0b054f41'
+PAIR_PIN = '5d1889983ffd4676df271e382cd24bfae91089c107af25d5ed697a0c8866fae6'
 CALC_INSTALL = 'bash .github/scripts/install-calc.sh'
 CALC_SCRIPT = '05e5087910bb22b769e132d9277d00240fe08623e35541124443be1768132e90'
 
