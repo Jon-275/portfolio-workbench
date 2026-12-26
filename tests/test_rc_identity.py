@@ -58,18 +58,23 @@ def check_identity(root: Path, approved: Approvals) -> str:
     stamp = dict(schema=1, commit=evidence['build_commit'], tree=evidence['build_tree'], host_key=evidence['host'],
                  status='owner Mac')
     verify_stamp(data, dict(stamp=stamp, sha256=digest))
-    if versions == (OLD, OLD):
-        return f'Release commit S: workbook {digest}, its approval, its stamp and its four records agree.'
-    if manifest['downloads'][Path(WORKBOOK).name] != digest:
+    staged = versions == (OLD, OLD)
+    if not staged and manifest['downloads'][Path(WORKBOOK).name] != digest:
         raise ValueError('The manifest offers another workbook.')
-    state = 'Manifest commit R (nothing deploys)' if versions[1] == OLD else 'Activation commit C'
-    said = f'{state}: workbook {digest}, its approval, its stamp, its four records and the manifest agree.'
+    state = ('Release commit S' if staged else 'Manifest commit R (nothing deploys)' if versions[1] == OLD
+             else 'Activation commit C')
+    said = (f'{state}: workbook {digest}, its approval, its stamp{"" if staged else ", the manifest"} and its four '
+            'records agree.')
     if read_git(root, 'rev-parse', '--is-shallow-repository').strip() != b'false':
         return said + ' This is a shallow checkout: the changes since the build were not checked.'
-    # At C the manifest commit is an earlier one: the last that changed the manifest.
-    released = 'HEAD' if versions[1] == OLD else read_git(root, 'log', '-1', '--format=%H', '--', MANIFEST).decode().strip()
-    check_delta(root, evidence['build_commit'], manifest['source_commit'], set(RELEASE_ARTIFACTS) - {MANIFEST})
-    check_delta(root, manifest['source_commit'], released, {MANIFEST})
+    source = 'HEAD' if staged else manifest['source_commit']
+    check_delta(root, evidence['build_commit'], source, set(RELEASE_ARTIFACTS) - {MANIFEST})
+    if not staged:
+        # At C the manifest commit is an earlier one: the one that wrote this source commit. A later correction of
+        # the manifest, such as a newer revision of the guides, keeps that line and is not taken for it.
+        released = 'HEAD' if versions[1] == OLD else read_git(
+            root, 'log', '-1', '--format=%H', '-S', f'"source_commit": "{source}"', '--', MANIFEST).decode().strip()
+        check_delta(root, source, released, {MANIFEST})
     return said + ' Since the build only the release files changed.'
 
 
@@ -100,7 +105,7 @@ class ReleaseIdentity(unittest.TestCase):
         self.files |= {name: self.json(record) if name.endswith('.json') else self.digest.encode() for name in RECORDS}
         self.files[WORKBOOK] = self.data
         self.source = self.commit(self.files)
-        self.offered = dict(version=NEW, source_commit=self.source, downloads={Path(WORKBOOK).name: self.digest})
+        self.offered = dict(version=NEW, source_commit=self.source, guides_revision=self.source, downloads={Path(WORKBOOK).name: self.digest})
         self.release = self.commit({MANIFEST: self.json(self.offered)})
         self.active = dict(version=NEW, source_commit=self.source)
         self.activated = self.commit({ACTIVATION: self.json(self.active), 'CHANGELOG.md': b'later'})
@@ -125,7 +130,9 @@ class ReleaseIdentity(unittest.TestCase):
         """Before S, S, R and C each pass and say what was checked."""
         with patch.object(self, 'approved', {}):
             self.assertIn('Only a made-up history was checked', self.at(self.build))
-        self.assertIn('Release commit S', self.at(self.source))
+        found = self.at(self.source)
+        self.assertIn('Release commit S', found)
+        self.assertIn('only the release files changed', found)
         found = self.at(self.release)
         self.assertIn('R (nothing deploys)', found)
         self.assertIn('only the release files changed', found)
@@ -169,8 +176,17 @@ class ReleaseIdentity(unittest.TestCase):
         self.refused('offers another workbook', lambda: self.at(
             self.release, {MANIFEST: self.json(self.offered | {'downloads': {Path(WORKBOOK).name: '0' * 64}})}))
 
+    def test_a_guide_corrected_after_the_release_passes(self) -> None:
+        """A newer revision of the guides in the manifest is not taken for the manifest commit of the release."""
+        self.assertIn('Activation commit C', self.at(self.activated, {'docs/guide.md': b'corrected'}))
+        later = self.offered | {'guides_revision': git(self.root, 'rev-parse', 'HEAD')}
+        self.assertIn('only the release files changed',
+                      self.at(git(self.root, 'rev-parse', 'HEAD'), {MANIFEST: self.json(later)}))
+
     def test_only_release_files_change_after_the_build(self) -> None:
-        """A guide changed before or after S, and a manifest that points at R itself, are refused at R and at C."""
+        """A guide changed at S or after it, and a manifest that points at R itself, are refused at S, R and C."""
+        self.refused('Unexpected release change: docs/guide.md',
+                     lambda: self.at(self.source, {'docs/guide.md': b'revised'}))
         self.refused('Unexpected release change: docs/guide.md',
                      lambda: self.at(self.release, {'docs/guide.md': b'revised'}))
         git(self.root, 'checkout', '-q', '--detach', self.source)

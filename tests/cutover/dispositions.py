@@ -1909,13 +1909,16 @@ CP7_MAC = TaskCount('cp7-mac', added=29, modules=('test_native_release_receipts'
     'test_workbook_privacy.EngineReleaseCommitTests.test_an_engine_file_without_an_engine_receipt_is_refused',
     'test_workbook_privacy.EngineReleaseCommitTests.test_an_engine_template_is_refused_even_with_an_engine_receipt',
     'test_workbook_privacy.WorkbookNameTests.test_templates_and_add_ins_are_workbooks_too'))
+CP7_R1 = TaskCount('cp7-r1', added=10, modules=('test_rc_identity',), tests=(
+    'test_site_release_manifest.SiteReleaseManifestTests.test_only_the_activated_version_and_source_deploys',
+    'test_site_release_manifest.SiteReleaseManifestTests.test_the_deployment_job_waits_for_the_activation'))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
                                        CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5,
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, CP6_U3, CP6_U2,
-                                       CP7_MAC)
+                                       CP7_MAC, CP7_R1)
 
 
 def tests_now() -> int:
