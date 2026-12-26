@@ -36,8 +36,8 @@ The workbook a run reads
 - A run reads the published v1.7.0 workbook: the file's hash must equal ``workbook_sha256``, and a file with any other hash
   is refused. Every check must show ``v170``, whatever its status, and the engine's first shortfall age must be the
   recorded one. A run prints the workbook it read, with its hash.
-- A v1.8.0 workbook cannot be replayed here. Its VBA engine writes the yearly amounts as values, and LibreOffice does not
-  run that engine, so a recalculation would leave the amounts of the plan the file was saved with.
+- A v1.8.0 workbook cannot be replayed here. Its VBA engine writes the yearly amounts as values, and a recalculation in
+  LibreOffice does not start the VBA engine, so the amounts would stay those of the plan the file was saved with.
 
 The engine leg (owner ruling of 2026-12-16, reconcile to the first sale)
 

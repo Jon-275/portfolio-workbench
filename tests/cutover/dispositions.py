@@ -1893,7 +1893,7 @@ AUDIT_CLOSE = TaskCount('audit-close', added=17, gone=12, modules=('test_audit_c
     'test_audit_cases.WorkbookIdentity.test_any_other_workbook_is_refused',
     'test_audit_cases.WorkbookIdentity.test_every_check_must_show_v170_even_where_it_is_fixed'), retired=(
     RetiredTests(
-        'They held the mode that replayed a later workbook. LibreOffice cannot refresh the values the VBA engine writes, so the mode is gone. '
+        'They held the mode that replayed a later workbook. A recalculation in LibreOffice does not start the VBA engine, so the mode is gone. '
         'A corrected value is held in the engine and in the reference.',
         ('test_audit_cases.Outcome.test_reproduced_or_moved', 'test_audit_cases.Outcome.test_the_three_counts_must_cover_23_cases',
          'test_audit_cases.WorkbookIdentity.test_any_other_workbook_is_refused',

@@ -212,11 +212,12 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   each of the 190 checks. `fixed`: v1.7.0 was wrong, `correct` has the value with its basis, and a move file names the check.
   `control`: the v1.7.0 value stands. `refused`: this release refuses the plan (a claim age of 45). None is open.
   `tests/test_audit_closure.py` holds every value, and every year of every case to its end and to age 125, to
-  `tests/reference/annual.py`, a price worked out without the engine.
+  `tests/reference/annual.py`, a price worked out without the engine: 25 amounts a year of the 478 registered fields.
+  To age 125, `other/oregon` and `control/smaller` first fall short at 73, beyond their plan end of 70.
   `tests/test_audit_record_figures.py` prices each Oregon figure the record quotes and finds it in
   the record's text. The replay reads the published v1.7.0 workbook, where every check must show its v1.7.0 value, and
-  refuses any other file. A v1.8.0 workbook cannot be replayed in LibreOffice, which does not run the VBA engine that
-  writes the yearly amounts. The engine
+  refuses any other file. A v1.8.0 workbook cannot be replayed this way: a recalculation in LibreOffice does not start the
+  VBA engine, which writes the yearly amounts. The engine
   leg reconciles each case only up to its first brokerage sale with a yield (see
   reconcile-to-first-sale below): `audit_cases.H2_PREFIX` pins each case's sale year and the
   years compared and not compared, and `test_audit_cases` derives the pins from the v1.7.0
