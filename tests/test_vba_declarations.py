@@ -2,13 +2,12 @@
 
 ``WAITING`` names the procedures that do not pass yet. Plan unit D-2b writes their headers. The list can
 only shrink: a listed procedure that passes or is gone fails the test, and so does an unlisted one that
-does not pass. ``FIELD_FIRST_MOST`` is how many headers do not say first what the procedure does. After the
-modules change, one command writes ``WAITING``, both numbers, the counts in the engine record and the new
-steps of the register:
+does not pass. After the modules change, one command writes ``WAITING``, its number, the counts in the engine
+record and the new steps of the register:
 
     PYTHONPATH=tools:tests .venv/bin/python tests/test_vba_declarations.py --write
 
-It only takes names off ``WAITING`` and only lowers the numbers. It prints each new procedure that needs a
+It only takes names off ``WAITING``. It prints each new procedure that needs a
 header and each new step. It never changes or removes a registered step.
 """
 from __future__ import annotations
@@ -39,7 +38,6 @@ RECORD = ROOT / 'docs' / 'decisions' / 'engine-architecture.md'
 LISTS = Path(__file__)
 COUNTS = re.compile(r'^- Counts: .*$', re.MULTILINE)
 WAITING_MOST = 44
-FIELD_FIRST_MOST = 0
 # Each module, then its procedures.
 WAITING = """
 EngineRunner: Announce AsBlock CalculateMarket CalculatePlan CancelCalculate CheckCancelled Claim ComputeFixture
@@ -88,12 +86,6 @@ def tree_sources() -> dict[str, str]:
     return vba_modules.sources((*vba_modules.ENGINE, *vba_modules.HARNESS))
 
 
-def field_first(sources: dict[str, str]) -> list[str]:
-    """Name the procedures whose header starts with a field, so no line says what they do."""
-    return [f'{module}.{name}' for module, source in sources.items() for name, header in procedure_headers(source)
-            if header and header[0].partition(':')[0] in HEADER_FIELDS]
-
-
 def counts(steps: dict[str, str]) -> str:
     """Return the line of the engine record that counts the headers."""
     sources = tree_sources()
@@ -107,12 +99,11 @@ def counts(steps: dict[str, str]) -> str:
             f'line, {have["Source"]} a `Source:` line and {have["Python"]} a `Python:` line. {len(steps)} are registered '
             f'steps. {len(findings)} wait for plan unit D-2b: {bare} lack a `Rule:` or `Source:` line, and '
             f'{len(findings) - bare} have both but break another part of the rule, such as a `Python:` line in free text '
-            f'or one that names no function that exists. {len(field_first(sources))} headers start with a field, so no line says what the '
-            'procedure does: that number can only fall.')
+            'or one that names no function that exists.')
 
 
 def write() -> None:
-    """Register the new steps, then write the shorter ``WAITING``, the lower numbers and the counts from the tree."""
+    """Register the new steps, then write the shorter ``WAITING``, its number and the counts from the tree."""
     record = RECORD.read_text(encoding='utf-8')
     if len(COUNTS.findall(record)) != 1:
         raise ValueError(f'The record needs one "- Counts:" line, found {len(COUNTS.findall(record))}.')
@@ -134,14 +125,12 @@ def write() -> None:
     block = ''.join(fill(f'{module}: ' + ' '.join(name.partition('.')[2] for name in sorted(names)
                                                   if name.startswith(f'{module}.')), 118, subsequent_indent='    ') + '\n'
                     for module in sources if any(name.startswith(f'{module}.') for name in names))
-    first = min(FIELD_FIRST_MOST, len(field_first(sources)))
     text = LISTS.read_text(encoding='ascii')
-    for pattern, value in ((r'(?<=^WAITING = """\n).*?(?=^""")', block), (r'(?<=^WAITING_MOST = )\d+$', str(len(names))),
-                           (r'(?<=^FIELD_FIRST_MOST = )\d+$', str(first))):
+    for pattern, value in ((r'(?<=^WAITING = """\n).*?(?=^""")', block), (r'(?<=^WAITING_MOST = )\d+$', str(len(names)))):
         text = re.sub(pattern, value, text, count=1, flags=re.MULTILINE | re.DOTALL)
     LISTS.write_text(text, encoding='ascii')
     RECORD.write_text(COUNTS.sub(lambda match: counts(steps), record), encoding='utf-8')
-    print(f'{len(names)} wait, {first} headers start with a field, {len(steps)} steps')
+    print(f'{len(names)} wait, {len(steps)} steps')
 
 
 GOOD = """' Adds two amounts.
@@ -195,6 +184,12 @@ class HeaderFindingTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIn('Sample', self.findings(text))
 
+    def test_a_header_that_starts_with_a_field_is_found(self) -> None:
+        for text in (GOOD.replace("' Adds two amounts.\n", ''), GOOD.replace(' Adds two amounts.', ''),
+                     GOOD.replace("' Adds two amounts.\n", '').replace('Public', "' Adds two amounts.\nPublic")):
+            with self.subTest(text=text):
+                self.assertEqual(self.findings(text), {'Sample.Total': ['Its first line does not say what it does.']})
+
     def test_a_registered_step_with_no_procedure_is_found(self) -> None:
         found = self.findings(GOOD, {'Sample.Gone': 'risk_engine.facts:plan_facts'})
         self.assertEqual(list(found), ['Sample.Gone'])
@@ -229,12 +224,12 @@ class WriteTests(unittest.TestCase):
                   + GOOD.replace('Total', 'Ported').replace('Public', "' Python: risk_engine.facts:plan_facts\nPublic"))
         with TemporaryDirectory() as folder:
             files = {name: Path(folder) / name for name in ('lists', 'register', 'record')}
-            texts = ('WAITING_MOST = 2\nFIELD_FIRST_MOST = 0\nWAITING = """\nSample: Done Old\n"""\n', '{}\n', record)
+            texts = ('WAITING_MOST = 2\nWAITING = """\nSample: Done Old\n"""\n', '{}\n', record)
             for path, text in zip(files.values(), texts, strict=True):
                 path.write_text(text, encoding='utf-8')
             printed = StringIO()
             with (patch.multiple(sys.modules[__name__], LISTS=files['lists'], RECORD=files['record'],
-                                 REGISTER=files['register'], WAITING='Sample: Done Old', FIELD_FIRST_MOST=0,
+                                 REGISTER=files['register'], WAITING='Sample: Done Old',
                                  tree_sources=lambda: {'Sample': source}, source_resolver=lambda: lambda item: True),
                   patch('test_engine_step_names.REGISTER', files['register']), redirect_stdout(printed)):
                 try:
@@ -245,7 +240,7 @@ class WriteTests(unittest.TestCase):
 
     def test_the_command_only_takes_names_off_the_list(self) -> None:
         files, printed = self.run_write('- Counts: none.\n')
-        self.assertEqual(files['lists'], 'WAITING_MOST = 1\nFIELD_FIRST_MOST = 0\nWAITING = """\nSample: Old\n"""\n')
+        self.assertEqual(files['lists'], 'WAITING_MOST = 1\nWAITING = """\nSample: Old\n"""\n')
         self.assertIn('needs a header: Sample.Fresh\n', printed)
         self.assertEqual(json.loads(files['register']), {'Sample.Ported': 'risk_engine.facts:plan_facts'})
         self.assertIn('new step: Sample.Ported = risk_engine.facts:plan_facts\n', printed)
@@ -269,10 +264,6 @@ class RepositoryHeaderTests(unittest.TestCase):
                          'these need a full header')
         self.assertEqual(sorted(listed - set(findings)), [], 'these pass or are gone: take them out of WAITING')
         self.assertEqual(len(listed), WAITING_MOST, 'WAITING can only shrink, and its number with it')
-
-    def test_fewer_headers_start_with_a_field(self) -> None:
-        self.assertEqual(len(field_first(tree_sources())), FIELD_FIRST_MOST,
-                         'each header starts with what the procedure does; lower the number when one is mended')
 
     def test_the_record_counts_the_headers(self) -> None:
         self.assertEqual(COUNTS.findall(RECORD.read_text(encoding='utf-8')), [counts(registered_steps())])
