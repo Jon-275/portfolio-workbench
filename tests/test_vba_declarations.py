@@ -38,20 +38,10 @@ RECORD = ROOT / 'docs' / 'decisions' / 'engine-architecture.md'
 # The file that holds the lists and numbers below.
 LISTS = Path(__file__)
 COUNTS = re.compile(r'^- Counts: .*$', re.MULTILINE)
-WAITING_MOST = 97
-FIELD_FIRST_MOST = 9
+WAITING_MOST = 44
+FIELD_FIRST_MOST = 0
 # Each module, then its procedures.
 WAITING = """
-EngineSheetRead: AddExpense ApplySingleDefaults BlockTitle CatalogPolicy CheckEntries CheckEntryPrecision
-    CheckInputErrors CheckMarketTargets ClaimAgePlace EngineSheetRead_Alone EngineSheetRead_Area
-    EngineSheetRead_BaseInputs EngineSheetRead_CheckMarket EngineSheetRead_DirectArea EngineSheetRead_IsFixture
-    EngineSheetRead_LiveContext EngineSheetRead_Load EngineSheetRead_MarketArea EngineSheetRead_MarketStamp
-    EngineSheetRead_Matches EngineSheetRead_Owns EngineSheetRead_PrepareBase EngineSheetRead_PrepareMarket
-    EngineSheetRead_Refresh EngineSheetRead_RefreshMarket EngineSheetRead_RequireChunks EngineSheetRead_StateEnabled
-    EngineSheetRead_Status EngineSheetRead_Text EngineSheetRead_ValidateContext ExpenseBlank ExpenseLink ExpenseSource
-    FormulaEntry LoadBlock LoadCell MarketIdentity MarketRows PlanBlank PlanEntry PolicyRatio ProjectionConstants
-    ReadBaseArea ReadBaseAreas ReadLiterals ReadMarketValues RefreshReports RefreshSheet Refuse RequireMarker
-    ReturnRefusal StartAgePlace ValidateExpenseLinks
 EngineRunner: Announce AsBlock CalculateMarket CalculatePlan CancelCalculate CheckCancelled Claim ComputeFixture
     ComputeMarket ComputeView EngineRunner_CompareCheckpoint EngineRunner_ComparisonRows EngineRunner_LastOutcome
     EngineRunner_LastPhases EngineRunner_MarketYields EngineRunner_YieldSeconds EngineTest_Run HoldCalculation Refuse

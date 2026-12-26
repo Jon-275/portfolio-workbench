@@ -21,7 +21,10 @@ def render(entries: tuple[tuple[str, str], ...]) -> str:
         if sheet not in ('Plan Inputs', 'Asset_Allocation', 'Tax_Tables') or not re.fullmatch('[A-Z][1-9][0-9]*', address):
             raise ValueError(f'Unexpected entry location {sheet}!{address}')
         grouped.setdefault(sheet, []).append(address)
-    lines = [START, 'Private Sub CheckEntryPrecision()', '    Dim held As Variant', '    Dim expressions As Variant']
+    lines = [START, "' Check the digits of every cell where a person enters a value.",
+             "' Rule: every entry the plan reads is checked at each calculation, and no calculated amount is.",
+             "' Source: record:precision-at-calculate",
+             'Private Sub CheckEntryPrecision()', '    Dim held As Variant', '    Dim expressions As Variant']
     for sheet, addresses in grouped.items():
         last = max(a[0] for a in addresses) + str(max(int(a[1:]) for a in addresses))
         lines.append(f'    held = ThisWorkbook.Worksheets("{sheet}").Range("A1:{last}").Value2')

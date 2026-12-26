@@ -12,11 +12,15 @@ Option Explicit
 Private Const NOT_A_LAST_YEAR As String = " needs a whole year that is not before the first birth year of its row."
 
 ' Stop with the engine's error number and a plain reason.
+' Rule: a read that is refused stops the run before anything is written.
+' Source: record:run-states-and-invariants
 Private Sub Refuse(ByVal reason As String)
     Err.Raise ENGINE_ERROR, "EngineSheetRead", reason
 End Sub
 
 ' The one continuous area a workbook name refers to. A missing name is refused.
+' Rule: each input block is one named range, read once.
+' Source: record:the-engine-skeleton
 Public Function EngineSheetRead_Area(ByVal areaLabel As String) As Range
     Dim found As Range
     On Error GoTo Missing
@@ -33,6 +37,8 @@ Refused:
 End Function
 
 ' The text one named cell holds. A blank, a number or a calculation error is refused.
+' Rule: a cell read as a kind it does not hold is an error.
+' Source: record:the-engine-skeleton
 Public Function EngineSheetRead_Text(ByVal areaLabel As String) As String
     Dim held As Variant
     held = EngineSheetRead_Area(areaLabel).Value2
@@ -43,6 +49,8 @@ Public Function EngineSheetRead_Text(ByVal areaLabel As String) As String
 End Function
 
 ' The context is one cell in a fixture or a row of nonempty text chunks in a product.
+' Rule: the engine reads the context that the workbook's formula built, and builds none itself.
+' Source: record:the-context-marks-each-kind-of-cell
 Public Function EngineSheetRead_LiveContext() As Variant
     Dim area As Range
     Dim held As Variant
@@ -54,6 +62,8 @@ Public Function EngineSheetRead_LiveContext() As Variant
 End Function
 
 ' Require the declared number of adjacent cells, on this workbook's own state sheet.
+' Rule: both context rows are on this Engine_State, begin in column B and have the declared count.
+' Source: record:written-rows-close-the-display-boundary
 Public Sub EngineSheetRead_ValidateContext(ByVal area As Range, ByVal r As Long)
     Dim width As Variant
     Dim expected As String
@@ -66,6 +76,8 @@ Public Sub EngineSheetRead_ValidateContext(ByVal area As Range, ByVal r As Long)
 End Sub
 
 ' Every live chunk must be complete before any result is written.
+' Rule: a missing, nontext, empty or overlong chunk is refused before writing.
+' Source: record:written-rows-close-the-display-boundary
 Public Sub EngineSheetRead_RequireChunks(ByVal held As Variant)
     Dim c As Long
     Dim chunk As String
@@ -89,6 +101,8 @@ Public Sub EngineSheetRead_RequireChunks(ByVal held As Variant)
 End Sub
 
 ' Blank prior cells can be restored. A change of type, position or boundary is a change of context.
+' Rule: the chunks are compared in binary mode, each at its own place.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineSheetRead_Matches(ByVal held As Variant, ByVal expected As Variant) As Boolean
     Dim c As Long
     If IsArray(held) <> IsArray(expected) Then Exit Function
@@ -112,6 +126,8 @@ Public Function EngineSheetRead_Matches(ByVal held As Variant, ByVal expected As
 End Function
 
 ' The status the workbook's formula shows for the base result or the market batch.
+' Rule: the workbook's own status formula says whether a result is current.
+' Source: record:run-states-and-invariants
 Public Function EngineSheetRead_Status(ByVal runKind As Long) As String
     Dim area As Range
     Select Case runKind
@@ -130,6 +146,8 @@ Public Function EngineSheetRead_Status(ByVal runKind As Long) As String
 End Function
 
 ' The label of one input block. Its range is named Engine_In_<label>.
+' Rule: the blocks have one name and one order in every module.
+' Source: record:written-rows-close-the-display-boundary
 Private Function BlockTitle(ByVal blockIndex As Long) As String
     Select Case blockIndex
         Case ENGINE_BLOCK_PLAN
@@ -146,6 +164,8 @@ Private Function BlockTitle(ByVal blockIndex As Long) As String
 End Function
 
 ' Copy one cell into the typed store as the type the cell holds.
+' Rule: the type that Range.Value2 returns gives the kind; a calculation error is refused.
+' Source: record:the-context-marks-each-kind-of-cell
 Private Sub LoadCell(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long, ByVal held As Variant)
     If IsError(held) Then Refuse "An input cell holds a calculation error."
     Select Case VarType(held)
@@ -163,6 +183,8 @@ Private Sub LoadCell(ByVal blockIndex As Long, ByVal r As Long, ByVal c As Long,
 End Sub
 
 ' Read one block with one Range.Value2 and copy it into the typed store.
+' Rule: a block is read with one Range.Value2.
+' Source: record:vba-port-rules
 Private Sub LoadBlock(ByVal blockLabel As String)
     Dim held As Variant
     Dim blockIndex As Long
@@ -188,6 +210,8 @@ End Sub
 
 ' Load every input block into the typed store and return the live context they belong to.
 ' The workbook's version cell must equal this engine's version.
+' Rule: the context is read with the inputs, so the result can be stored with the context it came from.
+' Source: record:the-context-marks-each-kind-of-cell
 Public Function EngineSheetRead_Load() As Variant
     Dim blockIndex As Long
     If StrComp(EngineSheetRead_Text("Engine_Version"), ENGINE_VERSION, vbBinaryCompare) <> 0 Then
@@ -201,12 +225,16 @@ Public Function EngineSheetRead_Load() As Variant
 End Function
 
 ' Only a missing entry and an empty string count as blank. Zero is an entered value.
+' Rule: a missing expense is told apart from an entered 0.
+' Source: record:written-rows-close-the-display-boundary
 Private Function ExpenseBlank(ByVal entry As Variant) As Boolean
     ExpenseBlank = IsEmpty(entry)
     If VarType(entry) = vbString Then ExpenseBlank = (Len(entry) = 0)
 End Function
 
 ' Keep the years sorted while adding each amount exactly once in entry order.
+' Rule: rows 75 to 82 add up in entry order within a year, and the years are kept in rising order.
+' Source: record:written-rows-close-the-display-boundary
 Private Sub AddExpense(ByRef yearsIn() As Double, ByRef totals() As Double, ByRef used As Long, _
                        ByVal calendarYear As Double, ByVal amount As Double)
     Dim i As Long
@@ -229,6 +257,7 @@ Private Sub AddExpense(ByRef yearsIn() As Double, ByRef totals() As Double, ByRe
     used = used + 1
 End Sub
 
+' Read the one-time expenses and store one total for each year.
 ' Rule: reject invalid expenses before adding any rows to the typed store.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.scenario:_one_offs
@@ -275,6 +304,9 @@ End Sub
 ' End of expense array reader.
 
 ' Generated by engine_context.reader_mapping. Keep the membership exact.
+' Whether the reader takes one row of the Plan block.
+' Rule: only the generated Plan rows are read, and no other row can change a result.
+' Source: record:written-rows-close-the-display-boundary
 Private Function PlanEntry(ByVal r As Long) As Boolean
     Select Case r
         Case 4, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 25, 26, 27, 28
@@ -297,6 +329,8 @@ Private Function PlanEntry(ByVal r As Long) As Boolean
 End Function
 
 ' The rows a person may leave blank (input_order.OPTIONAL_BLANKS).
+' Rule: these rows may be blank, and a blank there is never read as 0.
+' Source: record:inputs-that-v180-adds
 Private Function PlanBlank(ByVal r As Long) As Boolean
     Select Case r
         Case 67, 122, 123, 138, 139, 140, 141, 143, 148, 149, 150, 151, 152, 153
@@ -305,6 +339,8 @@ Private Function PlanBlank(ByVal r As Long) As Boolean
 End Function
 
 ' Keep unused spouse values out of the calculation.
+' Rule: a Single plan has fixed values in the spouse rows and does not use what is typed there.
+' Source: record:inputs-that-v180-adds
 Private Sub ApplySingleDefaults(ByRef held As Variant)
     held(9, 1) = 0#
     held(11, 1) = 1#
@@ -336,6 +372,8 @@ Private Sub ApplySingleDefaults(ByRef held As Variant)
 End Sub
 
 ' Check each link before using its resolved year or amount.
+' Rule: each generated link to Plan Inputs is checked against the built workbook.
+' Source: record:written-rows-close-the-display-boundary
 Private Function ExpenseLink(ByVal r As Long, ByVal c As Long) As String
     Select Case 2 * r + c
         Case 3
@@ -374,16 +412,22 @@ Private Function ExpenseLink(ByVal r As Long, ByVal c As Long) As String
 End Function
 
 ' The cell where a person enters the start age of required withdrawals for the selected scenario.
+' Rule: the refusal names the cell on Plan Inputs that the person can change.
+' Source: record:inputs-that-v180-adds
 Private Function StartAgePlace(ByVal scenario As Double) As String
     StartAgePlace = "Plan Inputs!" & Mid$("DEF", CLng(scenario), 1) & "92"
 End Function
 
 ' The cell where a person enters the Social Security claim age for the selected scenario.
+' Rule: the refusal names the cell on Plan Inputs that the person can change.
+' Source: record:inputs-that-v180-adds
 Private Function ClaimAgePlace(ByVal scenario As Double) As String
     ClaimAgePlace = "Plan Inputs!" & Mid$("DEF", CLng(scenario), 1) & "22"
 End Function
 
 ' What is wrong with a past return, by scenario, return and the number ReturnGap gives.
+' Rule: a past return that is needed and missing is never estimated; the text says what to enter.
+' Source: doc:docs/model-methods.md#medicare-income-surcharges
 Private Function ReturnRefusal(ByVal scenario As Double, ByVal position As Long, ByVal gap As Long) As String
     Dim reason As String
     Select Case 4 * position + gap
@@ -408,11 +452,15 @@ Private Function ReturnRefusal(ByVal scenario As Double, ByVal position As Long,
 End Function
 
 ' Locate the editable source independently of the resolved input block.
+' Rule: the expenses are read where the person types them, and a formula there is refused.
+' Source: record:written-rows-close-the-display-boundary
 Private Function ExpenseSource() As Range
     Set ExpenseSource = ThisWorkbook.Worksheets("Plan Inputs").Range("B132:C139")
 End Function
 
 ' All six ranges must refer to this workbook's own input cells.
+' Rule: the six blocks are read in the registry's order.
+' Source: record:written-rows-close-the-display-boundary
 Private Sub ReadBaseAreas(ByRef jurisdiction As String)
     ReadBaseArea "Plan", "Inputs", "$B$1:$B$153", jurisdiction
     ReadBaseArea "Law", "Tax_Tables", "$A$1:$H$265", jurisdiction
@@ -435,6 +483,7 @@ Private Sub LoadSources(ByRef held As Variant)
     LoadFigures b, held, "B507 B508 B509 B510 B511 B512 C521 D521 B522 C522 D522 B523 C523 D523 B524 D524 B525 B535"
 End Sub
 
+' How many people need a past return for one of the first two plan years.
 ' Rule: the number of people with Medicare in plan year 1 or 2, whose surcharge tests a past return. With yearly healthcare
 ' budgets that is everyone alive of 65 or more in a retired year.
 ' Source: record:the-year-opening-in-vba
@@ -456,6 +505,7 @@ Private Function ReturnUsed(ByRef held As Variant, ByVal position As Long, ByVal
     If secondStart < 126# And held(9, 1) + position >= secondStart Then ReturnUsed = ReturnUsed + 1
 End Function
 
+' The number of what is missing or wrong in a past return, or 0.
 ' Rule: a past return in use has a filing status, a joint one for two people, an income of 0 or more and its own year. The
 ' result is the first that is missing or wrong: 1 status, 2 joint, 3 income, 4 year, and 0 for none.
 ' Source: table:medicare_surcharge
@@ -480,6 +530,7 @@ Private Function ReturnGap(ByRef held As Variant, ByVal position As Long, ByVal 
     ReturnGap = 0
 End Function
 
+' Refuse a rate or an income reference that the reports cannot divide by.
 ' Rule: the opening always needs the FI target. The selected retirement years alone use the reference ratio.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.plan_inputs:_entered
@@ -491,6 +542,7 @@ Private Sub CheckReportDivisors(ByVal rate As Double, ByVal referenceAmount As D
     End If
 End Sub
 
+' Refuse an entered start age that is out of range.
 ' Rule: an entered start age of required withdrawals is a whole number from 72 to 120.
 ' Source: table:rmd_start_age
 ' Python: risk_engine.scenario:check_start_age
@@ -502,6 +554,7 @@ Private Sub CheckStartAge(ByVal entry As Variant, ByVal place As String)
     If Not valid Then Refuse place & ": enter a whole age from 72 to 120, or leave it blank for the age the law sets."
 End Sub
 
+' Refuse an entered claim age that is out of range.
 ' Rule: a Social Security claim age is a whole number from 62 to 70.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.scenario:check_claim_age
@@ -516,6 +569,7 @@ Private Sub CheckClaimAge(ByVal entry As Variant, ByVal place As String)
     End If
 End Sub
 
+' Check the plan's entries and put them into the typed store.
 ' Rule: keep the survivor's share as entered. Default only an unentered medical rate.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.plan_inputs:_entered
@@ -597,6 +651,8 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
 End Sub
 
 ' Match the numeric literals of the tax tables. Do not import a formula's cached number.
+' Rule: a number in Tax_Tables is law only when it is typed there, not when a formula gives it.
+' Source: record:written-rows-close-the-display-boundary
 Private Sub ReadLiterals(ByRef held As Variant, ByRef expressions As Variant)
     Dim b As Long
     Dim r As Long
@@ -619,11 +675,15 @@ NextLawCell:
 End Sub
 
 ' Range.Formula can represent numeric constants as strings too.
+' Rule: an entry must be a value, so a formula in its place is refused.
+' Source: record:written-rows-close-the-display-boundary
 Private Function FormulaEntry(ByVal content As Variant) As Boolean
     If VarType(content) = vbString Then FormulaEntry = (InStr(1, content, "=") = 1)
 End Function
 
 ' Entry cells are literals. The protected mirrors must match their source even on a blank row.
+' Rule: each generated link must be intact, and its editable source must hold no formula.
+' Source: record:written-rows-close-the-display-boundary
 Private Sub ValidateExpenseLinks(ByRef held As Variant, ByRef expressions As Variant, _
                                  ByRef literalValues As Variant, ByRef literalExpressions As Variant)
     Dim r As Long
@@ -647,6 +707,7 @@ Private Sub ValidateExpenseLinks(ByRef held As Variant, ByRef expressions As Var
     Next c
 End Sub
 
+' Refuse an asset table that the plan cannot use.
 ' Rule: labels, selected profiles and the base correlation tolerances agree with the input reader.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.scenario:_allocation
@@ -729,6 +790,7 @@ Private Sub LoadFigures(ByVal b As Long, ByRef held As Variant, ByVal places As 
     Next i
 End Sub
 
+' Refuse a law figure that is not a number above 0.
 ' Rule: a life-expectancy divisor, a contribution limit and the step of one are numbers above 0.
 ' Source: table:uniform_lifetime, table:contribution_limits
 ' Python: risk_engine.facts:_positive
@@ -818,6 +880,8 @@ Private Sub CheckSenior(ByRef held As Variant)
 End Sub
 
 ' Gather one area only after checking its workbook, sheet and full address.
+' Rule: a block that changed its sheet, address or shape is refused.
+' Source: record:written-rows-close-the-display-boundary
 Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String, _
                          ByVal expected As String, ByRef jurisdiction As String)
     Dim area As Range
@@ -886,6 +950,8 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
 End Sub
 
 ' Return the selected jurisdiction only after a complete load of all six typed blocks.
+' Rule: a failed read drops the old plan and the blocks read so far, and gives no new plan.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineSheetRead_BaseInputs() As String
     Dim jurisdiction As String
     Dim reason As String
@@ -907,6 +973,8 @@ Discard:
 End Function
 
 ' Reject formula replacements and type changes, even when the displayed value is unchanged.
+' Rule: every marker of the state catalog is a typed value that equals the one compiled in.
+' Source: record:written-rows-close-the-display-boundary
 Private Sub RequireMarker(ByVal addressText As String, ByVal expected As Variant)
     Dim area As Range
     Dim held As Variant
@@ -921,11 +989,16 @@ Private Sub RequireMarker(ByVal addressText As String, ByVal expected As Variant
 End Sub
 
 ' Compute the decimal from exact integer arguments in both supported hosts.
+' Rule: a constant that is not exact is built once from variables, never written as a decimal.
+' Source: record:vba-port-rules
 Private Function PolicyRatio(ByVal top As Double, ByVal bottom As Double) As Double
     PolicyRatio = top / bottom
 End Function
 
 ' Generated by tests/base_policy_source.py.
+' Check the state catalog and return the code of the household's policy.
+' Rule: a run accepts only the six-state catalog, with every marker and version unchanged.
+' Source: record:written-rows-close-the-display-boundary
 Private Function CatalogPolicy(ByVal jurisdiction As String) As Long
     Dim version As String
     Dim code As Long
@@ -960,6 +1033,8 @@ Private Function CatalogPolicy(ByVal jurisdiction As String) As Long
 End Function
 
 ' Every emitted value is checked against the test transport.
+' Rule: all 90 policy values are set before the facts are built.
+' Source: record:written-rows-close-the-display-boundary
 Private Sub ProjectionConstants(ByRef law() As Double, ByRef settings() As Double)
     Dim k As Long
     law(1) = PolicyRatio(517#, 500#)  ' ca_threshold_growth
@@ -1067,6 +1142,8 @@ End Sub
 ' End of generated product setup.
 
 ' Check the exact binary value read from each literal, never the precision of a derived range.
+' Rule: each entry must come back unchanged through 15 digits, or it is refused with its address.
+' Source: record:precision-at-calculate
 Private Sub CheckEntries(ByRef held As Variant, ByRef expressions As Variant, ByVal sheetLabel As String, ByVal places As String)
     Dim addresses() As String
     Dim i As Long
@@ -1091,6 +1168,8 @@ Private Sub CheckEntries(ByRef held As Variant, ByRef expressions As Variant, By
 End Sub
 
 ' Formula diagnostics preserve block and input addresses even when Value2 returns a number for an error.
+' Rule: an entry above the cap, or a calculation error, is refused with its address.
+' Source: record:inputs-that-v180-adds, record:owner-decisions
 Private Sub CheckInputErrors()
     Dim issues As Variant
     Dim r As Long
@@ -1108,6 +1187,9 @@ Private Sub CheckInputErrors()
 End Sub
 
 ' Generated by tests/entry_precision.py.
+' Check the digits of every cell where a person enters a value.
+' Rule: every entry the plan reads is checked at each calculation, and no calculated amount is.
+' Source: record:precision-at-calculate
 Private Sub CheckEntryPrecision()
     Dim held As Variant
     Dim expressions As Variant
@@ -1171,6 +1253,8 @@ End Sub
 ' End of generated entry precision mask.
 
 ' Price one freshly loaded workbook. A failure retires all data from the preceding run.
+' Rule: a failure at any stage retires the old projection.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineSheetRead_PrepareBase() As Long
     Dim law(1 To 90) As Double
     Dim settings(1 To 8) As Double
@@ -1236,6 +1320,8 @@ End Function
 
 ' The small runner fixture has its own entry sheet and a scalar live context at B2.
 ' Never switch a damaged product to the fixture run on a missing name or a scalar alone.
+' Rule: only the test fixture has its live context at Engine_State!B2 and its plan on Engine_Inputs.
+' Source: record:product-base-transaction
 Public Function EngineSheetRead_IsFixture() As Boolean
     Dim area As Range
     Set area = EngineSheetRead_Area("Engine_LiveContext")
@@ -1250,6 +1336,8 @@ Public Function EngineSheetRead_IsFixture() As Boolean
 End Function
 
 ' Calc may wrap the same sheet twice. Use the exact workbook path and worksheet name.
+' Rule: a range belongs to a workbook by its full path, and to a sheet by its index.
+' Source: record:product-base-transaction
 Public Function EngineSheetRead_Owns(ByVal area As Range, ByVal sheetLabel As String) As Boolean
     Dim sourcePath As String
     sourcePath = ThisWorkbook.FullName
@@ -1260,6 +1348,8 @@ End Function
 
 ' A calculation of the whole application is safe only when it contains this one workbook.
 ' Recheck after any yield. Never infer ownership from the active sheet.
+' Rule: a run is meant for this workbook alone, with the others closed.
+' Source: doc:docs/getting-started.md#optional-market-risk
 Public Function EngineSheetRead_Alone() As Boolean
     Dim memberBook As Workbook
     Dim seenBooks As Long
@@ -1271,6 +1361,8 @@ Public Function EngineSheetRead_Alone() As Boolean
 End Function
 
 ' Fail closed on a missing or disabled sheet. Do not select it or change the calculation flag.
+' Rule: a written result must show the expected status, so the sheets are calculated first.
+' Source: record:product-base-transaction
 Private Sub RefreshSheet(ByVal sheetLabel As String, Optional ByVal refresh As Boolean = True)
     With ThisWorkbook.Worksheets(sheetLabel)
         If Not .EnableCalculation Then Refuse "Calculation is disabled on " & sheetLabel & "."
@@ -1279,6 +1371,8 @@ Private Sub RefreshSheet(ByVal sheetLabel As String, Optional ByVal refresh As B
 End Sub
 
 ' Resolve indicators before their consumers. The plan and conversion summaries read detail back.
+' Rule: the named destinations are checked again after calculation.
+' Source: record:product-base-transaction
 Private Sub RefreshReports(ByVal refresh As Boolean)
     EngineViewRead_Refresh False
     RefreshSheet "Projection", refresh
@@ -1309,6 +1403,8 @@ End Sub
 
 ' The shared session keeps its calculation mode and pending edits in other workbooks.
 ' This order covers the allocation and tax paths back to the validation cells on Inputs.
+' Rule: a written result must show the expected status, so the sheets are calculated first.
+' Source: record:product-base-transaction
 Public Sub EngineSheetRead_Refresh(ByVal product As Boolean, ByVal reports As Boolean)
     If EngineSheetRead_Alone() Then
         If product Then
@@ -1337,6 +1433,9 @@ Public Sub EngineSheetRead_Refresh(ByVal product As Boolean, ByVal reports As Bo
 End Sub
 
 ' Generated by engine_market_layout.reader_mapping. The Writer alone owns the stored key.
+' The range of one market output or control, bound to its exact place.
+' Rule: each output must stand in the place the workbook gives it, before any cell is written.
+' Source: record:product-base-transaction
 Public Function EngineSheetRead_MarketArea(ByVal areaLabel As String) As Range
     Select Case areaLabel
         Case "Engine_Out_MarketTrials"
@@ -1363,6 +1462,8 @@ Public Function EngineSheetRead_MarketArea(ByVal areaLabel As String) As Range
 End Function
 
 ' Reject a missing or moved output area before the first path.
+' Rule: an output that is missing or moved is refused before any cell is written.
+' Source: record:product-base-transaction
 Private Sub CheckMarketTargets()
     Dim area As Range
     Set area = EngineSheetRead_MarketArea("Engine_Out_MarketTrials")
@@ -1374,11 +1475,15 @@ Private Sub CheckMarketTargets()
 End Sub
 
 ' Row numbers in typed Market block order.
+' Rule: the settings go into the typed store in the order of the Market block.
+' Source: record:the-engine-skeleton
 Private Function MarketRows() As Variant
     MarketRows = Array(5, 6, 7, 8, 9, 29, 30, 31, 32, 33, 34, 35, 36, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26)
 End Function
 
 ' A name must identify this rectangle directly even when an alias currently resolves to it.
+' Rule: a name must be a direct reference, because a formula can move it during the write.
+' Source: record:host-and-recovery-invariants, record:product-base-transaction
 Public Function EngineSheetRead_DirectArea(ByVal areaLabel As String, ByVal sheetLabel As String, _
                                           ByVal expected As String) As Range
     Dim area As Range
@@ -1394,11 +1499,15 @@ Public Function EngineSheetRead_DirectArea(ByVal areaLabel As String, ByVal shee
 End Function
 
 ' A market read needs current status and rank formulas even before the first write.
+' Rule: a batch can be current only while the plan is current, so both are calculated first.
+' Source: record:run-states-and-invariants
 Public Sub EngineSheetRead_RefreshMarket()
     EngineSheetRead_Refresh True, True
 End Sub
 
 ' Read the exact live assumption text. AL3 checks both dated returns through the longest stress.
+' Rule: a batch belongs to one plan that is current, with the same context.
+' Source: record:run-states-and-invariants
 Private Function MarketIdentity(ByRef failedCheck As Boolean) As String
     Dim area As Range
     Dim keyText As String
@@ -1457,6 +1566,8 @@ Private Function MarketIdentity(ByRef failedCheck As Boolean) As String
 End Function
 
 ' Read the literal settings once in typed block order. The inflation switch is stored as zero or one.
+' Rule: a formula or a text in an entry cell is refused.
+' Source: record:inputs-that-v180-adds
 Private Sub ReadMarketValues(ByRef valuesIn() As Double)
     Dim area As Range
     Dim held As Variant
@@ -1494,6 +1605,8 @@ Private Sub ReadMarketValues(ByRef valuesIn() As Double)
 End Sub
 
 ' Prepare the six validated plan blocks first. The seventh contains real market inputs only.
+' Rule: a failure at any stage retires the old plan and its projection.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineSheetRead_PrepareMarket(ByRef baseKey As Variant, ByRef marketKey As String, _
         ByRef pairs As Long, ByRef seed As Double, ByRef marketValues() As Double) As Long
     Dim years As Long
@@ -1541,6 +1654,8 @@ Discard:
 End Function
 
 ' Revalidate the frozen keys and every literal without invalidating an in-memory batch.
+' Rule: the assumptions must still match before the saved results are replaced.
+' Source: doc:docs/macro-runner.md#how-excel-verifies-a-run
 Public Sub EngineSheetRead_CheckMarket(ByRef baseKey As Variant, ByVal marketKey As String, _
         ByVal pairs As Long, ByVal seed As Double, ByRef marketValues() As Double)
     Dim failedCheck As Boolean
@@ -1562,12 +1677,16 @@ Public Sub EngineSheetRead_CheckMarket(ByRef baseKey As Variant, ByVal marketKey
 End Sub
 
 ' Use one serial number for all records and the completion header, in this workbook's date system.
+' Rule: the outcomes of a batch are staged under one run identity, and this is its time.
+' Source: doc:docs/development/model-contracts.md#market-paths-execution-and-publication
 Public Function EngineSheetRead_MarketStamp() As Double
     EngineSheetRead_MarketStamp = CDbl(Now)
     If ThisWorkbook.Date1904 Then EngineSheetRead_MarketStamp = EngineSheetRead_MarketStamp - 1462
 End Function
 
 ' Some hosts make a worksheet's flag mirror the application mode. Never change the flag directly.
+' Rule: the status is a formula, so a sheet that does not calculate cannot say what is current.
+' Source: record:run-states-and-invariants
 Public Function EngineSheetRead_StateEnabled() As Boolean
     EngineSheetRead_StateEnabled = ThisWorkbook.Worksheets("Engine_State").EnableCalculation
 End Function
