@@ -534,7 +534,7 @@ class RepositorySourceTests(unittest.TestCase):
     def test_the_guide_and_the_record_give_the_lint_figures_it_prints(self) -> None:
         words = {4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 10: 'ten', 14: 'fourteen', 15: 'fifteen', 16: 'sixteen', 17: 'seventeen',
                  18: 'eighteen', 19: 'nineteen', 20: 'twenty', 21: 'twenty-one', 22: 'twenty-two', 23: 'twenty-three', 24: 'twenty-four', 25: 'twenty-five', 26: 'twenty-six', 27: 'twenty-seven',
-                 28: 'twenty-eight', 29: 'twenty-nine', 30: 'thirty', 31: 'thirty-one'}
+                 28: 'twenty-eight', 29: 'twenty-nine', 30: 'thirty', 31: 'thirty-one', 32: 'thirty-two'}
         engine = [(listed, listed.path.read_text(encoding='ascii')) for listed in vba_modules.ENGINE]
         harness = [(listed, listed.path.read_text(encoding='ascii')) for listed in vba_modules.HARNESS]
         engine_sites = sum(len(review_sites(listed, source)) for listed, source in engine)
@@ -583,7 +583,7 @@ class RepositorySourceTests(unittest.TestCase):
         self.assertGreater(qualified, 0)
         self.assertIn(f'{qualified} of those name the Python counterpart as `module:qualname` (the walk\'s '
                       f'procedures, K-5b and K-5c, the quote\'s allocation and conversion readers, K-5b and K-5d, the '
-                      f'year\'s passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, and conversion comparisons, K-8a), and the other '
+                      f'year\'s passes and settlement, K-5d, year opening and selection, K-5e, continuous posting, K-5f, the generator and paths, K-7a, conversion comparisons, K-8a, and the Social Security functions, cp5-h1), and the other '
                       f'{tagged["Python"] - qualified} name the Python counterpart in free text, not as `module:qualname`.', record)
         self.assertNotIn('21', REVIEW_RULES)
         self.assertIn(f'It lists {len(REVIEW_RULES)} rules left to review in whole or in part: '

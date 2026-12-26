@@ -702,7 +702,11 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h4_2.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h4_3.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h4_4.py'",
-         "release_workbook: python -m unittest discover -s tests -p 'test_policy_h4_5.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_policy_h4_5.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_policy_h1_1.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_policy_h1_2.py'",
+         # Milestone L06: the Social Security functions, from the unit whose plans call them on.
+         "release_workbook: python -m unittest discover -s tests -p 'test_social_security.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 # Unit K9-4 closed the ordered build. Unit K9-5 closed the last, the draft built for the ordered inputs check:
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.
@@ -1842,11 +1846,21 @@ CP5_H4_2 = TaskCount('cp5-h4-2', added=22, modules=('test_policy_h4_2',))
 CP5_H4_3 = TaskCount('cp5-h4-3', added=26, modules=('test_policy_h4_3',))
 CP5_H4_4 = TaskCount('cp5-h4-4', added=34, modules=('test_policy_h4_4',))
 CP5_H4_5 = TaskCount('cp5-h4-5', added=41, modules=('test_policy_h4_5',))
+CP5_H1_1 = TaskCount('cp5-h1-1', added=25, modules=('test_policy_h1_1',), tests=(
+    'test_audit_cases.Schema.test_a_refused_claim_age_has_its_words_and_no_twin',))
+CP5_H1_2 = TaskCount('cp5-h1-2', added=45, gone=1, modules=('test_policy_h1_2', 'test_social_security'), retired=(
+    RetiredTests(
+        'It held that no rule uses the claim age of a spouse yet. The spouse has a benefit from that age on now, and an amount of 0 '
+        'still moves nothing.',
+        ('test_policy_h1_2.Rule.test_own_claim_year_and_index', 'test_policy_h1_2.Rule.test_single_ignores_spouse'),
+        ('test_policy_h1_1.Rule.test_no_rule_uses_the_spouse_age_yet',)),
+))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
-                                       CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5)
+                                       CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5,
+                                       CP5_H1_1, CP5_H1_2)
 
 
 def tests_now() -> int:

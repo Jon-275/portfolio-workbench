@@ -17,11 +17,13 @@ was still read from a calculated cell could not match the record.
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, TypeVar
+from unittest.mock import patch
 
 from openpyxl import load_workbook
 
@@ -32,6 +34,8 @@ import v170_surcharge
 from filing_profile import PROFILE_ROW
 from irmaa_history import HISTORY, projected_return_status
 from payroll_policy import PayrollReturnQuote
+import risk_engine.facts
+import risk_engine.scenario
 from risk_engine.annual import Period, State
 from risk_engine.facts import SavingLimits
 from risk_engine.native_annual import NativeAnnualModel
@@ -59,7 +63,7 @@ V170_HSA_SHARES: Mapping[int, Cell] = MappingProxyType({124: 1, 144: 1, 145: 1})
 
 
 Entries = Mapping[str, Mapping[str, Any]]
-_LOADED: dict[str, tuple[PlanInputs, str]] = {}
+_LOADED: dict[str, tuple[PlanInputs, str, Entries]] = {}
 
 
 @cache
@@ -96,8 +100,42 @@ def confirmed_zero(overrides: Entries) -> dict[str, dict[str, Any]]:
     return {**{sheet: dict(cells) for sheet, cells in overrides.items()}, input_order.SHEET: entered}
 
 
-def _read(record: Record) -> tuple[PlanInputs, str]:
-    """Load a recorded household once in a test run: its inputs, and what the reader says of its own entries, if it refuses them."""
+def earliest_claim(overrides: Entries) -> dict[str, dict[str, Any]]:
+    """Return a plan's entries with a Social Security claim at 62, the earliest age there is.
+
+    v1.7.0 took any claim age. This release refuses one below 62 (task cp5-h1-1), and no lawful age gives the figures of
+    an earlier one. So the figures of this twin are its own, and the household's recorded ones are compared with
+    ``as_recorded`` inputs under ``any_claim_age``.
+    """
+    entered = dict(overrides.get(input_order.SHEET, {}))
+    column = 'DEF'[int(entered.get('B4', _tracked_entry('B4'))) - 1]
+    entered[input_order.V1_ENTRIES[f'{column}{input_order.CLAIM_AGE_ROW}']] = input_order.YOUNGEST_CLAIM
+    return {**{sheet: dict(cells) for sheet, cells in overrides.items()}, input_order.SHEET: entered}
+
+
+@contextmanager
+def any_claim_age() -> Iterator[None]:
+    """Let the reader and the engine take any claim age for the length of a block, as v1.7.0 did.
+
+    Only a comparison with its figures needs it.
+    """
+    with patch.object(risk_engine.facts, 'claim_age_allowed', lambda age: True), \
+            patch.object(risk_engine.scenario, 'claim_age_allowed', lambda age: True):
+        yield
+
+
+def _twin(entered: Entries, refused: str) -> Entries:
+    """Return the entries of a refused household's twin, by what the reader says is wrong; another refusal has none."""
+    if any(f' {entry.name} on ' in refused for entry in HISTORY):
+        return confirmed_zero(entered)
+    if 'Social Security claim age' in refused:
+        return earliest_claim(entered)
+    raise ScenarioError(refused)
+
+
+def _read(record: Record) -> tuple[PlanInputs, str, Entries]:
+    """Load a recorded household once in a test run: its inputs, what the reader says of its own entries, if it refuses them,
+    and what to enter for it."""
     name = record['household']
     if name not in _LOADED:
         overrides, refused = record['entered']['overrides'], ''
@@ -105,32 +143,50 @@ def _read(record: Record) -> tuple[PlanInputs, str]:
             found = load_plan_inputs(baseline.WORKBOOK, overrides=overrides)
         except ScenarioError as error:
             refused = str(error)
-            if not any(f' {entry.name} on ' in refused for entry in HISTORY):
-                raise
-            found = load_plan_inputs(baseline.WORKBOOK, overrides=confirmed_zero(overrides))
-        _LOADED[name] = replace(found, sources=LAW_FIGURES), refused
+            overrides = _twin(overrides, refused)
+            found = load_plan_inputs(baseline.WORKBOOK, overrides=overrides)
+        _LOADED[name] = replace(found, sources=LAW_FIGURES), refused, overrides
     return _LOADED[name]
 
 
 def entries(record: Record) -> Entries:
-    """Return what to enter for a recorded household in this release: its own entries, with ``confirmed_zero`` where it needs them."""
-    found: Entries = record['entered']['overrides']
-    return confirmed_zero(found) if refusal(record) else found
+    """Return what to enter for a recorded household in this release: its own entries, or those of its twin if it is refused."""
+    return _read(record)[2]
 
 
 def plan_inputs(record: Record) -> PlanInputs:
     """Load a recorded household's entered inputs from the tracked workbook, never recalculated, with ``LAW_FIGURES``.
 
-    A household this release refuses for want of a past return is read as its twin, with ``confirmed_zero`` entered, so
-    every figure recorded for it is still compared. ``refusal`` says which households those are. Each household is read
+    A household this release refuses is read as its twin. One that lacks a past return has ``confirmed_zero`` entered, so
+    every figure recorded for it is still compared. One with a claim age below 62 has ``earliest_claim``, and its recorded
+    figures are compared through ``recorded_inputs``. ``refusal`` says which households are refused. Each household is read
     from the file once in a test run; the inputs cannot be changed.
     """
     return _read(record)[0]
 
 
 def refusal(record: Record) -> str:
-    """Return what the reader says of a household it refuses for want of a past return, or nothing for one it accepts."""
+    """Return what the reader says of a household it refuses, or nothing for one it accepts."""
     return _read(record)[1]
+
+
+def recorded_inputs(record: Record) -> PlanInputs:
+    """Return ``plan_inputs`` with the claim age the household was recorded with."""
+    return with_recorded_claim(plan_inputs(record), record)
+
+
+def with_recorded_claim(found: PlanInputs, record: Record) -> PlanInputs:
+    """Return a plan with the claim age its household was recorded with. The engine takes one below 62 only in ``any_claim_age``."""
+    row = input_order.CLAIM_AGE_ROW
+    recorded = baseline.uncell(record['scenario']['inputs'][str(row)])
+    return found if found.values[row] == recorded else replace(found, values=MappingProxyType({**found.values, row: recorded}))
+
+
+def twin_rows(record: Record) -> dict[int, Cell]:
+    """Return what the twin of a refused household enters instead, by ``Inputs`` row; none for another one."""
+    row = input_order.CLAIM_AGE_ROW
+    claim = plan_inputs(record).values[row]
+    return confirmed_rows(record) | ({} if recorded_inputs(record).values[row] == claim else {row: claim})
 
 
 def forget_inputs() -> None:
@@ -142,13 +198,25 @@ def scenario(record: Record) -> Scenario:
     """Return the scenario the v1.7.0 loader produced, holding the saved cells the engine read, with ``LAW_FIGURES``.
 
     The rows such a workbook does not have are what this release reads for it (``carried_rows``): each HSA share is 0%. A
-    household refused for want of a past return has the ``confirmed_zero`` of its twin.
+    household refused for want of a past return has the ``confirmed_zero`` of its twin. v1.7.0 held the survivor's benefit in
+    dollars, and this release holds its share of the household's one benefit.
     """
     stored = record['scenario']
     one_offs = {int(year): baseline.unnumber(amount) for year, amount in stored['one_offs'].items()}
     held = baseline.scenario_from(record)
-    inputs = MappingProxyType({**held.inputs, **carried_rows(), **confirmed_rows(record)})
+    share = input_order.SURVIVOR_SHARE_ROW
+    inputs = MappingProxyType({**held.inputs, share: survivor_share(held.inputs), **carried_rows(), **confirmed_rows(record)})
     return replace(held, inputs=inputs, one_offs=MappingProxyType(one_offs), sources=LAW_FIGURES, **stored['conventions'])
+
+
+def survivor_share(inputs: Mapping[int, Cell]) -> float:
+    """Return the survivor's share of a stored household, which gives its stored dollars back to the last bit."""
+    dollars, benefit = inputs[input_order.SURVIVOR_SHARE_ROW], inputs[input_order.BENEFIT_ROW]
+    assert isinstance(dollars, int | float) and isinstance(benefit, int | float)
+    share = dollars / benefit if dollars else 0.0
+    if share * benefit != dollars:
+        raise ValueError(f'No share of {benefit!r} is {dollars!r}.')
+    return share
 
 
 def as_v170(values: Mapping[int, Cell]) -> Mapping[int, Cell]:
@@ -309,10 +377,15 @@ def model(record: Record) -> SavedModel:
 
 
 def entered_rows(record: Record) -> dict[int, Cell]:
-    """Return the ``Inputs`` rows the v1.7.0 loader read as entered values."""
+    """Return the ``Inputs`` rows the v1.7.0 loader read as entered values, with the survivor's share for the dollars it made of it.
+
+    A household with no benefit has 0 dollars at every share, so its share is the one it is entered with now.
+    """
     stored = record['scenario']
     calculated = set(stored['calculated_input_rows'])
-    return {int(row): baseline.uncell(value) for row, value in stored['inputs'].items() if int(row) not in calculated}
+    found = {int(row): baseline.uncell(value) for row, value in stored['inputs'].items() if int(row) not in calculated}
+    row = input_order.SURVIVOR_SHARE_ROW
+    return found | {row: survivor_share(found) if found[input_order.BENEFIT_ROW] else plan_inputs(record).values[row]}
 
 
 def carried_rows() -> dict[int, Cell]:
@@ -324,8 +397,10 @@ def confirmed_rows(record: Record) -> dict[int, Cell]:
     """Return the past returns that ``confirmed_zero`` enters for a refused household, by ``Inputs`` row; none for another one."""
     if str(HISTORY[0].status) not in record['scenario']['inputs']:
         return {}  # A workbook from before the dated returns is not entered again.
-    values = plan_inputs(record).values
-    return {row: values[row] for entry in HISTORY for row in (entry.magi, entry.status, entry.year)} if refusal(record) else {}
+    values, refused = plan_inputs(record).values, refusal(record)
+    if not any(f' {entry.name} on ' in refused for entry in HISTORY):
+        return {}
+    return {row: values[row] for entry in HISTORY for row in (entry.magi, entry.status, entry.year)}
 
 
 def law_literals(record: Record) -> dict[str, Cell]:

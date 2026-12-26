@@ -1005,15 +1005,10 @@ CODE_BASES: dict[str, int] = {
 }
 # The staged fields, blank in every row, each with the task that will write it.
 STAGED: dict[str, str] = {
-    'projection.benefit_index_primary': 'cp5-h1-2',
-    'projection.benefit_index_spouse': 'cp5-h1-2',
-    'projection.benefit_gross_primary': 'cp5-h1-2',
-    'projection.benefit_gross_spouse': 'cp5-h1-2',
     'projection.benefit_withheld_primary': 'cp5-h1-4',
     'projection.benefit_withheld_spouse': 'cp5-h1-4',
     'projection.benefit_received_primary': 'cp5-h1-4',
     'projection.benefit_received_spouse': 'cp5-h1-4',
-    'projection.benefit_gross_total': 'cp5-h1-2',
     'projection.benefit_withheld_total': 'cp5-h1-4',
     'projection.benefit_timing_status_primary': 'cp5-h1-4',
     'projection.benefit_timing_status_spouse': 'cp5-h1-4',

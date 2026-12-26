@@ -250,9 +250,12 @@ class Record(TestCase):
                 self.assertEqual(entry['recalculate'], entry['id'] != 'age/base')
 
     def test_the_refused_cases_are_those_this_release_refuses(self) -> None:
-        """The reader refuses exactly the marked cases, in the words recorded, and accepts each with its confirmed returns."""
+        """The reader refuses exactly the marked cases, in the words recorded, and accepts each with its confirmed returns.
+
+        The case with a claim age of 45 has no such twin, so it is refused as it is replayed.
+        """
         marked = {entry['id'] for entry in RECORD['cases'] if 'refused' in entry}
-        self.assertEqual(marked, {'cohort/cohort73', 'cohort/default75', 'control/smaller', 'edge/oregon', 'edge/senior',
+        self.assertEqual(marked, {'claim/claim45', 'cohort/cohort73', 'cohort/default75', 'control/smaller', 'edge/oregon', 'edge/senior',
                                   'other/oregon'})
         for entry in RECORD['cases']:
             with self.subTest(entry['id']):
@@ -262,6 +265,9 @@ class Record(TestCase):
                 if entry['id'] in marked:
                     with self.assertRaisesRegex(ScenarioError, re.escape(entry['refused']['says'])):
                         load_plan_inputs(audit.WORKBOOK, overrides=own)
+                if entry.get('refused', {}).get('unit') == audit.CLAIM_AGES:
+                    self.assertEqual(own, twin)
+                    continue
                 self.assertGreater(load_plan_inputs(audit.WORKBOOK, overrides=twin).values[53], 0)
 
     def test_every_finding_has_a_case_and_a_check(self) -> None:
@@ -389,6 +395,13 @@ class Schema(TestCase):
                 case = next(entry for entry in record['cases'] if entry['id'] == 'edge/oregon')
                 case['refused'].update(change)
                 self.assertTrue(any(name in text for text in audit.problems(record, audit.listed_fixes())), name)
+
+    def test_a_refused_claim_age_has_its_words_and_no_twin(self) -> None:
+        for change in ({'confirmed': {'D122': 0}}, {'says': ''}, {'note': 'x'}):
+            with self.subTest(change):
+                record = deepcopy(RECORD)
+                next(entry for entry in record['cases'] if entry['id'] == 'claim/claim45')['refused'].update(change)
+                self.assertTrue(any('a refused claim age needs' in text for text in audit.problems(record, audit.listed_fixes())))
 
     def test_check_rules(self) -> None:
         self.broken('must differ from v1.7.0', correct=30750.01, correct_basis='derived')

@@ -27,7 +27,7 @@ MOVED = {'statuses': 33, 'values shown in one rule only': 130, 'values moved': 1
          'displayed cent flips': 12447, 'displayed dollar flips': 3151, 'largest move in cents': 73402, 'rows': 2502}
 SOURCES = {
     CONVERSION: '1a7fba80d5d40cde82974b68920314481acfe101b8d48fdb2a56def073022e2e',
-    'tests/precision_moves.py': '4ea28940a87e08483ac40052532292c81a8e0c6d02c74bd6181ccdb66bc83327',
+    'tests/precision_moves.py': 'e01f9edd89b287eb679f6e9b6b10150a23ea1362691b64fc26693f7ba94ed27c',
     'tests/test_risk_precision_moves.py': 'a5c68094736d7e060576e605ed7efc1ee5d9363795e47d739f64210f9b6b561d',
 }
 REVIEW = {
@@ -44,8 +44,8 @@ REVIEW = {
 # Task cp5-h7-a added one file of seven entries, cp5-h7-a.json, and two lines of the README beside it, and edited the
 # three files of SOURCES. Task cp5-c1 added one of eight entries, cp5-c1.json, renamed it in the README and edited
 # precision_moves.py. Task cp5-h5a did the same with one of five entries, cp5-h5a.json. Task cp5-h4-1 added
-# cp5-h4-1.json and named it in the README, and cp5-h4-5 did the same with cp5-h4-5.json. The E5 review (REVIEW) is of the 20 files before them: verify_review accepts it
-# on that tree only.
+# cp5-h4-1.json and named it in the README, and cp5-h4-5 did the same with cp5-h4-5.json. Task cp5-h1-1 edited
+# precision_moves.py. The E5 review (REVIEW) is of the 20 files before them: verify_review accepts it on that tree only.
 LEAVES = 1_443_502
 RAW = '7ccc1ddaa115cd1e076e9aa687414f12baf043cd3c37b09dec72cf7f5e7e80b5'
 TYPED = '1487c831b9e6ec637a02958590920a8d1ef5801ffe072ab71e350de2ade82910'

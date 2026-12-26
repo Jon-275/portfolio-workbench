@@ -10,7 +10,8 @@ between 501 and 800 characters is touched.
 - L1. No cell formula, defined name, conditional format or validation is over 800 characters.
 - L2. The split is a substitution: putting each helper's text back where it is read gives the text of
   before, character for character.
-  Task cp5-h7-a added an eighteenth, the notice of the start age of required withdrawals on ``Inputs``.
+  Task cp5-h7-a added an eighteenth, the notice of the start age of required withdrawals on ``Inputs``, and task
+  cp5-h1-2 a nineteenth, the line of ``Summary`` that says when Social Security starts for each person.
 - L3. The texts of before are frozen: ``FROZEN`` holds the length and SHA-256 of each of the 17 as the build
   of unit K9-5 held them, and the texts put back are held to those.
 - L4. An argument moves only where a reference to a cell that holds its value reads as the value
@@ -99,9 +100,10 @@ LIMIT = engine_context.MAX_FORMULA
 # the start of required withdrawals. Inputs!B155, the notice of that start age, is an eighteenth, added by cp5-h7-a.
 # Task cp5-c1 took the HSA's owner in a Joint plan and its share of care out of Inputs!B125: each has a check of its own.
 # Since cp5-h5b the three past-return checks (Inputs!B142, Engine_State!AL5 and AL6) also ask with yearly budgets, and name
-# the row a person sees.
+# the row a person sees. Since cp5-h1-1 Inputs!B71 asks for a Social Security claim age from 62 to 70 by its row, and since
+# cp5-h1-2 for the survivor's share of Social Security. Summary!B58 is a nineteenth, added by cp5-h1-2: it names both people.
 FROZEN = {
-    ('Inputs', 'B71'): (5865, '76ed0aba3b19e641e7a47e75d96cea7afc93a827f6deddbb4b6758a7d18feb2f'),
+    ('Inputs', 'B71'): (6146, '96a5fb23d5dc93311eaa76f9d2f374b956678599e41ad51a2b25b244822ac457'),
     ('Inputs', 'B84'): (1744, '94aff8c35553aea0f78b70c150b25b8e8d3a689d82fbe844f0e3ba41e53d3f7a'),
     ('Inputs', 'B99'): (1105, '80f26831fd56b15d41ff55f8b7419fba471ac08d839d929d1fbad4a3ee00ff26'),
     ('Inputs', 'B125'): (980, '81cdfba7726c4288f07f5a51cee997a3ba57955ad1629b36d888dcb08e849cf4'),
@@ -110,6 +112,7 @@ FROZEN = {
     ('Inputs', 'B155'): (1263, '183d76d3e593093c4c47ba28a5c745f0a6597897c3fc57ed782afaa04a2f6be3'),
     ('Summary', 'B9'): (923, '12e98b2ba12a381120b5e097793ca3e639a10ed55883c1b57bccb2445e055730'),
     ('Summary', 'B31'): (835, 'a99eeb59f7cfd9de8e83ee48116ec0d7f1700422cfe2397e6299adfd0957ab4c'),
+    ('Summary', 'B58'): (1307, 'f082d13fe65e39c357742ccc3769418a7ee745d22f0742c3067e2d5e8f80f4dd'),
     ('Summary', 'B69'): (945, '8d6d9ad506d6d8892c858f2fce91d13f007bab06c9ea5f9e6c34b1de1ff8011f'),
     ('Summary', 'B100'): (1018, 'c7d9464999733c187bb4d6d6055f9301b4be924cef24642ecbbc4a0a9731d089'),
     ('Asset_Allocation', 'B94'): (968, '310bce59005e80f41e892eedeff62008649a7a6a79c7bbf7739e6da61e055e78'),
@@ -126,6 +129,7 @@ PLAIN = sorted({*FROZEN, ('Risk_Data', 'Z5'), ('Path_Ledger', 'H3')} - {('Risk R
 # What the 17 show in the shipped example, as the K9-5 build saved them.
 UNRUN = 'Market risk has not been run. Run market risk to include results.'
 SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None, ('Summary', 'B9'): 'Based on the assumptions in this scenario.',
+         ('Summary', 'B58'): 'Cash income and accessible savings must cover retirement costs until Social Security starts at age 67.',
          ('Summary', 'B31'): UNRUN, ('Summary', 'B69'): UNRUN, ('Summary', 'B100'): UNRUN,
          ('Risk Results', 'B3'): UNRUN, ('Engine_State', 'B4'): 61}
 # The SHA-256 of the market identity (Engine_State!BB3) and of the six chunks of the live context
@@ -589,7 +593,8 @@ class Built(unittest.TestCase):
         middle = [(sheet, address) for sheet in self.view.sheetnames for address, cell in self.view.sheet(sheet).items()
                   if cell.formula is not None and len(cell.formula) > workbook_budget.LONG_FORMULA
                   and address_of(address)[0] != columns.get(sheet) and (sheet, address) not in FROZEN]
-        self.assertEqual(len(middle), 1053)
+        # Task cp5-h1-2 took out two: Engine_State N43 is shorter, and Summary B58 is now a split formula.
+        self.assertEqual(len(middle), 1051 + 2 - 2)
         long = 'LEN("' + 'x' * (LIMIT - 6) + '")'
         self.assertEqual(len(long), LIMIT + 1)
         part = self.view.parts['Summary']

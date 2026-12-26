@@ -11,8 +11,8 @@ Invariants:
    the cap. Text, a blank and a truth value are not numbers and are left to the other checks.
 2. Every field of ``PlanInputs`` and ``Scenario``, read from their type annotations, is
    classified as money or not, with the reason. Each money field refuses a planted value
-   through its constructor and names itself; so does each money row of a row mapping, and the
-   survivor's benefit in row 55, which the reader stores in dollars (share times row 44).
+   through its constructor and names itself; so does each money row of a row mapping. The
+   survivor's share in row 55 is no money: it is held from 0 to 1.
 3. The money rows are the ``Inputs`` rows the workbook shows in dollars, plus the named
    healthcare amounts, Marketplace benchmarks, dated Medicare incomes and loss carryforwards.
 4. A one-time expense is capped cell by cell. The constructors hold yearly totals and bound
@@ -229,7 +229,7 @@ class InventoryTests(TestCase):
     def test_plan_inputs_refuses_each_money_row_and_each_expense(self) -> None:
         """The constructor, for a caller that builds the inputs directly: every money row, an expense, NaN."""
         inputs = example()
-        for row in (*cap.MONEY_ROWS, cap.SURVIVOR_BENEFIT_ROW, *cap.STAGED_MONEY_ROWS):
+        for row in (*cap.MONEY_ROWS, *cap.STAGED_MONEY_ROWS):
             for value in (ABOVE, math.nan):
                 planted = MappingProxyType({**inputs.values, row: value})
                 refused(self, f'PlanInputs.values[{row}]', lambda: replace(inputs, values=planted))
@@ -247,7 +247,7 @@ class InventoryTests(TestCase):
     def test_scenario_refuses_each_money_field(self) -> None:
         """The constructor, for a caller that builds a scenario directly: rows, expenses, owned amounts."""
         scenario = _scenario_of(example())
-        for row in (*cap.MONEY_ROWS, cap.SURVIVOR_BENEFIT_ROW, *cap.STAGED_MONEY_ROWS):
+        for row in (*cap.MONEY_ROWS, *cap.STAGED_MONEY_ROWS):
             refused(self, f'Scenario.inputs[{row}]',
                     lambda: replace(scenario, inputs=MappingProxyType({**scenario.inputs, row: ABOVE})))
         with self.assertRaises(cap.InputAboveCap) as stopped:
@@ -421,8 +421,8 @@ class ReaderPopulationTests(TestCase):
             return patch.object(module, 'refuse_entries_above_cap', side_effect=counted)
 
         with TemporaryDirectory(prefix='money-cap-audit-') as directory, \
-                counting('plan_inputs'), counting('scenario'):
-            for case in cases:
+                counting('plan_inputs'), counting('scenario'), saved_ledger.any_claim_age():
+            for case in cases:  # One case has a claim age this release refuses. Its money entries are checked all the same.
                 with self.subTest(case=case['id']):
                     copy = Path(directory) / f"{case['id'].replace('/', '-')}.xlsx"
                     write_values(baseline.WORKBOOK, copy, {'Inputs': audit.entered(case)})

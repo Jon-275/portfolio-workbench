@@ -72,12 +72,12 @@ class ContextControls(unittest.TestCase):
         with self.assertRaises(ValueError):
             check.check_messages(lines[:-1])
 
-    def test_signed_zero_derived_digits_and_expense_total_are_independent(self) -> None:
+    def test_signed_zero_derived_share_and_expense_total_are_independent(self) -> None:
         plan = [[None] for _ in range(141)]
-        plan[37][0], plan[54][0], plan[11][0] = 0., 40000.03 * .57, 1e12
+        plan[37][0], plan[54][0], plan[11][0] = 0., .57, 1e12
         blocks = {'Plan': plan, 'OneOffs': [[2027., 8e12]]}
         check.check_inputs(blocks)
-        for at, value in [(37, -0.), (54, 22800.0171), (11, 1e12 - 1)]:
+        for at, value in [(37, -0.), (54, .57 + 1e-16), (11, 1e12 - 1)]:
             changed = plan.copy()
             changed[at] = [value]
             with self.assertRaises(ValueError):
@@ -87,10 +87,10 @@ class ContextControls(unittest.TestCase):
 
     def test_negative_zero_source_kind_and_application_calls(self) -> None:
         valid = ['8', '1 0 0 0', 'vn-0.00000000000000E+00|', 'vl1|', 'vt5:Joint|',
-                 check.fixture.encode(40000.03 * .57)]
+                 check.fixture.encode(.57)]
         check.check_witness(valid)
         for at, value in enumerate(['7', '0 0 0 0', 'vn0.00000000000000E+00|', 'vt4:TRUE|', 'ft5:Joint|',
-                                    check.fixture.encode(22800.0171)]):
+                                    check.fixture.encode(.57 + 1e-16)]):
             changed = valid.copy()
             changed[at] = value
             with self.assertRaises(ValueError):

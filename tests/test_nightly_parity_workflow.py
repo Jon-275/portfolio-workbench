@@ -418,7 +418,7 @@ class Registry(TestCase):
         self.assertEqual({suite.id: sorted(suite.measures) for suite in nightly.REGISTRY if suite.built},
                          {**dict.fromkeys(BUILT, []), 'quote': ['refusals'], 'product-states': ['refusals'],
                           'seeded-python': ['years between two dollars']})
-        self.assertEqual(suites['quote'].pins['compared'], 4139908)
+        self.assertEqual(suites['quote'].pins['compared'], 4121040)
         self.assertEqual(suites['seeded-python'].pins['seeds'], 10000)
         self.assertFalse(suites['seeded-python'].needs_calc)
         self.assertEqual(suites['base-plan'].pins['compared'], 798694)
@@ -1092,11 +1092,11 @@ class Summary(TestCase):
         for name, expected, actual, index in cases:
             with self.subTest(name, expected=expected, actual=actual):
                 self.assertEqual(nightly.impact_class(name, expected.hex(), actual.hex()), nightly.IMPACTS[index])
-        # Every facts field has the unit the facts contract gives it: 94 of the 209 are money.
+        # Every facts field has the unit the facts contract gives it: 96 of the 211 are money.
         units = Counter(nightly.field_unit(name) for name in parity.FACT_FIELDS)
-        self.assertEqual(units, Counter({'usd_nominal': 92, 'rate': 64, 'share': 25, 'flag': 8, 'count': 5, 'year': 4,
+        self.assertEqual(units, Counter({'usd_nominal': 94, 'rate': 64, 'share': 25, 'flag': 8, 'count': 5, 'year': 4,
                                          'age': 3, 'index': 3, 'code': 2, 'usd_cents': 2, 'years': 1}))
-        self.assertEqual(sum(units[unit] for unit in nightly.MONEY), 94)
+        self.assertEqual(sum(units[unit] for unit in nightly.MONEY), 96)
         self.assertEqual((nightly.shown(2.5, 0), nightly.shown(-2.5, 0), nightly.shown(-0.001, 2), nightly.shown(1.005, 2)),
                          ('3', '-3', '0.00', '1.01'))
 

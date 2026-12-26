@@ -196,7 +196,7 @@ class ProductState(unittest.TestCase):
         else:
             counts = reader_refusal_census.check(self.book)
             print('Reader mapping only here. Four independent live groups are required.')
-        self.assertEqual((counts['probes'], counts['unmatched']), (59, 0))
+        self.assertEqual((counts['probes'], counts['unmatched']), (60, 0))
 
     def test_shown_verdict_and_age_from_engine(self) -> None:
         check = verdict.ShownVerdict()
@@ -239,8 +239,8 @@ class ProductState(unittest.TestCase):
     def test_pasted_17_digit_input_is_invalid(self) -> None:
         self.assertIn('pasted-17-digit-input-is-invalid', self.native())
 
-    def test_derived_17_digit_cell_calculates(self) -> None:
-        self.assertIn('derived-17-digit-cell-calculates', self.context())
+    def test_derived_share_cell_calculates(self) -> None:
+        self.assertIn('derived-share-cell-calculates', self.context())
 
     def test_entry_literal_replaced_by_equal_formula(self) -> None:
         self.assertIn('entry-literal-replaced-by-equal-formula', self.context())

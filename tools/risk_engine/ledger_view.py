@@ -76,7 +76,7 @@ _TAX_DEFAULTS = {'AS': 'california_taxable', 'AT': 'california_tax', 'CC': 'cali
                  'CD': 'california_exemption_credit'}
 FACT_COLUMNS: dict[str, tuple[str, ...]] = {
     'Projection': ('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'N', 'O', 'AG', 'AW', 'AX', 'AY', 'BT', 'BU', 'CH',
-                   'CI', 'CJ', 'CK', 'CL', 'CM', 'CN', 'CO', 'CP', 'DC', 'DD', 'DE'),
+                   'CI', 'CJ', 'CK', 'CL', 'CM', 'CN', 'CO', 'CP', 'CQ', 'CR', 'CS', 'CT', 'CY', 'DC', 'DD', 'DE'),
     'Healthcare': ('D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'M', 'N', 'O', 'W', 'X', 'AG', 'AH'),
 }
 # The Year_Policy names of ``SavingLimits``, in its order. A limit says so in its name; the wage threshold is no limit.

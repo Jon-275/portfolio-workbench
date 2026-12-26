@@ -434,6 +434,7 @@ Private Sub StartCase(ByRef rawIn As Variant)
     Next r
     rawIn(7, 1) = "Probe"
     rawIn(41, 1) = 0.04
+    rawIn(45, 1) = 67#
     rawIn(62, 1) = 60000#
     rawIn(67, 1) = ""
     rawIn(72, 1) = ""
@@ -446,6 +447,18 @@ Private Sub CheckCase(ByVal number As Long, ByVal reason As String, ByVal wanted
     If reason <> wanted Then Refuse "Case " & CStr(number) & ": expected " & wanted & " got " & reason
 End Sub
 '''
+
+
+def reader_source() -> str:
+    """Return the procedures of the VBA sheet reader that read the plan's entries."""
+    source = next(item.path for item in ENGINE if item.name == 'EngineSheetRead').read_text(encoding='ascii')
+
+    def section(start: str, end: str) -> str:
+        """Return the source from one line up to another."""
+        return source[source.index(start):source.index(end, source.index(start))]
+
+    return (section('Private Sub LoadCell', "' Read one block") + section('Private Function ExpenseBlank', "' Keep the years sorted")
+            + section('Private Function PlanEntry', "' Locate the editable") + section('Private Function ReturnUsed', "' Gather one area"))
 
 
 def literal(value: Any) -> str:
@@ -502,15 +515,7 @@ class InCalc(written_rows.LedgerInCalc):
 
     def read_in_vba(self, told: list[tuple[dict[int, Any], str]], scenario: int) -> None:
         """Read each case with the reader of the VBA engine, and hold what it says: nothing for one that it accepts."""
-        source = next(item.path for item in ENGINE if item.name == 'EngineSheetRead').read_text(encoding='ascii')
-
-        def section(start: str, end: str) -> str:
-            """Return the source from one line up to another."""
-            return source[source.index(start):source.index(end, source.index(start))]
-
-        reader = (section('Private Sub LoadCell', "' Read one block") + section('Private Function ExpenseBlank', "' Keep the years sorted")
-                  + section('Private Function PlanEntry', "' Locate the editable") + section('Private Function ReturnUsed', "' Gather one area"))
-        self.exercise_reader('ExerciseReturns', reader, reader_probe(told, scenario))
+        self.exercise_reader('ExerciseReturns', reader_source(), reader_probe(told, scenario))
 
     def test_the_sheet_reader_says_the_same(self) -> None:
         """The reader of the VBA engine refuses each entry in the words of the Python reader, and accepts what it accepts."""

@@ -206,17 +206,19 @@ def inputs(wb: Workbook, *, with_single_filing_profile: bool = False, with_irmaa
     investment_results.configure(put)
     for col in 'DEF':
         styles['Inputs'][f'{col}55'] = 'percent_input'
+    styles['Inputs']['B55'] = 'percent_active'
     put('Inputs','A55','Survivor’s share of combined Social Security','label')
-    survivor_benefit = 'B44*CHOOSE(B4,D55,E55,F55)'
+    survivor_share = 'CHOOSE(B4,D55,E55,F55)'
     if solo is not None:
-        survivor_benefit = f'IF({solo},0,{survivor_benefit})'
-    put('Inputs','B55','='+survivor_benefit)
-    put('Inputs','C55','today’s $','label')
+        survivor_share = f'IF({solo},0,{survivor_share})'
+    put('Inputs','B55','='+survivor_share)
+    put('Inputs','C55','%','label')
     for addr, val in {'A13':'Annual wage growth',
                       'A26':'Opening pre-tax IRA or 401(k) balance','A27':'Opening Roth balance',
                       'A28':'Opening Roth type: 1 = Roth IRA, 2 = workplace Roth',
                       'A29':'Primary first Roth IRA tax year','A30':'Opening Roth IRA basis accessible today',
                       'A35':'Annual Roth IRA savings target (combined)','A50':'Last conversion age (traditional owner)',
+                      'A44':'Your Social Security, annual benefit',
                      }.items():
         put('Inputs',addr,val)
 
@@ -277,6 +279,7 @@ def projection(wb: Workbook) -> None:
     for a,label in {'M4':'Roth IRA savings funded','Q4':'Cash need before current tax','X4':'Accessible Roth at year start',
                     'Z4':'Essential funding shortfall','AV4':'Current-year tax','BB4':'Taxable savings deposited',
                     'CG4':'Social Security price index'}.items(): put(s,a,label)
+    put(s,'CG3','The primary’s index','report_caption')
     put(s,'CH4',filing_profile.HOUSEHOLD_LABEL,'header')
     # The template holds the formula model's rows; a blank written here keeps each cell's own format.
     for cells_of_row in wb[s].iter_rows(min_row=5, max_row=END):
@@ -389,8 +392,8 @@ def guidance(start_sheet):
             'G41': 'Enter the rate used to estimate your savings target.',
             'G42': 'Enter yearly premiums and care costs before Medicare.',
             'G43': 'Enter yearly Medicare, supplemental and out-of-pocket costs.',
-            'G44': 'Enter both yearly benefits for the claim age in row 45.',
-            'G45': 'Enter the claim age used for the benefits in row 44.',
+            'G44': 'Enter your own yearly benefit for the claim age in row 45.',
+            'G45': 'Enter the claim age used for the benefit in row 44, from 62 to 70.',
             'G46': 'Enter yearly tax-exempt interest. See cash share in row 89.',
             'G47': 'Enter the yearly amount to move from traditional savings to Roth.',
             'G48': 'Use 1 for taxable first or 2 for traditional up to row 49.',
@@ -400,7 +403,7 @@ def guidance(start_sheet):
             'G52': 'Enter annual taxable income apart from wages. See rows 86–88.',
             'G53': 'Enter the last age to show, up to 125.',
             'G54': 'Enter your age at first death. Use 999 for a two-person plan.',
-            'G55': 'Enter a percentage of both benefits. Active value shows the annual survivor benefit.',
+            'G55': 'Enter the share of both benefits together that a survivor receives.',
             'G56': 'Enter the share of the couple’s spending the survivor needs.',
             'G57': 'Enter the survivor’s share of the couple’s healthcare budget.',
             'G58': 'Enter the age care starts. Use 999 to leave it out.',

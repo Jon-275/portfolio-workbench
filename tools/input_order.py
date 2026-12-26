@@ -32,7 +32,7 @@ class StagedInput:
     it too in a ``joint_only`` row, whatever the cell holds. ``style`` names the number format of its cells. The row
     accepts a number from ``low`` to ``high``, whole unless its style is a share or an amount, and a blank where the
     carry value is blank. A row with ``needed_with`` accepts a blank too, while each of those amounts is 0: a blank then
-    stands for the carry value. ``ask`` says so to the person.
+    stands for the carry value. ``ask`` says so to the person, and ``more`` is what else the refusal tells them.
     """
 
     key: str
@@ -48,6 +48,7 @@ class StagedInput:
     joint_only: bool = False
     used: bool = False
     needed_with: tuple[int, ...] = ()
+    more: str = ''
 
     @property
     def whole(self) -> bool:
@@ -62,7 +63,7 @@ class StagedInput:
     @property
     def refusal(self) -> str:
         """What the plan status and both engines say of a value the row does not accept."""
-        return f'{self.ask} on {SHEET} row {ROWS[self.row]}{", or leave it blank" if self.optional else ""}'
+        return f'{self.ask} on {SHEET} row {ROWS[self.row]}{", or leave it blank" if self.optional else ""}{self.more}'
 
 
 # Older design notes call the first five rows B17 to B21. Inputs rows 17 to 24 are the names of the investment
@@ -72,6 +73,19 @@ _CHOICE = (1, 2, 'Enter 1 or 2')
 _SHARE = (0, 1, 'Enter a percentage from 0% to 100%')
 _MONTH = (1, 12, 'Enter a whole month from 1 to 12')
 _AMOUNT = (0, 10 ** 12, 'Enter an amount from 0 to 1 trillion')
+# The ages at which a person can claim a Social Security retirement benefit. A claim after 70 adds nothing to it.
+CLAIM_AGE_ROW, SPOUSE_CLAIM_AGE_ROW = 45, 147
+# The yearly benefit of each person at that age, and the share of both together that a survivor receives.
+BENEFIT_ROW, SPOUSE_BENEFIT_ROW, SURVIVOR_SHARE_ROW = 44, 146, 55
+YOUNGEST_CLAIM, OLDEST_CLAIM = 62, 70
+CLAIM_AGE_ASK = f'Enter a whole Social Security claim age from {YOUNGEST_CLAIM} to {OLDEST_CLAIM}'
+_NO_BENEFIT = 'With no benefit, enter 0 for it and any of these ages.'
+CLAIM_AGE_HELP = (f'If you have claimed, enter your age then. If you claimed after {OLDEST_CLAIM}, or are over {OLDEST_CLAIM} '
+                  f'and have not claimed, enter {OLDEST_CLAIM}. {_NO_BENEFIT}')
+_SPOUSE_HELP = (f'If your spouse has claimed, enter the age then. If they claimed after {OLDEST_CLAIM}, or are over {OLDEST_CLAIM} '
+                f'and have not, enter {OLDEST_CLAIM}. {_NO_BENEFIT}')
+_CLAIM_AGE_NOTE = (f'Claimed after {OLDEST_CLAIM}, or over {OLDEST_CLAIM} and not claimed: {OLDEST_CLAIM}. '
+                   'No benefit: 0 for the benefit and any of these ages.')
 STAGED = (
     StagedInput('hsa_coverage', 143, 'Health plan coverage for HSA savings', '1 or 2',
                 '1 = self-only. 2 = family. It sets how much you can save to an HSA each year. Blank uses family for Joint, '
@@ -82,12 +96,12 @@ STAGED = (
     StagedInput('hsa_share_with_medicare', 145, 'HSA-qualified share of healthcare cost, age 65+', '%',
                 'Share of this yearly budget your HSA can cover. 0% means the HSA pays none of this budget.', 0, *_SHARE,
                 'percent', used=True),
-    StagedInput('spouse_benefit_amount', 146, 'Spouse Social Security benefit in opening-year dollars', "today's $",
-                'Joint only. Enter the yearly benefit before the next January increase.', 0, *_AMOUNT, 'money',
-                joint_only=True),
-    StagedInput('spouse_claim_age', 147, 'Spouse Social Security claim age', 'years',
-                'Joint only. Enter a whole age from 62 to 70. If benefits have started, enter the age they began.', 67,
-                62, 70, 'Enter a whole age from 62 to 70', joint_only=True),
+    StagedInput('spouse_benefit_amount', SPOUSE_BENEFIT_ROW, 'Spouse Social Security benefit in opening-year dollars', "today's $",
+                'Joint only. Enter the yearly benefit at the claim age below, before the January increase. None: 0.', 0, *_AMOUNT, 'money',
+                joint_only=True, used=True),
+    StagedInput('spouse_claim_age', SPOUSE_CLAIM_AGE_ROW, 'Spouse Social Security claim age', 'years',
+                f'Joint only. Enter {YOUNGEST_CLAIM} to {OLDEST_CLAIM}. If your spouse has claimed, the age then. {_CLAIM_AGE_NOTE}', 67,
+                YOUNGEST_CLAIM, OLDEST_CLAIM, CLAIM_AGE_ASK, joint_only=True, more=f'. {_SPOUSE_HELP}', used=True),
     StagedInput('primary_benefit_basis', 148, 'Primary Social Security benefit basis', '1 or 2',
                 'Needed when there is a benefit amount. 1 = quoted at the claim age. '
                 '2 = quoted at full retirement age. Blank = not confirmed.', '', *_CHOICE),
@@ -155,7 +169,7 @@ SECTIONS = (
 LABELS = {
     130: 'Opening year', 8: 'Your birth year', 9: 'Spouse birth year (Joint only)',
     10: 'Retirement age', 53: 'Plan through age', 11: 'Number of wage earners',
-    32: 'Annual pre-tax 401(k) contributions',
+    32: 'Annual pre-tax 401(k) contributions', BENEFIT_ROW: 'Your Social Security, annual benefit',
 }
 UNITS = {8: 'year', 9: 'year'}
 MEDICARE_YEARS = ('Needed only when someone has Medicare in the first two plan years. '
@@ -164,8 +178,9 @@ NOTES = {
     8: 'Enter the year you were born. The plan uses the age you reach in the opening year.',
     9: 'Joint only. The plan uses the age your spouse reaches in the opening year.',
     26: 'Enter the pre-tax balance of the owner selected under Account access, withdrawals and taxes.',
-    44: 'Enter the total yearly benefit for the Social Security claim age below.',
-    45: 'Use the claim age from the Social Security benefit estimate above.',
+    BENEFIT_ROW: 'Enter your own yearly benefit at the claim age below. A spouse’s benefit has its own row.',
+    CLAIM_AGE_ROW: (f'Enter {YOUNGEST_CLAIM} to {OLDEST_CLAIM}. If you have claimed, your age then. {_CLAIM_AGE_NOTE} '
+                    'In a Joint plan it still sets when a survivor’s benefit starts.'),
     46: 'Enter outside tax-exempt interest. Set the share paid in cash below.',
     48: 'Use 1 for taxable first or 2 to use traditional savings up to the income ceiling.',
     52: 'Enter yearly taxable income apart from wages. Set its cash share and ages below.',

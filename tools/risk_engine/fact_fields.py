@@ -143,6 +143,7 @@ SPECS: dict[str, tuple[Spec, ...]] = {
         ('dating_rate', 'number', 'rate', (), False, ''),
         ('deferral_by_owner', 'number', 'usd_nominal', ('primary', 'spouse'), False, ''),
         ('primary_hsa_contribution', 'number', 'usd_nominal', (), False, ''),
+        ('benefit_by_owner', 'number', 'usd_nominal', ('primary', 'spouse'), False, ''),
         ('contribution_limits', 'number', 'usd_nominal', ('deferral', 'catch_up', 'catch_up_60_63', 'annual_additions', 'roth_catch_up_wage_threshold', 'hsa_self_only', 'hsa_family', 'hsa_catch_up'), False, ''),
     ),
     'policy': (
@@ -314,6 +315,8 @@ VALUES: dict[str, tuple[str, ...]] = {
         'deferral_by_owner_primary',
         'deferral_by_owner_spouse',
         'primary_hsa_contribution',
+        'benefit_by_owner_primary',
+        'benefit_by_owner_spouse',
         'contribution_limits_deferral',
         'contribution_limits_catch_up',
         'contribution_limits_catch_up_60_63',
@@ -482,7 +485,7 @@ VALUES: dict[str, tuple[str, ...]] = {
     ),
 }
 LISTS: dict[str, str] = {'year': 'Year', 'policy': 'Policy', 'opening': 'Opening', 'assumptions': 'Assume', 'law': 'Law', 'payroll': 'Pay'}
-BASES: dict[str, int] = {'year': 0, 'policy': 62, 'opening': 116, 'assumptions': 138, 'law': 151, 'payroll': 195}
+BASES: dict[str, int] = {'year': 0, 'policy': 64, 'opening': 118, 'assumptions': 140, 'law': 153, 'payroll': 197}
 FIELDS: tuple[str, ...] = tuple(f'{LISTS[group]}!{name}' for group, names in VALUES.items() for name in names)
 KINDS: dict[str, str] = {
     'Year!year': 'whole',
@@ -539,6 +542,8 @@ KINDS: dict[str, str] = {
     'Year!deferral_by_owner_primary': 'number',
     'Year!deferral_by_owner_spouse': 'number',
     'Year!primary_hsa_contribution': 'number',
+    'Year!benefit_by_owner_primary': 'number',
+    'Year!benefit_by_owner_spouse': 'number',
     'Year!contribution_limits_deferral': 'number',
     'Year!contribution_limits_catch_up': 'number',
     'Year!contribution_limits_catch_up_60_63': 'number',
@@ -751,15 +756,17 @@ FACT_DATING_RATE = 51
 FACT_DEFERRAL_BY_OWNER_PRIMARY = 52
 FACT_DEFERRAL_BY_OWNER_SPOUSE = 53
 FACT_PRIMARY_HSA_CONTRIBUTION = 54
-FACT_CONTRIBUTION_LIMITS_DEFERRAL = 55
-FACT_CONTRIBUTION_LIMITS_CATCH_UP = 56
-FACT_CONTRIBUTION_LIMITS_CATCH_UP_60_63 = 57
-FACT_CONTRIBUTION_LIMITS_ANNUAL_ADDITIONS = 58
-FACT_CONTRIBUTION_LIMITS_ROTH_CATCH_UP_WAGE_THRESHOLD = 59
-FACT_CONTRIBUTION_LIMITS_HSA_SELF_ONLY = 60
-FACT_CONTRIBUTION_LIMITS_HSA_FAMILY = 61
-FACT_CONTRIBUTION_LIMITS_HSA_CATCH_UP = 62
-FACT_TOTAL = 62
+FACT_BENEFIT_BY_OWNER_PRIMARY = 55
+FACT_BENEFIT_BY_OWNER_SPOUSE = 56
+FACT_CONTRIBUTION_LIMITS_DEFERRAL = 57
+FACT_CONTRIBUTION_LIMITS_CATCH_UP = 58
+FACT_CONTRIBUTION_LIMITS_CATCH_UP_60_63 = 59
+FACT_CONTRIBUTION_LIMITS_ANNUAL_ADDITIONS = 60
+FACT_CONTRIBUTION_LIMITS_ROTH_CATCH_UP_WAGE_THRESHOLD = 61
+FACT_CONTRIBUTION_LIMITS_HSA_SELF_ONLY = 62
+FACT_CONTRIBUTION_LIMITS_HSA_FAMILY = 63
+FACT_CONTRIBUTION_LIMITS_HSA_CATCH_UP = 64
+FACT_TOTAL = 64
 
 # Policy: engine_fixture.federal_policy over risk_engine.tax.TaxTables.for_year
 POLICY_FEDERAL_DEDUCTION = 1

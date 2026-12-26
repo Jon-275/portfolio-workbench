@@ -80,7 +80,7 @@ ENGINE = ROOT / 'tools' / 'vba' / 'engine'
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 CP3_WIDTHS = {'Projection': 86, 'Cash_Flow': 49, 'Healthcare': 32, 'Roth_Access': 42, 'Checks': 13,
               'Year_Policy': 145, 'Funding_Detail': 47}
-STAGED_WIDTHS = {'Projection': 13, 'Year_Policy': 8}
+STAGED_WIDTHS = {'Projection': 8, 'Year_Policy': 8}
 # The fields that were staged at CP4 and that a task has written since, in the registry's order.
 WRITTEN = {
     'cp5-h7-a': (
@@ -108,6 +108,10 @@ WRITTEN = {
         'projection.hsa_contribution_excess projection.hsa_contribution_status year_policy.hsa_self_only_limit '
         'year_policy.hsa_family_limit year_policy.hsa_catch_up_limit'
     ),
+    'cp5-h1-2': (
+        'projection.benefit_index_primary projection.benefit_index_spouse projection.benefit_gross_primary '
+        'projection.benefit_gross_spouse projection.benefit_gross_total'
+    ),
 }
 WRITTEN_NAMES = frozenset(name for names in WRITTEN.values() for name in names.split())
 # The last column the grey rule for old results covers: the last one that is written.
@@ -116,10 +120,6 @@ GREYED_TO = {'Projection': 'DI', 'Healthcare': 'AH', 'Year_Policy': 'FR'}
 CP3_FIELDS = 'cd4e54a6ee4c9d02d1255f043807b7b454e9ba220da72b8bd4f5459e2ce5a5b8'
 # The task that will write each staged field, held apart from the registry. A task takes its own fields out.
 WRITTEN_BY_TASK = {
-    'cp5-h1-2': (
-        'projection.benefit_index_primary projection.benefit_index_spouse projection.benefit_gross_primary '
-        'projection.benefit_gross_spouse projection.benefit_gross_total'
-    ),
     'cp5-h1-4': (
         'projection.benefit_withheld_primary projection.benefit_withheld_spouse projection.benefit_received_primary '
         'projection.benefit_received_spouse projection.benefit_withheld_total projection.benefit_timing_status_primary '
@@ -272,12 +272,12 @@ class Registry(TestCase):
     """The registry's staged map and the fields that were there before it."""
 
     def test_schema_and_staged_map(self) -> None:
-        """F1: 21 staged fields after the last CP3 column of two sheets, each with a task that will write it."""
+        """F1: 16 staged fields after the last CP3 column of two sheets, each with a task that will write it."""
         record, staged = json.loads(ledger_fields.REGISTRY.read_text(encoding='ascii')), ledger_fields.staged()
         self.assertEqual((record['schema'], ledger_fields.SCHEMA), (4, 4))
         self.assertEqual(record['staged'], staged)
         fields = staged_fields()
-        self.assertEqual((len(staged), dict(Counter(field.sheet for field in fields))), (21, STAGED_WIDTHS))
+        self.assertEqual((len(staged), dict(Counter(field.sheet for field in fields))), (16, STAGED_WIDTHS))
         written = [field for field in ledger_fields.load() if field.name in WRITTEN_NAMES]
         self.assertEqual(sorted(field.name for field in written), sorted(WRITTEN_NAMES))
         for sheet in dict.fromkeys(field.sheet for field in (*fields, *written)):
@@ -342,9 +342,9 @@ class View(TestCase):
     """The Python view of the staged fields."""
 
     def test_staged_fields_are_blank_everywhere(self) -> None:
-        """F3 in Python: 21 fields blank in 126 rows of the 55 recorded plans and of the example's four readings."""
+        """F3 in Python: 16 fields blank in 126 rows of the 55 recorded plans and of the example's four readings."""
         places = [(field.sheet, field.column) for field in staged_fields()]
-        self.assertEqual(len(places), 21)
+        self.assertEqual(len(places), 16)
         plans = [*gate.plan_views(), *((f'example {name}', gate.example(name).view) for name in gate.READINGS)]
         self.assertEqual(len(plans), 59)
         for plan, view in plans:
@@ -371,10 +371,10 @@ class Vba(TestCase):
     """The VBA engine's side, read from its text; the Calc parity checks run it."""
 
     def test_staged_kinds_are_blank(self) -> None:
-        """F3 in VBA: the generated list is the 13 staged places of the release sheets, applied after the number loop."""
+        """F3 in VBA: the generated list is the 8 staged places of the release sheets, applied after the number loop."""
         source = (ENGINE / 'EngineLedgerFields.bas').read_text(encoding='ascii')
         self.assertEqual(blank_positions(source), staged_positions())
-        self.assertEqual(staged_positions(), [*range(95, 107), 114])
+        self.assertEqual(staged_positions(), [*range(99, 103), *range(104, 107), 114])
         rows = (ENGINE / 'EngineLedger.bas').read_text(encoding='ascii').split('Private Sub RowKinds(', 1)[1].split('End Sub', 1)[0]
         numbers = '    For j = 1 To POLICY_AT\n        kinds(r, j) = ENGINE_CELL_NUMBER\n    Next j\n'
         self.assertIn(numbers + '    EngineLedgerFields_BlankStaged r, kinds\n', rows)
@@ -382,7 +382,7 @@ class Vba(TestCase):
         # Beside that loop, which the generated procedure follows, no line of the engine sets a staged place's kind.
         held, ledger_rows = constants(source), (ENGINE / 'EngineLedger.bas').read_text(encoding='ascii')
         every = [place for place, name in enumerate(ledger.BY_NAME, 1) if name in ledger.STAGED]
-        self.assertEqual(len(every), 21)
+        self.assertEqual(len(every), 16)
         self.assertEqual(ledger_rows.count(numbers), 1)
         written = written_kinds(ledger_rows.replace(numbers, ''), held)
         self.assertGreater(len(written), 145 + 16 + 47)
@@ -634,7 +634,7 @@ class Tables(TestCase):
         with FormulaView(gate.authored()) as view:
             found, count = block_readers(view)
         lines = {line.split(':', 1)[0]: line for line in found if line.startswith('Inputs ')}
-        self.assertEqual(list(lines), ['Inputs E155', 'Inputs G155', 'Inputs L227'])
+        self.assertEqual(list(lines), ['Inputs E155', 'Inputs G155', 'Inputs L228'])
         used = {place for key in USED for place in law_sources.BLOCKS[key].figures}
         self.assertLessEqual(set(re.findall(r'Tax_Tables!([$A-Z\d]+)', ' '.join(lines.values()).replace(':$D$524', ''))),
                              {f'${place[0]}${place[1:]}' for place in used})
@@ -659,7 +659,7 @@ class Tables(TestCase):
             'risk_engine/ledger.py': ['senior_deduction'], 'risk_engine/plan_inputs.py': ['source_entries'],
             'risk_engine/scenario.py': ['law_sources', 'source_entries']})
         vba = {path.stem: path.read_text(encoding='ascii') for path in sorted(ENGINE.glob('*.bas'))}
-        self.assertEqual(len(vba), 31)
+        self.assertEqual(len(vba), 32)
         self.assertEqual({name for name, text in vba.items() if block_words(text) or sheet_words(text)}, {'EngineFacts', 'EnginePlan', 'EnginePolicy', 'EngineSheetRead', 'EngineLedger', 'EngineYear'})
         # These two only cite the block, for what they do with a year's tier. EngineFacts cites it for who is covered.
         for name in ('EngineLedger', 'EngineYear'):
@@ -767,7 +767,7 @@ class Controls(TestCase):
         with patch.object(ledger_view, '_opening', planted), self.assertRaisesRegex(ValueError, f'{field.name} is staged and holds'):
             ledger_view.kernel_values(model, years)
         source = (ENGINE / 'EngineLedgerFields.bas').read_text(encoding='ascii')
-        line = '    kinds(r, PROJECTION_BENEFIT_INDEX_PRIMARY) = ENGINE_CELL_BLANK\n'
+        line = '    kinds(r, PROJECTION_BENEFIT_WITHHELD_PRIMARY) = ENGINE_CELL_BLANK\n'
         self.assertEqual(blank_positions(source.replace(line, '')), staged_positions()[1:])
         with self.assertRaisesRegex(ValueError, 'another statement'):
             blank_positions(source.replace(line, line.replace('BLANK', 'NUMBER')))

@@ -78,7 +78,7 @@ SCHEMA = 1
 CP4_TOOLS = '344b1f6f4e478bbf31e70d4e59d9314805c47074'
 CP4_CONTRACTS = '8dcb664534a69718dd8b8d04d838c1b1deedba82'
 # The policy units whose movement is recorded, in the order they landed.
-UNITS: tuple[str, ...] = ('cp5-h7-a', 'cp5-h7-b', 'cp5-c1', 'cp5-h5a', 'cp5-h5b', 'cp5-h4-1', 'cp5-h4-2', 'cp5-h4-3', 'cp5-h4-4', 'cp5-h4-5')
+UNITS: tuple[str, ...] = ('cp5-h7-a', 'cp5-h7-b', 'cp5-c1', 'cp5-h5a', 'cp5-h5b', 'cp5-h4-1', 'cp5-h4-2', 'cp5-h4-3', 'cp5-h4-4', 'cp5-h4-5', 'cp5-h1-1', 'cp5-h1-2')
 BUILD = ('formulas', 'literals', 'looks', 'names', 'modules')
 REFUSALS = 'refusals'
 POPULATIONS = ('households', 'older_plans', 'added', 'facts', 'price_paths', 'tapes', 'readings', 'checks', REFUSALS, *BUILD)
@@ -314,7 +314,7 @@ def shown(plan: Priced, cell: str) -> Any:
 
 
 def refusals() -> dict[str, Cells]:
-    """Return what the reader says of each base plan it refuses for want of a past return."""
+    """Return what the reader says of each base plan it refuses, for want of a past return or for a claim age outside 62 to 70."""
     said = {name: saved_ledger.refusal(added_record(name) if population == 'added' else baseline.read(name))
             for population in ('households', 'added') for name in names(population)}
     return {name: {'says': {'': text}} for name, text in said.items() if text}

@@ -43,22 +43,22 @@
    "case": "title",
    "reason": "Plan Inputs!D11 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
-  "plan_inputs:_entered:_number:{}": {
+  "plan_inputs:_entered:_number:{} [1]": {
    "count": 1,
    "mapping": "invalid",
    "case": "blank-pay",
    "reason": "Plan Inputs!D20 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "plan_inputs:_entered:_number:{} [2]": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "Row 55, the survivor's share, was required to be numeric just above in this same loop, before its range."
   },
   "plan_inputs:_entered:_invalid:expected a share from zero to one": {
    "count": 1,
    "mapping": "invalid",
    "case": "survivor",
    "reason": "Plan Inputs!D10,D123 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
-  },
-  "plan_inputs:_entered:_number:Inputs!{}44": {
-   "count": 1,
-   "mapping": "unreachable",
-   "reason": "Row 44 was required to be numeric in this same selected-column loop before the survivor benefit in row 55."
   },
   "plan_inputs:_entered:_integer:Inputs!B130": {
    "count": 1,
@@ -491,6 +491,12 @@
    "case": "start-age",
    "reason": "Plan Inputs!D92 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
+  "scenario:check_claim_age:_invalid:{}{}. {}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "claim-age",
+   "reason": "Plan Inputs!D22 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
   "scenario:_accepted:_invalid:formula error or expected a literal value": {
    "count": 1,
    "mapping": "vba",
@@ -508,6 +514,16 @@
    "mapping": "vba",
    "case": "source",
    "reason": "Tax_Tables!B413 holds a text; VBA names the cell"
+  },
+  "scenario:_survivor_share:_invalid:expected a survivor benefit from zero to the": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
+  },
+  "scenario:_survivor_share:_invalid:expected a share from zero to one": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:_inputs:_integer:Inputs!B4": {
    "count": 1,
@@ -540,11 +556,6 @@
    "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
   },
   "scenario:_inputs:_number:{} [1]": {
-   "count": 1,
-   "mapping": "unreachable",
-   "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
-  },
-  "scenario:_inputs:_invalid:expected a share from zero to one": {
    "count": 1,
    "mapping": "unreachable",
    "reason": "The saved scenario loader uses _inputs(raw, cached). Product loading reads active entries via plan_inputs._entered and never opens a cached view."
@@ -604,6 +615,11 @@
    "mapping": "invalid",
    "case": "end",
    "reason": "Plan Inputs!D17 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "scenario:_validate_assumptions:_invalid:{}": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "check_claim_age refuses the same ages by the name of the visible cell, before the assumptions are checked."
   },
   "scenario:_validate_assumptions:_invalid:expected a nonnegative amount": {
    "count": 1,

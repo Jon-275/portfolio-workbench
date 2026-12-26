@@ -63,7 +63,8 @@ ROOT = Path(__file__).resolve().parents[1]
 READER = ROOT / 'tools' / 'vba' / 'engine' / 'EngineSheetRead.bas'
 V1, V2 = input_order.V1_VERSION, input_order.NATIVE_VERSION
 STAGED_ROWS = tuple(range(143, 154))
-USED_ROWS = (143, 144, 145, 152, 153)  # HSA coverage has a rule since cp5-h4-5, the shares since cp5-c1, last year's wages since cp5-h4-4.
+# HSA coverage has a rule since cp5-h4-5, the shares since cp5-c1, last year's wages since cp5-h4-4 and the spouse's benefit since cp5-h1-2.
+USED_ROWS = (143, 144, 145, 146, 147, 152, 153)
 BIRTH_YEARS = {f'{column}{row}' for column in 'DEF' for row in (8, 9)}
 RELAY = re.compile(r"=?IF\(ISBLANK\('Plan Inputs'!\$([A-F])\$(\d+)\),\"\",'Plan Inputs'!\$\1\$\2\)")
 
@@ -84,15 +85,19 @@ VALUES: dict[int, tuple[tuple[Any, ...], tuple[Any, ...]]] = {
 JOINT_ONLY = (146, 147, 149, 151, 153)
 # What the plan status says of each row, before the place it adds.
 ASKED = {143: 'Enter 1 or 2', 144: 'Enter a percentage from 0% to 100%', 145: 'Enter a percentage from 0% to 100%',
-         146: 'Enter an amount from 0 to 1 trillion', 147: 'Enter a whole age from 62 to 70', 148: 'Enter 1 or 2', 149: 'Enter 1 or 2',
+         146: 'Enter an amount from 0 to 1 trillion', 147: 'Enter a whole Social Security claim age from 62 to 70', 148: 'Enter 1 or 2', 149: 'Enter 1 or 2',
          150: 'Enter a whole month from 1 to 12', 151: 'Enter a whole month from 1 to 12',
          152: 'Enter an amount from 0 to 1 trillion', 153: 'Enter an amount from 0 to 1 trillion'}
+
+# What it adds after the place, for a claim that is made or late and for no benefit (cp5-h1-1).
+ADDED = {147: '. If your spouse has claimed, enter the age then. If they claimed after 70, or are over 70 and have not, enter 70. '
+              'With no benefit, enter 0 for it and any of these ages.'}
 
 
 def said_of(row: int) -> str:
     """The message of the plan status for a staged row with a value it refuses."""
     blank = ', or leave it blank' if None in VALUES[row][0] else ''
-    return f'{ASKED[row]} on Plan Inputs row {input_order.ROWS[row]}{blank}'
+    return f'{ASKED[row]} on Plan Inputs row {input_order.ROWS[row]}{blank}{ADDED.get(row, '')}'
 
 
 class Range(NamedTuple):
@@ -193,12 +198,14 @@ class Maps(TestCase):
         self.assertEqual(found, input_order.V1_ENTRIES)
 
     def test_existing_entries_keep_their_logical_cells(self) -> None:
-        """Every v1 entry keeps its Inputs cell, label and unit. Only these rows go to another section."""
+        """Every v1 entry keeps its Inputs cell, label and unit but for two. Only these rows go to another section."""
         self.assertEqual(set(input_order.ENTRIES) - set(input_order.V1_ENTRIES), set(input_order.CARRY))
         self.assertLess(set(input_order.V1_ENTRIES), set(input_order.ENTRIES))
         was, now = (build['literals']['Inputs'] for build in (cp4_gate.recorded_build(), cp4_gate.found_build()))
         for row in input_order.ROWS.keys() - set(STAGED_ROWS):
             for column in 'AC':
+                if f'{column}{row}' in ('A44', 'C55'):
+                    continue  # The primary's own benefit, and a share in place of dollars (cp5-h1-2).
                 self.assertEqual(now.get(f'{column}{row}'), was.get(f'{column}{row}'), row)
         section = {row: name for name, rows in input_order.SECTIONS for row in rows}
         self.assertEqual({section[row] for row in (138, 139, 140, 141, 122, 123)}, {'Spending and healthcare'})
@@ -254,8 +261,8 @@ class Version(TestCase):
             with self.subTest(household.name):
                 inputs = saved_ledger.plan_inputs(record)
                 self.assertEqual(dict(inputs.values), saved_ledger.entered_rows(record) | saved_ledger.carried_rows()
-                                 | saved_ledger.confirmed_rows(record))
-                # A household refused for want of a past return is read with a confirmed 0, which its digest covers.
+                                 | saved_ledger.twin_rows(record))
+                # A refused household is read as its twin, whose own entries its digest covers.
                 self.assertEqual(inputs.digest == record['input_digest'], not saved_ledger.refusal(record))
 
 
@@ -421,10 +428,10 @@ class Editor(TestCase):
     def test_rules_formats_and_links_are_the_tracked_workbooks(self) -> None:
         """Each older input has the rule and format it had, and each section link lands on its heading.
 
-        Four things differ, each by name: an age is now a birth year, a plain whole number no later than the opening
+        Five things differ, each by name: an age is now a birth year, a plain whole number no later than the opening
         year; the safe withdrawal rate must be above 0; the Marketplace income reference must be when the plan shows
-        a retired year; the start age of required withdrawals is from 72 to 120 or blank. The engine build asks for the
-        third and fourth, and the tracked workbook was built without them.
+        a retired year; the start age of required withdrawals is from 72 to 120 or blank; a Social Security claim age is
+        from 62 to 70 (cp5-h1-1). The engine build asks for the last three, and the tracked workbook was built without them.
         """
         was = editor(*editor_of(baseline.WORKBOOK), V1)
         root, styles = editor_of(cp4_gate.authored())
@@ -437,7 +444,7 @@ class Editor(TestCase):
         rules = {source for kind, source in was if kind == 'rule'}
         self.assertEqual(len(rules), 311)
         self.assertEqual(set(input_order.V1_ENTRIES) - rules, {'D7', 'E7', 'F7', *(f'A{row}' for row in range(75, 83))}, 'texts')
-        named = {*(('rule', f'{column}{row}') for column in 'DEF' for row in (8, 9, 41, 62, 67)), *(('format', source) for source in BIRTH_YEARS)}
+        named = {*(('rule', f'{column}{row}') for column in 'DEF' for row in (8, 9, 41, 45, 62, 67)), *(('format', source) for source in BIRTH_YEARS)}
         self.assertEqual(moved(root), named)
         found = {what: landed for (kind, what), landed in editor(root, styles, V2).items() if kind == 'link'}
         first = input_order.SECTIONS[0][0]
@@ -522,7 +529,7 @@ class Build(TestCase):
             self.assertEqual({address for address in cells if re.fullmatch(r'[A-Z]+(15[5-9]|160)', address)}, notice)
 
     def test_each_label_is_on_the_row_that_feeds_its_input(self) -> None:
-        """Read through the links alone, every visible label is the one its input has always had."""
+        """Read through the links alone, every visible label is the one its input has always had, but for the primary's own benefit."""
         build = cp4_gate.found_build()
         visible = {**build['literals'][input_order.SHEET], **build['sheets'][input_order.SHEET]}
         logical = {**build['literals']['Inputs'], **build['sheets']['Inputs']}
@@ -540,6 +547,8 @@ class Build(TestCase):
                     self.assertEqual(label, staged[row])
                 elif row in (8, 9):
                     self.assertEqual(label, {8: 'Your birth year', 9: 'Spouse birth year (Joint only)'}[row])
+                elif row == 44:
+                    self.assertEqual((label, text_of(logical, 'A44')), ('Your Social Security, annual benefit',) * 2)
                 else:
                     self.assertEqual(label, text_of(older, f'A{input_order.V1_ENTRIES[source][1:]}'))
                     self.assertIn(label, (text_of(logical, f'A{row}'), input_order.LABELS.get(row)))
@@ -551,25 +560,27 @@ class Build(TestCase):
         self.assertEqual(paired, 355 - 1 - 24)
 
     def test_a_long_note_has_a_taller_row(self) -> None:
-        """A note that needs a third line has room for it, and no other entry row changes height."""
+        """A note that needs more than two lines has room for them, and no other entry row changes height."""
         texts = cp4_gate.found_build()['literals'][input_order.SHEET]
         with ZipFile(cp4_gate.authored()) as archive:
             root = etree.fromstring(archive.read(sheet_parts(archive)[input_order.SHEET]))
         heights = {int(row.get('r')): float(row.get('ht')) for row in root.iter(X + 'row')}
         tall = {row for row in input_order.ROWS.values() if len(text_of(texts, f'G{row}') or '') > 100}
-        self.assertEqual(tall, {19, 25, 26, 32, 33, 37, 38, 39, *range(47, 53), 120})
+        self.assertEqual(tall, {19, 22, 24, 25, 26, 32, 33, 37, 38, 39, *range(47, 53), 120})
+        # Four lines, or five.
+        taller = {**dict.fromkeys((19, 24, 33, 37, 47, 48, 50, 51), 58.), **dict.fromkeys((22, 49, 52), 72.)}
         self.assertEqual({row: heights[row] for row in input_order.ROWS.values()},
-                         {row: 44. if row in tall else 31. for row in input_order.ROWS.values()})
+                         {row: taller.get(row, 44. if row in tall else 31.) for row in input_order.ROWS.values()})
 
     def test_messages_name_current_rows(self) -> None:
         """Every visible row a message names is where the layout map puts that entry."""
-        rate, reference, start = input_order.ROWS[41], input_order.ROWS[62], input_order.ROWS[67]
+        rate, reference, start, claim = (input_order.ROWS[row] for row in (41, 62, 67, 45))
         source = READER.read_text(encoding='utf-8')
-        named = re.findall(r'(safe withdrawal rate|Marketplace income reference|whole age from 72 to 120) on Plan Inputs row (\d+)',
+        named = re.findall(r'(safe withdrawal rate|Marketplace income reference|whole age from 72 to 120|claim age from 62 to 70) on Plan Inputs row (\d+)',
                            ' '.join((source, engine_denominators._RATE, engine_denominators._REFERENCE)))
         self.assertEqual({(what, int(row)) for what, row in named},
                          {('safe withdrawal rate', rate), ('Marketplace income reference', reference),
-                          ('whole age from 72 to 120', start)})
+                          ('whole age from 72 to 120', start), ('claim age from 62 to 70', claim)})
         # The reader's eight messages about a past return are generated from the same map (cp5-h5b).
         history = re.findall(r'"(\d+): [^"]+ return[^"]* on Plan Inputs row (\d+)[.]"', source)
         self.assertEqual(sorted({int(row) for row, _ in history}), list(range(47, 53)))
@@ -618,7 +629,7 @@ class Validation(TestCase):
                 typed = Range(float(rule.findtext(X + 'formula1')), float(rule.findtext(X + 'formula2')),
                               rule.get('type') == 'whole', rule.get('allowBlank') == '1')
                 self.assertEqual((rule.get('operator'), rule.get('errorStyle'), rule.get('showErrorMessage')), ('between', 'stop', '1'))
-                self.assertEqual(rule.get('error'), asked.replace(f' on Plan Inputs row {shown}', '') + '.')
+                self.assertEqual(rule.get('error'), asked.replace(f' on Plan Inputs row {shown}', '').removesuffix('.') + '.')
                 with self.subTest(row=row, column=column):
                     self.assertEqual([value for value in (*accepted, *refused) if typed.accepts(value)], list(accepted))
             cell = f'B{row}'

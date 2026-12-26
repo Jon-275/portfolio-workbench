@@ -27,7 +27,7 @@ from engine_context import (
 )
 from filing_profile import PROFILE_ROW
 from irmaa_history import HISTORY
-from risk_engine.money_cap import EXPENSE_ROWS, MONEY_ROWS, STAGED_MONEY_ROWS, SURVIVOR_BENEFIT_ROW
+from risk_engine.money_cap import EXPENSE_ROWS, MONEY_ROWS, STAGED_MONEY_ROWS
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import SCENARIO_INPUT_ROWS
 from vba_modules import ENGINE
@@ -118,9 +118,9 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertTrue(formula.endswith(',""))))'))
 
     def test_cap_rows_equal_money_cap(self) -> None:
-        """B17: the cap cells cover the money rows, the survivor amount and the expense cells, and VBA's rows agree."""
+        """B17: the cap cells cover the money rows and the expense cells, and VBA's rows agree."""
         formulas = '\n'.join(formula for _, formula in cap_cells())
-        for row in (*MONEY_ROWS, SURVIVOR_BENEFIT_ROW):
+        for row in MONEY_ROWS:
             self.assertIn(f'Inputs!$B${row}', formulas)
         for row in EXPENSE_ROWS:
             self.assertIn(f'Inputs!$C${row}', formulas)
@@ -130,7 +130,7 @@ class ContextGeneratorTest(unittest.TestCase):
         rows: set[int] = set()
         for first, last in re.findall(r'\b([0-9]{1,3})(?: To ([0-9]{1,3}))?\b', body.split('Case', 1)[1]):
             rows.update(range(int(first), int(last or first) + 1))
-        self.assertEqual(rows, {*MONEY_ROWS, SURVIVOR_BENEFIT_ROW, *STAGED_MONEY_ROWS})
+        self.assertEqual(rows, {*MONEY_ROWS, *STAGED_MONEY_ROWS})
         # The status of a staged row refuses more than the cap, so no cap cell reads one.
         self.assertFalse([row for row in STAGED_MONEY_ROWS if f'Inputs!$B${row}' in formulas])
 
@@ -269,8 +269,8 @@ class CandidateContextTest(unittest.TestCase):
         graph = order.precedents(self.view)
         helpers = long_formula_helpers(self.view)
         self.assertEqual(Counter(s for s, _ in set(graph) - helpers), {
-            'Inputs': 478, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1138 + 797 + 42 + 1559})
-        self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 91, 'Inputs': 64, 'Asset_Allocation': 4})
+            'Inputs': 478, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1138 + 797 + 42 + 1559 - 2})
+        self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 91, 'Inputs': 65, 'Asset_Allocation': 4})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
             [('Inputs', 'B136'), ('Tax_Tables', 'B281'), ('Tax_Tables', 'H284'), ('Inputs', 'B129')],
@@ -312,19 +312,21 @@ class CandidateContextTest(unittest.TestCase):
         # Task cp5-h5b added five helpers: the past-return check, Inputs!B142, is split into more parts.
         # Task cp5-h4-4 added eight: the notice of last year's wages and its parts, and the two cells of Plan Inputs that show it.
         # Task cp5-h4-5 added ten: the notice of the HSA coverage and its parts, what the report pages show of all notices, and a cell of Plan Inputs.
-        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10)
+        # Task cp5-h1-1 added one helper: the core checks, Inputs!B71, also ask for a claim age from 62 to 70.
+        # Task cp5-h1-2 added three formulas and eight helpers of Summary!B58, and took out two (see test_cutover_phase_5).
+        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10 + 3 - 2)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
-                         {'Engine_State': 91, 'Inputs': 72, 'Summary': 5, 'Asset_Allocation': 4})
+                         {'Engine_State': 91, 'Inputs': 73, 'Summary': 5 + 8, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
             'Risk_Data': {'Summary': 64, 'Risk Results': 768, 'Report_Data': 378, 'Risk_Settings': 2}})
         self.assertEqual({s: sorted(set(items) & helpers) for s, items in readers.items()}, {
-            'Risk_Data': [('Summary', 'O3'), ('Summary', 'O4'), ('Summary', 'O5')]})
+            'Risk_Data': [('Summary', 'O12'), ('Summary', 'O13'), ('Summary', 'O3')]})
         self.assertFalse(order.unresolved(graph, first + later))
         # The market identity is on the state sheet, so the base visits settle it before any report visit.
         controls = order.market_controls(self.view)
         self.assertEqual(Counter(s for s, _ in set(controls) - helpers), {
             'Engine_State': 1544, 'Inputs': 477, 'Asset_Allocation': 60, 'Tax_Tables': 46})
-        self.assertEqual(Counter(s for s, _ in set(controls) & helpers), {'Engine_State': 35, 'Inputs': 64, 'Asset_Allocation': 4})
+        self.assertEqual(Counter(s for s, _ in set(controls) & helpers), {'Engine_State': 35, 'Inputs': 65, 'Asset_Allocation': 4})
         self.assertFalse(order.unresolved(controls, first))
         for i in range(len(first)):
             with self.subTest(omit=i):

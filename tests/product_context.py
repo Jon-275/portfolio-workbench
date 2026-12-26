@@ -26,10 +26,11 @@ from xlsx_values import X, sheet_parts, write_values
 
 CHECKS = ('numeric-to-text-after-logical-import', 'formula-in-a-result-range-is-refused',
           'entry-literal-replaced-by-equal-formula', 'input-cell-error-is-named',
-          'over-long-text-makes-context-invalid', 'input-negative-zero-context', 'derived-17-digit-cell-calculates',
+          'over-long-text-makes-context-invalid', 'input-negative-zero-context', 'derived-share-cell-calculates',
           'input-above-cap-is-refused', 'calculate-count-per-run')
 AREAS = (*product_cases.AREAS, 'Conversion Detail!A5:V59', 'Engine_State!B105:H105')
-BENEFIT = 40000.03 * .57
+# The survivor's share: a derived input cell. No derived input is computed from two entries, so none has 17 digits.
+SHARE = .57
 CALL = 'call CalculatePlan'
 STATE = 'Engine_State'
 
@@ -146,7 +147,7 @@ def check_messages(lines: Sequence[str]) -> None:
 def check_inputs(blocks: dict[str, list[list[fixture.CellValue]]]) -> None:
     """Inspect the typed blocks actually used by the product, without reloading them."""
     plan = blocks['Plan']
-    for row, value in ((12, 1e12), (38, 0.), (55, BENEFIT)):
+    for row, value in ((12, 1e12), (38, 0.), (55, SHARE)):
         if fixture.encode_cell(plan[row - 1][0]) != fixture.encode_cell(value):
             raise ValueError(f'Wrong loaded Plan row {row}: {plan[row - 1][0]!r}.')
     if blocks['OneOffs'] != [[2027., 8e12]]:
@@ -155,12 +156,11 @@ def check_inputs(blocks: dict[str, list[list[fixture.CellValue]]]) -> None:
 
 def check_witness(lines: Sequence[str]) -> None:
     """Distinguish a Calc logical or numeric marker from its text, and read back the signed input."""
-    count, raw, zero, flag, literal, benefit = lines
+    count, raw, zero, flag, literal, share = lines
     if (count != '8' or raw != fixture.encode(-0.) or zero != engine_context.segment(-0.)
             or flag not in (engine_context.segment(True), engine_context.segment(1.))
-            or literal != engine_context.segment('Joint') or benefit != fixture.encode(BENEFIT)
-            or float(f'{BENEFIT:.16g}') == BENEFIT):
-        raise ValueError(f'Unexpected calculation count, input markers or survivor amount: {lines}.')
+            or literal != engine_context.segment('Joint') or share != fixture.encode(SHARE)):
+        raise ValueError(f'Unexpected calculation count, input markers or survivor share: {lines}.')
 
 
 def prepare(book: Path, root: Path) -> Path:
@@ -168,7 +168,7 @@ def prepare(book: Path, root: Path) -> Path:
     staged, plan = root / 'staged.xlsm', root / 'plan.xlsm'
     flag_cell = ENTRIES['E25']
     entries = fixture_entries({
-        'D8': 124, 'D9': 122, 'D10': 124, 'D53': 125, 'D137': 'Joint', 'D44': 40000.03, 'D55': .57, 'D12': 1e12, 'E25': 1,
+        'D8': 124, 'D9': 122, 'D10': 124, 'D53': 125, 'D137': 'Joint', 'D44': 40000.03, 'D55': SHARE, 'D12': 1e12, 'E25': 1,
         **zero_returns('D', joint=True, opening=2026),
         **{f'{c}{r}': v for r in range(75, 83) for c, v in [('B', 2027), ('C', 1e12)]}})
     write_values(book, staged, {'Plan Inputs': entries, 'Risk_Settings': {'B29': 1, 'B30': 137, 'B32': 0}})
@@ -196,7 +196,7 @@ def prepare(book: Path, root: Path) -> Path:
 def check_publication(plan: Path, initial: market.Cells, current: market.Cells, marker: str) -> None:
     """Independently price all eight ledgers and verify the only change was the flag's type."""
     inputs = market.load_plan_inputs(plan)
-    if inputs.values[55] != BENEFIT or inputs.one_offs != {2027: 8e12} or inputs.values[12] != 1e12:
+    if inputs.values[55] != SHARE or inputs.one_offs != {2027: 8e12} or inputs.values[12] != 1e12:
         raise ValueError('The independent household missed the survivor or cap boundary.')
     calculated = market.base_cells(inputs, {(STATE, c + '13'): initial[STATE, c + '14'] for c in 'BCDEFG'})
     for key in (('Engine_State', 'AL3'), ('Risk_Settings', 'B29'), ('Report_Data', 'Q2')):

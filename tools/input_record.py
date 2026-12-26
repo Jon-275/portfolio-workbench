@@ -18,7 +18,7 @@ PAGE_BREAKS = (FIRST_ROW - 1, SECOND_ROW - 1)
 FIRST_HEADERS = FIRST_ROW + 7
 SECOND_HEADERS = SECOND_ROW + 7
 SINGLE_FILING = 'EXACT($B$137,"Single")'
-JOINT_PROFILE_VALUES = {'E138', 'E141', 'I154', 'I155', 'I156', 'E178', 'I179', 'I180'}
+JOINT_PROFILE_VALUES = {'E138', 'E141', 'I154', 'I155', 'I156', 'E178', 'I179', 'I180', 'E181'}
 # The last line of the second page. Three cells of the notice row of Inputs say when required withdrawals start and why.
 START_AGE_LINE = SECOND_HEADERS + 13
 _BIRTH, _START, _BASIS = (f'{column}{plan_notices.START_AGE_NOTICE}' for column in 'DFG')
@@ -34,8 +34,8 @@ EACH_PAGE = (
         ('Annual household pay', 12, 'money', 'Annual employer contributions', 33, 'money'),
         ('Annual pay increase¹', 13, 'percent', 'Annual health savings contribution', 34, 'money'),
         ('Annual inflation', 14, 'percent', 'Annual Roth IRA savings goal', 35, 'money'),
-        ('Annual Social Security', 44, 'money', 'Working-years investment profile', 15, 'row'),
-        ('Social Security claim age', 45, 'row', 'Retirement investment profile', 16, 'row'),
+        ('Your annual Social Security', 44, 'money', 'Working-years investment profile', 15, 'row'),
+        ('Your Social Security claim age', 45, 'row', 'Retirement investment profile', 16, 'row'),
         ('Other taxable income', 52, 'money', 'Annual investment fee²', 131, 'percent'),
         ('Tax-exempt interest', 46, 'money', 'Savings benchmark withdrawal rate', 41, 'percent'),
     )),
@@ -52,7 +52,7 @@ EACH_PAGE = (
         ('Spouse’s Medicare start age', 'IF(B101=1,IF(B105=126,"None",B105),"")', 'row', 'Traditional balance tax estimate', 61, 'percent'),
         ('Long-term care start age', 'IF(B58=999,"",B58)', 'row', 'Survivor’s Social Security share', 'IF(B54=999,"",INDEX(D55:F55,1,B4))', 'percent'),
         ('Annual long-term care cost', 'IF(B58=999,"",B59)', 'money', 'Age at first death', 'IF(B54=999,"",B54)', 'row'),
-        ('', '""', 'body', 'Required withdrawals start', STARTS, 'body'),
+        ('Spouse’s Social Security', 'IF(B146=0,"None",TEXT(B146,"$#,##0")&" at age "&B147)', 'body', 'Required withdrawals start', STARTS, 'body'),
     )),
 )
 

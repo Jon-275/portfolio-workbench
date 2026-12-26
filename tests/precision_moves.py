@@ -1206,7 +1206,9 @@ def household_paths(name: str, given: PlanInputs | None = None,
             ages, int(inputs.values[10]), base_returns(inputs, assumptions(inputs), ages), float(inputs.values[14]),
             generator, inputs.risk.return_basis):
         spec = PathSpec(0, tuple(returns), inflation, ages[-1], floor, False)
-        priced = path_model(inputs, spec)
+        # A recorded plan keeps its claim age, also one this release refuses.
+        with nullcontext() if given else saved_ledger.any_claim_age():
+            priced = path_model(inputs, spec)
         yield label, (priced if given else v170_surcharge.older(priced)).run(spec.returns, audit=True), returns, inflation
 
 

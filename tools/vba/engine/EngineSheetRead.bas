@@ -378,6 +378,11 @@ Private Function StartAgePlace(ByVal scenario As Double) As String
     StartAgePlace = "Plan Inputs!" & Mid$("DEF", CLng(scenario), 1) & "92"
 End Function
 
+' The cell where a person enters the Social Security claim age for the selected scenario.
+Private Function ClaimAgePlace(ByVal scenario As Double) As String
+    ClaimAgePlace = "Plan Inputs!" & Mid$("DEF", CLng(scenario), 1) & "22"
+End Function
+
 ' What is wrong with a past return, by scenario, return and the number ReturnGap gives.
 Private Function ReturnRefusal(ByVal scenario As Double, ByVal position As Long, ByVal gap As Long) As String
     Dim reason As String
@@ -497,7 +502,21 @@ Private Sub CheckStartAge(ByVal entry As Variant, ByVal place As String)
     If Not valid Then Refuse place & ": enter a whole age from 72 to 120, or leave it blank for the age the law sets."
 End Sub
 
-' Rule: keep the resolved survivor amount. Default only an unentered medical rate.
+' Rule: a Social Security claim age is a whole number from 62 to 70.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.scenario:check_claim_age
+Private Sub CheckClaimAge(ByVal entry As Variant, ByVal place As String)
+    Dim valid As Boolean
+    If VarType(entry) = vbDouble Then
+        If Fix(entry) = entry Then valid = (entry >= 62 And entry <= 70)
+    End If
+    If Not valid Then
+        Refuse place & ": enter a whole Social Security claim age from 62 to 70. If you have claimed, enter your age then. " & _
+               "If you claimed after 70, or are over 70 and have not claimed, enter 70. With no benefit, enter 0 for it and any of these ages."
+    End If
+End Sub
+
+' Rule: keep the survivor's share as entered. Default only an unentered medical rate.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.plan_inputs:_entered
 Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
@@ -519,6 +538,8 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
                 held(r, 1) = Empty
             ElseIf r = 67 Then
                 CheckStartAge held(r, 1), StartAgePlace(held(4, 1))
+            ElseIf r = 45 Then
+                CheckClaimAge held(r, 1), ClaimAgePlace(held(4, 1))
             Else
                 Select Case r
                     Case 7, 136, 137
@@ -1147,7 +1168,9 @@ Public Function EngineSheetRead_PrepareBase() As Long
             Select Case ready
                 Case "Enter a positive safe withdrawal rate on Plan Inputs row 62.", _
                      "Enter a positive legacy Marketplace income reference on Plan Inputs row 119 for retirement.", _
-                     "Enter a whole age from 72 to 120 on Plan Inputs row 92, or leave it blank."
+                     "Enter a whole age from 72 to 120 on Plan Inputs row 92, or leave it blank.", _
+                     "Enter a whole Social Security claim age from 62 to 70 on Plan Inputs row 22. If you have claimed, enter your age then. " & _
+                     "If you claimed after 70, or are over 70 and have not claimed, enter 70. With no benefit, enter 0 for it and any of these ages."
                     Refuse ready
             End Select
         End If

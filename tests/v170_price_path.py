@@ -113,7 +113,7 @@ def price_path(model: AnnualModel, inflation_rates: Sequence[float], *, end_age:
         hsa=min(max(0,period.wages-deferral),entered(34)*cpi) if period.working and may_contribute else 0
         match=entered(33)*cpi if period.working else 0
         if period.age>=entered(45):benefit_peak=max(benefit_peak,cpi)
-        social=(entered(55 if period.survivor else 44)*benefit_peak if period.age>=entered(45) else 0)
+        social=((entered(55)*entered(44) if period.survivor else entered(44))*benefit_peak if period.age>=entered(45) else 0)
         other=period.other_income*cpi/period.cpi
         exempt=period.exempt*cpi/period.cpi
         cash=period.wages-deferral-hsa+social+other*entered(86)+exempt*entered(89)

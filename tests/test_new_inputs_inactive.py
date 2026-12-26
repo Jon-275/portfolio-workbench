@@ -247,7 +247,7 @@ class Wired(TestCase):
             for value in (*refused, True):
                 with self.subTest(row=row, value=value), self.assertRaises(ScenarioError) as stopped:
                     staged(JOINT, {row: value})
-                self.assertEqual(str(stopped.exception), f'Plan Inputs!E{input_order.ROWS[row]}: {said_of(row)}.')
+                self.assertEqual(str(stopped.exception), f'Plan Inputs!E{input_order.ROWS[row]}: {said_of(row).removesuffix(".")}.')
         # VBA has no check of its own: it stops with the text of the status cell, before its general message.
         body = source_of('EngineSheetRead').split('Public Function EngineSheetRead_PrepareBase(', 1)[1].split('End Function', 1)[0]
         stop = body.split('If ready = 0 Then', 1)[1].split('If ready < 1', 1)[0]
@@ -310,12 +310,12 @@ class Wired(TestCase):
 
     def test_no_rule_reads_a_staged_input(self) -> None:
         """Only the two readers name a staged input in Python, and only the sheet reader names a row in VBA. The facts name the
-        five rows in use."""
+        seven rows in use, two of them by the names of ``input_order``."""
         python = {path.name: named_by_python(path.read_text(encoding='utf-8'))
                   for path in sorted((TOOLS / 'risk_engine').glob('*.py'))}
         vba = {module.name: named_by_vba(module.path.read_text(encoding='ascii')) for module in ENGINE}
         print(f'scanned {len(python)} Python and {len(vba)} VBA modules')
-        self.assertEqual([staged.row for staged in input_order.STAGED if staged.used], [143, 144, 145, 152, 153])
+        self.assertEqual([staged.row for staged in input_order.STAGED if staged.used], [143, 144, 145, 146, 147, 152, 153])
         self.assertEqual(python.pop('facts.py'), {143, 144, 145, 152, 153})
         self.assertEqual({name for name, found in python.items() if found}, {'plan_inputs.py', 'scenario.py'})
         # EnginePlan has the length of its block and the rows of the money cap, and EngineWriter a report column.
@@ -347,13 +347,13 @@ class Controls(TestCase):
     """The checks above can fail."""
 
     def test_a_value_that_reaches_a_rule_is_seen(self) -> None:
-        """A reader that adds the spouse's benefit to the household's moves a figure."""
+        """A reader that adds the basis of a benefit to its amount moves a figure."""
         entries = reader.staged_entries
 
         def leaking(sheet: Any, column: str, profile: object) -> dict[int, Any]:
-            """Read the staged rows and, planted, the household benefit with the spouse's in it."""
+            """Read the staged rows and, planted, the benefit with its basis in it."""
             found = entries(sheet, column, profile)
-            return {**found, 44: sheet[f'{column}44'].value + found[146] / 1e9}
+            return {**found, 44: sheet[f'{column}44'].value + (found[148] or 0)}
 
         with mock.patch.object(reader, 'staged_entries', leaking):
             self.assertTrue(moved(HOUSEHOLDS[0]))

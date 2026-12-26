@@ -132,7 +132,7 @@ class KernelInLibreOffice(TestCase):
                                                          'EngineFacts', 'EnginePolicy', 'EngineStatePolicy', 'EngineKernel',
                                                          'EngineSchedule', 'EngineDecimal', 'EngineState', 'EngineQuote',
                                                          'EngineMath', 'EngineLegal', 'EngineWalk', 'EngineFunding',
-                                                         'EngineYear', 'EngineSettle', 'EngineLedgerFields', 'EngineLedger', 'EngineRandom', 'EnginePaths', 'EngineMarket', 'EngineConversion'])
+                                                         'EngineYear', 'EngineSettle', 'EngineLedgerFields', 'EngineLedger', 'EngineRandom', 'EnginePaths', 'EngineMarket', 'EngineConversion', 'EngineSocialSecurity'])
 
     def test_every_block_passes_the_typed_store_unchanged(self) -> None:
         values = parity.sample_values(2001)
@@ -218,7 +218,7 @@ class KernelInLibreOffice(TestCase):
         except kernel_review.HostFailure as stop:
             self.settled(stop.outcome)
             raise
-        self.assertEqual(compared, 5251)
+        self.assertEqual(compared, 5321)
 
 
 class RedTests(TestCase):

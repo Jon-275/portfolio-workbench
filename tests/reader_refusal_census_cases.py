@@ -25,6 +25,9 @@ REFERENCE = ('Enter a positive legacy Marketplace income reference on '
              f'Plan Inputs row {input_order.ROWS[62]} for retirement.')
 START_AGE = (f'Enter a whole age from 72 to 120 on Plan Inputs row {input_order.ROWS[input_order.START_AGE_ROW]}, '
              'or leave it blank.')
+CLAIM_AGE = (f'Enter a whole Social Security claim age from 62 to 70 on Plan Inputs row {input_order.ROWS[45]}. If you have '
+             'claimed, enter your age then. If you claimed after 70, or are over 70 and have not claimed, enter 70. With no benefit, '
+             'enter 0 for it and any of these ages.')
 STAGED = input_order.STAGED[0].refusal
 REFUSALS = tuple(staged.refusal for staged in input_order.STAGED)
 # What both engines and the workbook say of a past return: its status, its income and its year, by the row a person sees.
@@ -65,7 +68,8 @@ class Probe:
 
     @property
     def mapping(self) -> str:
-        return 'invalid' if self.vba in (INVALID, SELECTOR, RATE, REFERENCE, START_AGE, NO_STATUS, NO_INCOME, NO_YEAR, *REFUSALS) else 'vba'
+        return 'invalid' if self.vba in (INVALID, SELECTOR, RATE, REFERENCE, START_AGE, CLAIM_AGE, NO_STATUS, NO_INCOME, NO_YEAR, *REFUSALS) \
+            or self.vba.startswith('Calculation error at Inputs!') else 'vba'
 
 
 def plan(name: str, edits: dict[str, Any], python: str, vba: str = INVALID) -> Probe:
@@ -151,6 +155,10 @@ PROBES = (
          REFERENCE),
     plan('start-age', {'D67': 71},
          'Plan Inputs!D92: enter a whole age from 72 to 120, or leave it blank for the age the law sets.', START_AGE),
+    plan('claim-age', {'D45': 61},
+         'Plan Inputs!D22: enter a whole Social Security claim age from 62 to 70. If you have claimed, enter your age then. '
+         'If you claimed after 70, or are over 70 and have not claimed, enter 70. With no benefit, enter 0 for it and any of these '
+         'ages.', CLAIM_AGE),
     # The status of the rows with a check of their own zeros B70, and VBA stops with its text.
     plan('staged', {'D143': 3}, f'Plan Inputs!D37: {STAGED}.', STAGED),
     plan('staged-formula', {'D143': '=1'}, 'Plan Inputs!D37: formula error or expected a literal value.',

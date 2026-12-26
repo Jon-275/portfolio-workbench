@@ -63,6 +63,18 @@ Private Const NEVER_ENROLLED As Long = 126
 Private Const MEDICARE_AGE As Long = 65
 ' The start age of required withdrawals: its Inputs row and range, and its rows on Tax_Tables (facts.START_AGE_COHORTS).
 Private Const START_AGE_ROW As Long = 67
+' The Social Security claim ages: their Inputs rows and range (input_order).
+Private Const CLAIM_AGE_ROW As Long = 45
+Private Const SPOUSE_CLAIM_AGE_ROW As Long = 147
+' The yearly benefit of each person at that age, and the share of both together that a survivor receives.
+Private Const BENEFIT_ROW As Long = 44
+Private Const SPOUSE_BENEFIT_ROW As Long = 146
+Private Const SURVIVOR_SHARE_ROW As Long = 55
+' No rule reads the two basis rows yet, so every amount is one at the claim age, with a claim factor of 1.
+Private Const AT_CLAIM_AGE As Long = 1
+Private Const WHOLE_FACTOR As Double = 3600
+Private Const YOUNGEST_CLAIM As Double = 62
+Private Const OLDEST_CLAIM As Double = 70
 Private Const YOUNGEST_START As Long = 72
 Private Const OLDEST_START As Long = 120
 Private Const FIRST_COHORT_ROW As Long = 521
@@ -157,9 +169,14 @@ Private Const P_UNMADE_PRIMARY As Long = 41
 Private Const P_UNMADE_SPOUSE As Long = 42
 Private Const P_EXCESS_HSA As Long = 43
 Private Const P_SAVING_HSA As Long = 44
+Private Const P_BENEFIT_INDEX_PRIMARY As Long = 45
+Private Const P_BENEFIT_INDEX_SPOUSE As Long = 46
+Private Const P_BENEFIT_PRIMARY As Long = 47
+Private Const P_BENEFIT_SPOUSE As Long = 48
+Private Const P_BENEFIT_TOTAL As Long = 49
 ' The cells to here are kept for the report. The simple budget after them is not one of its columns.
-Private Const SAVED_TOTAL As Long = 44
-Private Const H_BUDGET As Long = 45
+Private Const SAVED_TOTAL As Long = 49
+Private Const H_BUDGET As Long = 50
 
 Private mYearTotal As Long
 Private mYearOf() As Double
@@ -180,7 +197,7 @@ Private mInterestYield(1 To 2) As Double
 Private mOpening(1 To 22) As Double
 Private mAssume(1 To 13) As Double
 Private mFact() As Double
-Private mCell(1 To 45) As Double
+Private mCell(1 To 50) As Double
 Private mLimit() As Double
 ' What each person saves in the year whose cells were computed last, and what of the request is above the limit.
 Private mSaved(1 To 2) As Double
@@ -320,6 +337,57 @@ Public Function EngineFacts_IndexFailureYear() As Long
     EngineFacts_IndexFailureYear = mIndexFailureYear
 End Function
 
+' Rule: a Social Security claim age is a whole number from 62 to 70.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:_claim_age
+Private Function CheckedClaimAge(ByVal value As Double, ByVal reason As String) As Double
+    If Not (value >= YOUNGEST_CLAIM And value <= OLDEST_CLAIM) Then Refuse reason
+    If EnginePlan_Whole(value) <> value Then Refuse reason
+    CheckedClaimAge = value
+End Function
+
+' Rule: a yearly benefit is 0 or more and a survivor's share from 0 to 1. A Single plan reads no spouse row.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:_check_benefits
+Private Sub CheckBenefits(ByVal singleProfile As Boolean)
+    If Entered(BENEFIT_ROW) < 0 Then Refuse "Inputs row 44 needs a yearly Social Security benefit of 0 or more."
+    If singleProfile Then Exit Sub
+    If Entered(SPOUSE_BENEFIT_ROW) < 0 Then Refuse "Inputs row 146 needs a yearly Social Security benefit of 0 or more."
+    If Not (Entered(SURVIVOR_SHARE_ROW) >= 0 And Entered(SURVIVOR_SHARE_ROW) <= 1) Then
+        Refuse "Inputs row 55 needs a survivor share of Social Security from 0 to 1."
+    End If
+End Sub
+
+' Rule: a benefit index is the highest price index from the person's claim year to now, or 0 while they have no benefit.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:_benefit_index
+Private Function BenefitIndex(ByVal before As Double, ByVal cpi As Double, ByVal started As Boolean) As Double
+    BenefitIndex = 0
+    If started Then BenefitIndex = MaxOf(before, cpi)
+End Function
+
+' Rule: each person's own amount on their own index. A survivor has the share of both amounts on the primary's index,
+' and the spouse's benefit ends.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:_benefits
+Private Sub BenefitCells(ByVal k As Long)
+    Dim amount As Double
+    mCell(P_BENEFIT_INDEX_PRIMARY) = mBenefitIndex(k, 1)
+    mCell(P_BENEFIT_INDEX_SPOUSE) = mBenefitIndex(k, 2)
+    mCell(P_BENEFIT_SPOUSE) = 0
+    amount = Entered(BENEFIT_ROW)
+    If mHousehold(k) = CODE_HOUSEHOLD_SURVIVOR Then
+        mCell(P_BENEFIT_PRIMARY) = EngineSocialSecurity_SurvivorGross(Entered(SURVIVOR_SHARE_ROW), amount, _
+            Entered(SPOUSE_BENEFIT_ROW), mBenefitIndex(k, 1))
+        Exit Sub
+    End If
+    mCell(P_BENEFIT_PRIMARY) = EngineSocialSecurity_Gross(amount, AT_CLAIM_AGE, WHOLE_FACTOR, mBenefitIndex(k, 1))
+    If mHousehold(k) = CODE_HOUSEHOLD_JOINT Then
+        mCell(P_BENEFIT_SPOUSE) = EngineSocialSecurity_Gross(Entered(SPOUSE_BENEFIT_ROW), AT_CLAIM_AGE, WHOLE_FACTOR, _
+            mBenefitIndex(k, 2))
+    End If
+End Sub
+
 ' Port of facts._calendar: every plan row's calendar and price indexes, the opening row first.
 ' On the entered rate every plan year has that rate; on the Samples path each has its own.
 Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, ByVal lastAge As Double, _
@@ -334,18 +402,16 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
     Dim constant As Boolean
     Dim rateTotal As Long
     Dim rates() As Double
-    Dim indexes() As Double
     Dim openingIndex As Double
     Dim indexYear As Double
     Dim issue As String
     Dim firstClaim As Double
+    Dim spouseClaim As Double
     Dim datingRate As Double
     Dim cpi As Double
     Dim medicalIndex As Double
     Dim medicalRate As Double
     Dim rate As Double
-    Dim best As Double
-    Dim fromStep As Long
     Dim stepAt As Long
     Dim k As Long
     openingAge = Entered(8)
@@ -375,6 +441,11 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
         medical = baseRate
     End If
     singleProfile = EnginePlan_IsText(PROFILE_ROW, "Single")
+    firstClaim = CheckedClaimAge(Entered(CLAIM_AGE_ROW), "Inputs row 45 needs a whole Social Security claim age from 62 to 70.")
+    If Not singleProfile Then
+        spouseClaim = CheckedClaimAge(Entered(SPOUSE_CLAIM_AGE_ROW), "Inputs row 147 needs a whole Social Security claim age from 62 to 70.")
+    End If
+    CheckBenefits singleProfile
     If customPath Then
         If years < 1 Then Refuse "The last age must be later than the opening age."
         If LBound(prices) <> 1 Then Refuse "Market prices must start at the first plan year."
@@ -408,7 +479,6 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
     openingIndex = EngineFacts_Compound(1 + baseRate, openingYear - BASE_YEAR)
     If Not UsableIndex(openingIndex) Then GoTo InvalidIndex
     On Error GoTo 0
-    firstClaim = MaxOf(0, EnginePlan_Whole(Entered(45)) - openingAge)
     mYearTotal = rateTotal
     ReDim mYearOf(0 To rateTotal)
     ReDim mAge(0 To rateTotal)
@@ -419,10 +489,9 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
     ReDim mTaxIndex(0 To rateTotal)
     ReDim mPriorTaxIndex(0 To rateTotal)
     ReDim mMedicalIndex(0 To rateTotal)
-    ReDim mBenefitIndex(0 To rateTotal)
+    ReDim mBenefitIndex(0 To rateTotal, 1 To 2)
     ReDim mWageIndex(0 To rateTotal)
     ReDim mDatingRate(0 To rateTotal)
-    ReDim indexes(0 To rateTotal)
     mYearOf(0) = openingYear
     mAge(0) = openingAge
     If singleProfile Then
@@ -437,14 +506,15 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
     mTaxIndex(0) = openingIndex
     mPriorTaxIndex(0) = openingIndex
     mMedicalIndex(0) = 1
-    mBenefitIndex(0) = 1
+    ' A benefit in payment at the opening rises from the opening prices.
+    If mAge(0) >= firstClaim Then mBenefitIndex(0, 1) = 1
+    If Not singleProfile And mSpouseAge(0) >= spouseClaim Then mBenefitIndex(0, 2) = 1
     mWageIndex(0) = 1
     mDatingRate(0) = baseRate
     datingRate = baseRate
     If rateTotal > 0 Then
         If openingYear = BASE_YEAR Then datingRate = rates(1)
     End If
-    indexes(0) = 1
     cpi = 1
     medicalIndex = 1
     For stepAt = 1 To rateTotal
@@ -482,7 +552,6 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
         End If
         If Not UsableIndex(mTaxIndex(stepAt)) Then GoTo InvalidIndex
         On Error GoTo 0
-        indexes(stepAt) = cpi
         If singleProfile Then
             mHousehold(stepAt) = CODE_HOUSEHOLD_SINGLE
             mSpouseAge(stepAt) = 0
@@ -498,13 +567,9 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
         mCpi(stepAt) = cpi
         mPriorTaxIndex(stepAt) = mTaxIndex(stepAt - 1)
         mMedicalIndex(stepAt) = medicalIndex
-        fromStep = stepAt
-        If firstClaim < stepAt Then fromStep = EnginePlan_Count(firstClaim)
-        best = indexes(fromStep)
-        For k = fromStep + 1 To stepAt
-            If indexes(k) > best Then best = indexes(k)
-        Next k
-        mBenefitIndex(stepAt) = best
+        mBenefitIndex(stepAt, 1) = BenefitIndex(mBenefitIndex(stepAt - 1, 1), cpi, mAge(stepAt) >= firstClaim)
+        mBenefitIndex(stepAt, 2) = BenefitIndex(mBenefitIndex(stepAt - 1, 2), cpi, _
+            mHousehold(stepAt) = CODE_HOUSEHOLD_JOINT And mSpouseAge(stepAt) >= spouseClaim)
         mWageIndex(stepAt) = 1
         If EnginePlan_Rule(RULE_REAL_WAGE_GROWTH) Then
             issue = "The wage index cannot be represented."
@@ -1118,14 +1183,9 @@ Private Sub YearCells(ByVal k As Long)
     mCell(P_HSA) = mHsaSaved
     mCell(P_MATCH) = 0
     If working Then mCell(P_MATCH) = MaxOf(Entered(33) * cpi - (mUnmade(1) + mUnmade(2)), 0)
-    mCell(P_SOCIAL_SECURITY) = 0
-    If mAge(k) >= Entered(45) Then
-        If survivor Then
-            mCell(P_SOCIAL_SECURITY) = Entered(55) * mBenefitIndex(k)
-        Else
-            mCell(P_SOCIAL_SECURITY) = Entered(44) * mBenefitIndex(k)
-        End If
-    End If
+    BenefitCells k
+    mCell(P_SOCIAL_SECURITY) = mCell(P_BENEFIT_PRIMARY) + mCell(P_BENEFIT_SPOUSE)
+    mCell(P_BENEFIT_TOTAL) = mCell(P_SOCIAL_SECURITY)
     mCell(P_OTHER) = 0
     If Entered(87) <= mAge(k) Then
         If mAge(k) <= Entered(88) Then mCell(P_OTHER) = Entered(52) * cpi
@@ -1520,6 +1580,8 @@ Private Sub YearFacts(ByVal k As Long)
     mFact(k, FACT_DEFERRAL_BY_OWNER_SPOUSE) = mSaved(2)
     mFact(k, FACT_PRIMARY_HSA_CONTRIBUTION) = mCell(P_HSA)
     If Entered(121) = 2 And hasSpouse Then mFact(k, FACT_PRIMARY_HSA_CONTRIBUTION) = 0
+    mFact(k, FACT_BENEFIT_BY_OWNER_PRIMARY) = mCell(P_BENEFIT_PRIMARY)
+    mFact(k, FACT_BENEFIT_BY_OWNER_SPOUSE) = mCell(P_BENEFIT_SPOUSE)
     For j = 1 To LIMIT_TOTAL
         mFact(k, FACT_CONTRIBUTION_LIMITS_DEFERRAL + j - 1) = mLimit(k, j)
     Next j

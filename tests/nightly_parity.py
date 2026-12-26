@@ -514,8 +514,8 @@ RECORDED_ACTIVE = 'eeaba09539250a65f64b6ece664b281f10449cf9e9c9ad0669b542b289526
 MATRIX_ACTIVE = '34048f11ce7a09fc49dfca59530c0ec3c9ed623995471d28e96283d0729b3e90'
 
 
-QUOTE_PINS = dict(compared=4_139_908, cases=4421, households=55, requests=164069, values=3363749,
-                  refused=14213, places=481494, replayed=13986, again_values=288498, purity=4421,
+QUOTE_PINS = dict(compared=4_121_040, cases=4404, households=55, requests=163379, values=3348591,
+                  refused=14160, places=479029, replayed=13922, again_values=287270, purity=4404,
                   self_check_flags=0, cap_cases=9, cap_refused=5, percents=748, digits=989)
 
 
@@ -856,7 +856,7 @@ REGISTRY: tuple[Suite, ...] = (
     Suite('codec', 'ops-nightly-parity', '100,000 doubles through the transport and the stub kernel', 'transport',
           run=codec, pins={'compared': 362_745, 'doubles': CODEC_DOUBLES, 'doubles_changed': 0}, limit_s=3600.0),
     Suite('facts', 'cp3-k3', 'the facts of every fixture household, every value, and the refusal cases', 'transport',
-          run=facts, pins={'compared': 724_382, 'households': 71, 'refusal_cases': 53}, limit_s=3600.0),
+          run=facts, pins={'compared': 736_662, 'households': 71, 'refusal_cases': 67}, limit_s=3600.0),
     Suite('run-states', 'ops-nightly-parity', 'the run-state cases in Calc and the sample numbers read through the '
           'sheet', 'sheet', run=run_states, pins={'cases': 18, 'read': 2001},
           read_changes=('-0x0.0p+0 -> 0x0.0p+0', '0x1.0000000000001p+0 -> 0x1.0000000000000p+0'), limit_s=1800.0),

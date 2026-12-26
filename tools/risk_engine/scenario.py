@@ -849,6 +849,24 @@ def check_start_age(sheet: Any, column: str) -> None:
         _invalid(place, f'enter a whole age from {YOUNGEST_START} to {OLDEST_START}, or leave it blank for the age the law sets')
 
 
+def check_claim_age(sheet: Any, column: str) -> None:
+    """Refuse an entered Social Security claim age by the name of its visible cell: a whole number from 62 to 70, never a blank.
+
+    A spouse's claim age has the same limits and is read with the other rows of ``staged_entries``, in a Joint plan only.
+    """
+    address = f'{column}{input_order.CLAIM_AGE_ROW}'
+    place = f'{input_order.SHEET}!{sheet.places[address]}' if isinstance(sheet, OrderedInputs) else f'Inputs!{address}'
+    cell = sheet[address]
+    if cell.data_type in ('e', 'f') or not claim_age_allowed(cell.value):
+        _invalid(place, f'{input_order.CLAIM_AGE_ASK[0].lower()}{input_order.CLAIM_AGE_ASK[1:]}. {input_order.CLAIM_AGE_HELP.removesuffix(".")}')
+
+
+def claim_age_allowed(value: object) -> bool:
+    """Whether a value is an age at which a person can claim Social Security."""
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and input_order.YOUNGEST_CLAIM <= value <= input_order.OLDEST_CLAIM and value % 1 == 0)
+
+
 def _accepted(staged: input_order.StagedInput, cell: Any, place: str, said: str, *, blank: bool) -> Cell:
     """Return what a row with its own entry check holds. Refuse what the check of ``Inputs`` refuses, by the visible cell."""
     if cell.data_type in ('e', 'f'):
@@ -899,7 +917,7 @@ def staged_entries(sheet: Any, column: str, profile: object) -> dict[int, Cell]:
         if staged.joint_only and not joint:
             continue
         place = f'{input_order.SHEET}!{input_order.ENTRIES[f"{column}{staged.row}"]}'
-        entered[staged.row] = _accepted(staged, sheet[f'{column}{staged.row}'], place, staged.refusal, blank=staged.optional)
+        entered[staged.row] = _accepted(staged, sheet[f'{column}{staged.row}'], place, staged.refusal.removesuffix('.'), blank=staged.optional)
     return {row: None if value == '' else value for row, value in input_order.staged_values(entered, joint=joint).items()}
 
 
@@ -929,6 +947,22 @@ def source_entries(book: Any) -> dict[str, Cell] | None:
     return found
 
 
+def _survivor_share(sheet: Any, entry: float, benefit: float, location: str, *, modern: bool) -> tuple[float, float]:
+    """Return the survivor's share of Social Security in a saved workbook, and what its active cell shows.
+
+    The active cell shows the share. In a workbook built before v1.8.0 it shows dollars: the share of the household's one
+    benefit. The oldest layouts, with no opening year, have those dollars as the entry, so the share comes from them.
+    """
+    if not modern:
+        if not 0 <= entry <= benefit:
+            _invalid(location, 'expected a survivor benefit from zero to the household benefit')
+        return entry / benefit if entry else 0, entry
+    if not 0 <= entry <= 1:
+        _invalid(location, 'expected a share from zero to one')
+    in_dollars = f'B{input_order.BENEFIT_ROW}*' in str(sheet[f'B{input_order.SURVIVOR_SHARE_ROW}'].value)
+    return entry, entry * benefit if in_dollars else entry
+
+
 def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state_filing: bool = False,
             california_loss_applies: bool = True) -> tuple[int, dict[int, Cell], dict[int, float]]:
     source = list(raw['Inputs'].iter_rows(min_row=4, max_row=129, max_col=6))
@@ -949,6 +983,7 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
     if dated_history and not modern:
         _invalid('Inputs!B133', 'dated Medicare returns require an opening year')
     check_birth_years(raw['Inputs'], selected_col, profile)
+    check_claim_age(raw['Inputs'], selected_col)
     check_start_age(raw['Inputs'], selected_col)
     owned = hsa_entries(raw['Inputs'], selected_col, profile)
     ages = []
@@ -999,11 +1034,10 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
                 saved = None
         else:
             _number(value, location)
-        if modern and row == 55:
-            if not 0 <= value <= 1:
-                _invalid(location, 'expected a share from zero to one')
-            value *= inputs[44]
-        _matches(saved, value, f'Inputs!B{row}')
+        shown = value
+        if row == input_order.SURVIVOR_SHARE_ROW:
+            value, shown = _survivor_share(raw['Inputs'], value, inputs[input_order.BENEFIT_ROW], location, modern=modern)
+        _matches(saved, shown, f'Inputs!B{row}')
         inputs[row] = value
 
     selected_rates = raw['Asset_Allocation']['B99'].data_type == 'f'
@@ -1064,8 +1098,10 @@ def _validate_assumptions(inputs: Mapping[int, Cell]) -> None:
     start = integer(8, 0, 125)
     end = integer(53, start, 125)
     _matches(inputs[70], end - start + 1, 'Inputs!B70')
-    for row in (9, 10, 45, 50, 87, 88):
+    for row in (9, 10, 50, 87, 88):
         integer(row, 0, 125)
+    if not claim_age_allowed(inputs[input_order.CLAIM_AGE_ROW]):
+        _invalid(f'Inputs!B{input_order.CLAIM_AGE_ROW}', input_order.CLAIM_AGE_ASK)
     if inputs[START_AGE_ROW] is not None:
         integer(START_AGE_ROW, YOUNGEST_START, OLDEST_START)
     # Like the workbook's healthcare check, judge the spouse credit start age only for a
@@ -1090,10 +1126,10 @@ def _validate_assumptions(inputs: Mapping[int, Cell]) -> None:
     integer(60, 0, 125)
 
     for row in (12, *range(25, 28), *range(30, 39), 41, 42, 43, 44,
-                46, 47, 49, 51, 52, 55, 56, 57, 59, 62, 127, 128):
+                46, 47, 49, 51, 52, 56, 57, 59, 62, 127, 128):
         if inputs[row] < 0:
             _invalid(f'Inputs!B{row}', 'expected a nonnegative amount')
-    for row in (61, 69, 86, 89, 90, 91, 126):
+    for row in (input_order.SURVIVOR_SHARE_ROW, 61, 69, 86, 89, 90, 91, 126):
         if not 0 <= inputs[row] <= 1:
             _invalid(f'Inputs!B{row}', 'expected a fraction from zero to one')
     if inputs[14] <= -1 or inputs[13] < -1:
@@ -1304,7 +1340,9 @@ def _validate_year(row, p, cash, health, roth, checks, inputs, one_offs, real_wa
                                             and (medicare_age == 126 or owner_age < medicare_age))
         asked = min(wages - deferral, inputs[34] * index) if working and hsa_eligible else 0
         hsa = computed['Projection', 'K'] if computed else asked
-        social_security = (inputs[55] if survivor else inputs[44]) * benefit_index if age >= inputs[45] else 0
+        # The engine pays each person's own benefit from their own claim age. v1.7.0 had one benefit for the household.
+        benefit = inputs[input_order.BENEFIT_ROW] * (inputs[input_order.SURVIVOR_SHARE_ROW] if survivor else 1)
+        social_security = computed['Projection', 'N'] if computed else benefit * benefit_index if age >= inputs[45] else 0
         other = inputs[52] * index if inputs[87] <= age <= inputs[88] else 0
         exempt = inputs[46] * index
         fixed = inputs[38] if year < inputs[39] else 0
@@ -1452,6 +1490,11 @@ def _digest(inputs, one_offs, tax, allocation, sequence, stress_returns, return_
             with_state_catalog: bool = False, staged: Mapping[str, Cell] | None = None,
             sources: Mapping[str, Cell] | None = None) -> str:
     # Numeric cells are canonicalized across engines that distinguish 1 and 1.0.
+    if staged is None:
+        # The digest of a workbook built before v1.8.0 holds the survivor's benefit in dollars. A workbook with an opening year
+        # keeps its digest. In the oldest layout the share is dollars divided, so the product can differ in the last digit.
+        share = input_order.SURVIVOR_SHARE_ROW
+        inputs = {**inputs, share: inputs[share] * inputs[input_order.BENEFIT_ROW]}
     payload = {
         'schema': 'risk-scenario-v1',
         'inputs': {row: None if inputs[row] is None and row in input_order.OPTIONAL_BLANKS else float(inputs[row])

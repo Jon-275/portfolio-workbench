@@ -43,7 +43,7 @@ class RecordTests(TestCase):
             inputs, old = saved_ledger.plan_inputs(record), saved_ledger.scenario(record)
             with self.subTest(household.name):
                 entered = saved_ledger.entered_rows(record)
-                confirmed = saved_ledger.confirmed_rows(record)
+                confirmed = saved_ledger.twin_rows(record)
                 self.assertEqual(dict(inputs.values), entered | saved_ledger.carried_rows() | confirmed)
                 self.assertEqual({row for row, value in inputs.values.items() if isinstance(value, str)},
                                  {row for row, value in (entered | confirmed).items() if isinstance(value, str)})
@@ -53,7 +53,7 @@ class RecordTests(TestCase):
                 self.assertEqual(inputs.allocation, old.allocation)
                 self.assertEqual(inputs.state_policy, old.state_policy)
                 self.assertEqual(old.digest, record['input_digest'])
-                # A household refused for want of a past return is read with a confirmed 0, which its digest covers.
+                # A refused household is read as its twin, whose own entries its digest covers.
                 self.assertEqual(bool(confirmed), bool(saved_ledger.refusal(record)))
                 self.assertEqual(inputs.digest == old.digest, not confirmed)
                 conventions = record['scenario']['conventions']

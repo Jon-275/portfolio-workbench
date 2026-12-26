@@ -397,6 +397,7 @@ HISTORY_ENTRY_ROWS = (138, 139, 140, 141)   # irmaa_history.HISTORY_ENTRY_ROWS; 
 STAGED_BLANK_ROWS, STAGED_NUMBER_ROW = (143, 148, 149, 150, 151, 152, 153), 144
 # Every layout has this row, and a blank in it asks for the start age the law sets.
 START_AGE_ROW = 67
+BENEFIT_ROW, CLAIM_AGE_ROW, SURVIVOR_SHARE_ROW, SPOUSE_BENEFIT_ROW = 44, 45, 55, 146
 ENTERED_PATH, VARYING_PATH = 0, 1
 # The varying price path: each plan year's rate is the entered rate plus the next shift, in turn.
 # Two shifts are zero, so the path also has years at the entered rate.
@@ -1074,7 +1075,7 @@ def constructed_households(found: Mapping[str, PlanInputs]) -> dict[str, PlanInp
       the year's spending is the fixed amount alone, and ``9362.46 * 7 / 12`` is one unit in
       the last place above ``9362.46 * (7 / 12)``: both groupings ``facts.py`` writes show in
       the facts. No recorded household has care on the detailed budget, and only one ends a
-      fixed expense inside its plan.
+      fixed expense inside its plan. The spouse has a benefit of their own, which no recorded household has.
 
     - ``SEPP_AT_60`` and ``SEPP_FROM_57``: the Example plan with early withdrawals (row 68).
       In the first the owner retires at exactly 60, the age the early-withdrawal test compares
@@ -1107,7 +1108,8 @@ def constructed_households(found: Mapping[str, PlanInputs]) -> dict[str, PlanInp
         one_offs={2030: -0.0, 2031: LARGEST_EXPENSES, 2032: SMALLEST})
     built[CARE_AND_FIXED] = changed_plan(
         found['x-ks-joint-survivor-health'], CARE_AND_FIXED,
-        {37: 9000, 38: 9362.46, 39: 2031, 40: 7, 58: 70, 59: 43210.99, 60: 6, 124: 0.83})
+        {37: 9000, 38: 9362.46, 39: 2031, 40: 7, 58: 70, 59: 43210.99, 60: 6, 124: 0.83,
+         SPOUSE_BENEFIT_ROW: 9000.37, 147: 65})
     built[SEPP_AT_60] = changed_plan(found['texas-example'], SEPP_AT_60, {68: 1})
     built[SEPP_FROM_57] = changed_plan(found['texas-example'], SEPP_FROM_57, {10: 57, 68: 1})
     built[UNPUBLISHED_SINGLE] = changed_plan(found['texas-example'], UNPUBLISHED_SINGLE, {}, law={'B219': 0})
@@ -1510,12 +1512,12 @@ REFUSAL_CASES: tuple[RefusalCase, ...] = (
                           ('owner-nan', math.nan), ('owner-2', 2.0)), samples=False),
     # The opening year (row 130): a price index compounded a negative number of times.
     *_on(PLAN_BLOCK, 130, (('opening-year-2025', 2025.0), ('opening-year-2026', 2026.0)), samples=False),
-    # A money row (Inputs row 12, and the survivor row 55 PlanInputs checks with them) above the cap in size, or
+    # A money row (Inputs row 12, and the spouse's benefit in row 146) above the cap in size, or
     # NaN, is InputAboveCap (I5); one transportable step below the cap is admitted. The cap itself, 1e12, has low
     # bits the transport cannot carry, so the nearest transportable doubles either side stand for it.
     *_on(PLAN_BLOCK, 12, (('money-row-above-cap', 1000000192512.0), ('money-row-below-minus-cap', -1000000192512.0),
                           ('money-row-nan', math.nan), ('money-row-under-cap', 999999668224.0)), samples=False),
-    *_on(PLAN_BLOCK, 55, (('survivor-row-above-cap', 1000000192512.0),), samples=False),
+    *_on(PLAN_BLOCK, SPOUSE_BENEFIT_ROW, (('spouse-benefit-above-cap', 1000000192512.0),), samples=False),
     # Files the exporter changes: the Samples block one rate short or long, and a cell that holds no number.
     RefusalCase('samples-one-short', True, 'short.txt'),
     RefusalCase('samples-one-long', True, 'long.txt'),
@@ -1528,6 +1530,14 @@ REFUSAL_CASES: tuple[RefusalCase, ...] = (
     # The start age of required withdrawals (row 67), and the law figures behind it, each wrong in its own file.
     *_on(PLAN_BLOCK, START_AGE_ROW, (('start-age-71', 71.0), ('start-age-72.5', 72.5), ('start-age-121', 121.0),
                                      ('start-age-nan', math.nan), ('start-age-72', 72.0), ('start-age-120', 120.0)), samples=False),
+    # A Social Security claim age (row 45): each end of 62 to 70, one past it and a part of a year.
+    *_on(PLAN_BLOCK, CLAIM_AGE_ROW, (('claim-age-61', 61.0), ('claim-age-71', 71.0), ('claim-age-62.5', 62.5), ('claim-age-nan', math.nan),
+                                     ('claim-age-62', 62.0), ('claim-age-70', 70.0)), samples=False),
+    # The yearly benefits (rows 44 and 146) below 0, and a survivor's share (row 55) outside 0 to 1 and at its ends.
+    *_on(PLAN_BLOCK, BENEFIT_ROW, (('benefit-minus-1', -1.0),), samples=False),
+    *_on(PLAN_BLOCK, SPOUSE_BENEFIT_ROW, (('spouse-benefit-minus-1', -1.0), ('spouse-benefit-0', 0.0)), samples=False),
+    *_on(PLAN_BLOCK, SURVIVOR_SHARE_ROW, (('survivor-share-minus-0.5', -0.5), ('survivor-share-1.5', 1.5), ('survivor-share-nan', math.nan),
+                                          ('survivor-share-0', 0.0), ('survivor-share-1', 1.0)), samples=False),
     *(RefusalCase(name.removesuffix('.txt'), False, name) for name in (
         'law_blank_age.txt', 'law_low_age.txt', 'law_gap.txt', 'law_overlap.txt', 'law_order.txt', 'law_part_year.txt',
         'law_status.txt', 'law_zero_72.txt', 'law_zero_73.txt')),

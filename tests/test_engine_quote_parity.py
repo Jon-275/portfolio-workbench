@@ -301,7 +301,7 @@ class PythonUnchanged(unittest.TestCase):
 
 # The chained leg (design section 4.2): the recorded years of the policy fixture's households, by household.
 CHAINED_HOUSEHOLDS = 55
-CHAINED_YEARS = 2195
+CHAINED_YEARS = 2178  # The 17 of chained.NOT_BUILT are left out since cp5-h1-1.
 # Its Calc run on the standing recorded years (each asked as the review fixture asks a year); 13 places more from K-5b1,
 # one PAYING fact a case.
 CHAINED_STANDING = {'households': 12, 'cases': 13, 'requests': 874, 'values': 18186, 'refused': 57, 'places': 3869}
@@ -746,9 +746,10 @@ END_STATE_STATUSES = {'answered': 75655, 'DrawAboveCapacity': 4874, 'BadSide': 2
 END_STATE_VBA_ONLY: dict[int, int] = {}
 # The chained leg on every recorded year of the end state, asked as the end state asks it. 2,195 places more from
 # K-5b1, one PAYING fact a case (479,299 before); Chained.test_the_chained_vector_is_flatten_on_every_recorded_year
-# holds the places without Calc.
-END_STATE_CHAINED = {'households': 55, 'cases': 2195, 'requests': 81193, 'values': 1665477, 'refused': 6992,
-                     'places': 481494}
+# holds the places without Calc. Since cp5-h1-1 the 17 years of chained.NOT_BUILT are left out: before, 2,195 cases, 81,193 requests,
+# 1,665,477 values, 6,992 of the requests refused, and 481,494 places.
+END_STATE_CHAINED = {'households': 55, 'cases': 2178, 'requests': 80503, 'values': 1650319, 'refused': 6939,
+                     'places': 479029}
 
 
 class EndState(unittest.TestCase):
