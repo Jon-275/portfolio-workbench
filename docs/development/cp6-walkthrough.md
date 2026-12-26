@@ -20,7 +20,7 @@ This page records one walk through the v1.8.0 workbook in Excel for Mac, from op
 | 5. Leave needed entries blank or wrong, one at a time, and calculate. | The message names the entry and its row on **Plan Inputs**. No old figure shows as current. | **To fill in** |
 | 6. Look at **Plan Inputs**, **Tax_Tables** and the tab colors. | Notes and notices can be read in full, the index links land on their sections, and the colors match the [guide](../model-guide.md#sheets-and-tab-colors). | **To fill in** |
 | 7. Run 100 market paths, then view path 1. | The market results are current, and **Path_Ledger** shows code 1. | **To fill in**, with the seconds |
-| 8. Run 1,000 paths and 33 stresses. | The run ends with current results. The limit is the one in the [decision record](../decisions/engine-architecture.md). | **To fill in**, with the seconds of each case timed |
+| 8. Run 1,000 paths and 33 stresses. | The run ends with current results. The [limits](../decisions/engine-architecture.md#market-run-times-in-excel-for-mac) are 30 seconds for Texas Single and 2 minutes for every other case. | **To fill in**, with the seconds of each case timed |
 | 9. Start the market run again and choose **Cancel**. | See the fourth case below. | **To fill in** |
 | 10. Save, close and open again. | Plan, market results and the path shown are still current. | **To fill in**, with the file size |
 | 11. Preview the printed **Summary**. | Six pages, with nothing cut off. | **To fill in** |

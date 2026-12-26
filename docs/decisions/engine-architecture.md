@@ -31,7 +31,7 @@ Code references are to the repository at the time of writing. Line numbers will 
 - The quote is priced on the total draw. Edges are computed as `k / 100`, never as the mandatory amount plus a discretionary amount.
 - A request pays when the cash margin of its full quote is at least `-1e-9`, the double literal, inclusive. Each case between `-1e-9` and zero is counted. There is no other tolerance on paying. The v1.7 rule that let a gap under one cent stay funded is withdrawn.
 - When both conversion passes are unfunded, the pass with no conversion posts. A year whose conversion pass fails loses that year's conversion.
-- Speed is budgeted by time, not by a count of quotes. The owner set the budget: 30 seconds for 1,000 pairs plus the stresses in Excel for Mac. It is measured again once state tax and the stresses are in the engine.
+- Speed is budgeted by time, not by a count of quotes. The owner set the budget for 1,000 pairs plus the stresses in Excel for Mac: 30 seconds for the Texas single plan and up to 2 minutes for the slowest state. See the [market run times](#market-run-times-in-excel-for-mac).
 - The base plan recalculates when the user presses Calculate. A banner shows when results are out of date.
 - VBA and Python results must be exactly equal, bit for bit, on every compared field, when both run on the same host in the same job.
 - The shipped example values are written by the Python engine on the owner's Mac. They cover the base plan only. Market results ship empty, so release rule R1 is unchanged.
@@ -48,7 +48,7 @@ Code references are to the repository at the time of writing. Line numbers will 
 - In Excel for Mac 16.115.3, a typed edit stayed undoable after the Calculate macro wrote the ledger on another sheet. The macro's own writes were not undoable. This was observed by hand, not on the Texas Example run.
 - The VBA random generator reproduced the workbook's draws exactly in both hosts.
 - The walk agreed with exhaustive enumeration on every year tested. In a year with a draw it priced a median of 5 quotes to select, against 51 for the v1.7 selection.
-- In Excel for Mac the kernel priced a path in about 3 ms. That puts 2,033 paths at about 6 s against a budget of 30 s. The 6 s leaves out path generation, the stresses and the write.
+- In Excel for Mac the kernel priced a path in about 3 ms. That puts 2,033 paths at about 6 s against a budget of 30 s. The 6 s leaves out path generation, the stresses and the write. The full workbook was timed later: see the [market run times](#market-run-times-in-excel-for-mac).
 
 **Measured in Python only, on 24 harder fictional scenarios (spike S8)**
 
@@ -81,7 +81,7 @@ Code references are to the repository at the time of writing. Line numbers will 
 - Which base-plan fields are free of the host's math library has not been listed. Only those fields of the shipped values can be compared exactly on Linux.
 - How Excel writes and parses 17-digit text has not been measured. A value Excel saves on the owner's Mac may not match a LibreOffice-built file bit for bit.
 - Undo after a macro write was observed in Excel for Mac with the typed edit and the macro write on different sheets. The same-sheet case and Windows Excel were not tested.
-- The 30 s budget has no test, and no jump-heavy plan has been timed in VBA.
+- No test holds the time budget. The jump-heavy plans of spike S8 have not been timed in VBA.
 - The saved v1.7.0 workbook's Oregon table still prices the Legislative Revenue Office figures. Since unit OR-1 the table the source writes and the Python engine price the Department of Revenue figures; the two table differences close when the release rebuilds the workbook. A third is open as well: the saved workbook prices the joint chart's second base tax at 432.25, and the chart prints 432. Since unit OR-2 the source table and the Python engine price 432 (row 407); the difference closes with the same rebuild.
 - Much of the engine was not ported in the spikes: state tax, Marketplace credit, stresses, policy indexing and path construction. [The full list is below](#not-yet-proven).
 
@@ -105,7 +105,9 @@ These are settled. Later units do not reopen them.
 | A10, scope | The shipped example values cover the base plan only. Market results stay empty, so release rule R1 is unchanged. | December 15, 2026, after the review |
 | A11 | The base plan recalculates from a Calculate button. A banner marks stale results. | December 15, 2026 |
 | D2 | No interim errata for v1.7.0. Plan unit B-6 is dropped. | December 15, 2026 |
-| A6, time budget | 1,000 pairs plus the stresses run in 30 seconds or less in Excel for Mac. The plan's value was 120 seconds. The time is measured again once state tax and the stresses are in the engine. | December 15, 2026, after the review |
+| A6, time budget | 1,000 pairs plus the stresses run in 30 seconds or less in Excel for Mac. The plan's value was 120 seconds. Since December 26, 2026 this is the limit for the Texas single plan. | December 15, 2026, after the review |
+| A6, slower states | A run of 1,000 pairs plus the stresses may take up to 2 minutes in Excel for Mac for the slowest state. The Texas single plan stays at 30 seconds or less. The time of every case is still measured, reported and stated in the guide. | December 26, 2026 |
+| x86-64 reference | The release needs no x86-64 reference, neither one built from the frozen C0 commit nor a substitute. The hosted checks still run on x86-64. The release notes say that no x86-64 comparison with the old model was made. | December 26, 2026 |
 | CI, nightly run | A scheduled nightly full-parity run is approved, on the integration branch only. | December 15, 2026, after the review |
 | Windows | No Windows machine is available for testing. A trial participant will test v1.8 on Windows when it is released. The documentation says that Excel for Mac is the tested platform and that Windows is untested until that trial. | December 15, 2026, after the review |
 | Integration branch | The branch `integration/1.8.0` is not renamed. | December 15, 2026 |
@@ -117,7 +119,7 @@ The decisions made after S8 are decided but not yet proven. S8's walk and its en
 
 **A10 is settled on both points that were open.** The owner's Mac writes the shipped values, and they cover the base plan only. [The parity contract](#parity-contract) says what this means for CI on Linux. [The run states](#run-states-and-invariants) say what ships as `current`.
 
-**The time budget is the owner's.** The lead proposed to drop the plan's target of a median of 8 quotes or fewer and to budget by time. The owner then set the time budget at 30 seconds. The owner's decision names a time and no quote count. Quote counts stay in this record as evidence. [See the budgets](#revised-budgets).
+**The time budget is the owner's.** The lead proposed to drop the plan's target of a median of 8 quotes or fewer and to budget by time. The owner then set the time budget at 30 seconds, and on December 26, 2026 allowed up to 2 minutes for the slowest state. The owner's decision names a time and no quote count. Quote counts stay in this record as evidence. [See the budgets](#revised-budgets).
 
 **The nightly run is built and waits for `main`.** Its workflow has the schedule trigger, but GitHub starts a schedule only from the default branch's copy of the file. The lead ruled on December 17, 2026 that it ships with the release merge. [See what CI needs](#what-ci-needs-that-it-does-not-have).
 
@@ -1557,9 +1559,9 @@ in the new workbook remains required.
 | Host | Reference and required checks |
 | --- | --- |
 | Local Linux Python | At P1 record the C0 reference under the native ARM key. At P6 verify it. Require glibc major and minor, `aarch64`, Python version including patch, and FP and ASIMD support. Record the pinned image, loader diagnostics and library versions. |
-| Hosted Linux Python | Use a separate x86-64 key with glibc major and minor, Python version including patch, and FMA and AVX2 availability. Before accepting the first hosted result, establish an independent reference from the frozen C0 commit and tree using the reviewed P1 comparison code, inputs and paths on the same hosted runner as the target. Verify all source and fixture identities independently of the target. Require separate review of the reference and digests before use. Compare the target against that approved reference on every applicable hosted run. |
+| Hosted Linux Python | None. The owner decided on December 26, 2026 that the release needs no x86-64 reference. The hosted jobs still run on x86-64, with every same-host check they have. No reference values of the old model were recorded on x86-64, so no x86-64 comparison with it exists, and the release notes say so. Values recorded on the Mac are still compared there: by hex where the host's power and exponential functions play no part, and otherwise to the cent or skipped by name with the count. |
 
-An unavailable reference, missing key or value difference fails by name. Report the affected host, families and counts. Never promote the target’s answers, copy values between platforms, rewrite a pin on mismatch or skip an unknown host. The hosted reference is a release prerequisite. A checkout of the target alone cannot supply it.
+On the Mac and on local ARM Linux, an unavailable reference, missing key or value difference fails by name. Report the affected host, families and counts. Never promote the target’s answers, copy values between platforms, rewrite a pin on mismatch or skip an unknown host.
 
 **Mac market comparison (B3).** At P1 and P6 the [phase run](../../tests/README.md#mac-cutover-checks-at-p1-and-p6) combines the ordinary nightly with independent replay of all 26 retained market captures. Each phase covers 26,429 outcomes and 39 ranked histories across 13 plans. Reconcile the original and observed runs before comparing financial values, inputs and ordered return streams across phases. Keep the twelve-household native Excel release proof separate. The existing Kansas workflow check and five-pair nightly stay in place.
 
@@ -2048,7 +2050,7 @@ S8's agreement with enumeration holds for the rules it ran. It does not prove ei
 
 ## Revised budgets
 
-The budget values are the owner's decision (A6). The owner set one on December 15, 2026, after the review: 1,000 pairs plus the stresses in 30 seconds or less in Excel for Mac. The plan's value was 120 seconds. The time is measured again once state tax and the stresses are in the engine. This record tightens no other budget. The table shows which values are now backed by a measurement.
+The budget values are the owner's decision (A6). The owner set one on December 15, 2026, after the review: 1,000 pairs plus the stresses in 30 seconds or less in Excel for Mac. The plan's value was 120 seconds. On December 26, 2026 the owner kept the 30 seconds for the Texas single plan and allowed up to 2 minutes for the slowest state. This record tightens no other budget. The table shows which values are now backed by a measurement.
 
 ### What the budget test enforces today
 
@@ -2061,11 +2063,11 @@ The ceilings ratchet. The test fails when a figure is over its ceiling. It also 
 
 The plan's targets in the table below are gates for the end of CP3. They are not the values in that file.
 
-Two things are not enforced anywhere today: no test holds a time budget, the 30-second budget included, and the size of the VBA project is not measured.
+Two things are not enforced anywhere today: no test holds a time budget, the two market run limits included, and the size of the VBA project is not measured.
 
 ### Budget by time, not by quote count
 
-**Budgeting by time was the lead's proposal. The owner then set the time budget at 30 seconds (decision A6). The owner's decision names a time and no quote count.**
+**Budgeting by time was the lead's proposal. The owner then set the time budget at 30 seconds (decision A6), and later at up to 2 minutes for the slowest state. The owner's decision names a time and no quote count.**
 
 The plan set a target of a median of 8 full quotes or fewer per funded year. It is not a target in this record. Quote counts stay in the record as evidence, and each run still reports them. Speed is gated by the time budgets in the table below.
 
@@ -2094,7 +2096,7 @@ What a quote costs, as measured:
 
 Limits of this evidence:
 
-- Every time above is for the Texas Example. No jump-heavy plan has been timed in VBA, because S8 ran in Python only.
+- Every time above is for the Texas Example. The jump-heavy plans of S8 have not been timed in VBA, because S8 ran in Python only. For other states see the [market run times](#market-run-times-in-excel-for-mac).
 - Each quote time comes from one benchmark year.
 - No time was measured on the CI image or on a hosted runner.
 - The staircase method in the exception register would cut the California count. It has not been built.
@@ -2108,8 +2110,8 @@ Limits of this evidence:
 | Full quotes per draw year, median | about 52 | ≤ 8 in the plan. Proposed: no target, recorded only. | Selection quotes, plus 1 to settle: median 5 on the Texas Example (S6), 4 to 10 on simple plans and up to 69 on the California staircase (S8) | Evidence, not a gate. S6 in Python and VBA; S8 in Python only. |
 | Full quotes per draw year, maximum | up to 124 | recorded | Selection quotes, plus 1 to settle. Walked years: 9 on the Texas Example (S6), 15 on simple plans and up to 128 on the California staircase (S8). Forced tests: up to 70. | Evidence, not a gate |
 | Base plan calculation on the Mac | live formulas | ≤ 2 s | About 17 ms | Reported by the run; output not kept. S7, Excel for Mac, Texas Example, S2 kernel, small spike workbook. Provisional for the full workbook. |
-| Texas Single, 1,000 pairs + 33 stresses | 1,071 s | ≤ 120 s in the plan. Set by the owner: ≤ 30 s in Excel for Mac. | About 6 s for 2,033 paths | Measured in part: S7, Excel for Mac, S6 kernel only, scaled from 2,000 path runs. Excludes path generation, stresses and the write. To be measured again once state tax and the stresses are in. |
-| Slowest of the twelve cases | not re-measured | ≤ 180 s | None | Provisional. This is the plan's value. The owner's 30 s decision did not name this row. |
+| Texas Single, 1,000 pairs + 33 stresses | 1,071 s | ≤ 120 s in the plan. Set by the owner: ≤ 30 s in Excel for Mac. | About 6 s for 2,033 paths, kernel only (S7) | Measured in the full workbook, the whole run: see the [market run times](#market-run-times-in-excel-for-mac). |
+| Slowest of the twelve cases | not re-measured | ≤ 180 s in the plan. Set by the owner: ≤ 120 s in Excel for Mac. | None | Judged by the whole run in the full workbook: see the [market run times](#market-run-times-in-excel-for-mac). |
 | CI fixture parity per pull request | not applicable | none set | About 30 s for the base plan plus a few dozen audited paths | Estimate from S2 timings in LibreOffice 26.8.3 on the Mac. Not measured on the CI image. |
 | CI full 1,000 pairs | not applicable | none set | 2,000 runs took 396 s with the bisection kernel and 171 s with the walk. Generating the draws is not included and adds about a minute. | Measured in LibreOffice 26.8.3 on the Mac. Not measured on the CI image. |
 | Nightly parity run | not applicable | Each shard within its own limit, 90 minutes at most; at most 10 shard jobs at once; a suite above 80% of its limit is listed as near its limit | The receipts record the seconds of each suite | Each suite's limit is in the registry of `tests/nightly_parity.py`. A suite over its limit is split into more shards. Pairs, seeds and stresses are never cut. |
@@ -2117,11 +2119,27 @@ Limits of this evidence:
 Notes on reading the table:
 
 - The plan's quote rows say "per funded year". The spikes counted per draw year, which includes unfunded years. The rows above use the spikes' unit.
-- The 30 s budget applies to Excel for Mac. Headless LibreOffice does not meet it, or the plan's 120 s (about 173 s with the walk), and does not need to.
-- The 30 s budget is not yet shown to be met. The measured 6 s is the Texas Example's kernel alone. No jump-heavy plan, no state tax and no stress has been timed in VBA.
+- The owner's two limits apply to Excel for Mac. Headless LibreOffice does not meet the 30 s, or the plan's 120 s (about 173 s with the walk), and does not need to.
+- The 6 s is the Texas Example's kernel alone. It does not show that a limit is met. The times of the whole run do.
 - Generating the draws is not in the 6 s. At the measured 2.3 s per million words in Excel, the Texas Example's draws are an estimated extra second or less. That is an estimate, not a measurement.
 - In LibreOffice a word took 50 to 90 microseconds, so the 750,000 words of a full batch take about 40 to 70 s.
 - The limits that are not negotiable carry over from the plan: zero bisection steps in direct cases, zero unexplained figure differences, zero unregistered rule changes, and no unsupported case reported as funded or unfunded.
+
+### Market run times in Excel for Mac
+
+Each time is one whole market run of 1,000 pairs and 33 stresses in the full workbook. The limits are 30 s for Texas Single and 120 s for every other case.
+
+**To fill in from task cp6-speed: the final times of all twelve cases.** Until then the table holds a trial in Excel for Mac 16.118, made with the first six steps of cp6-speed. Texas Single ran four times and each other case once.
+
+| Case | Before cp6-speed | Trial | Limit | Result |
+| --- | ---: | ---: | ---: | --- |
+| Texas Single | 76.6 s | 26.9 to 28.3 s | 30 s | Met |
+| Kansas Joint | 86.6 s | 32.9 s | 120 s | Met |
+| California Single | 130.8 s | 42.2 s | 120 s | Met |
+| Oregon Joint | 117.7 s | 43.6 s | 120 s | Met |
+| Missouri Single | 138.0 s | 47.3 s | 120 s | Met |
+| Missouri Joint | 506.3 s | 112.2 s | 120 s | Met |
+| The other six cases | not timed | not timed | 120 s | Not known yet |
 
 ## The CP4 gate record
 
@@ -2218,7 +2236,7 @@ Each item is a gap a spike or the review named. None may be assumed closed.
 | Bounded-bisection exception | Designed in the plan. Unused so far. | A rule that needs it, or a decision to remove it |
 | Owned brokerage and Missouri at-par | Walked in P-5 with the registered constant-tax shape, proved on every walk by repricing both ends | A recorded plan that reaches it; the same in VBA |
 | The oracle's independence | S8's oracle found jumps itself, but took exhaustion points from the walk's expression. Its sweep discarded windows within a cent of a paying legal request. | The reference enumerator now takes exhaustion points and jumps from its caller and its sweep discards nothing. Still missing: a caller that builds those lists from the rule definitions of a real quote, and a walk compared with it. |
-| Speed on jump-heavy plans, and the 30 s budget | Quote counts from S8 in Python. Excel times for the Texas Example only: about 6 s for the kernel on 2,033 paths. | A timed VBA run of a jump-heavy plan. A run with state tax, the stresses, path generation and the write, against the 30 s budget. A test that holds the budget. |
+| Speed on jump-heavy plans, and the time budget | Quote counts from S8 in Python. Whole runs in Excel for Mac, with state tax, the stresses, path generation and the write: see the [market run times](#market-run-times-in-excel-for-mac). | A timed VBA run of the jump-heavy plans of S8. A test that holds the budget. |
 | Cent sweeps | Bounded in S8: 2 dollars below the answer to 0.50 above it when funded, 5 dollars either side when unfunded. The reference enumerator sweeps cents of the total draw, up to 1,000,000 points a call. | A wider sweep on real quotes. A window that holds no whole cent stays invisible. |
 | Stresses | Not ported | The 33 stresses in VBA, and their time |
 | Rest of the engine in VBA | Federal slice only | State tax, Marketplace, detailed health, owned brokerage, variable prices, the conversion comparison. Confirmed payroll is ported as facts (K-3p); its use in funding is not (K-5d) |
@@ -2250,7 +2268,7 @@ This record changes rules that existing tests encode. The first version of this 
 5. **`tests/audit/v170_cases.json`, the decisions. Done.** The record is now schema 2. No check has the basis `needs_decision`. Of the 16 checks that waited for a decision, 7 are `decided` and carry a target value, and 9 are `decided_rule`: the rule is settled, no number is recorded, and `computed_by` names the plan unit that will compute it. The six Oregon checks that called A8 open are among the 9.
 6. **`tests/test_audit_cases.py`, the pinned count. Done.** The test pinned 16 checks that needed a decision. It now pins the count of each basis: 160 with no correct value, 8 recorded, 6 derived, 7 `decided` and 9 `decided_rule`. When the audit closed (task `audit-close`) the counts became 128, 8, 28, 14 and 12. The replay in `tests/audit_cases.py` also identifies its workbook now. A file whose hash equals the recorded v1.7.0 hash is the baseline, and any other file is refused. The replay prints which file it read.
 7. **The Oregon audit values. Still open.** The draws of 53 and 722 dollars are on v1.7.0's Oregon basis. On the Department of Revenue basis the hand-priced draws are 64 and 733 dollars. All four predate the fix for audit item M1, which the register says moves the same cells. No expected value may be recorded from this record's figures. The decision text of the Oregon checks gives both pairs and says so.
-8. **`tests/test_workbook_budget.py` and `tests/workbook_budget.json`.** No change is required by this record. The owner's 30-second time budget has no test today.
+8. **`tests/test_workbook_budget.py` and `tests/workbook_budget.json`.** No change is required by this record. The owner's time budget has no test today.
 9. **The audit replay and a rebuilt workbook. Still open.** The replay reads the v1.7.0 workbook only. The `--current` option for a later workbook is gone (task `audit-close`): a recalculation in LibreOffice does not start the VBA engine, so a v1.8.0 file would keep the yearly amounts of the plan it was saved with. `tests/test_audit_closure.py` holds the engine to the closed audit instead. What stays open is where the replay finds its baseline. The v1.7.0 file is the blob at the `v1.7.0` tag, sha256 `046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495`. Today the tracked `workbook/retirement-model.xlsm` is that blob. The first pull request that rebuilds that file must point the replay at the v1.7.0 file. What breaks when it does not:
    - `tests/audit_cases.py` reads the baseline only from the tracked path. `identify` refuses a file whose hash is not the recorded one, so a run raises before any case runs. The command line has no option that names a baseline file.
    - `tests/test_audit_cases.py` calls `audit.run` and `audit.identify` with the tracked path: the base case, the 22 recalculated cases and the identity tests. They fail on a rebuilt file. CI runs this test file in `structure_and_reports` and in `published_workbook_calc`.
@@ -2260,7 +2278,7 @@ This record changes rules that existing tests encode. The first version of this 
 
 | Plan wording | Rule in this record | Source |
 | --- | --- | --- |
-| Local x86-64 Linux surrogate for nightly and cutover checks | Use native ARM64 Linux locally. Keep the hosted release reference separate. See [native ARM64 qualification](#native-arm64-qualification). | Owner, v1.8 |
+| Local x86-64 Linux surrogate for nightly and cutover checks | Use native ARM64 Linux locally. The hosted jobs run on x86-64 without a reference from the old model. See [native ARM64 qualification](#native-arm64-qualification). | Owner, v1.8. Owner, December 26, 2026, for the reference. |
 | 4.2: a cutoff edge is legal "when no whole dollar lies inside the paying window", and is "the last amount on the paying side" | Cutoff edges are legal whenever they lie above the mandatory amount and at or below capacity. They are the two whole cents of the total draw either side of the jump, computed as `k / 100`. | S1 for dropping the condition. Owner, December 15, 2026, after S8, for cents of the total draw. |
 | 4.2 and 4.3: two different statements of what is chosen | The smallest legal request that pays. The "last amount on the paying side" wording is deleted. | S1 |
 | 4.3 step 3: the walk runs in a request `x` that starts at zero | The priced coordinate is the total draw, from the mandatory amount to the mandatory amount plus capacity. The discretionary request is the draw less the mandatory amount, for reporting. | Owner, December 15, 2026, after the review |
@@ -2274,7 +2292,7 @@ This record changes rules that existing tests encode. The first version of this 
 | 4.5: a margin within `1e-6` of zero is treated as zero | Paying means a full-quote margin of at least `-1e-9`, the double literal, inclusive. Each margin from `-1e-9` up to zero is counted. No other tolerance on paying. This also withdraws an earlier draft of this record, which moved a near-tie up one legal step. | Owner, December 15, 2026, after S8 |
 | 4.5: "keep v1.7's reporting rule: a gap under one cent is shown but does not make the year unfunded" | Withdrawn. A gap under one cent makes the year unfunded unless the margin is at least `-1e-9`. | Owner, December 15, 2026: no other tolerance on paying |
 | Quote budget: a median of 8 full quotes or fewer per funded year | Not a target. Quote counts are recorded as evidence, per draw year, and speed is budgeted by time. | Lead's proposal after S8. Owner, December 15, 2026, after the review, for the time budget. |
-| Section 6: Texas Single, 1,000 pairs plus 33 stresses, in 120 s or less | 30 s or less in Excel for Mac, measured again once state tax and the stresses are in | Owner, December 15, 2026, after the review |
+| Section 6: Texas Single, 1,000 pairs plus 33 stresses, in 120 s or less | 30 s or less in Excel for Mac. The slowest state may take up to 2 minutes. | Owner, December 15, 2026, after the review. Owner, December 26, 2026, for the slowest state. |
 | A5: "Windows remains unverified" | The same, with a date: no Windows machine is available, a trial participant tests v1.8 after release, and the documentation says Excel for Mac is the tested platform | Owner, December 15, 2026, after the review |
 | Section 6: longest formula in v1.7.0 is 6,615 | 6,393, as measured in `tests/workbook_budget.json` | The budget file |
 | Section 5: enumeration over the pure quote | The oracle needs an edge list and exhaustion points that do not come from the walk, plus a cent sweep on the total draw. It applies the same `-1e-9` rule, or counts the cases. | S1. Owner, after S8, for the `-1e-9` rule. The review, for exhaustion points. |
