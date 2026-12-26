@@ -1596,7 +1596,7 @@
         "changes/cp6-speed*.md",
         ".devloop/tasks.json"
       ],
-      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_storage test_vba_lint test_engine_quote_parity test_engine_kernel_parity test_engine_opening test_engine_state_policy test_engine_funding_parity",
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_storage test_engine_owner_share test_vba_lint test_engine_quote_parity test_engine_kernel_parity test_engine_opening test_engine_state_policy test_engine_funding_parity",
       "depends_on": [
         "cp6-d2b"
       ],
