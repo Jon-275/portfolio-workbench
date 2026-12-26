@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -266,7 +267,28 @@ def build(output: Path) -> None:
     print(f"Built site and verified local links and release artifact hashes: {output}")
 
 
-if __name__ == "__main__":
+def is_active(manifest_bytes: bytes) -> bool:
+    """Say whether site/activation.json names exactly this release. A missing or unusable file means no."""
+    manifest = json.loads(manifest_bytes)
+    try:
+        activation = json.loads((ROOT / "site/activation.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return activation == {name: manifest[name] for name in ("version", "source_commit")}
+
+
+def main(arguments: Sequence[str] | None = None) -> None:
+    """Build and check the site, then tell the workflow whether this release may go live."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "scratch/site")
-    build(parser.parse_args().output)
+    build(parser.parse_args(arguments).output)
+    active = is_active((ROOT / "site/release-manifest.json").read_bytes())
+    print("site/activation.json names this release." if active
+          else "Not for deployment: site/activation.json does not name this release.")
+    if step_output := os.environ.get("GITHUB_OUTPUT"):
+        with open(step_output, "a", encoding="utf-8") as stream:
+            stream.write(f"active={str(active).lower()}\n")
+
+
+if __name__ == "__main__":
+    main()
