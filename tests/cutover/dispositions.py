@@ -1888,7 +1888,7 @@ CP5_M1 = TaskCount('cp5-m1', added=56, gone=3, modules=('test_policy_m1', 'test_
 ))
 
 # The audit closes: no check is open, and the replay reads the published v1.7.0 workbook only.
-AUDIT_CLOSE = TaskCount('audit-close', added=16, gone=12, modules=('test_audit_closure',), tests=(
+AUDIT_CLOSE = TaskCount('audit-close', added=17, gone=12, modules=('test_audit_closure',), tests=(
     'test_audit_cases.Outcome.test_reproduced_or_moved', 'test_audit_cases.Outcome.test_the_three_counts_must_cover_23_cases',
     'test_audit_cases.WorkbookIdentity.test_any_other_workbook_is_refused',
     'test_audit_cases.WorkbookIdentity.test_every_check_must_show_v170_even_where_it_is_fixed'), retired=(

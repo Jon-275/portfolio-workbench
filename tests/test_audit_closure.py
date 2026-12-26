@@ -4,7 +4,8 @@ Six statements, one class each:
 
 - ``Record``: the 190 checks are fixed, unchanged controls or refused, and each of the 23 cases has a result and a reason.
 - ``Values``: each check's figure is the one ``reference/annual.py`` works out from the plan's entries, and the engine shows it.
-- ``Years``: engine and reference agree in every year of every case, to the plan's end and to age 125.
+- ``Years``: engine and reference agree in every year of every case, to the plan's end and to age 125. They are compared on
+  25 amounts a year of the 478 registered fields (``FIELDS``).
 - ``FirstGaps``: the first age with something unpaid, in v1.7.0 and now.
 - ``Mutants``: no policy mutant waits for its unit, and the text each one replaces is in its file once.
 - ``FinalRecord``: ``golden/policy_final`` is the last v1.7.0 record with every unit's moves, and what the engine gives.
@@ -282,6 +283,11 @@ class Values(TestCase):
 class Years(TestCase):
     """Engine and reference agree in every year, before and after the first sale that v1.7.0 priced wrongly."""
 
+    def test_what_is_compared(self) -> None:
+        """25 amounts a year of the 478 registered fields. A field dropped from the comparison shows here."""
+        self.assertEqual((len(FIELDS), len(ledger.BY_NAME)), (25, 478))
+        self.assertLessEqual({registry_name(field) for field in FIELDS}, set(ledger.BY_NAME))
+
     def test_every_year_of_the_plans(self) -> None:
         """915 years of the 22 plans the release accepts. The 60 of the plan it refuses are counted apart."""
         found = {name: apart(name) for name in CASES}
@@ -295,10 +301,13 @@ class Years(TestCase):
                          {'age/all', 'age/excess', 'edge/pay', 'edge/liquidate', 'other/large'})
 
     def test_every_year_to_age_125(self) -> None:
+        """The years agree past the plan's end too. Two plans that end at 70 would first fall short at 73, and no other gap moves."""
         found = {name: apart(name, LAST_AGE) for name in CASES}
         self.assertEqual([line for _, lines in found.values() for line in lines][:12], [])
         self.assertEqual({name: count for name, (count, _) in found.items()},
                          {name: LAST_AGE - reference_years(name)[0].age + 1 for name in CASES})
+        gaps = {name: annual.first_gap(reference_years(name, LAST_AGE)) for name in FIRST_GAPS}
+        self.assertEqual(gaps, {name: now for name, (_, now) in FIRST_GAPS.items()} | {'other/oregon': 73, 'control/smaller': 73})
 
     def test_a_plan_with_another_rule_is_refused(self) -> None:
         """An entry the reference does not read stops the comparison. It never passes unseen."""

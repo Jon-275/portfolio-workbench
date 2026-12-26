@@ -361,6 +361,10 @@ class Schema(TestCase):
         self.broken('needs a number and a source', **decided, correct=None)
         self.broken('needs a number and a source', **decided, source=None)
         self.broken('must differ from v1.7.0', **decided, correct=30750)
+        for field, said in (('decision', 'decision text belongs'), ('decided', 'decided must be a date')):
+            record = deepcopy(RECORD)
+            find(record, 'claim/claim45', 'N15')[field] = None
+            self.assertTrue(any(said in text for text in audit.problems(record, {*OTHER_FIXES, PAY})), field)
 
     def test_a_fixed_check_must_be_named_in_an_expected_moves_file(self) -> None:
         self.broken('fixed but not named in an expected-moves file', listed=())
