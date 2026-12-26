@@ -309,13 +309,16 @@ class Movement(chain.ChainTests):
     MOVED = {'households': {'mo-joint': 2066, 'x-mo-joint-o2-conv-aca': 2035, 'x-mo-joint-survivor-sales': 2029},
              'price_paths': {'mo-joint': None, 'x-mo-joint-o2-conv-aca': None, 'x-mo-joint-survivor-sales': None}}
     # In 2071 the primary has 219,654 of 262,043, or 84%, where halves of the benefits gave 64%. So less of the taxable income is in the
-    # spouse's low brackets: 1,510.27 for 1,324.72. In the other two plans the same amounts are added in another order.
+    # spouse's low brackets: 1,510.27 for 1,324.72. The split moves in the other two plans as well, from 50 to 70% in 2029 and from 77 to
+    # 96% in 2035, but the tax does not: in the first both spouses stay in the top bracket, and in the second nothing is taxable. Only the
+    # last bits of the sums differ. The counters of Funding_Detail (pieces walked, and jumps with and without a step) move too, on 64 cells
+    # of mo-joint, 144 of x-mo-joint-o2-conv-aca and 38 of x-mo-joint-survivor-sales. The record of the plans does not hold that sheet.
     CAUSES = (
         chain.Cause('households', 'mo-joint', 'The first year with a taxed benefit', 2066, {STATE_TAX: 372.16}),
         chain.Cause('households', 'mo-joint', 'The largest move, 185.56 more', 2071, {STATE_TAX: 1_510.27}),
         chain.Cause('households', 'mo-joint', 'The last year, 5.70 less', 2086, {STATE_TAX: 8_121.56}),
-        chain.Cause('households', 'x-mo-joint-o2-conv-aca', 'The last bits of the income, and no cent', 2035, {STATE_TAX: 0}),
-        chain.Cause('households', 'x-mo-joint-survivor-sales', 'The last bits of the income, and no cent', 2029, {STATE_TAX: 1_463.44}))
+        chain.Cause('households', 'x-mo-joint-o2-conv-aca', 'The split moves, but nothing is taxable: only the last bits', 2035, {STATE_TAX: 0}),
+        chain.Cause('households', 'x-mo-joint-survivor-sales', 'The split moves, but both stay in the top bracket: only the last bits', 2029, {STATE_TAX: 1_463.44}))
     # A lower balance earns less, so the incomes that later surcharges test move in mo-joint.
     FILLED = frozenset((h5b.TESTED,))
     EDITS: Mapping[str, Mapping[str, tuple[str, ...]]] = {'modules': {
