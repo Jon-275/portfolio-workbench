@@ -36,8 +36,8 @@ if TYPE_CHECKING:
 
 # Additional comparisons beside the two primary answer ledgers are the chained vector,
 # complete second answers, one purity flag per case, cap decisions and decimal records.
-PINS = dict(compared=4_121_040, cases=4404, households=55, requests=163379, values=3348591,
-            refused=14160, places=479029, replayed=13922, again_values=287270, purity=4404,
+PINS = dict(compared=4_120_193, cases=4405, households=55, requests=163419, values=3347835,
+            refused=14163, places=479029, replayed=13926, again_values=287178, purity=4405,
             self_check_flags=0, cap_cases=9, cap_refused=5, percents=748, digits=989)
 CHAIN_STATUSES = {'answered': 73564, 'DrawAboveCapacity': 4761, 'BadSide': 2178}
 CAP_CASES = (1e12, -1e12, 1e12 + 1, -1e12 - 1, math.nan, 8e12, -8e12, 8e12 + 1, -8e12 - 1)

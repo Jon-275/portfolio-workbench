@@ -5,10 +5,10 @@ Option Explicit
 '
 ' SocialSecurity_Run takes its folder from ENGINE_PARITY_DIR. values.txt holds the law figures and then the
 ' calls, one after another: the number of the function and its arguments (test_social_security.CALLS).
-' actual.txt gets one ledger line for each call, "0 0 call function value", or the line "0 0 call 10 error"
+' actual.txt gets one ledger line for each call, "0 0 call function value", or the line "0 0 call 11 error"
 ' when the function refuses. started.txt is written first and done.txt last, and no dialog is shown.
 
-Private Const REFUSED_FIELD As Long = 10
+Private Const REFUSED_FIELD As Long = 11
 
 Private mMonths() As Double
 Private mNumerators() As Double
@@ -66,6 +66,9 @@ Private Function Answer(ByRef v() As Double, ByRef p As Long, ByVal op As Long) 
         Case 9
             p = p + 3
             Answer = EngineSocialSecurity_Received(v(a), v(a + 1))
+        Case 10
+            p = p + 3
+            Answer = EngineSocialSecurity_PrimaryShare(v(a), v(a + 1))
         Case Else
             Err.Raise 20799, "social_security_calc", "No function has this number."
     End Select

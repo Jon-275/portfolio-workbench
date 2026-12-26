@@ -6,7 +6,7 @@ from unittest import TestCase
 
 from risk_engine.schedule import (
     BIG, T0, Change, Local, NeedsReview, Schedule, Trace, add, first_root_after, lookup, max2, min2, mul,
-    ratio_lookup, scale, sub,
+    above_zero, ratio_lookup, scale, sub,
 )
 
 CHART = Schedule('chart', 'income', (1000.0, 5000.0), ((0.0, 0.0), (-100.0, 0.1), (-600.0, 0.2)), ('left', 'left'))
@@ -240,6 +240,11 @@ class RatioTests(TestCase):
         back, or with a denominator below zero, the ratio still needs review.
         """
         self.assertEqual(ratio_lookup(Trace(), STEP, (0.0, 1.0, 0.0), (0.0, 1.0, 0.0)), (1.0, 0.0, 0.0))
+        for side, den, held in ((1, (0.0, 1.0, 0.0), True), (-1, (0.0, 1.0, 0.0), False), (1, (-1e-17, 1.0, 0.0), False),
+                                (1, (1e-7, -1.0, 0.0), False), (-1, (1e-7, -1.0, 0.0), True), (1, (0.0, 0.0, 0.0), False),
+                                (1, (5.0, 0.0, 0.0), True), (1, (-3_000.0, 0.0, 0.0), False)):
+            with self.subTest(side=side, den=den):
+                self.assertIs(above_zero(Trace(side=side), den), held)
         for side, den in ((-1, (0.0, 1.0, 0.0)), (1, (-1e-9, 1.0, 0.0))):
             with self.assertRaisesRegex(NeedsReview, 'share'):
                 ratio_lookup(Trace(side=side), STEP, (0.0, 1.0, 0.0), den)

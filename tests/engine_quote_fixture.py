@@ -84,7 +84,7 @@ QUOTE_FACT_FIELDS: tuple[str, ...] = (
     *(f'ACA_{band}_{part}' for band in range(1, 7) for part in ('START', 'END', 'LOW', 'HIGH')),
     'ORDINARY_INCOME', 'QUALIFIED_DIVIDENDS', 'INVESTMENT_INTEREST', 'TAX_EXEMPT_INTEREST', 'SOCIAL_SECURITY',
     'HSA_CONTRIBUTION', 'PAYROLL_TAX', 'SDI', 'OPENING_FEDERAL_LOSS', 'OPENING_CA_LOSS',
-    'HAS_HOUSEHOLD', 'HH_WAGES', 'HH_PRIMARY_WAGES', 'HH_PRIMARY_DEFERRAL', 'HH_PRIMARY_HSA', 'HH_OTHER_INCOME', 'HH_ACCOUNT_OWNER',
+    'HAS_HOUSEHOLD', 'HH_PRIMARY_BENEFIT_SHARE', 'HH_PRIMARY_WAGES', 'HH_PRIMARY_DEFERRAL', 'HH_PRIMARY_HSA', 'HH_OTHER_INCOME', 'HH_ACCOUNT_OWNER',
     'HH_ACTUAL', 'HH_BENCHMARK', 'HH_FPL',
     'CASH_INCOME', 'REQUIRED_SPENDING', 'HSA_PAID', 'OPENING_TAX_PAYABLE', 'TAXABLE_AVAILABLE',
     'TRADITIONAL_AVAILABLE', 'ROTH_AVAILABLE', 'MANDATORY', 'HEADROOM', 'OPENING_TRADITIONAL', 'BASIS_RATIO',
@@ -442,7 +442,7 @@ def flatten(facts: QuoteFacts) -> list[float]:
                  OPENING_CA_LOSS=income.opening_ca_loss)
     household = income.household
     if household is not None:
-        place.update(HAS_HOUSEHOLD=1.0, HH_WAGES=household.wages, HH_PRIMARY_WAGES=household.primary_wages,
+        place.update(HAS_HOUSEHOLD=1.0, HH_PRIMARY_BENEFIT_SHARE=household.primary_benefit_share, HH_PRIMARY_WAGES=household.primary_wages,
                      HH_PRIMARY_DEFERRAL=household.primary_deferral, HH_PRIMARY_HSA=household.primary_hsa,
                      HH_OTHER_INCOME=household.other_income, HH_ACCOUNT_OWNER=float(household.account_owner),
                      HH_ACTUAL=household.marketplace[0], HH_BENCHMARK=household.marketplace[1],
@@ -893,6 +893,8 @@ def _marketplace(case: Case, label: str, actual: float, fpl: float) -> Case:
 # is 30.5 exactly, so the return's percent is 31; the doubles give 30.4999..., so binary rounding gives 30. At this
 # AGI the owners' taxable amounts fall in different brackets, so the one percent moved changes the state tax.
 MISSOURI_TIE = (11174.142565, 36636.533)
+# A brokerage value and the loss of selling it all.
+NO_INCOME = (0.6066080896968034, 0.11741800843754203)
 # Two rule changes this far apart: within NEAR (reported together) and beyond it (reported alone).
 NEAR_GAPS = (0.5e-7, 1.5e-7)
 # A step in the Marketplace applicable percentage between JUMP and 1000 x JUMP.
@@ -957,13 +959,21 @@ def constructed(cases: Sequence[Case]) -> list[Case]:
         accounts = {'taxable_available': 0.0, 'opening_brokerage_basis': None, 'traditional_available': 200000.0,
                     'opening_traditional': 200000.0, 'roth_available': 0.0, 'requested_conversion': 0.0}
         tie = _year(joint, 'missouri-percent-tie', income=flat,
-                    household={'wages': owner, 'primary_wages': owner, 'primary_deferral': 0.0, 'primary_hsa': 0.0,
+                    household={'primary_benefit_share': 0.5, 'primary_wages': owner, 'primary_deferral': 0.0, 'primary_hsa': 0.0,
                                'other_income': 0.0, 'account_owner': 2}, cash=accounts, conversion=False)
         made.append(replace(tie, extra=(total,)))
         made.append(_year(joint, 'missouri-owner-above-agi', income=flat,
-                          household={'wages': 80000.0, 'primary_wages': 80000.0, 'primary_deferral': 0.0,
+                          household={'primary_benefit_share': 0.5, 'primary_wages': 80000.0, 'primary_deferral': 0.0,
                                      'primary_hsa': 0.0, 'other_income': 0.0, 'account_owner': 2},
                           cash=accounts, conversion=False))
+        # A draw that sells the whole brokerage account at a small loss and takes the same amount from the traditional account.
+        # The income left is 0 but for its rounding (-1.4e-17), so there is no income for the owners to share.
+        value, loss = NO_INCOME
+        made.append(replace(_year(joint, 'missouri-no-income-left', income=flat, household={
+            'primary_benefit_share': 0.5, 'primary_wages': 0.0, 'primary_deferral': 0.0, 'primary_hsa': 0.0, 'other_income': 0.0,
+            'account_owner': 2}, cash={**accounts, 'taxable_available': value, 'opening_brokerage_basis': value + loss, 'order': 1,
+                                       'basis_ratio': (value + loss) / value, 'mandatory': 0.0}, conversion=False),
+                            extra=(value + loss, value + loss / 2)))
     aged = _cases_of(cases, STATE_MISSOURI, 'households/mo-joint 2058')
     if aged is not None:
         made.append(_year(aged, 'missouri-primary-aged-63', state={'primary_age': 63}))
@@ -973,12 +983,12 @@ def constructed(cases: Sequence[Case]) -> list[Case]:
     if single is not None:
         made.append(_year(single, 'missouri-single-aged-63', income={'social_security': 20000.0},
                           state={'primary_age': 63}))
-    # A joint year whose spouse is 62 exactly and whose primary owner is 60, with taxable benefits: Missouri subtracts
-    # half of them per owner aged 62 or more, so the spouse's own age test decides it at its edge.
+    # A joint year whose spouse is 62 exactly and whose primary owner is 60, with taxable benefits: Missouri subtracts the part
+    # of each owner aged 62 or more, here the spouse's three quarters, so the spouse's own age test decides it at its edge.
     young = _cases_of(cases, STATE_MISSOURI, 'households/mo-joint 2027')
     if young is not None:
         made.append(replace(_year(young, 'missouri-joint-spouse-aged-62', income={'social_security': 40000.0},
-                                  state={'primary_age': 60, 'spouse_age': 62}), walk=False))
+                                  household={'primary_benefit_share': 0.25}, state={'primary_age': 60, 'spouse_age': 62}), walk=False))
     case = _cases_of(cases, STATE_KANSAS, 'households/ks-single')
     if case is not None:
         made.append(_year(case, 'kansas-disability-charge', income={'sdi': 1234.56}))

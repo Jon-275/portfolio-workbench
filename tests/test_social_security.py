@@ -46,7 +46,7 @@ F = Fraction
 # The functions in the order of their numbers in social_security_calc.bas, by the end of their VBA name.
 CALLS = {'full_retirement_months': 'FullRetirementMonths', 'claim_numerator': 'ClaimNumerator', 'claim_amount': 'ClaimAmount',
          'gross': 'Gross', 'survivor_gross': 'SurvivorGross', 'monthly_exempt': 'MonthlyExempt', 'tested': 'Tested',
-         'withheld': 'Withheld', 'received': 'Received'}
+         'withheld': 'Withheld', 'received': 'Received', 'primary_share': 'PrimaryShare'}
 FIELDS = (*CALLS, 'refused')
 Call = tuple[str, tuple[float, ...]]
 
@@ -214,6 +214,23 @@ def earnings_problems(module: Any) -> Iterator[str]:
                        hand['h14.employed62.received'])
 
 
+def split_problems(module: Any) -> Iterator[str]:
+    """cp5-h1-5: the primary's part of what a couple receives, and the split of taxable benefits it gives."""
+    hand = worked_cases.hand_figures()
+    for name, taxable, primary, spouse in (('h15.both', 11_100, 5_000., 15_000.), ('h15.spouse_none', 11_100, 7_000., 0.), ('h15.none', 0, 0., 0.),
+                                           ('cx6.taxable_split', 23_613, 7_780., 20_000.)):
+        wanted = [F(part) for part in hand[name].split()]
+        own = module.primary_share(primary, spouse) * taxable
+        yield from apart(f'{name} primary', own, wanted[0], 2)
+        yield from apart(f'{name} spouse', taxable - own, wanted[1], 3)
+    for primary in GROSS:
+        for spouse in GROSS:
+            share = module.primary_share(primary, spouse)
+            yield from apart(f'share {primary} {spouse}', share, reference.split_taxable(F(1), F(primary), F(spouse))[0], 2)
+            if (primary == 0 or spouse == 0) and share != float(primary > 0):
+                yield f'share {primary} {spouse}: {share!r} is not exact'
+
+
 WAGES = (0., 1., 25_560., 25_561., 25_562., 67_920., 95_000., 95_001., 105_560., 141_840., 300_000.)
 GROSS = (0., 1., 12_000., 28_000., 40_000.)
 
@@ -266,6 +283,7 @@ def grid() -> tuple[Call, ...]:
             for age in range(62, 69):
                 calls.append(('withheld', (33_333.33, wages, age, 62, RETIREMENT_AGE, month, 26_160., 69_600., *PER_DOLLAR)))
     calls += [('received', (gross, taken)) for gross in GROSS for taken in (0., 1 / 3, gross / 3, gross)]
+    calls += [('primary_share', (primary, spouse)) for primary in (*GROSS, *amounts) for spouse in (*GROSS, *amounts)]
     return tuple(calls)
 
 
@@ -359,6 +377,9 @@ class Rule(unittest.TestCase):
         self.assertEqual(sum(1 for _ in withheld_grid()), 9 * 12 * 11 * 11 * 5)
         self.holds(withheld_problems(engine))
 
+    def test_h1_5_split(self) -> None:
+        self.holds(split_problems(engine))
+
 
 class Sweep(unittest.TestCase):
     """What the plan says never happens."""
@@ -418,6 +439,8 @@ MUTANTS: dict[str, tuple[str, str, Callable[[Any], Iterator[str]]]] = {
     'h14.blank_month_accepted': (_NO_MONTH, 'birth_month = 7', earnings_problems),
     'h14.withheld_after_a_claim_at_67': ('claim_age < retirement_age', 'claim_age <= retirement_age', earnings_problems),
     'h14.blank_month_refused_too_early': (_TESTED, f"    if not 1 <= birth_month <= 12:\n        {_NO_MONTH}\n{_TESTED}", earnings_problems),
+    'h15.half_each': ('primary / total if total else 0.0', '0.5 if total else 0.0', split_problems),
+    'own.no_test_for_nothing': ('primary / total if total else 0.0', 'primary / total if total else 1.0', split_problems),
     'own.wages_of_the_whole_year': ('_excess(wages * months / 12, ', '_excess(wages, ', earnings_problems),
     'own.birth_month_counts': ('months = birth_month - 1', 'months = birth_month', earnings_problems),
 }

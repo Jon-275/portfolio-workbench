@@ -119,7 +119,7 @@ def shared(state: SharedStateQuote, request: StateQuoteRequest, *, detail: bool)
             tax_index=state.tax_index, inflation=state.inflation, federal_agi=request.federal_agi,
             federal_capital_income=request.federal_capital_income,
             taxable_social_security=request.federal_taxable_social_security,
-            primary_wages=household.primary_wages, primary_deferral=household.primary_deferral,
+            primary_benefit_share=household.primary_benefit_share, primary_wages=household.primary_wages, primary_deferral=household.primary_deferral,
             primary_hsa=household.primary_hsa, account_owner=household.account_owner,
             traditional_draw=request.traditional_draw, conversion=request.conversion,
             other_income=household.other_income, interest=request.interest,

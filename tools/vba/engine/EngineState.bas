@@ -213,7 +213,7 @@ Private Function OwnerTax(ByVal chart As Long, ByVal amount As Long, ByVal facto
     OwnerTax = LScale(factor, Lookup(chart, LDiv(amount, factor)))
 End Function
 
-' Missouri (missouri_shared_quote.py:75-104, missouri_tax.py:198-231) owner by owner. Python: _missouri.
+' Missouri (missouri_shared_quote.py:77-105, missouri_tax.py:198-231) owner by owner. Python: _missouri.
 Private Function PriceMissouri() As Long
     Dim gain As Long
     Dim joint As Boolean
@@ -221,7 +221,9 @@ Private Function PriceMissouri() As Long
     Dim first As Long
     Dim owner1 As Long
     Dim owner2 As Long
-    Dim aged As Double
+    Dim primaryExempt As Boolean
+    Dim exempt As Long
+    Dim ownBenefits As Long
     Dim agi As Long
     Dim phaseOut As Long
     Dim capped As Long
@@ -243,24 +245,26 @@ Private Function PriceMissouri() As Long
     End If
     gain = Max2(RULE_MISSOURI_GAIN_SUBTRACTION, ZeroSlot(), mSlotCapital)
     joint = (EngineQuote_Fact(QF_STATE_JOINT) <> 0)
+    ' Taxable benefits belong to whoever receives them. Each person's part is exempt from that person's own 62.
+    primaryExempt = (EngineQuote_Fact(QF_STATE_PRIMARY_AGE) >= 62)
+    If primaryExempt Then exempt = mSlotTaxableSs Else exempt = ZeroSlot()
     If joint Then
-        sharedHalf = LScale(0.5, LAdd(LAdd(LAdd(LAdd(LConst(EngineQuote_Fact(QF_HH_OTHER_INCOME)), _
+        ownBenefits = LScale(EngineQuote_Fact(QF_HH_PRIMARY_BENEFIT_SHARE), mSlotTaxableSs)
+        If primaryExempt <> (EngineQuote_Fact(QF_STATE_SPOUSE_AGE) >= 62) Then
+            If primaryExempt Then exempt = ownBenefits Else exempt = LSub(mSlotTaxableSs, ownBenefits)
+        End If
+        sharedHalf = LScale(0.5, LAdd(LAdd(LAdd(LConst(EngineQuote_Fact(QF_HH_OTHER_INCOME)), _
             KeptSlot(EngineQuote_Fact(QF_INVESTMENT_INTEREST))), KeptSlot(EngineQuote_Fact(QF_QUALIFIED_DIVIDENDS))), _
-            mSlotTaxableSs), mSlotCapital))
+            mSlotCapital))
         first = LConst(EngineQuote_Fact(QF_HH_PRIMARY_WAGES) - EngineQuote_Fact(QF_HH_PRIMARY_DEFERRAL) _
             - EngineQuote_Fact(QF_HH_PRIMARY_HSA))
         If EngineQuote_Fact(QF_HH_ACCOUNT_OWNER) = 1 Then first = LAdd(first, LAdd(mSlotTraditional, mSlotConversion))
-        first = LAdd(first, sharedHalf)
+        first = LAdd(LAdd(first, sharedHalf), ownBenefits)
         owner2 = LSub(mSlotAgi, first)
-        aged = 0
-        If EngineQuote_Fact(QF_STATE_PRIMARY_AGE) >= 62 Then aged = aged + 1
-        If EngineQuote_Fact(QF_STATE_SPOUSE_AGE) >= 62 Then aged = aged + 1
-        aged = aged / 2
         owner1 = MissouriOwner(first, gain, 0.5)
         owner2 = MissouriOwner(owner2, gain, 0.5)
         agi = LAdd(owner1, owner2)
     Else
-        If EngineQuote_Fact(QF_STATE_PRIMARY_AGE) >= 62 Then aged = 1 Else aged = 0
         owner1 = MissouriOwner(mSlotAgi, gain, 1)
         agi = owner1
     End If
@@ -273,7 +277,7 @@ Private Function PriceMissouri() As Long
     tier = Lookup(1, agi)
     deduction = Min2(RULE_MISSOURI_FEDERAL_DEDUCTION_CAP, LConst(EngineQuote_Fact(QF_MO_DEDUCTION_CAP)), _
                      LMul(tier, eligible))
-    remaining = LSub(LSub(LSub(agi, LScale(aged, mSlotTaxableSs)), pension), deduction)
+    remaining = LSub(LSub(LSub(agi, exempt), pension), deduction)
     taxable = Max2(RULE_MISSOURI_TAXABLE_FLOOR, ZeroSlot(), _
                    LSub(remaining, LConst(EngineQuote_Fact(QF_STATE_FEDERAL_DEDUCTION))))
     NoteLine "taxable", taxable
@@ -284,9 +288,10 @@ Private Function PriceMissouri() As Long
     End If
     If EngineSchedule_Plain() Then
         percent = LConst(CDbl(EngineDecimal_OwnerPercent(LV(owner1), LV(owner2))))
-    ElseIf LV(agi) <> 0 Or LS(agi) <> 0 Or LQ(agi) <> 0 Then
+    ElseIf AboveZero(agi) Then
         percent = RatioLookup(2, owner1, agi)
     Else
+        ' No income above zero, exactly or by a rounding: there is no taxable income to split.
         percent = LConst(SchValueAt(2, 0))
     End If
     If LV(percent) >= 100 Then

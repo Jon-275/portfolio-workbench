@@ -73,6 +73,7 @@ SIGNATURES: dict[Callable[..., object], str] = {
     schedule.max2: '(tr, rule, a, b)',
     schedule.min2: '(tr, rule, a, b)',
     schedule.lookup: '(tr, sch, x)',
+    schedule.above_zero: '(tr, den)',
     schedule.ratio_lookup: '(tr, sch, num, den)',
     schedule.first_root_after: '(v, s, q, after)',
     allocation.allocation_facts: '(cash)',
@@ -117,10 +118,11 @@ class InterfaceTests(TestCase):
                 self.assertEqual([field.name for field in fields(record)], names.split())
 
     def test_year_facts_carry_every_period_field_that_is_not_a_tax_quote(self) -> None:
-        """A year's facts hold each ``Period`` field but the sheet, the tax quote's, the surcharge table and the primary's savings, plus ten more."""
+        """A year's facts hold each ``Period`` field but the sheet, the tax quote's, the surcharge table and the primary's savings and part of the benefits, plus ten more."""
         period = {field.name for field in fields(annual.Period)}
         year = {field.name for field in fields(facts.YearFacts)}
-        self.assertEqual(period - year, {'sheet', 'year_tax', 'payroll', 'sdi', 'surcharge', 'primary_deferral', 'primary_hsa'})
+        self.assertEqual(period - year, {'sheet', 'year_tax', 'payroll', 'sdi', 'surcharge', 'primary_deferral', 'primary_hsa',
+                                         'primary_benefit_share'})
         self.assertEqual(year - period, {'year', 'step', 'household', 'spouse_wages', 'long_term_care',
                                          'medical_index', 'fixed_spending', 'deferral_by_owner', 'primary_hsa_contribution',
                                          'benefit_by_owner'})

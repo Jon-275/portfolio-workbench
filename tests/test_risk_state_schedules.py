@@ -39,6 +39,7 @@ another branch. They are skipped, with that reason, until the primitives exist.
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections import Counter
 from collections.abc import Mapping
@@ -83,7 +84,7 @@ OREGON_FLAT = {('OregonChart', 0): 46, ('OregonChart', 1): 50, ('OregonChart', 2
 # The jump references of docs/decisions/engine-architecture.md, each with words its line must hold.
 CITED = {('state_plain.py', 59): 'floor(request.federal_agi + 0.5)', ('state_plain.py', 60): 'ceil(excess',
          ('california_exemption.py', 70): 'def credit', ('california_exemption.py', 90): '.50',
-         ('missouri_shared_quote.py', 70): 'bisect_left(_BOUNDS', ('missouri_tax.py', 123): '_primary_income_percent(agi)',
+         ('missouri_shared_quote.py', 72): 'bisect_left(_BOUNDS', ('missouri_tax.py', 123): '_primary_income_percent(agi)',
          ('missouri_tax.py', 147): 'bisect_left(_FEDERAL_DEDUCTION_BOUNDS',
          ('oregon_shared_quote.py', 137): 'CAP_TIERS', ('oregon_shared_quote.py', 144): 'EXEMPTION_LIMIT',
          ('oregon_shared_quote.py', 141): 'gross = (LOWER_RATE', ('oregon_shared_quote.py', 143): 'chart_rounding('}
@@ -276,7 +277,7 @@ def constructed_cases() -> dict[str, tuple[YearTax, TaxInputs, dict[str, float]]
             tax, income, {'federal_agi': 40_000.0, 'traditional_draw': 30_000.0, 'eligible_federal_tax': 80_000.0})
     _, tax, income, _ = first_year('mo-joint')
     household = cast(SharedHousehold, income.household)
-    unequal = replace(household, wages=60_000.0, primary_wages=54_000.0, primary_deferral=5_400.0, primary_hsa=1_800.0)
+    unequal = replace(household, primary_benefit_share=0.25, primary_wages=54_000.0, primary_deferral=5_400.0, primary_hsa=1_800.0)
     cases['mo-joint unequal wages, low-bracket owner'] = (
         tax, replace(income, household=unequal), {'federal_agi': 52_000.0})
     cases['mo-joint owner AGI above the return'] = (
@@ -445,7 +446,7 @@ class MissouriShareTieTests(TestCase):
         _, tax, income, _ = first_year('mo-joint')
         household = cast(SharedHousehold, income.household)
         draw_only = replace(income, investment_interest=0.0, qualified_dividends=0.0, household=replace(
-            household, wages=0.0, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0, other_income=0.0,
+            household, primary_benefit_share=0.5, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0, other_income=0.0,
             account_owner=1))
         for primary, agi in ((7_109.19, 43_086.0), (79_237.34, 80_444.0)):
             points = [{**ZERO, 'federal_agi': agi, 'traditional_draw': primary + step} for step in (0.0, 0.01, -0.01)]
@@ -600,7 +601,7 @@ class JumpSideTests(TestCase):
         household = income.household
         assert household is not None
         income = replace(income, investment_interest=0.0, qualified_dividends=0.0, household=replace(
-            household, wages=0.0, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0, other_income=0.0,
+            household, primary_benefit_share=0.5, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0, other_income=0.0,
             account_owner=1))
         share = year_schedules(tax)[1]
         agi = 200.0 * round((tax.federal_deduction + 7_000.0) / 200)
@@ -725,7 +726,7 @@ class ReturnArithmeticTests(TestCase):
             if state.joint:
                 household = cast(SharedHousehold, income.household)
                 income = replace(income, investment_interest=0.0, qualified_dividends=0.0, household=replace(
-                    household, wages=0.0, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0, other_income=0.0,
+                    household, primary_benefit_share=0.5, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0, other_income=0.0,
                     account_owner=1))
             for bound in _BOUNDS:
                 for share in ((0.37, 0.63) if state.joint else (1.0,)):
@@ -759,7 +760,7 @@ class ReturnArithmeticTests(TestCase):
             if state.joint:
                 household_amounts = cast(SharedHousehold, income.household)
                 income = replace(income, investment_interest=0.0, qualified_dividends=0.0, household=replace(
-                    household_amounts, wages=0.0, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0,
+                    household_amounts, primary_benefit_share=0.5, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0,
                     other_income=0.0, account_owner=1))
             for past, pension in ((-0.01, 6_000.0), (0.0, 6_000.0), (0.01, 5_999.99), (6_000.0, 0.0), (5_000.0, 1_000.0)):
                 agi = limit + 20_000.0 + past
@@ -825,13 +826,36 @@ class LocalValueTests(TestCase):
             self.assertAlmostEqual(first.distance, 10.0, delta=1e-6)
             self.assertLessEqual(trace.nearest()[0], 10.0 + 1e-6)
 
+    def test_a_missouri_couple_with_no_income_pays_nothing(self) -> None:
+        """An income of 0, one a rounding either side of 0, a loss, and a gain Missouri does not tax: there is no taxable income to split.
+
+        Each is asked on both sides, at rest and with the income rising or falling. The first dollar of taxable income is still ahead
+        in the trace, so a search that starts here asks again, with the share of its income, before any tax is due.
+        """
+        _, tax, income, cash = first_year('mo-joint')
+        household = replace(cast(SharedHousehold, income.household), primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0, other_income=0.0)
+        income = replace(income, investment_interest=0.0, qualified_dividends=0.0, household=household)
+        dust, facts = 2.0 ** -56, quote_facts(tax, income, cash)
+        for agi, gain in ((0.0, 0.0), (-dust, 0.0), (dust, 0.0), (-117.42, -117.42), (-3_000.0, -3_000.0),
+                          (100.0, 100.0), (100.0 - 2.0 ** -46, 100.0), (60.0, 100.0)):
+            measures = {**ZERO, 'federal_agi': agi, 'federal_capital': gain}
+            self.assertEqual((engine(tax, income, measures), state_value(tax, income, measures)), (0.0, 0.0))
+            for side, slope in itertools.product((1, -1), (0.0, 1.0, 0.0184, -1.0)):
+                with self.subTest(agi=agi, gain=gain, side=side, slope=slope):
+                    trace = Trace(side=side)
+                    self.assertEqual(state_local(trace, facts, {name: (amount, slope * (name == 'federal_agi'), 0.0)
+                                                                for name, amount in measures.items()}), (0.0, 0.0, 0.0))
+                    if agi >= -dust and side * slope > 0:
+                        ahead = min(change.distance for change in trace.changes if change.rule == 'MissouriTaxableFloor')
+                        self.assertAlmostEqual(ahead, (tax.federal_deduction - agi + gain) / abs(slope), delta=1e-6)
+
     def test_the_missouri_owner_share_is_noted_through_the_ratio(self) -> None:
         """A draw ten dollars short of 12.5 percent of AGI: the share changes ten dollars ahead; higher owns."""
         name, tax, income, cash = first_year('mo-joint')
         household = income.household
         assert household is not None
         income = replace(income, investment_interest=0.0, qualified_dividends=0.0, household=replace(
-            household, wages=0.0, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0, other_income=0.0,
+            household, primary_benefit_share=0.5, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0, other_income=0.0,
             account_owner=1))
         agi = 200.0 * round((tax.federal_deduction + 7_000.0) / 200)
         measures = {**ZERO, 'federal_agi': agi, 'traditional_draw': 0.125 * agi - 10.0}

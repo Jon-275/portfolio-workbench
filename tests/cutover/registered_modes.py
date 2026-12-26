@@ -22,7 +22,8 @@ import parity_fields as fields
 # And with cp5-h7-a: one more probe, 12 more refusals of the facts, and the source figures in what each plan reads.
 # And with cp5-h1-3: 8 more refusals of the facts, and one more probe.
 # And with cp5-h1-4: 11 more refusals of the facts, and the two exempt amounts of each year.
-REGISTRY = 'c534c2d20d3fa2dc2f370fb7c165a2123f413dafec56c46661cb2458031cb994'
+# And with cp5-h1-5: one more constructed year in the nightly quote.
+REGISTRY = '7edaac273b34916a56293e86c32ec99b525cb4dede8e18b7d267427e6d6ad75d'
 KERNEL = ('test_the_kernel_base_plan_equals_python',
           'test_the_kernel_every_year_posts_one_transaction_and_balances_close',
           'test_the_kernel_a_path_that_cannot_post_returns_needs_review')

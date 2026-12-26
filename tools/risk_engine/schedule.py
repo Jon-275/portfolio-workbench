@@ -341,6 +341,12 @@ def lookup(tr: Trace, sch: Schedule | ForecastCredit, x: Local) -> Local:
     return sch.piece_value(index, x[0]), b * x[1], b * x[2]
 
 
+def above_zero(tr: Trace, den: Local) -> bool:
+    """Return whether a denominator is not below zero at the position and is above it ``T0`` past, where a piece is chosen."""
+    t = tr.side * T0
+    return not (den[0] < 0.0 or den[0] + den[1] * t + den[2] * t * t <= 0.0)
+
+
 def ratio_lookup(tr: Trace, sch: Schedule, num: Local, den: Local) -> Local:
     """Look up a schedule on the ratio ``num / den``; a crossing is a root of ``num - knot * den``.
 
@@ -350,8 +356,7 @@ def ratio_lookup(tr: Trace, sch: Schedule, num: Local, den: Local) -> Local:
     division. A sloped piece needs a denominator that does not move, since the ratio is
     otherwise not a quadratic; a moving one raises ``NeedsReview``.
     """
-    t = tr.side * T0
-    if den[0] < 0.0 or den[0] + den[1] * t + den[2] * t * t <= 0.0:
+    if not above_zero(tr, den):
         raise NeedsReview(f'{sch.rule}: a ratio needs a positive denominator.')
     index = _piece(tr, sch, num, den)
     a, b = sch.pieces[index]

@@ -46,17 +46,17 @@ HARNESS = ROOT / 'tools' / 'vba' / 'harness'
 CONSTANT = re.compile(r'^Public Const (\w+) As Long = (\d+)$', re.MULTILINE)
 PRIVATE_CONSTANT = re.compile(r'^Private Const (\w+) As Long = (\d+)$', re.MULTILINE)
 
-# The quote fixture: 13 recorded years and 31 constructed ones, their requests and values.
-CASES = 44
-REQUESTS = 18271
-VALUES = 324603
-REFUSED = 425
-STATUSES = {'answered': 17846, 'DrawAboveCapacity': 156, 'BadSide': 42, 'TakeoverOrder': 32, 'SharedNoHousehold': 58,
+# The quote fixture: 13 recorded years and 32 constructed ones, their requests and values.
+CASES = 45
+REQUESTS = 18556
+VALUES = 330064
+REFUSED = 429
+STATUSES = {'answered': 18127, 'DrawAboveCapacity': 159, 'BadSide': 43, 'TakeoverOrder': 32, 'SharedNoHousehold': 58,
             'NeedsReviewMissouriHousehold': 28, 'SharedBeforeFirstYear': 43, 'NeedsReviewCaliforniaSteps': 28,
             'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
 # Local quotes whose prediction halfway to the next change misses the plain margin by more than the check
 # threshold, in both engines alike (I3): each is a draw at or below zero or beside a change, none a legal request.
-SELF_CHECK_FLAGS = 24
+SELF_CHECK_FLAGS = 25
 # The decimal fixture: owner percent pairs (the populations' and SYNTHETIC_PAIRS) and shortest-decimal values.
 PERCENTS = 748
 DIGITS = 989
@@ -69,9 +69,12 @@ DIGITS = 989
 # year's facts: the digest moved from b2fb82b2... to 612458a6...; with PAYING left out of the facts the branch gives
 # b2fb82b2... again, so no other output moved. Task cp5-h4-3 gives places 55 and 56 the primary's own saving in place of the
 # household's. Place 55 moves in 29 years: 24 of mo-joint, to half of it, and 5 of x-ks-joint-save-cobra-sell, whose share is
-# 0.55 (20,500 to 11,275 in 2027). Every request and every answer is the same.
-POPULATION = {'cases': 2195, 'requests': 81193, 'values': 1665477, 'refused': 6992, 'percents': 0, 'digits': 0}
-POPULATION_DIGEST = '62e2902eddce0c09671399d8c3e0b5e3da3dfc3286979b02c990de4580941822'
+# 0.55 (20,500 to 11,275 in 2027). Every request and every answer is the same. Task
+# cp5-h1-5 gives place 53 the primary's share of the benefits, here the half of v1.7.0, and adds each spouse's benefits last.
+# Answers of the three Missouri couples with a taxed benefit differ in their last bits, in 37 years, and in 10 requests of mo-joint
+# two rule changes on one point are now one.
+POPULATION = {'cases': 2195, 'requests': 81193, 'values': 1665437, 'refused': 6992, 'percents': 0, 'digits': 0}
+POPULATION_DIGEST = '1faddd0426b6225e9834e0bc4d2a1a9e0540902eddbcdf95a556381a1dbcf30b'
 # Rules the quote fixture never reports as a change, by side, and why.
 NOT_REACHED = {
     1: ['FederalPayroll', 'StatePayroll', 'MissouriFederalDeductionCap'],
@@ -359,8 +362,11 @@ class Chained(unittest.TestCase):
             self.assertNotIn(key, written)
             written[key] = ('policy', policy[first + j].lower())
         table = {place: (('fact' if source == 'household' else source), held)
-                 for place, (source, held) in chained.CHAINED.items() if held}
+                 for place, (source, held) in chained.CHAINED.items() if held and source != 'share'}
         self.assertEqual(written, table)
+        share = ('        v(QF_HH_PRIMARY_BENEFIT_SHARE) = EngineSocialSecurity_PrimaryShare( _\n'
+                 '            EngineFacts_Year(k, FACT_BENEFIT_BY_OWNER_PRIMARY), EngineFacts_Year(k, FACT_BENEFIT_BY_OWNER_SPOUSE))\n')
+        self.assertEqual(body.count(share), 1)
 
     def test_vba_chains_the_places_the_table_names(self) -> None:
         harness = (HARNESS / 'ParityQuote.bas').read_text(encoding='ascii')
@@ -568,6 +574,52 @@ class Checker(unittest.TestCase):
             self.assertEqual(len(fixture.compare_digits(folder)[1]), 1)
 
 
+class MissouriOffline(unittest.TestCase):
+    """The VBA quote in an interpreter, with no office program, on every constructed Missouri year."""
+
+    def test_the_vba_quote_is_pythons_on_the_constructed_missouri_years(self) -> None:
+        """Status, plain outputs, piece and changes are Python's by hex, on both sides of each named draw and of three others.
+
+        One year has a draw that leaves the couple an income of 0 but for a rounding below it. No engine refuses it.
+        """
+        from pyopenvba.interpreter import Interpreter, VBAArray
+
+        vm = Interpreter()
+        for name, text in parity.kernel_sources().items():
+            for size in set(re.findall(r'\bTo ([A-Z_0-9]+)\b', text)):  # the interpreter reads array sizes from public constants
+                text = text.replace(f'Private Const {size} As', f'Public Const {size} As')
+            vm.add_module(text, name=name)
+
+        def answer(op: int, side: int, draw: float) -> tuple[int, list[float], list[tuple[float, int]]]:
+            """Return the VBA answer to one request, in the order of ``fixture.expected_answer``."""
+            status = vm.run('EngineQuote_Plain', [draw, False]) if op == fixture.OP_PLAIN else vm.run('EngineQuote_Local', [draw, False, side])
+            if status:
+                return status, [], []
+            if op == fixture.OP_PLAIN:
+                return 0, [vm.run('EngineQuote_Out', [k]) for k in range(1, len(QUOTE_PLAIN_FIELDS) + 1)], []
+            changes = [(vm.run('EngineQuote_ChangeDistance', [k]), vm.run('EngineQuote_ChangeRule', [k]))
+                       for k in range(1, vm.run('EngineQuote_LocalChanges') + 1)]
+            return 0, [vm.run('EngineQuote_LocalValue'), *(vm.run('EngineQuote_LocalPiece', [k]) for k in (1, 2, 3)),
+                       vm.run('EngineQuote_LocalDistance')], changes
+
+        years = [case for case in fixture.constructed(fixture.capture(('households',))) if case.name.startswith('constructed/missouri')]
+        self.assertEqual(len(years), 10)
+        for case in years:
+            facts = fixture.flatten(case.facts)
+            vm.run('EngineQuote_Load', [VBAArray([(1, len(facts))], element_type='Double', items=facts), len(facts)])
+            for draw in (0.0, 1_000.5, 60_000.0, *case.extra):
+                for op, side in ((fixture.OP_PLAIN, 1), (fixture.OP_LOCAL, 1), (fixture.OP_LOCAL, -1)):
+                    with self.subTest(year=case.name, draw=draw, op=op, side=side):
+                        status, values, changes = fixture.expected_answer(case.facts, op, False, side, draw)
+                        wanted = values if op == fixture.OP_PLAIN else values[:5]
+                        found = answer(op, side, draw)
+                        self.assertEqual(found[0], status)
+                        self.assertEqual([float(value).hex() for value in found[1]], [value.hex() for value in wanted])
+                        self.assertEqual([(float(far).hex(), rule) for far, rule in found[2]], [(far.hex(), rule) for far, rule, *_ in changes])
+                        if 'no-income-left' in case.name:
+                            self.assertEqual(status, 0)
+
+
 class Coverage(unittest.TestCase):
     """The quote fixture's requests reach every rule on each side but the named ones, and the constructed years meet
     the boundaries they were built for."""
@@ -591,7 +643,7 @@ class Coverage(unittest.TestCase):
 
     def test_the_constructed_years_are_all_built(self) -> None:
         labels = sorted(case.name.split(' ', 1)[0].split('/', 1)[1] for case in fixture.constructed(self.cases))
-        self.assertEqual(len(labels), 31)
+        self.assertEqual(len(labels), 32)
         for label in ('missouri-percent-tie', 'changes-5.0e-08-apart', 'changes-1.5e-07-apart', 'kansas-disability-charge',
                       'poverty-line-edge', 'four-times-poverty-line', 'california-half-dollars-even-threshold',
                       'missouri-single-aged-63', 'owned-brokerage', 'missouri-at-par',
@@ -738,17 +790,18 @@ class Calc(unittest.TestCase):
 END_STATE = 'ENGINE_QUOTE_END_STATE'
 # The end-state population (K-4d): every year the recorded populations quote, asked as the review fixture asks it,
 # and the constructed years, with the totals of its run.
-END_STATE_COUNTS = {'cases': 2226, 'requests': 82876, 'values': 1698272, 'refused': 7221, 'percents': 0, 'digits': 0}
-END_STATE_COMPARED = 1698272
-END_STATE_STATUSES = {'answered': 75655, 'DrawAboveCapacity': 4874, 'BadSide': 2224, 'TakeoverOrder': 16,
+END_STATE_COUNTS = {'cases': 2227, 'requests': 82916, 'values': 1699100, 'refused': 7224, 'percents': 0, 'digits': 0}
+END_STATE_COMPARED = 1699100
+END_STATE_STATUSES = {'answered': 75692, 'DrawAboveCapacity': 4876, 'BadSide': 2225, 'TakeoverOrder': 16,
                       'SharedNoHousehold': 26, 'NeedsReviewMissouriHousehold': 12, 'SharedBeforeFirstYear': 19,
                       'NeedsReviewCaliforniaSteps': 12, 'NeedsReviewOwned': 25, 'NeedsReviewMissouriAtPar': 13}
 END_STATE_VBA_ONLY: dict[int, int] = {}
 # The chained leg on every recorded year of the end state, asked as the end state asks it. 2,195 places more from
 # K-5b1, one PAYING fact a case (479,299 before); Chained.test_the_chained_vector_is_flatten_on_every_recorded_year
 # holds the places without Calc. Since cp5-h1-1 the 17 years of chained.NOT_BUILT are left out: before, 2,195 cases, 81,193 requests,
-# 1,665,477 values, 6,992 of the requests refused, and 481,494 places.
-END_STATE_CHAINED = {'households': 55, 'cases': 2178, 'requests': 80503, 'values': 1650319, 'refused': 6939,
+# 1,665,477 values, 6,992 of the requests refused, and 481,494 places. Since cp5-h1-5 each Missouri year has the share of its own facts:
+# 1,650,319 values before.
+END_STATE_CHAINED = {'households': 55, 'cases': 2178, 'requests': 80503, 'values': 1648735, 'refused': 6939,
                      'places': 479029}
 
 

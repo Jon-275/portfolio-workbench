@@ -359,7 +359,8 @@ def _reader(facts: QuoteFacts, convert: bool, rule: str, measure: str, measures:
         $2,599,999.999998999, 1.0012e-6 short of the brokerage exhaustion point; the Missouri
         owner share's denominator, $4.75e-8 there, falls to zero at the full sale, so ``T0``
         past the draw it is not positive). Any other refusal is raised. Every rule read from
-        such a quote is counted in ``SIDE_BEFORE``, once per draw.
+        such a quote is counted in ``SIDE_BEFORE``, once per draw. The Missouri share is no longer refused
+        there: with no income above zero it is not read, and counts as 0.
         """
         if priced.draw not in memo:
             with measures.active():

@@ -20,6 +20,7 @@ from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from openpyxl import Workbook, load_workbook
 
@@ -41,7 +42,7 @@ import test_policy_h5b as h5b
 import test_written_rows as written_rows
 from parity_fields import LEDGER_FIELDS, fields_digest
 from policy_reference import LAW, social_security
-from risk_engine import facts, ledger, scenario
+from risk_engine import annual, facts, ledger, market, scenario
 from risk_engine.facts import YearFacts
 from risk_engine.market import FIXED_STRESSES, PathSpec, path_model, plan_ages
 from risk_engine.plan_inputs import PlanInputs, ScenarioError
@@ -181,8 +182,14 @@ class Rule(unittest.TestCase):
                          facts.plan_facts(couple(amounts=(30_000, 0), claims=(67, 70), alive=70)))
 
     def test_the_household_total_is_what_every_rule_reads(self) -> None:
-        """Two equal benefits give, by hex, every result of one of twice the amount: in the base plan and in each stress of the market."""
+        """Two equal benefits give, by hex, every result of one of twice the amount: in the base plan and in each stress of the market.
+
+        Only Missouri asks who is paid (task cp5-h1-5). Its split of a couple's benefits is held here, so nothing else may ask.
+        """
         compared = 0
+        self.enterContext(patch.object(annual, 'primary_share', lambda primary, spouse: 0.5))
+        market._last_priced.clear()
+        self.addCleanup(market._last_priced.clear)
         for name in ('x-or-joint-o2-conv', 'x-mo-joint-o2-conv-aca', 'x-ks-joint-survivor-health', 'x-mo-joint-survivor-sales', 'ca-joint'):
             base = saved_ledger.without_earnings_test(python_baseline_model.inputs(baseline.read(name)))
             same_year = {CLAIM: 67, THEIR_CLAIM: min(70, max(62, 67 + base.values[9] - base.values[8]))}

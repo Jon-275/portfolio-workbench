@@ -1,7 +1,8 @@
-"""Social Security for one person and one year: claim factors, the gross benefit and the earnings test.
+"""Social Security for one person and one year: claim factors, the gross benefit, the earnings test and a couple's split.
 
 Pure functions. The facts of a year take the gross benefit of each person and of a survivor from here, with the claim factor
-of an amount at full retirement age, the exempt amounts and what is withheld.
+of an amount at full retirement age, the exempt amounts and what is withheld. The annual model takes the primary's part of
+what a couple receives, for Missouri.
 ``EngineSocialSecurity.bas`` has the same functions with the same order of arithmetic.
 
 Every law figure is an argument. The caller takes it from the source blocks of ``Tax_Tables``. The table of full
@@ -95,6 +96,15 @@ def withheld(gross: float, wages: float, age: int, claim_age: int, retirement_ag
 def received(gross: float, taken: float) -> float:
     """Return the benefit paid: the gross benefit less what is withheld."""
     return gross - taken
+
+
+def primary_share(primary: float, spouse: float) -> float:
+    """Return the primary's part, from 0 to 1, of the benefits a couple receives. The spouse has the rest.
+
+    Missouri splits a couple's taxable benefits by it. A person who receives all has exactly 1, and nothing received is 0.
+    """
+    total = primary + spouse
+    return primary / total if total else 0.0
 
 
 def _excess(wages: float, exempt: float, dollars: float) -> float:
