@@ -214,7 +214,10 @@ def header_findings(modules: Mapping[str, str], steps: Mapping[str, str],
             name = f'{module}.{procedure}'
             found.add(name)
             fields = header_fields(header)
-            said = [f'It needs one `{field}:` line with text.' for field in ('Rule', 'Source')
+            # The comment of a procedure starts with what it does. One with no comment lacks its fields too.
+            said = ['Its first line does not say what it does.'] if header and (
+                not header[0] or header[0].partition(':')[0] in HEADER_FIELDS) else []
+            said += [f'It needs one `{field}:` line with text.' for field in ('Rule', 'Source')
                     if len(fields[field]) != 1 or not fields[field][0]]
             said += [f'The source {item.strip()!r} does not resolve.' for value in fields['Source']
                      for item in value.split(',') if not resolves(item.strip())]
