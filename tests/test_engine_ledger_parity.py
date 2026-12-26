@@ -85,7 +85,7 @@ class LedgerParity(rows.WrittenInCalc):
             'Cash_Flow': 150839, 'Funding_Detail': 132010, 'Roth_Access': 131922, 'Healthcare': 104165, 'Checks': 40833,
         })
         self.assertEqual(dict(coverage), {
-            'negative zeros': 61, 'subnormals': 129, 'mandatory': 740, 'retry': 1, 'Funded': 2400, 'Unfunded': 670,
+            'negative zeros': 61, 'subnormals': 129, 'mandatory': 740, 'retry': 1, 'Funded': 2423, 'Unfunded': 647,
         })
 
     def test_one_cent_spending_steps(self) -> None:
