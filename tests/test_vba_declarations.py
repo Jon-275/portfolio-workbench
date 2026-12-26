@@ -30,9 +30,104 @@ import vba_modules
 
 RECORD = ROOT / 'docs' / 'decisions' / 'engine-architecture.md'
 COUNTS = re.compile(r'^- Counts: .*$', re.MULTILINE)
-WAITING_MOST = 0
+WAITING_MOST = 559
 # Each module, then its procedures.
 WAITING = """
+EngineInputs: CellAt EngineInputs_AddBlock EngineInputs_BlockLabel EngineInputs_BlockTotal EngineInputs_Clear
+    EngineInputs_ColumnTotal EngineInputs_Flag EngineInputs_Kind EngineInputs_Number EngineInputs_PutFlag
+    EngineInputs_PutNumber EngineInputs_PutText EngineInputs_RowTotal EngineInputs_Text Refuse
+EnginePlan: Admitted BlockAt EnginePlan_AssetTotal EnginePlan_Count EnginePlan_Has EnginePlan_IsText EnginePlan_Law
+    EnginePlan_LawHas EnginePlan_Mix EnginePlan_Number EnginePlan_OneOff EnginePlan_PayrollFlag EnginePlan_PayrollHas
+    EnginePlan_PayrollIsText EnginePlan_PayrollTotal EnginePlan_PayrollWhole EnginePlan_Reset EnginePlan_Rule
+    EnginePlan_Sample EnginePlan_SampleTotal EnginePlan_SetLaw EnginePlan_Source EnginePlan_Whole IsMoneyRow LoadLaw
+    LoadMix LoadOneOffs LoadPayroll LoadPlan LoadRules LoadSamples LoadSources NeedLoaded PayrollWholeAt PlanRow
+    Refuse RefuseAboveCap
+EngineFacts: Assumptions BindPayroll Budget Calendar Care Coverage Dollars EngineFacts_Assume EngineFacts_Build
+    EngineFacts_Compound EngineFacts_Opening EngineFacts_Pay EngineFacts_PayConfirmed EngineFacts_Year
+    EngineFacts_YearTotal Entered HealthCells InputRows IsFiniteNumber LargestNumber MaxOf MinOf MonthsInYear
+    OlderSingle OneIf OpeningPosition OwnerCents OwnerColumn OwnerHas PersonBudget Phase Premium ProjectedSingle
+    ReceivedCells Refuse SumProduct WageCents YearCells YearFacts YearPay
+EnginePolicy: EnginePolicy_Build EnginePolicy_Law EnginePolicy_LawCells EnginePolicy_SelectKansas EnginePolicy_Senior
+    EnginePolicy_Surcharge EnginePolicy_SurchargeAmount EnginePolicy_Value Floors Indexed Literal RateSteps Refuse
+    RowFor YearPolicy
+EngineStatePolicy: AddRow BeginRows CaAmount CaliforniaPolicy CaliforniaRows ChartRows EngineStatePolicy_Admitted
+    EngineStatePolicy_Build EngineStatePolicy_Resolve EngineStatePolicy_Row EngineStatePolicy_Schedule
+    EngineStatePolicy_Select EngineStatePolicy_SetLaw EngineStatePolicy_Status EngineStatePolicy_Value Fault
+    FloorMultiple FromSlopes IsClose IsFiniteNumber KansasRows KansasYear LawCell MaxOf MinOf MissouriRows
+    NearestDollar OregonFloor OregonRows Refuse RowFor ScheduleTotal SharedState WholeDollars YearState
+EngineKernel: CaptureTrial EngineKernel_BatchLeg EngineKernel_FillLedger EngineKernel_Pair EngineKernel_PathTotal
+    EngineKernel_Planned EngineKernel_RankedAudit EngineKernel_RunPath EngineKernel_Seed EngineKernel_Trial
+    EngineKernel_ViewPath PrepareScenario RankedRows WholeInput
+EngineSchedule: ChoosePiece EngineSchedule_Big EngineSchedule_ChangeDistance EngineSchedule_ChangeJump
+    EngineSchedule_ChangeOwner EngineSchedule_ChangeRule EngineSchedule_ChangeTotal EngineSchedule_ClearSchedules
+    EngineSchedule_FirstRootAfter EngineSchedule_IsNear EngineSchedule_Nearest EngineSchedule_Plain
+    EngineSchedule_Quadratic EngineSchedule_Refuse EngineSchedule_Reset EngineSchedule_Seal
+    EngineSchedule_SetConstants EngineSchedule_SetPlain EngineSchedule_SetQuadratic EngineSchedule_Side
+    EngineSchedule_Status EngineSchedule_T0 EngineSchedule_Unchanged Extreme Fault FirstRootAfter LAdd LConst LDiv
+    LMul LNew LQ LS LScale LSub LV Lookup Max2 Min2 NoteChange RatioLookup SchAnchor SchBegin SchJumps SchKnot
+    SchKnotAt SchKnotCount SchPiece SchPieceAt SchPieceValue SchRule SchValueAt SignOf Standing
+EngineDecimal: BAddTo BCmp BCopy BIsZero BMulPow10 BMulPow2 BMulSmall BSubFrom BWhole BZero EngineDecimal_DigitLimb
+    EngineDecimal_OwnerPercent EngineDecimal_Shortest Fault HighReached Pow2 ReadAmount Shortest SignedAdd TimesAbove
+EngineState: Compose EngineState_Agi EngineState_Bind EngineState_Capital EngineState_ClosingLoss EngineState_Credit
+    EngineState_IncomeTax EngineState_Local EngineState_Measures EngineState_Payroll EngineState_PayrollCharge
+    EngineState_PricePoint EngineState_Taxable FormulaCredit IsFiniteNumber IsShared KeptSlot MissouriOwner NoteLine
+    OwnerTax PriceCalifornia PriceKansas PriceMissouri PriceOregon RefuseRequest SlotFinite ZeroSlot
+EngineQuote: AccountSchedules AllocationFacts AmtRates Candidate ChartSchedule ChartTax CheckThreshold ClosingLoss
+    EngineQuote_ChangeDistance EngineQuote_ChangeJump EngineQuote_ChangeOwner EngineQuote_ChangeRule
+    EngineQuote_Conversion EngineQuote_Fact EngineQuote_Load EngineQuote_Local EngineQuote_LocalChanges
+    EngineQuote_LocalDistance EngineQuote_LocalPiece EngineQuote_LocalQuadratic EngineQuote_LocalValue EngineQuote_Out
+    EngineQuote_Plain EngineQuote_Pure EngineQuote_SelfCheck EngineQuote_StateKind Fault GainsChartTax KnotAhead
+    LocalAt LocalCredit LocalDraws LocalFederal LocalQuote MarketplaceSchedules OrdinaryChartTax PlainDraws PlainQuote
+    PooledSale PremiumCredit PyMax PyMin ReadChart ReadDenseCredit ReadSchedule SplitKnots SplitValues Valued WholeAt
+EngineLegal: EngineLegal_Add EngineLegal_Below EngineLegal_CentOf EngineLegal_EdgePair EngineLegal_Exhaustion
+    EngineLegal_Next EngineLegal_RefuseLarge EngineLegal_Reset
+EngineWalk: EngineWalk_RepriceThreshold EngineWalk_YearScale
+EngineFunding: EngineFunding_Settle Finite FiniteBound NonNegative
+EngineYear: EngineYear_PolicyPlaces EngineYear_SetState Row
+EngineLedger: EngineLedger_AuditPath
+EngineRandom: EngineRandom_CheckYears EngineRandom_NextWord EngineRandom_NormalYear EngineRandom_SeedState FinalMix
+EngineMarket: AuditRank EngineMarket_Advance EngineMarket_Begin EngineMarket_Code EngineMarket_Next
+    EngineMarket_RequireCurrent EngineMarket_Start PreflightPlan RecordPath
+EngineMarketRows: BatchCaption CheckTrial EngineMarketRows_Build EngineMarketRows_ValidateView FundingBlocks
+    MarketMetadata TrialBlocks ViewIdentity
+EngineSheetRead: AddExpense ApplySingleDefaults BlockTitle CatalogPolicy CheckEntries CheckEntryPrecision
+    CheckInputErrors CheckMarketTargets ClaimAgePlace EngineSheetRead_Alone EngineSheetRead_Area
+    EngineSheetRead_BaseInputs EngineSheetRead_CheckMarket EngineSheetRead_DirectArea EngineSheetRead_IsFixture
+    EngineSheetRead_LiveContext EngineSheetRead_Load EngineSheetRead_MarketArea EngineSheetRead_MarketStamp
+    EngineSheetRead_Matches EngineSheetRead_Owns EngineSheetRead_PrepareBase EngineSheetRead_PrepareMarket
+    EngineSheetRead_Refresh EngineSheetRead_RefreshMarket EngineSheetRead_RequireChunks EngineSheetRead_StateEnabled
+    EngineSheetRead_Status EngineSheetRead_Text EngineSheetRead_ValidateContext ExpenseBlank ExpenseLink ExpenseSource
+    FormulaEntry LoadBlock LoadCell MarketIdentity MarketRows PlanBlank PlanEntry PolicyRatio ProjectionConstants
+    ReadBaseArea ReadBaseAreas ReadLiterals ReadMarketValues RefreshReports RefreshSheet Refuse RequireMarker
+    ReturnRefusal StartAgePlace ValidateExpenseLinks
+EngineCompare: DirectArea EngineCompare_Destination EngineCompare_RequireCurrent EngineCompare_Stored ReadSetting
+    Refuse RowStatus
+EngineViewRead: EngineViewRead_Area EngineViewRead_Check EngineViewRead_Load EngineViewRead_Refresh
+    EngineViewRead_Status IsExpression Refuse RequireSame SavedCells
+EngineRunner: Announce AsBlock CalculateMarket CalculatePlan CancelCalculate CheckCancelled Claim ComputeFixture
+    ComputeMarket ComputeView EngineRunner_CompareCheckpoint EngineRunner_ComparisonRows EngineRunner_LastOutcome
+    EngineRunner_LastPhases EngineRunner_MarketYields EngineRunner_YieldSeconds EngineTest_Run HoldCalculation Refuse
+    RequireReady RestoreExcelState RunComparison RunEngine RunProductMarket RunProductView SaveExcelState
+    SecondRequest ViewPath YieldMarket
+EngineWriter: ApplyProtection CheckReport ClearContext ContextArea EngineWriter_BaseBlocks EngineWriter_BaseCurrent
+    EngineWriter_Close EngineWriter_ColumnTotal EngineWriter_Commit EngineWriter_MarketBlocks EngineWriter_Number
+    EngineWriter_Open EngineWriter_RowTotal HasContext LedgerArea LedgerLabel MarketLabel MarketPlace MarketSheet
+    NamedContext PrepareSheet PrepareSheets ReadDetail Refuse ReportArea ReportBits ReportBlock ReportMetadata
+    ReportNumber ReportPlace ReportSnapshot ReportText RequireBlock RequireCurrentMarket RequireDestinations
+    RequireDirectContext RequireMarketCleared RequirePrior RequireRankIDs RequireReportArea RequireStateCell
+    RequireStateNames RequireValuesOnly RequireViewCleared RequireViewSelection RestorePrior RestoreSheets SameCell
+    SheetOf StateArea ViewBlock WriteFailureText ZeroNotice
+ParityCodec: ParityCodec_Begin ParityCodec_Decode ParityCodec_Encode ParityCodec_End ParityCodec_FromTokens
+    ParityCodec_LedgerLine ParityCodec_PieceLines ParityCodec_Quote ParityCodec_ReadLines ParityCodec_ReadValues
+    ParityCodec_Unquote ParityCodec_Whole Prepare Refuse TopBits
+ParityHarness: Parity_ReadMode Parity_Run Parity_RunIn Parity_WriteText RunCodec RunMode RunTransform
+ParityLoader: LoadToken ParityLoader_ReadBlocks ParityLoader_Run ParityLoader_RunIn RunLoader StoreToken
+ParityFacts: FromBits ParityFacts_Run ParityFacts_RunIn RefusalTotal RunFacts RunHousehold RunRefusals Tried
+    TryHousehold WritePath
+ParityQuote: Answer ChainVector DigitText ManifestCount ParityQuote_Run ParityQuote_RunIn RunCases RunChained
+    RunChainedHousehold RunDigits RunPercents RunPolicy RunPolicyHousehold WriteAnswer WritePolicyPath
+ParityConversion: CheckActive DecimalProbe Example ExpectRetired Household MatrixSlice ParityConversion_Run Refuse
+    Replay
 """
 
 
@@ -84,8 +179,8 @@ def counts(steps: dict[str, str]) -> str:
     return (f'- Counts: the {len(sources)} linted modules hold {len(headers)} procedures: {have["Rule"]} have a `Rule:` '
             f'line, {have["Source"]} a `Source:` line and {have["Python"]} a `Python:` line. {len(steps)} are registered '
             f'steps. {len(findings)} wait for plan unit D-2b: {bare} lack a `Rule:` or `Source:` line, and '
-            f'{len(findings) - bare} have both but break another part of the rule, such as a `Python:` line that names '
-            f'no function that exists. {silent} headers start with a field, so no line says what the procedure does: no '
+            f'{len(findings) - bare} have both but break another part of the rule, such as a `Python:` line in free text '
+            f'or one that names no function that exists. {silent} headers start with a field, so no line says what the procedure does: no '
             'test refuses that.')
 
 
