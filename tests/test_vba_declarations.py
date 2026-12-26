@@ -199,10 +199,9 @@ class HeaderFindingTests(unittest.TestCase):
                     self.assertIn(said, ' '.join(found['Sample.Total']))
 
     def test_a_comment_that_hides_its_next_line_is_found(self) -> None:
-        # VBA reads the line after a comment that ends in a space and an underscore as more comment.
+        # The line reader of the lint says which comments go on in the next line; its own test holds the forms.
         for text in (GOOD.replace('plain sum.', 'plain sum _'), GOOD.replace('amounts.', 'amounts _'),
-                     GOOD.replace('a total is the plain sum.', '_'), GOOD.replace('surcharge\n', 'surcharge _\n'),
-                     GOOD.replace("' Rule", "' Another line _ \n' Rule")):
+                     GOOD.replace('a total is the plain sum.', '_'), GOOD.replace('surcharge\n', 'surcharge _\n')):
             with self.subTest(text=text):
                 self.assertIn('Sample', self.findings(text))
 
