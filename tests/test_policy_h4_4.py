@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import itertools
 import re
+import textwrap
 import unittest
 from collections.abc import Mapping
 from dataclasses import replace
@@ -33,6 +34,7 @@ import python_baseline as baseline
 import python_baseline_model
 import reader_refusal_census_cases as reader
 import reader_refusal_census_live as live
+import state_tax_table
 import test_policy_c1 as c1
 import test_policy_h4_1 as h41
 import test_policy_h4_3 as h43
@@ -307,6 +309,9 @@ TOLD: tuple[tuple[Mapping[int, Any], str | None, str | None], ...] = (
     ({10: 55}, None, None), ({10: 56}, '120,000', '80,000'), ({54: 54}, '120,000', None), ({54: 55}, '120,000', '80,000'),
     ({11: 1}, '200,000', None), ({126: 1}, '200,000', None), ({126: 0}, None, '200,000'), ({126: 0, 54: 54}, '0', None),
     ({137: 'Single'}, '200,000', None), ({137: 'Single', 9: 0, 11: '', 54: '', 126: ''}, '200,000', None),
+    # What stands in the spouse rows of a Single plan is never read, a text or an error too.
+    ({137: 'Single', 9: 'x'}, '200,000', None),
+    *(({137: 'Single', 9: wrong, 11: wrong, 54: wrong, 126: wrong, SPOUSE_PRIOR: wrong}, '200,000', None) for wrong in ('x', '=1/0')),
     ({32: 0}, None, None), ({32: 0.01}, '120,000', '80,000'), ({12: 0}, None, None), ({13: -1}, None, None), ({53: 54}, None, None),
     ({12: 123_456.5, 11: 1}, '123,457', None), ({12: 123_456.49, 11: 1}, '123,456', None),
 )
@@ -318,6 +323,25 @@ def told(yours: str | None, theirs: str | None) -> tuple[str, str, str, int]:
     """Return both sentences, the notice and the count of estimates of such a plan."""
     sentences = [text.format(amount) if amount is not None else '' for text, amount in ((YOURS, yours), (THEIRS, theirs))]
     return sentences[0], sentences[1], ' '.join(filter(None, sentences)), sum(map(bool, sentences))
+
+
+# The height of a line of a report's small text and of a printed page less its margins, in points.
+LINE, PAGE = 13, 792 - (0.42 + 0.45) * 72
+CAPTION = max((str(row.value(policy.jurisdiction)) for row in state_tax_table.rows() if row.name == 'Report tax tables, Annual Detail'
+               for policy in state_tax_table.TABLE_POLICIES), key=len)
+# The cell of each page that shows the notices, its columns, and the longest words of its own before them, with what fills them in.
+PAGES: Mapping[str, tuple[str, str, str, str]] = {
+    'Summary': ('B14', 'BCDEFGHI', '', ''),
+    'Annual Detail': ('B4', 'BCDEFGHIJ', 'Today’s dollars| • |{}|. Opening balances first. Tax due includes carryover. Required withdrawals '
+                      'pay spending first; only the rest is saved.', CAPTION),
+    'Risk Results': ('B5', 'BCDEFGHI', 'Market variation is |{}| times the workbook setting.', '0.12345678901234')}
+
+
+def longest_notices() -> dict[int, str]:
+    """Return the longest text of each notice row: a spouse's hypothetical start age, and both wages at the largest salary."""
+    ages = (plan_notices.StartAge(2, 1959, 73, used, plan_notices.HYPOTHETICAL, True, 2026, 2099) for used in range(72, 121) if used != 73)
+    return {plan_notices.START_AGE_NOTICE: max(map(plan_notices.text, ages), key=len),
+            plan_notices.WAGES_NOTICE: plan_notices.wages_text(pay_of({**PAY, 12: 1e12, 126: 0.5}))}
 
 
 def pay_of(values: Mapping[int, Any]) -> plan_notices.Pay:
@@ -371,16 +395,22 @@ class Notice(unittest.TestCase):
                 self.assertEqual(build['Inputs'][place][''], text[1:])
                 self.assertLessEqual(max(map(len, re.findall(r'"([^"]*)"', text)), default=0), 255)
 
-
-    def test_both_sentences_fit(self) -> None:
-        """The cells of Summary and Risk Results have lines enough for the sentences of two people with large salaries."""
-        book = load_workbook(gate.authored())
-        longest = len(plan_notices.wages_text(pay_of({**PAY, 12: 2_000_000, 126: 0.5})))
-        self.assertGreater(longest, 300)
-        for name, row, columns in (('Summary', 14, 'BCDEFGHI'), ('Risk Results', 5, 'BCDEFGHI')):
-            sheet = book[name]
-            lines = sheet.row_dimensions[row].height // 13
-            self.assertGreaterEqual(lines * sum(sheet.column_dimensions[column].width for column in columns), longest, name)
+    def test_the_longest_notices_fit(self) -> None:
+        """Each page has lines enough for its own words and the longest text of every notice at once, and Summary keeps its first page."""
+        self.assertEqual(set(longest_notices()), set(plan_notices.ROWS), 'A notice row needs its longest text here.')
+        build, book = chain.now('formulas'), load_workbook(gate.authored())
+        for name, (cell, columns, own, filled) in PAGES.items():
+            with self.subTest(page=name):
+                sheet = book[name]
+                self.assertIn(f'{cell}:{columns[-1]}{cell[1:]}', {str(merged) for merged in sheet.merged_cells.ranges})
+                for words in own.split('|'):
+                    self.assertTrue(words == '{}' or words in build[name][cell][''], words)
+                shown = ' '.join((own.replace('|', '').format(filled), *longest_notices().values()))
+                lines = textwrap.wrap(shown, int(sum(sheet.column_dimensions[column].width for column in columns)))
+                self.assertGreaterEqual(sheet.row_dimensions[int(cell[1:])].height, len(lines) * LINE, f'{len(lines)} lines')
+        summary = book['Summary']
+        first = summary.row_breaks.brk[0].id
+        self.assertLessEqual(sum(summary.row_dimensions[row].height for row in range(1, first + 1)), PAGE)
 
 
 class Written(unittest.TestCase):
