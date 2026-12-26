@@ -10,7 +10,7 @@ from xlsx_read import REL, q, text_content
 
 HEADINGS = {
     'B3': 'Appendix',
-    'B5': 'Open any detail sheet behind your plan. Tab colors show what each sheet is for.',
+    'B5': 'Open any sheet listed here. Tab colors show what each sheet is for.',
     'B6': 'Blue: your entries. Navy: results. Brown: tax rules. Slate: year by year. Gray: supporting data. '
           'Print Summary for the six-page report. Print Annual Detail separately for the full timeline.',
     'B8': 'Report detail',
