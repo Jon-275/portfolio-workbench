@@ -86,6 +86,8 @@ This is the second tab after **Appendix**. Use it for funding outcomes, early st
 
 Follow the low, median and high paths year by year. **Funding_Path_Data** holds their saved source values in each year's dollars.
 
+The saved rows on **Risk_Trials** and **Funding_Path_Data** stay when you change the plan. While they are out of date they are gray, and the line above the table says what to do.
+
 Summary's dollar view also applies to **Risk Results**, **Annual Detail** and **Funding_Paths**. Input decision records keep opening-year amounts. [Print the report](model-guide.md#print-your-plan)
 
 To inspect an individual trial or check saved data, use the [trial-sheet guide](workbook-schedules.md#market-trial-calculations) and [runner reference](macro-runner.md#inspect-a-trial).
