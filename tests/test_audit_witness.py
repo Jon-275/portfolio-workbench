@@ -1,9 +1,9 @@
 """Reproduce the v1.8 pre-policy gaps without treating them as acceptable results.
 
 The legacy comparison stops at a yielding sale. Its omitted rows remain in scope.
-Set FM_REQUIRE_CORRECTED_POLICIES=1 to run the two red expectations directly.
-Two are corrected and always checked: H7 (the start age of required withdrawals) since cp5-h7-a, and C1 (an HSA pays
-only qualified care) since cp5-c1.
+Set FM_REQUIRE_CORRECTED_POLICIES=1 to run the one red expectation directly.
+Three are corrected and always checked: H7 (the start age of required withdrawals) since cp5-h7-a, C1 (an HSA pays
+only qualified care) since cp5-c1, and H1 (no claim age below 62) since cp5-h1-1.
 Current Python is the subject of the tests. The expected side uses only the
 fictional scenario, the frozen audit record and independently stated arithmetic.
 """
@@ -19,11 +19,13 @@ import os
 from pathlib import Path
 import unittest
 from typing import Any
+from unittest.mock import patch
 
 import audit_cases
 import python_baseline
 import python_baseline_model
-from risk_engine import ledger
+from risk_engine import facts, ledger
+import saved_ledger
 
 ROOT = Path(__file__).resolve().parent
 RECORD = json.loads((ROOT / "audit/v170_cases.json").read_text(encoding="utf-8"))
@@ -36,9 +38,9 @@ def baseline(key: str) -> dict[str, Any]:
 
 
 @lru_cache(maxsize=None)
-def projection(key: str) -> tuple[Any, Any]:
+def projection(key: str, own_claim: bool = False) -> tuple[Any, Any]:
     """Recalculate the selected household from its entered inputs."""
-    model = python_baseline_model.model(baseline(key))
+    model = python_baseline_model.model(baseline(key), own_claim=own_claim)
     return model.periods, model.run(model.baseline_returns, audit=True)
 
 
@@ -88,7 +90,8 @@ class HouseholdCoverage(unittest.TestCase):
                 self.assertEqual(audit_cases.H2_PREFIX[key], (sale, prefix, len(years) - prefix))
                 before.update((key, y) for y in years[:prefix])
                 after.update((key, y) for y in years[prefix:])
-                run = projection(key)[1]
+                # This release refuses the plan of H1. Its own claim age is replayed here, so its years stay counted.
+                run = projection(key, own_claim=key == "claim/claim45")[1]
                 self.assertEqual([row.year for row in run.years], years)
                 self.assertEqual(run.first_failure_age, fixture["active_first_gap"])
         self.assertFalse(before & after)
@@ -122,20 +125,16 @@ class PolicyWitnesses(unittest.TestCase):
         self.assertEqual(actual, (qualified, paid, bill - paid, 36))
 
     def test_h1_unsupported_claim_must_not_produce_a_plan(self) -> None:
-        """A projection with zero benefits would still fail. Require refusal before projecting."""
+        """A projection with zero benefits would still fail. The reader and the engine refuse before projecting."""
         key = "claim/claim45"
-        self.assertEqual(CASES[key]["inputs"]["D45"], 45)
-        try:
-            periods, run = projection(key)
-        except ValueError as exc:
-            self.assertRegex(str(exc).lower(), r"claim.*age|age.*claim")
-            actual = ("unsupported claim age", 0, 0.0)
-        else:
-            payment = next(period.social_security for period in periods if period.age == 45)
-            actual = ("projected", len(run.years), payment)
+        record = baseline(key)
+        entered = saved_ledger.recorded_inputs(record)
+        self.assertEqual((CASES[key]["inputs"]["D45"], entered.values[45]), (45, 45))
+        self.assertRegex(saved_ledger.refusal(record), r"^Plan Inputs!D20: enter a whole Social Security claim age from 62 to 70")
+        with patch.object(facts, "_year_cells", side_effect=AssertionError("a year was built")), \
+                self.assertRaisesRegex(ValueError, "^Inputs row 45 needs a whole Social Security claim age from 62 to 70"):
+            facts.plan_facts(entered)
         self.assertEqual(next(p.social_security for p in projection("age/45")[0] if p.age == 45), 0)
-        self.assert_open("H1", actual,
-                         ("projected", 60, 51203.38176785427), ("unsupported claim age", 0, 0))
 
     def test_h7_1954_cohort_uses_age_73(self) -> None:
         """The paired age-73 case uses the same opening dollars and independent divisor."""

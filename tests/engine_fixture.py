@@ -397,6 +397,7 @@ HISTORY_ENTRY_ROWS = (138, 139, 140, 141)   # irmaa_history.HISTORY_ENTRY_ROWS; 
 STAGED_BLANK_ROWS, STAGED_NUMBER_ROW = (143, 148, 149, 150, 151, 152, 153), 144
 # Every layout has this row, and a blank in it asks for the start age the law sets.
 START_AGE_ROW = 67
+CLAIM_AGE_ROW = 45
 ENTERED_PATH, VARYING_PATH = 0, 1
 # The varying price path: each plan year's rate is the entered rate plus the next shift, in turn.
 # Two shifts are zero, so the path also has years at the entered rate.
@@ -1528,6 +1529,9 @@ REFUSAL_CASES: tuple[RefusalCase, ...] = (
     # The start age of required withdrawals (row 67), and the law figures behind it, each wrong in its own file.
     *_on(PLAN_BLOCK, START_AGE_ROW, (('start-age-71', 71.0), ('start-age-72.5', 72.5), ('start-age-121', 121.0),
                                      ('start-age-nan', math.nan), ('start-age-72', 72.0), ('start-age-120', 120.0)), samples=False),
+    # A Social Security claim age (row 45): each end of 62 to 70, one past it and a part of a year.
+    *_on(PLAN_BLOCK, CLAIM_AGE_ROW, (('claim-age-61', 61.0), ('claim-age-71', 71.0), ('claim-age-62.5', 62.5), ('claim-age-nan', math.nan),
+                                     ('claim-age-62', 62.0), ('claim-age-70', 70.0)), samples=False),
     *(RefusalCase(name.removesuffix('.txt'), False, name) for name in (
         'law_blank_age.txt', 'law_low_age.txt', 'law_gap.txt', 'law_overlap.txt', 'law_order.txt', 'law_part_year.txt',
         'law_status.txt', 'law_zero_72.txt', 'law_zero_73.txt')),

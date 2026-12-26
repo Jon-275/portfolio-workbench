@@ -100,7 +100,7 @@ PAYROLL_VALUES = 924       # 2 paths x 33 confirmed years x 14
 VALUES = 705_962
 # The refusal cases the fixture holds, how many of them Python refuses, and how many of those the VBA
 # engine words differently (it names no row or cell).
-REFUSALS, REFUSED, WORDED_DIFFERENTLY = 53, 45, 15
+REFUSALS, REFUSED, WORDED_DIFFERENTLY = 59, 49, 15
 # SHA-256 of one ``name years values`` line a household, in order: the count of values of each household.
 HOUSEHOLD_COUNTS_DIGEST = 'b610ad831cc6aa11ff77b64a171ad9931940650b1a5d9a34bd2c7f93526887da'
 # The same over the 67 households that have no confirmed payroll: the digest they had before the payroll group.
@@ -1104,6 +1104,7 @@ class Refusals(TestCase):
             'A price index cannot be compounded a negative number of times.': 1,
             'The inflation path must give one rate for each plan year.': 2,
             'Inputs row 44 needs a number.': 1, 'Inputs row 53 needs a number.': 1, 'Tax_Tables!B6 needs a number.': 1,
+            'Inputs row 45 needs a whole Social Security claim age from 62 to 70.': 4,
             'Inputs row 67 needs a whole age from 72 to 120.': 4, 'Tax_Tables!D522 needs a number.': 1,
             'Tax_Tables!D522 needs a whole age from 72 to 120.': 1,
             'Tax_Tables!B524 needs the year after Tax_Tables!C523.': 1, 'Tax_Tables!B522 needs the year after Tax_Tables!C521.': 1,
@@ -1114,7 +1115,7 @@ class Refusals(TestCase):
                '-1,000,000,000,000 to 1,000,000,000,000 dollars.': 1
                for row, shown in ((12, '1,000,000,192,512.0'), (12, '-1,000,000,192,512.0'), (12, 'nan'),
                                   (55, '1,000,000,192,512.0'))},
-            'none': 8})
+            'none': 10})
         self.assertEqual((len(cases), len(cases) - reasons['none']), (REFUSALS, REFUSED))
         # The VBA engine names no row, no cell and no value (port rule 16), so fifteen answers are worded differently.
         worded = {label: expected[label] for label in python if python[label] != expected[label]}

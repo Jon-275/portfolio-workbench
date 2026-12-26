@@ -491,6 +491,12 @@
    "case": "start-age",
    "reason": "Plan Inputs!D92 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
+  "scenario:check_claim_age:_invalid:{}{}. {}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "claim-age",
+   "reason": "Plan Inputs!D22 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
   "scenario:staged_entries:_invalid:formula error or expected a literal value": {
    "count": 1,
    "mapping": "vba",
@@ -604,6 +610,11 @@
    "mapping": "invalid",
    "case": "end",
    "reason": "Plan Inputs!D17 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+  },
+  "scenario:_validate_assumptions:_invalid:{}": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "check_claim_age refuses the same ages by the name of the visible cell, before the assumptions are checked."
   },
   "scenario:_validate_assumptions:_invalid:expected a nonnegative amount": {
    "count": 1,
