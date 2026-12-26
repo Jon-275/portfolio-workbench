@@ -66,7 +66,7 @@ def apply(name: str, root: E._Element, styles: dict[str, int], numbers: dict[str
                 if unit=='money':continue
                 root.find(X+'cols')[3+elapsed*native_funding_paths.FIELD_COUNT+offset].set(
                     'style',styles['decimal' if unit=='index' else 'whole'])
-        _merges(root,['A1:L1','A2:L2'])
+        _merges(root,['A1:L1','A2:L2','A3:L3'])
         _rows(root,10,22,{1:33,2:36,6:85,7:26})
         _stripe(root,f'A8:{native_funding_paths.SIGNATURE}10','$A8',active_fill+2)
         view=root.find(f'{X}sheetViews/{X}sheetView')
@@ -89,7 +89,7 @@ def apply(name: str, root: E._Element, styles: dict[str, int], numbers: dict[str
     # The packager stated the sheet's range before these rows were added: it ends at the last result row now.
     size=root.find(X+'dimension')
     size.set('ref',f"{size.get('ref').rstrip('0123456789')}{LAST}")
-    _merges(root,['A1:L1','A2:L2','A4:L4'])
+    _merges(root,['A1:L1','A2:L2','A3:L3','A4:L4'])
     _stripe(root,f'A8:{L(SIGNATURE_COLUMN)}{LAST}',
             'IF($A8>0,$A8,"")',active_fill+2)
     _column_styles(root,styles,COLUMN_STYLES)

@@ -63,6 +63,7 @@ import conversion_context
 import conversion_layout
 import native_package
 import report_census
+from risk_engine.market_layout import funding_paths, trial
 import workbook_budget
 from workbook_formulas import FormulaView, address_of, column_letter, quoted, references, split_reference
 import workbook_protection
@@ -87,7 +88,7 @@ RESULT_LINE = 'B4'
 MESSAGE = ('Risk_Settings', 'A44')
 RUN_MESSAGE = 'IF(Risk_Data!Z9="","",Risk_Data!Z9)'
 # The status of the last market run, and what it says of a batch that can no longer be used. The state is read from
-# Risk_Data!Z1 alone, and in these states the message of the run is not shown.
+# Risk_Data!Z1 alone, and the message of the run is shown for a current batch only.
 RUN_STATUS = ('Risk_Settings', 'A43')
 BATCH = 'Risk_Data!Z1'
 UNUSABLE = {
@@ -96,7 +97,12 @@ UNUSABLE = {
     'invalid': 'Risk results are unavailable. Review the plan and risk assumptions.',
 }
 # The market texts that show the banner, and not a blank, while the base result is not current. Their sheets have no banner.
+# They are never grey.
 BANNER_TEXTS = (('Risk Results', 'B3'), RUN_STATUS)
+# The stored rows of a batch stay on two sheets. They are grey while the batch is not current.
+STORED_ROWS = {trial.SHEET: f'A{trial.FIRST}:{trial.SIGNATURE}{trial.LAST}',
+               funding_paths.DATA_SHEET: f'A{funding_paths.FIRST_ROW}:{funding_paths.SIGNATURE}{funding_paths.LAST_ROW}'}
+OLD_ROW = 'AND($A8<>"",Engine_MarketStatus<>"current")'
 GREY_DXF = (f'<dxf xmlns="{X}"><font><color rgb="FF7F7F7F"/></font>'
             '<fill><patternFill patternType="solid"><bgColor rgb="FFEDEDED"/></patternFill></fill></dxf>')
 # Child order of a worksheet (ECMA-376 CT_Worksheet), to place a new element where Excel expects it.
@@ -240,13 +246,11 @@ def gate(formula: str, *, chart: bool = False, zero: bool = False, banner: bool 
 
 
 def market_message(formula: str) -> str:
-    """Show the market input message whatever the base status; withhold the message of a run that can no longer be used."""
+    """Show the market input message whatever the base status, and the message of the last run only while its batch is current."""
     ready = engine_market_layout.READY
     if engine_market_layout.repoint(formula) != f'IF({ready}<>"OK",{ready},{RUN_MESSAGE})':
         raise ValueError(f'Unexpected market message at {"!".join(MESSAGE)}.')
-    unusable = ''.join(f'{BATCH}="{state}",' for state in UNUSABLE)
-    message = gate(f'IF(OR({unusable}Risk_Data!Z9=""),"",Risk_Data!Z9)')
-    return f'IF({ready}<>"OK",{ready},{message})'
+    return f'IF({ready}<>"OK",{ready},IF({BATCH}="current",Risk_Data!Z9&"",""))'
 
 
 def run_status(formula: str) -> str:
@@ -989,7 +993,7 @@ def _styles(data: bytes) -> bytes:
 
 
 def _grey(path: Path, report: CandidateReport) -> None:
-    """Add one conditional format per sheet that greys its withheld cells when the base result is not current."""
+    """Grey, by one rule a sheet, the withheld cells and ledgers of a base result, and the stored rows of a batch, that are not current."""
     with ZipFile(path) as archive:
         styles = etree.fromstring(archive.read('xl/styles.xml'), _PARSER)
         dxf = len(styles.find(x('dxfs'))) - 1
@@ -1000,7 +1004,9 @@ def _grey(path: Path, report: CandidateReport) -> None:
                  for node in book.find(x('sheets'))}
         contents = {info.filename: archive.read(info.filename) for info in archive.infolist()}
         infos = archive.infolist()
-    rules = [(sheet, runs(addresses), f'NOT({GATE})') for sheet, addresses in report.gated.items()]
+    rules = [(sheet, runs(shown), f'NOT({GATE})') for sheet, addresses in report.gated.items()
+             if (shown := [address for address in addresses if (sheet, address) not in BANNER_TEXTS])]
+    rules += [(sheet, area, OLD_ROW) for sheet, area in STORED_ROWS.items() if sheet in parts]
     for sheet, letters in ledger_columns().items():
         columns = [column for column in letters if column not in candidate_layout.staged()[sheet]]
         block = f'{columns[0]}{candidate_layout.FIRST_ROW}:{columns[-1]}{candidate_layout.LAST_ROW}'
