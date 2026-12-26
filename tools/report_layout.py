@@ -462,7 +462,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         _select_top(root, 'B3')
         from start_here import CONTENT, LINKS
         _merges(root, [f'{address}:I{address[1:]}' for address in CONTENT])
-        _rows(root, 20, 18, {3: 38, 5: 30, 8: 38, 11: 44, 15: 62, 19: 34})
+        _rows(root, 20, 18, {3: 38, 5: 30, 8: 44, 11: 44, 15: 62, 19: 34})
         _link(root, LINKS)
         root.find(X + 'dimension').set('ref', 'A1:I20')
     elif name == 'Inputs':

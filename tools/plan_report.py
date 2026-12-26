@@ -535,7 +535,7 @@ def index_rows():
 
 def configure_index(put):
     put(INDEX, 'B3', 'Appendix', 'report_title')
-    put(INDEX, 'B5', 'Open any detail sheet behind your plan. Tab colors show what each sheet is for.', 'report_body')
+    put(INDEX, 'B5', 'Open any sheet listed here. Tab colors show what each sheet is for.', 'report_body')
     put(INDEX, 'B6', f'{TAB_KEY} Print Summary for the six-page report. Print Annual Detail separately for the full timeline.', 'report_caption')
     for row, title, schedules in index_rows():
         put(INDEX, f'B{row}', title, 'report_section')

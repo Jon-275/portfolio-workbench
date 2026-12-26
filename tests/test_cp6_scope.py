@@ -13,7 +13,7 @@ start no spreadsheet program.
 
 S1 is for the recorded plans; the rule tests hold the rest. There is no digest of the Python engine.
 
-S2 compares a sheet's looks with its highlights and its protection, but not those of ``Plan Inputs``, ``Inputs`` and ``Engine_State``,
+S2 compares the looks, the highlights and the protection of a sheet, but not those of ``Plan Inputs``, ``Inputs`` and ``Engine_State``,
 which the chain does not hold. ``test_ordered_inputs`` holds the looks of the first. ``test_engine_cutover`` holds the highlights of the
 entries, and ``test_cutover_phase_6`` the protection of every sheet.
 

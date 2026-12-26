@@ -2,7 +2,7 @@
 
 **Appendix now links to every sheet that follows it.** The four new links open the rules used each year, how each withdrawal was found, the state of the calculation and the yearly balances of one market path.
 
-**Start Here now tells you to choose Calculate plan.** It says where the buttons are, that they need macros and that the download has no market results. The practice step matches the online guide: change the retirement age in Example plan from 60 to 65.
+**Start Here now tells you to choose Calculate plan.** It says where the buttons are, that they need macros and that the download has no market results. The practice step matches the online guide: save a copy, note the first result, then change the retirement age in Example plan from 60 to 65.
 
 No figure, entry or calculation changes.
 
