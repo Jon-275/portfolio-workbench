@@ -6,7 +6,7 @@ import hashlib
 import json
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from io import BytesIO
 from pathlib import Path
 from types import MappingProxyType
@@ -867,8 +867,24 @@ def claim_age_allowed(value: object) -> bool:
             and input_order.YOUNGEST_CLAIM <= value <= input_order.OLDEST_CLAIM and value % 1 == 0)
 
 
+def _above_zero(sheet: Any, address: str) -> bool:
+    """Whether an entry is a number above 0. What else is wrong with it is said where it is read."""
+    value = sheet[address].value
+    return type(value) in (int, float) and value > 0
+
+
+def _check_started(sheet: Any, column: str, basis: int, place: str) -> None:
+    """Refuse an amount at full retirement age for a benefit that has started by the opening year. Other rows pass."""
+    for benefit in input_order.BENEFITS:
+        if benefit.basis != basis or sheet[f'{column}{basis}'].value != input_order.AT_FULL_RETIREMENT_AGE:
+            continue
+        age, claim = (sheet[f'{column}{row}'].value for row in (benefit.age, benefit.claim_age))
+        if _above_zero(sheet, f'{column}{benefit.amount}') and type(age) in (int, float) and claim_age_allowed(claim) and age >= claim:
+            _invalid(place, benefit.started.removesuffix('.'))
+
+
 def _has_staged(sheet: Any) -> bool:
-    """Whether a workbook's layout has the input rows that no rule uses yet."""
+    """Whether a workbook's layout has the rows of ``input_order.STAGED``."""
     return isinstance(sheet, OrderedInputs) and f'D{input_order.STAGED[0].row}' in sheet.entries
 
 
@@ -876,7 +892,8 @@ def staged_entries(sheet: Any, column: str, profile: object) -> dict[int, Cell]:
     """Read those rows of the selected scenario by ``Inputs`` row. Refuse what ``Inputs!B154`` refuses, in its words.
 
     A blank stays ``None``: it is neither 0 nor the value an earlier workbook stands for. A layout without the rows gives
-    that value, and so does a spouse row of a Single plan, whatever its cell holds.
+    that value, and so does a spouse row of a Single plan, whatever its cell holds. A row that goes with an amount is blank only
+    while the amount is 0. A layout without the rows has no basis for its benefit, so the engine refuses one above 0.
     """
     joint = profile == 'Joint'
     entered: dict[int, object] = {}
@@ -889,12 +906,13 @@ def staged_entries(sheet: Any, column: str, profile: object) -> dict[int, Cell]:
             _invalid(place, 'formula error or expected a literal value')
         value = cell.value
         if value in (None, ''):
-            accepted = staged.optional
+            accepted = staged.optional and not any(_above_zero(sheet, f'{column}{row}') for row in staged.needed_with)
         else:
             accepted = (type(value) in (int, float) and staged.low <= value <= staged.high
                         and not (staged.whole and value % 1))
         if not accepted:
             _invalid(place, staged.refusal.removesuffix('.'))
+        _check_started(sheet, column, staged.row, place)
         entered[staged.row] = value
     return {row: None if value == '' else value for row, value in input_order.staged_values(entered, joint=joint).items()}
 
@@ -1251,8 +1269,20 @@ def _projection_phase(step: int, age: int | float, retirement_age: int | float) 
     return 'Pre-Medicare' if age < 65 else 'Medicare'
 
 
+def _engine_years(entered: Scenario) -> tuple[Mapping[tuple[str, str], Cell], ...]:
+    """Work out the cells of each plan year from the entries by the engine's own rules, for a workbook of the engine.
+
+    A key is the sheet and the column. ``_validate_year`` holds to them the saved cells whose rule v1.7.0 did not have.
+    A limit that cannot be used is refused by its cell, as the engine refuses it.
+    """
+    from .facts import entry_rows, scenario_inputs  # facts imports this module, so its rules are fetched here
+    return entry_rows(scenario_inputs(entered))
+
+
 def _validate_year(row, p, cash, health, roth, checks, inputs, one_offs, real_wage_growth, *,
-                   lookback_projection: Cells | None = None) -> None:
+                   lookback_projection: Cells | None = None,
+                   computed: Mapping[tuple[str, str], Cell] | None = None) -> None:
+    """Hold the saved cells of a year to the entries. ``computed`` has the year's cells by the rules of the engine."""
     step = row - _FIRST_ROW
     year = int(inputs.get(130, _OPENING_YEAR)) + step
     primary_only = inputs.get(PROFILE_ROW) == 'Single'
@@ -1297,12 +1327,9 @@ def _validate_year(row, p, cash, health, roth, checks, inputs, one_offs, real_wa
         hsa_eligible = inputs[101] == 0 or ((owner == 1 or not survivor)
                                             and (medicare_age == 126 or owner_age < medicare_age))
         hsa = min(wages - deferral, inputs[34] * index) if working and hsa_eligible else 0
-        benefit = inputs[input_order.SURVIVOR_SHARE_ROW] * (inputs[44] + inputs[146]) if survivor else inputs[44]
-        social_security = benefit * benefit_index if age >= inputs[45] else 0
-        if not primary_only and not survivor and spouse >= inputs[147]:
-            # The spouse's own benefit rises from the spouse's own claim year.
-            spouse_claim_step = min(step, max(0, int(inputs[147] - inputs[9])))
-            social_security += inputs[146] * (max(index, (1 + inputs[14]) ** spouse_claim_step) if 'CG' in p else index)
+        # The engine pays each person from their own claim age, with their own claim factor. v1.7.0 had one benefit, as entered.
+        benefit = inputs[44] * (inputs[input_order.SURVIVOR_SHARE_ROW] if survivor else 1)
+        social_security = computed['Projection', 'N'] if computed else benefit * benefit_index if age >= inputs[45] else 0
         other = inputs[52] * index if inputs[87] <= age <= inputs[88] else 0
         exempt = inputs[46] * index
         fixed = inputs[38] if year < inputs[39] else 0
@@ -1363,12 +1390,14 @@ def _engine_blank(sheet: str, column: str, row: int, projection: Cells, prior: C
 
 def _model_rows(cached, inputs, one_offs, *, real_wage_growth, benefit_floor,
                 non_california: bool = False, state_income_tax: bool = False,
-                engine: bool = False) -> tuple[YearSnapshot, ...]:
+                engine: bool = False,
+                computed: tuple[Mapping[tuple[str, str], Cell], ...] = ()) -> tuple[YearSnapshot, ...]:
     """Read the saved rows of the plan, refusing a row that is incomplete or does not reconcile.
 
     ``engine`` says that the workbook is an engine workbook, whose run leaves two fields of a plan year blank
     by rule (``_engine_blank``). In any other layout, the published v1.7.0 one among them, every cell of an
-    active year but the Medicare return status must hold a saved value.
+    active year but the Medicare return status must hold a saved value. ``computed`` has the cells of each plan
+    year by the engine's rules (``_engine_years``), and nothing for another layout.
     """
     household_profile = PROFILE_ROW in inputs
     columns_by_sheet = dict(_MODEL_RANGES)
@@ -1406,7 +1435,8 @@ def _model_rows(cached, inputs, one_offs, *, real_wage_growth, benefit_floor,
                     _number(value, location)
         try:
             _validate_year(row, p, cash, health, roth, checks, inputs, one_offs, real_wage_growth,
-                           lookback_projection=snapshots[-2].projection if row >= 8 else None)
+                           lookback_projection=snapshots[-2].projection if row >= 8 else None,
+                           computed=computed[row - _FIRST_ROW - 1] if computed and row > _FIRST_ROW else None)
         except OverflowError:
             _invalid(f'Projection!{row}', 'assumptions exceed the supported numeric range')
         snapshots.append(YearSnapshot(row, int(p['B']), *(MappingProxyType(x) for x in (p, cash, health, roth))))
@@ -1652,20 +1682,23 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
         _invalid('Projection!CG4', 'missing Social Security benefit index for the diagnostic household profile')
     benefit_floor = benefit_header is not None
     sources = source_entries(raw)
+    engine = _MARKET_CONTROL_SHEETS[0] in raw.sheetnames
+    entered = Scenario(selected, MappingProxyType(inputs), MappingProxyType(tax), allocation,
+                       MappingProxyType(sequence), stress_returns, return_basis,
+                       {}, {}, {}, {}, (),
+                       _digest(inputs, one_offs, tax_source, allocation, sequence, stress_returns, return_basis,
+                               real_wage_growth=real_wage_growth, benefit_floor=benefit_floor, retained_basis=retained_basis,
+                               explicit_policy=explicit_policy, state_pilot=state_pilot, state_runtime=state_runtime,
+                               with_state_filing=with_state_filing, with_state_catalog=with_state_catalog,
+                               california=(_saved_california(raw['Tax_Tables']) if 'Tax_Tables' in raw.sheetnames
+                                           else CALIFORNIA_POLICY), staged=staged_part(raw, inputs),
+                               sources=sources),
+                       workbook_sha256, retained_basis, state_policy=workbook_policy(explicit_policy),
+                       state_pilot=state_pilot, state_filing=with_state_filing, one_offs=MappingProxyType(one_offs),
+                       real_wage_growth=real_wage_growth, benefit_floor=benefit_floor, sources=MappingProxyType(sources or {}))
     opening, *years = _model_rows(cached, inputs, one_offs, real_wage_growth=real_wage_growth,
                                  benefit_floor=benefit_floor, non_california=non_california,
                                  state_income_tax=explicit_policy in SHARED_POLICIES,
-                                 engine=_MARKET_CONTROL_SHEETS[0] in raw.sheetnames)
-    return Scenario(selected, MappingProxyType(inputs), MappingProxyType(tax), allocation,
-                    MappingProxyType(sequence), stress_returns, return_basis,
-                    opening.projection, opening.cash, opening.health, opening.roth, tuple(years),
-                    _digest(inputs, one_offs, tax_source, allocation, sequence, stress_returns, return_basis,
-                            real_wage_growth=real_wage_growth, benefit_floor=benefit_floor, retained_basis=retained_basis,
-                            explicit_policy=explicit_policy, state_pilot=state_pilot, state_runtime=state_runtime,
-                            with_state_filing=with_state_filing, with_state_catalog=with_state_catalog,
-                            california=(_saved_california(raw['Tax_Tables']) if 'Tax_Tables' in raw.sheetnames
-                                        else CALIFORNIA_POLICY), staged=staged_part(raw, inputs),
-                            sources=sources),
-                    workbook_sha256, retained_basis, state_policy=workbook_policy(explicit_policy),
-                    state_pilot=state_pilot, state_filing=with_state_filing, one_offs=MappingProxyType(one_offs),
-                    real_wage_growth=real_wage_growth, benefit_floor=benefit_floor, sources=MappingProxyType(sources or {}))
+                                 engine=engine, computed=_engine_years(entered) if engine and sources else ())
+    return replace(entered, opening_projection=opening.projection, opening_cash=opening.cash, opening_health=opening.health,
+                   opening_roth=opening.roth, years=tuple(years))

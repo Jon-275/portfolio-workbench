@@ -146,7 +146,7 @@ def inputs(wb: Workbook, *, with_single_filing_profile: bool = False, with_irmaa
             put('Inputs', f'B{staged.row}', f'=INDEX($D{staged.row}:$F{staged.row},1,$B$4)', active)
             put('Inputs', f'C{staged.row}', staged.unit, 'label')
             for col in 'DEF':
-                put('Inputs', f'{col}{staged.row}', staged.carry, entry)
+                put('Inputs', f'{col}{staged.row}', input_order.EXAMPLE_STAGED[f'{col}{staged.row}'], entry)
             put('Inputs', f'G{staged.row}', staged.note, 'note')
             put('Inputs', f'H{staged.row}', f'=IF(AND(D{staged.row}=E{staged.row},E{staged.row}=F{staged.row}),"","VARIES")', 'note')
             put('Inputs', f'I{staged.row}', input_validation.staged_check(staged), 'note')
@@ -391,7 +391,7 @@ def guidance(start_sheet):
             'G41': 'Enter the rate used to estimate your savings target.',
             'G42': 'Enter yearly premiums and care costs before Medicare.',
             'G43': 'Enter yearly Medicare, supplemental and out-of-pocket costs.',
-            'G44': 'Enter your own yearly benefit for the claim age in row 45.',
+            'G44': 'Enter your own yearly benefit. Row 148 says which age it is for.',
             'G45': 'Enter the claim age used for the benefit in row 44, from 62 to 70.',
             'G46': 'Enter yearly tax-exempt interest. See cash share in row 89.',
             'G47': 'Enter the yearly amount to move from traditional savings to Roth.',

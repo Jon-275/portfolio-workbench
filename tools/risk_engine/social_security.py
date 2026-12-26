@@ -1,7 +1,7 @@
 """Social Security for one person and one year: claim factors, the gross benefit and the earnings test.
 
-Pure functions. The facts of a year take the gross benefit of each person and of a survivor from here (task cp5-h1-2).
-Tasks cp5-h1-3 and cp5-h1-4 wire the claim factors and the earnings test.
+Pure functions. The facts of a year take the gross benefit of each person and of a survivor from here (task cp5-h1-2), with
+the claim factor of an amount at full retirement age (task cp5-h1-3). Task cp5-h1-4 wires the earnings test.
 ``EngineSocialSecurity.bas`` has the same functions with the same order of arithmetic.
 
 Every law figure is an argument. The caller takes it from the source blocks of ``Tax_Tables``. The table of full
@@ -15,7 +15,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from math import floor
 
-# The claim factors of Tax_Tables are printed times this number, so that each is whole.
+# The claim factors of Tax_Tables are printed times this number, so that each is whole. The rates a month are 5/9 of 1% for the
+# first 36 months before full retirement age, 5/12 of 1% beyond (20 CFR 404.410) and 2/3 of 1% after it (20 CFR 404.313):
+# 20, 15 and 24 parts of 3,600.
 FACTOR_SCALE = 3600
 
 
