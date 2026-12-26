@@ -54,6 +54,9 @@ SURCHARGE_CELLS = (('Healthcare', 'L'), ('Healthcare', 'P'))
 # supplies them: the engine refuses such a layout.
 LAW_FIGURES: Mapping[str, Cell] = MappingProxyType(dict(law_sources.FIGURES))
 DETAILED_ROW = 101
+# What a v1.7.0 workbook asked for: the benefit at the claim age. It has no row for the basis, and this release assumes none for a
+# blank, so the test side says it (task cp5-h1-3).
+BENEFIT_BASES: Mapping[int, Cell] = MappingProxyType({148: 1, 149: 1})
 # v1.7.0 had no limit on what a person saves or an employer adds: one that no request reaches stands for that.
 NO_LIMIT = 1e12
 NO_LIMITS = SavingLimits(NO_LIMIT, 0, 0, NO_LIMIT, NO_LIMIT)
@@ -140,8 +143,13 @@ def _read(record: Record) -> tuple[PlanInputs, str, Entries]:
             refused = str(error)
             overrides = _twin(overrides, refused)
             found = load_plan_inputs(baseline.WORKBOOK, overrides=overrides)
-        _LOADED[name] = replace(found, sources=LAW_FIGURES), refused, overrides
+        _LOADED[name] = for_this_release(found), refused, overrides
     return _LOADED[name]
+
+
+def for_this_release(found: PlanInputs) -> PlanInputs:
+    """Return the inputs of a v1.7.0 workbook with what this release's engine needs beside them: ``LAW_FIGURES`` and ``BENEFIT_BASES``."""
+    return replace(found, sources=LAW_FIGURES, values=MappingProxyType({**found.values, **BENEFIT_BASES}))
 
 
 def entries(record: Record) -> Entries:
@@ -227,10 +235,11 @@ def no_limits(inputs: PlanInputs) -> PlanInputs:
 def with_law_figures(older: Scenario) -> Scenario:
     """Return the scenario of a workbook built before v1.8.0 with ``LAW_FIGURES``, so this release's engine can run it.
 
-    Its cells hold v1.7.0's figures, so the HSA pays what it paid there (``as_v170``). The file is not changed. A
-    workbook that has the source blocks keeps its own figures and shares.
+    Its cells hold v1.7.0's figures, so the HSA pays what it paid there (``as_v170``) and its benefit is the one at the claim
+    age (``BENEFIT_BASES``). The file is not changed. A workbook that has the source blocks keeps its own figures and entries.
     """
-    return older if older.sources else replace(older, sources=LAW_FIGURES, inputs=as_v170(older.inputs))
+    return older if older.sources else replace(older, sources=LAW_FIGURES,
+                                               inputs=MappingProxyType({**as_v170(older.inputs), **BENEFIT_BASES}))
 
 
 def live(workbook: Path) -> Scenario:
@@ -378,8 +387,8 @@ def entered_rows(record: Record) -> dict[int, Cell]:
 
 
 def carried_rows() -> dict[int, Cell]:
-    """Return the ``Inputs`` rows of ``input_order.STAGED`` as the loader gives them for a workbook without them."""
-    return {staged.row: None if staged.optional else staged.carry for staged in input_order.STAGED}
+    """Return the ``Inputs`` rows of ``input_order.STAGED`` for a workbook without them: as the loader gives them, with ``BENEFIT_BASES``."""
+    return {staged.row: None if staged.optional else staged.carry for staged in input_order.STAGED} | dict(BENEFIT_BASES)
 
 
 def confirmed_rows(record: Record) -> dict[int, Cell]:

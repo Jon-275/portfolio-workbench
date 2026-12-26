@@ -110,8 +110,13 @@ def staged_cases() -> list[dict[int, tuple[object, bool]]]:
     return [{row: values[place % len(values)] for row, values in listed.items()} for place in range(max(map(len, listed.values())))]
 
 
+def entered(case: dict[int, tuple[object, bool]], column: str) -> dict[str, object]:
+    """Return a case's cells for a scenario. A blank basis goes with a benefit of 0; row 146 is 0 where row 149 is blank."""
+    return {f'{column}{row}': value for row, (value, _) in case.items()} | ({f'{column}44': 0} if case[148][0] is None else {})
+
+
 def verify_staged(path: Path, case: dict[int, tuple[object, bool]], *, joint: bool) -> None:
-    """Each row that no rule uses yet is checked by itself, and the first refused one blocks the plan and is named."""
+    """Each of these rows is checked by itself, but for a basis and its amount, and the first refused one blocks the plan and is named."""
     expected = {row: 'OK' if accepted or not joint and row in JOINT_ONLY else said_of(row) for row, (_, accepted) in case.items()}
     first = next((text for text in expected.values() if text != 'OK'), 'OK')
     with Workbook(path) as book:
@@ -159,11 +164,11 @@ def main() -> None:
         phase = pool.submit(run, 'unused-retirement', {'D53': 37, 'D37': None, 'D9': ''})
         zero = pool.submit(run, 'explicit-zero', {'D9': 0})
         cases = staged_cases()
-        staged = [(pool.submit(run, f'staged-{place}', {'B4': 2, **{f'E{row}': value for row, (value, _) in case.items()}}), case)
+        staged = [(pool.submit(run, f'staged-{place}', {'B4': 2, **entered(case, 'E')}), case)
                   for place, case in enumerate(cases)]
         # A Single plan does not look at the spouse's rows, whatever they hold.
         alone = {row: cases[-1][row] if row in JOINT_ONLY else cases[0][row] for row in VALUES}
-        single = pool.submit(run, 'staged-single', {'B4': 1, **{f'D{row}': value for row, (value, _) in alone.items()}})
+        single = pool.submit(run, 'staged-single', {'B4': 1, **entered(alone, 'D')})
         for scenario, future in ready.items():
             verify_ready(future.result(), scenario)
         for future, text in invalid:

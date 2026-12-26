@@ -100,7 +100,7 @@ PAYROLL_VALUES = 924       # 2 paths x 33 confirmed years x 14
 VALUES = 718_242
 # The refusal cases the fixture holds, how many of them Python refuses, and how many of those the VBA
 # engine words differently (it names no row or cell).
-REFUSALS, REFUSED, WORDED_DIFFERENTLY = 67, 54, 15
+REFUSALS, REFUSED, WORDED_DIFFERENTLY = 75, 59, 15
 # SHA-256 of one ``name years values`` line a household, in order: the count of values of each household.
 HOUSEHOLD_COUNTS_DIGEST = 'b610ad831cc6aa11ff77b64a171ad9931940650b1a5d9a34bd2c7f93526887da'
 # The same over the 67 households that have no confirmed payroll: the digest they had before the payroll group.
@@ -607,8 +607,9 @@ class Export(TestCase):
         blank_rows = Counter(row for inputs in Fixture.households.values()
                              for row, value in inputs.values.items() if value is None)
         # The facts read none of the rows no rule uses yet, so a blank one and an absent one are the same to them. A blank
-        # start age, row 67, means the age the law sets, and so does an absent one.
-        self.assertEqual(set(blank_rows), {*rows, *fixture.STAGED_BLANK_ROWS, fixture.START_AGE_ROW})
+        # start age, row 67, means the age the law sets, and so does an absent one. Every plan here says what its benefits are for.
+        said = {fixture.BASIS_ROW, fixture.SPOUSE_BASIS_ROW}
+        self.assertEqual(set(blank_rows), {*rows, *fixture.STAGED_BLANK_ROWS, fixture.START_AGE_ROW} - said)
         dated = [name for name, inputs in Fixture.households.items() if rows[0] in inputs.values]
         self.assertEqual((len(dated), [name for name in Fixture.households if name not in dated]),
                          (HOUSEHOLDS - OLDER, ['older-joint-survivor', 'older-joint-both-living', 'older-single-profile']))
@@ -1109,6 +1110,8 @@ class Refusals(TestCase):
             'Inputs row 44 needs a yearly Social Security benefit of 0 or more.': 1,
             'Inputs row 146 needs a yearly Social Security benefit of 0 or more.': 1,
             'Inputs row 55 needs a survivor share of Social Security from 0 to 1.': 3,
+            'Inputs row 148 needs 1 or 2, for a benefit in row 44 at the claim age or at full retirement age.': 4,
+            'Inputs row 149 needs 1 or 2, for a benefit in row 146 at the claim age or at full retirement age.': 1,
             'Inputs row 67 needs a whole age from 72 to 120.': 4, 'Tax_Tables!D522 needs a number.': 1,
             'Tax_Tables!D522 needs a whole age from 72 to 120.': 1,
             'Tax_Tables!B524 needs the year after Tax_Tables!C523.': 1, 'Tax_Tables!B522 needs the year after Tax_Tables!C521.': 1,
@@ -1119,7 +1122,7 @@ class Refusals(TestCase):
                '-1,000,000,000,000 to 1,000,000,000,000 dollars.': 1
                for row, shown in ((12, '1,000,000,192,512.0'), (12, '-1,000,000,192,512.0'), (12, 'nan'),
                                   (146, '1,000,000,192,512.0'))},
-            'none': 13})
+            'none': 16})
         self.assertEqual((len(cases), len(cases) - reasons['none']), (REFUSALS, REFUSED))
         # The VBA engine names no row, no cell and no value (port rule 16), so fifteen answers are worded differently.
         worded = {label: expected[label] for label in python if python[label] != expected[label]}
