@@ -1,5 +1,6 @@
 """Build the detailed measures and the data that feed the retirement plan."""
 
+import candidate_layout
 from plan_report import METRICS_REF, display_dollars
 from risk_presentation import CURRENT, annual_dollars, result
 
@@ -67,7 +68,7 @@ def configure(put):
                                  'Retirement position', 'First shortfall position',
                                  'First age with a Social Security benefit', 'Age after the last year without one'), 2):
         put(SHEET, f'P{row}', label, 'report_caption')
-    ages, benefits = 'Projection!$C$5:$C$130', 'Projection!$N$5:$N$130'
+    ages, benefits = (candidate_layout.column_range(f'projection.{field}') for field in ('primary_age', 'social_security'))
     for cell, formula in {
         'Q2': f'=IF(OR({METRICS_REF}B25="YES",{METRICS_REF}B25="NO - cash shortfall"),Inputs!$B$70,0)',
         'Q3': '=MAX(2,Q5-2)',
