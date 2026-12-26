@@ -21,7 +21,7 @@ FIRST = 'test_risk_precision_record.RecordTests.test_the_v170_records_with_the_m
 IDENTITY = 'test_risk_market_record.RecordTests.test_the_record_agrees_with_the_movement_file_and_the_pins'
 MARKET = 'test_risk_market_record.MovementTests.test_the_s1b_market_with_the_s1c_movement_is_the_record'
 # The policy movement chain starts at the stage LS record. A policy unit that lands names its own test here.
-ENGINE = 'test_policy_h4_4.Movement.test_chain_is_the_engine_now'
+ENGINE = 'test_policy_h1_2.Movement.test_chain_is_the_engine_now'
 
 
 def audit_chain(root: Path, ids: Set[str]) -> dict:

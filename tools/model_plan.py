@@ -149,8 +149,9 @@ def inputs(wb: Workbook, *, with_single_filing_profile: bool = False, with_irmaa
                 put('Inputs', f'{col}{staged.row}', input_order.EXAMPLE_STAGED[f'{col}{staged.row}'], entry)
             put('Inputs', f'G{staged.row}', staged.note, 'note')
             put('Inputs', f'H{staged.row}', f'=IF(AND(D{staged.row}=E{staged.row},E{staged.row}=F{staged.row}),"","VARIES")', 'note')
+        for staged in (*input_order.HSA_CHECKS, *input_order.STAGED):
             put('Inputs', f'I{staged.row}', input_validation.staged_check(staged), 'note')
-        put('Inputs', f'A{input_order.STAGED_STATUS_ROW}', 'Check of input rows 143 to 153', 'label')
+        put('Inputs', f'A{input_order.STAGED_STATUS_ROW}', 'Check of input rows 121, 124 and 143 to 153', 'label')
         put('Inputs', f'B{input_order.STAGED_STATUS_ROW}', input_validation.staged_status(), 'note')
         for address, content in plan_notices.cells().items():
             put('Inputs', address, content, 'note')
@@ -305,7 +306,7 @@ def reporting() -> None:
         'B12':'=IF(AND(Inputs!$B$70>=2,Projection!E6="Working",SUM(Cash_Flow!C6,Projection!J6:L6)>0),(SUM(Projection!J6:M6)+MAX(0,Projection!BB6-Projection!V6))/SUM(Cash_Flow!C6,Projection!J6:L6),"")',
         'A19':'Available bridge assets at retirement','B19':f'=IF({eligible},{target},"")',
         'C19':'Opening brokerage balance plus Roth funds available in the first bridge year. See Roth_Access.',
-        'B25':'=IF(Inputs!$B$70=0,IF(Inputs!$B$71<>"OK",Inputs!$B$71,IF(Inputs!$B$84<>"OK",Inputs!$B$84,IF(Inputs!$B$99<>"OK",Inputs!$B$99,IF(Inputs!$B$125<>"OK","Check healthcare inputs",IF(Inputs!$B$129<>"OK",Inputs!$B$129,Inputs!$B$133))))),IF(COUNTIF(Healthcare!$T$6:$T$130,"Missing*")+COUNTIF(Healthcare!$T$6:$T$130,"Confirm*")>0,"Check healthcare inputs",IF(COUNTIF(Cash_Flow!$AM$5:$AM$130,"OK")<>Inputs!$B$70,"Check funding calculation",IF(MAX(Projection!$BR$5:$BR$130)<0.01,"YES","NO - cash shortfall"))))',
+        'B25':'=IF(Inputs!$B$70=0,IF(Inputs!$B$71<>"OK",Inputs!$B$71,IF(Inputs!$B$84<>"OK",Inputs!$B$84,IF(Inputs!$B$99<>"OK",Inputs!$B$99,IF(Inputs!$B$125<>"OK","Check healthcare inputs",IF(Inputs!$B$129<>"OK",Inputs!$B$129,IF(Inputs!$B$133<>"OK",Inputs!$B$133,Inputs!$B$154)))))),IF(COUNTIF(Healthcare!$T$6:$T$130,"Missing*")+COUNTIF(Healthcare!$T$6:$T$130,"Confirm*")>0,"Check healthcare inputs",IF(COUNTIF(Cash_Flow!$AM$5:$AM$130,"OK")<>Inputs!$B$70,"Check funding calculation",IF(MAX(Projection!$BR$5:$BR$130)<0.01,"YES","NO - cash shortfall"))))',
         # No IF over the range: Excel would intersect it with this row in an ordinary formula.
         # ISNUMBER keeps blanks and text out; INDEX(...,0) makes Excel evaluate the whole range.
         'B26':('=IF(B25="YES","None",IF(B25="NO - cash shortfall",'

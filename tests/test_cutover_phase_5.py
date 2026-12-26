@@ -92,8 +92,14 @@ BEFORE_FORMULAS, MODEL_FORMULAS = 291712, 263638
 # Task cp4-l2b added a context segment and an error check of each of the 98 law figures.
 # Task cp5-h7-a added 21: the notice of the start age and its parts (B155:G155 of Inputs), the VARIES mark of the 11
 # rows of cp4-l1a1, and the cells that show the notice, one on Plan Inputs and three on Summary.
+# Task cp5-c1 added 4: the checks of the HSA's owner and its share of care (I121 and I124 of Inputs), and the notice of HSA money
+# the plan does not use (B158), with the cell of Plan Inputs that shows it.
 # Task cp5-h4-4 added 8: the notice of last year's wages and its parts (B157:G157), and the two cells of Plan Inputs that show it.
-STAGED_FORMULAS = 67 + 33 + 11 + 98 + 98 + 21 + 8
+# Task cp5-h4-5 added 10: the notice of the HSA coverage and its parts (B156:E156), what the report pages show of all notices
+# (B160:F160), and the cell of Plan Inputs that shows the first.
+# Task cp5-h1-2 added 3 and took out 2: the two ages of Report_Data at which benefits start and start again, and the label of the
+# spouse's benefit on Summary (B181). No entry is worked out from two others any more, so Engine_State has one row of checks less.
+STAGED_FORMULAS = 67 + 33 + 11 + 98 + 98 + 21 + 4 + 8 + 10 + 3 - 2
 FIXTURE_SHEET = 'Engine_Inputs'
 # The fewest Python files the import census must read under tools/ and tests/.
 SCANNED = 680
@@ -288,7 +294,7 @@ class Built(unittest.TestCase):
         # Unit K9-6 split the 17 formulas over 800 characters into helper cells, which are formula cells too.
         helpers = sum(len(engine_candidate.formula_parts(self.view, sheet)) for sheet in self.view.sheetnames)
         self.assertEqual(measured.totals['formula_cells'] - helpers, BEFORE_FORMULAS - MODEL_FORMULAS + STAGED_FORMULAS)
-        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1055, 799))
+        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1053, 799))
 
 
 class CompletedRun(unittest.TestCase):

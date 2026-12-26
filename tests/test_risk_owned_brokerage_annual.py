@@ -18,6 +18,7 @@ from risk_engine.paths import RiskInputs
 from risk_engine.scenario import Allocation, Scenario, YearSnapshot
 from risk_engine.tax import TaxInputs
 from saved_ledger import LAW_FIGURES
+from shared_state_baseline import zero_return_rows
 from state_policy import TEXAS_POLICY
 from xlsx_read import Workbook
 from fresh_risk_fixture import fresh_risk_workbook
@@ -42,7 +43,8 @@ def scenario() -> Scenario:
         8: 62, 9: 60, 10: 62, 14: 0, **dict.fromkeys(range(17, 23), 0),
         25: 20, 26: 0, 27: 0, 30: 0, 31: 0, 32: 0, 33: 0, 34: 0, 35: 0,
         37: 12.34, 42: 0, 43: 0, 44: 0, 46: 0, 47: 0, 48: 1, 51: 16.004, 52: 0, 53: 64, 54: 999,
-        63: 0, 64: 0, 65: 0, 66: 0, 67: None, 68: 0, 101: 0, 130: 2026, 132: 0, PROFILE_ROW: 'Joint',
+        63: 0, 64: 0, 65: 0, 66: 0, 67: None, 68: 0, 101: 0, 130: 2026, 132: 0, 144: 0, 145: 0, 147: 64,
+        PROFILE_ROW: 'Joint',
     }
     weights = ((1., 0., 0., 0., 0.),) * 4
     correlation = tuple(tuple(float(i == j) for j in range(5)) for i in range(5))
@@ -196,7 +198,8 @@ class OwnedBrokerageAnnualTests(TestCase):
         opening = 10 + spouse_value
         return NativeAnnualModel(replace(
             self.scenario, brokerage_ownership=BrokerageOwnership(amounts, 1, 2), one_offs={2026 + end - age: expense},
-            inputs=self.scenario.inputs | {8: age, 9: age, 10: age, 25: opening, 37: 0, 51: opening, 53: end},
+            inputs=self.scenario.inputs | {8: age, 9: age, 10: age, 25: opening, 37: 0, 51: opening, 53: end}
+            | zero_return_rows(joint=True, opening=2026),  # At 104 the first two years need past returns (cp5-h5b).
         ))
 
     def test_exact_ordinary_returns_continue_to_the_approved_last_age(self) -> None:

@@ -5,6 +5,7 @@ import unittest
 
 import engine_market_export as export
 import engine_parity as parity
+from shared_state_baseline import zero_return_rows
 import test_engine_market_parity as market
 
 READS = (
@@ -415,6 +416,7 @@ class ScenarioInCalc(market.MarketInLibreOffice):
             8: 64, 9: 64, 10: 65, 53: 70, 54: 66, 58: 65, 59: 6000, 60: 5,
             101: 1, 104: 65, 105: 65, 106: 1200, 107: 600, 108: 1200, 109: 600,
             112: 0, 113: 0, 114: 200, 115: 200, 122: 900000, 123: 900000,
+            138: 'MFJ', 139: 'MFJ', 140: 2025, 141: 2026,
         })
         base = opening.run_household(case.name, plan)
         facts = plan_facts(plan)
@@ -652,7 +654,7 @@ class RecordInCalc(market.MarketInLibreOffice):
         raw = trial_inputs()[0]
         for age in (0, 124):
             plan = fixture.changed_plan(raw, 'tx-joint', {
-                8: age, 9: max(0, age - 1), 10: max(61, age), 53: 125, 54: 125,
+                8: age, 9: max(0, age - 1), 10: max(61, age), 53: 125, 54: 125, **zero_return_rows(joint=True, opening=2026),
             })
             plan = export.run_inputs(plan, pairs=1, seed=137, vary=False)
             codes = (1, 1001)

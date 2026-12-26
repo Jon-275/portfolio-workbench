@@ -66,7 +66,7 @@ BEFORE = (229, 'd97ca0e0f9aacf7533fcbe0596a958ed42035347f886db4ab17b49fe4efbc923
 # values with the formula draft), dropped the second payroll selector, which selected tests that are deleted,
 # retargeted the ordered inputs check and added its own test: 206. Units K9-6 and K9-7 each added their own test.
 # The closeout and tasks cp4-l0, cp4-l1a1, cp4-l1a2, cp4-l2a, cp5-h6-2, cp5-h7-a, cp5-h7-b, cp5-c1,
-# cp5-h5a, cp5-h5b, cp5-h4-1 to cp5-h4-4 and cp5-h1-1 each added one. Task cp5-h1-2 added two, cp5-h1-3 one.
+# cp5-h5a, cp5-h5b, cp5-h4-1 to cp5-h4-5 and cp5-h1-1 each added one. Task cp5-h1-2 added two, cp5-h1-3 one.
 AFTER = 227
 ROWS = {'retired': 30, 'retired_tests': 2, 'retargeted': 9, 'replacements': 9, 'added': 28, 'open': 0}
 # Words that no workflow command may carry after this unit.
@@ -83,7 +83,7 @@ READS = {'fixture': re.compile('fresh_formula' + '_workbook'),
          'tracked': re.compile(r"'workbook' / 'retirement-model\.xlsm'|workbook/retirement-model\.xlsm"
                                r'|FORMULA_PUBLICATION|from release_workbook import WORKBOOK')}
 TRACKED_CHECK = 'release_workbook: python tools/check_workbook_commit.py --tracked'
-SUMMARY = {'households': 23, 'years': 975, 'checks': 190, 'checks_by_status': {'fixed': 10, 'open': 180},
+SUMMARY = {'households': 23, 'years': 975, 'checks': 190, 'checks_by_status': {'fixed': 12, 'open': 178},
            'checks_outside_ledger': 23, 'fields': {'common': 96, 'state': 100}, 'expected': 93660, 'mapped': 93660,
            'findings': 0, 'map_complete': True}
 

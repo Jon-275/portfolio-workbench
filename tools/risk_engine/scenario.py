@@ -883,6 +883,39 @@ def _check_started(sheet: Any, column: str, basis: int, place: str) -> None:
             _invalid(place, benefit.started.removesuffix('.'))
 
 
+def _accepted(staged: input_order.StagedInput, cell: Any, place: str, said: str, *, blank: bool) -> Cell:
+    """Return what a row with its own entry check holds. Refuse what the check of ``Inputs`` refuses, by the visible cell."""
+    if cell.data_type in ('e', 'f'):
+        _invalid(place, 'formula error or expected a literal value')
+    value = cell.value
+    if value in (None, ''):
+        accepted = blank
+    else:
+        accepted = (type(value) in (int, float) and staged.low <= value <= staged.high
+                    and not (staged.whole and value % 1))
+    if not accepted:
+        _invalid(place, said)
+    return value
+
+
+def hsa_entries(sheet: Any, column: str, profile: object) -> dict[int, Cell]:
+    """Read the HSA's owner in a Joint plan and its share of long-term care, by ``Inputs`` row, in both healthcare modes.
+
+    A blank owner stands for the primary, and only while the account never holds money. A Single plan has another check.
+    """
+    found: dict[int, Cell] = {}
+    for staged in input_order.HSA_CHECKS:
+        if staged.joint_only and profile != 'Joint':
+            continue
+        address = f'{column}{staged.row}'
+        place = f'{input_order.SHEET}!{sheet.places[address]}' if isinstance(sheet, OrderedInputs) else f'Inputs!{address}'
+        amounts = [sheet[f'{column}{row}'].value for row in staged.needed_with]
+        unused = bool(amounts) and not any(type(amount) in (int, float) and amount > 0 for amount in amounts)
+        value = _accepted(staged, sheet[address], place, staged.refusal if _has_staged(sheet) else staged.ask, blank=unused)
+        found[staged.row] = staged.carry if value in (None, '') else value
+    return found
+
+
 def _has_staged(sheet: Any) -> bool:
     """Whether a workbook's layout has the rows of ``input_order.STAGED``."""
     return isinstance(sheet, OrderedInputs) and f'D{input_order.STAGED[0].row}' in sheet.entries
@@ -901,19 +934,9 @@ def staged_entries(sheet: Any, column: str, profile: object) -> dict[int, Cell]:
         if staged.joint_only and not joint:
             continue
         place = f'{input_order.SHEET}!{input_order.ENTRIES[f"{column}{staged.row}"]}'
-        cell = sheet[f'{column}{staged.row}']
-        if cell.data_type in ('e', 'f'):
-            _invalid(place, 'formula error or expected a literal value')
-        value = cell.value
-        if value in (None, ''):
-            accepted = staged.optional and not any(_above_zero(sheet, f'{column}{row}') for row in staged.needed_with)
-        else:
-            accepted = (type(value) in (int, float) and staged.low <= value <= staged.high
-                        and not (staged.whole and value % 1))
-        if not accepted:
-            _invalid(place, staged.refusal.removesuffix('.'))
+        blank = staged.optional and not any(_above_zero(sheet, f'{column}{row}') for row in staged.needed_with)
+        entered[staged.row] = _accepted(staged, sheet[f'{column}{staged.row}'], place, staged.refusal.removesuffix('.'), blank=blank)
         _check_started(sheet, column, staged.row, place)
-        entered[staged.row] = value
     return {row: None if value == '' else value for row, value in input_order.staged_values(entered, joint=joint).items()}
 
 
@@ -981,6 +1004,7 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
     check_birth_years(raw['Inputs'], selected_col, profile)
     check_claim_age(raw['Inputs'], selected_col)
     check_start_age(raw['Inputs'], selected_col)
+    owned = hsa_entries(raw['Inputs'], selected_col, profile)
     ages = []
     for row in (8, 10, 53):
         location = f'Inputs!{selected_col}{row}'
@@ -1011,7 +1035,12 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
             if saved not in (None, '', 0):
                 _invalid(f'Inputs!B{row}', 'saved calculation differs from the empty input; recalculate the workbook')
             saved = 0
-        elif value is None and not detailed and 102 <= row <= 124:
+        elif value in (None, '') and row in owned:
+            # A blank owner of an account without money. The selector shows an empty text; an older workbook's shows 0.
+            value = owned[row]
+            if saved in (None, '', 0):
+                saved = value
+        elif value is None and not detailed and 102 <= row <= 123:
             # INDEX returns zero for an unused blank legacy healthcare input.
             value = 0
         elif value is None and row == input_order.SPOUSE_MARKETPLACE_START_ROW:
@@ -1320,15 +1349,18 @@ def _validate_year(row, p, cash, health, roth, checks, inputs, one_offs, real_wa
         wage_index = index if real_wage_growth else 1
         wages = inputs[12] * wage_index * (1 + inputs[13]) ** step if working else 0
         primary = wages if primary_only or survivor or inputs[11] == 1 else wages * inputs[126]
-        deferral = min(wages, inputs[32] * index) if working else 0
+        # The engine stops each person's saving, the employer's money and the HSA at the yearly limits. v1.7.0 had no limit.
+        match = computed['Projection', 'L'] if computed else inputs[33] * index if working else 0
+        deferral = computed['Projection', 'J'] if computed else min(wages, inputs[32] * index) if working else 0
         owner = int(inputs[121]) if inputs[101] == 1 else 1
         owner_age = age if owner == 1 else spouse
         medicare_age = inputs[104] if owner == 1 else inputs[105]
         hsa_eligible = inputs[101] == 0 or ((owner == 1 or not survivor)
                                             and (medicare_age == 126 or owner_age < medicare_age))
-        hsa = min(wages - deferral, inputs[34] * index) if working and hsa_eligible else 0
+        asked = min(wages - deferral, inputs[34] * index) if working and hsa_eligible else 0
+        hsa = computed['Projection', 'K'] if computed else asked
         # The engine pays each person from their own claim age, with their own claim factor. v1.7.0 had one benefit, as entered.
-        benefit = inputs[44] * (inputs[input_order.SURVIVOR_SHARE_ROW] if survivor else 1)
+        benefit = inputs[input_order.BENEFIT_ROW] * (inputs[input_order.SURVIVOR_SHARE_ROW] if survivor else 1)
         social_security = computed['Projection', 'N'] if computed else benefit * benefit_index if age >= inputs[45] else 0
         other = inputs[52] * index if inputs[87] <= age <= inputs[88] else 0
         exempt = inputs[46] * index
@@ -1338,7 +1370,7 @@ def _validate_year(row, p, cash, health, roth, checks, inputs, one_offs, real_wa
         spending = max(0, inputs[36 if working else 37] - inputs[38]) * index + fixed
         spending *= inputs[56] if survivor else 1
         care = inputs[59] * (1 + inputs.get(132, inputs[14])) ** step if inputs[58] <= age < inputs[58] + inputs[60] else 0
-        projection_expected.update(I=wages, J=deferral, K=hsa, L=inputs[33] * index if working else 0,
+        projection_expected.update(I=wages, J=deferral, K=hsa, L=match,
                                    N=social_security, O=other, AG=exempt, AW=spending,
                                    AX=one_offs.get(year, 0) * index, AY=care, BT=primary, BU=wages - primary)
         _matches(cash['AB'], wages - deferral - hsa + social_security + other * inputs[86]

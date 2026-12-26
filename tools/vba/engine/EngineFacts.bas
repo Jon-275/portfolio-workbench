@@ -92,18 +92,25 @@ Private Const LAST_COHORT_ROW As Long = 524
 Private Const START_STATUS_ROW As Long = 525
 Private Const DIVISOR_72_ROW As Long = 535
 ' The yearly limits on saving, in their block on Tax_Tables: how many are in use, the row of each amount of 2027 and the
-' row of the step its increases are rounded down to (facts.LIMIT_CELLS). They follow each other as in the facts grid.
-Private Const LIMIT_TOTAL As Long = 5
+' row of the step its increases are rounded down to (facts.LIMIT_CELLS). They follow each other as in the facts grid. The
+' first ones to STEPPED_TOTAL follow prices. The law does not index the last.
+Private Const LIMIT_TOTAL As Long = 8
+Private Const STEPPED_TOTAL As Long = 7
 Private Const ADDITIONS_LIMIT As Long = 4
 Private Const ROTH_THRESHOLD As Long = 5
+Private Const HSA_SELF_ONLY_LIMIT As Long = 6
+Private Const HSA_FAMILY_LIMIT As Long = 7
+Private Const HSA_CATCH_UP_LIMIT As Long = 8
 Public Const LIMITS_BASE_YEAR As Long = 2027
 Private Const DEFERRAL_LIMIT_ROW As Long = 413
 Private Const DEFERRAL_STEP_ROW As Long = 421
 Private Const ADDITIONS_STEP_ROW As Long = 422
 Private Const ROTH_STEP_ROW As Long = 423
+Private Const HSA_STEP_ROW As Long = 424
 Private Const CATCH_UP_AGE As Long = 50
 Private Const LARGER_CATCH_UP_AGE As Long = 60
 Private Const LARGER_CATCH_UP_END As Long = 64
+Private Const HSA_CATCH_UP_AGE As Long = 55
 Private Const LIMIT_REFUSAL As String = "A contribution limit and its step on Tax_Tables must be numbers above 0."
 ' The codes of how a person's saving stands to the limit, in the order the report writes them.
 Private Const SAVING_NONE As Long = 1
@@ -112,6 +119,10 @@ Private Const SAVING_ABOVE As Long = 3
 Private Const SAVING_ROTH As Long = 4
 ' What is added to one of the three above when an estimate of last year's wages decided on it.
 Private Const SAVING_ESTIMATED As Long = 3
+' The codes of how a year's saving to the health savings account stands to its limit. The first three are those above.
+Private Const HSA_COVERAGE_ASSUMED As Long = 2
+Private Const HSA_AT_MEDICARE_AGE As Long = 6
+Private Const HSA_AFTER_OWNER_DEATH As Long = 7
 ' The codes of the start age's basis, in the order the report writes them.
 Private Const START_BASIS_LAW As Long = 1
 Private Const START_BASIS_PROVISIONAL As Long = 2
@@ -165,14 +176,16 @@ Private Const P_SAVING_PRIMARY As Long = 39
 Private Const P_SAVING_SPOUSE As Long = 40
 Private Const P_UNMADE_PRIMARY As Long = 41
 Private Const P_UNMADE_SPOUSE As Long = 42
-Private Const P_BENEFIT_INDEX_PRIMARY As Long = 43
-Private Const P_BENEFIT_INDEX_SPOUSE As Long = 44
-Private Const P_BENEFIT_PRIMARY As Long = 45
-Private Const P_BENEFIT_SPOUSE As Long = 46
-Private Const P_BENEFIT_TOTAL As Long = 47
+Private Const P_EXCESS_HSA As Long = 43
+Private Const P_SAVING_HSA As Long = 44
+Private Const P_BENEFIT_INDEX_PRIMARY As Long = 45
+Private Const P_BENEFIT_INDEX_SPOUSE As Long = 46
+Private Const P_BENEFIT_PRIMARY As Long = 47
+Private Const P_BENEFIT_SPOUSE As Long = 48
+Private Const P_BENEFIT_TOTAL As Long = 49
 ' The cells to here are kept for the report. The simple budget after them is not one of its columns.
-Private Const SAVED_TOTAL As Long = 47
-Private Const H_BUDGET As Long = 48
+Private Const SAVED_TOTAL As Long = 49
+Private Const H_BUDGET As Long = 50
 
 Private mYearTotal As Long
 Private mYearOf() As Double
@@ -197,7 +210,7 @@ Private mInterestYield(1 To 2) As Double
 Private mOpening(1 To 22) As Double
 Private mAssume(1 To 13) As Double
 Private mFact() As Double
-Private mCell(1 To 48) As Double
+Private mCell(1 To 50) As Double
 Private mLimit() As Double
 ' What each person saves in the year whose cells were computed last, and what of the request is above the limit.
 Private mSaved(1 To 2) As Double
@@ -206,6 +219,12 @@ Private mMustBeRoth(1 To 2) As Boolean
 Private mEstimated(1 To 2) As Boolean
 ' What the employer is asked to add for each person in that year but may not.
 Private mUnmade(1 To 2) As Double
+' What is saved to the health savings account in that year, what of the request stays in pay, why nothing may be saved (a code
+' above, or 0) and whether the coverage is assumed.
+Private mHsaSaved As Double
+Private mHsaExcess As Double
+Private mHsaStopped As Long
+Private mHsaAssumed As Boolean
 Private mStartAge As Double
 Private mStartLaw As Double
 Private mStartBasis As Double
@@ -951,7 +970,7 @@ End Sub
 ' Python: risk_engine.facts:saving_limits
 Private Sub ContributionLimits()
     Dim published(1 To LIMIT_TOTAL) As Double
-    Dim size(1 To LIMIT_TOTAL) As Double
+    Dim size(1 To STEPPED_TOTAL) As Double
     Dim before(1 To LIMIT_TOTAL) As Double
     Dim factor As Double
     Dim steps As Double
@@ -963,10 +982,11 @@ Private Sub ContributionLimits()
         If Not published(j) > 0 Then Refuse LIMIT_REFUSAL
         before(j) = published(j)
     Next j
-    For j = 1 To LIMIT_TOTAL
+    For j = 1 To STEPPED_TOTAL
         stepRow = DEFERRAL_STEP_ROW
         If j = ADDITIONS_LIMIT Then stepRow = ADDITIONS_STEP_ROW
         If j = ROTH_THRESHOLD Then stepRow = ROTH_STEP_ROW
+        If j > ROTH_THRESHOLD Then stepRow = HSA_STEP_ROW
         size(j) = EnginePlan_Source(stepRow, COLUMN_B)
         If Not size(j) > 0 Then Refuse LIMIT_REFUSAL
     Next j
@@ -975,7 +995,8 @@ Private Sub ContributionLimits()
     For k = 1 To mYearTotal
         On Error GoTo InvalidLimit
         factor = mTaxIndex(k) / (1 + mDatingRate(k))
-        For j = 1 To LIMIT_TOTAL
+        mLimit(k, HSA_CATCH_UP_LIMIT) = published(HSA_CATCH_UP_LIMIT)
+        For j = 1 To STEPPED_TOTAL
             steps = (published(j) * factor - published(j)) / size(j)
             If Not Abs(steps) <= LargestNumber() Then GoTo InvalidLimit
             before(j) = MaxOf(before(j), published(j) + size(j) * Int(steps))
@@ -1117,6 +1138,66 @@ Private Function SavingStatus(ByVal owner As Long) As Double
     If mEstimated(owner) And SavingStatus <> SAVING_NONE Then SavingStatus = SavingStatus + SAVING_ESTIMATED
 End Function
 
+' Rule: of the pay that 401(k) saving leaves, the owner of the health savings account saves at most the limit of the coverage, and
+' more from 55 on. They save nothing in the year of Medicare age and after it. A survivor saves nothing to an account that came
+' from the spouse. A blank coverage is an estimate: family while both live, self-only otherwise. An entered one is never changed.
+' Source: table:contribution_limits
+' Python: risk_engine.facts:_hsa_saving
+Private Sub HsaSaving(ByVal k As Long, ByVal working As Boolean, ByVal joint As Boolean, ByVal payLeft As Double)
+    Dim asked As Double
+    Dim ownerFirst As Boolean
+    Dim age As Double
+    Dim medicareAge As Double
+    Dim familyCoverage As Boolean
+    Dim hsaRoom As Double
+    If working Then asked = MinOf(MaxOf(0, payLeft), Entered(34) * mCpi(k))
+    mHsaSaved = MinOf(asked, 0)
+    mHsaExcess = MaxOf(asked - mHsaSaved, 0)
+    mHsaStopped = 0
+    mHsaAssumed = False
+    ownerFirst = (Entered(121) = 1)
+    If Not (ownerFirst Or joint) Then
+        mHsaStopped = HSA_AFTER_OWNER_DEATH
+        Exit Sub
+    End If
+    age = mSpouseAge(k)
+    If ownerFirst Then age = mAge(k)
+    If Entered(101) = 0 Then
+        medicareAge = MEDICARE_AGE
+    ElseIf ownerFirst Then
+        medicareAge = Entered(104)
+    Else
+        medicareAge = Entered(105)
+    End If
+    If medicareAge <> NEVER_ENROLLED And age >= medicareAge Then
+        mHsaStopped = HSA_AT_MEDICARE_AGE
+        Exit Sub
+    End If
+    mHsaAssumed = Not EnginePlan_Has(143)
+    familyCoverage = joint
+    If Not mHsaAssumed Then familyCoverage = (Entered(143) = 2)
+    hsaRoom = mLimit(k, HSA_SELF_ONLY_LIMIT)
+    If familyCoverage Then hsaRoom = mLimit(k, HSA_FAMILY_LIMIT)
+    If age >= HSA_CATCH_UP_AGE Then hsaRoom = hsaRoom + mLimit(k, HSA_CATCH_UP_LIMIT)
+    mHsaSaved = MinOf(asked, hsaRoom)
+    mHsaExcess = MaxOf(asked - mHsaSaved, 0)
+End Sub
+
+' Rule: half a cent or less is no saving and no excess. The text says why nothing may be saved, or that the coverage is assumed.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:HsaSaving.status
+Private Function HsaStatus() As Double
+    HsaStatus = SAVING_NONE
+    If mHsaSaved * 200 > 1 Then HsaStatus = SAVING_WITHIN
+    If mHsaExcess * 200 > 1 Then HsaStatus = SAVING_ABOVE
+    If HsaStatus = SAVING_NONE Then Exit Function
+    If mHsaStopped > 0 Then
+        HsaStatus = mHsaStopped
+    ElseIf mHsaAssumed Then
+        HsaStatus = HsaStatus + HSA_COVERAGE_ASSUMED
+    End If
+End Function
+
 ' Port of facts._year_cells: one plan year's cells, each in its workbook formula's order.
 Private Sub YearCells(ByVal k As Long)
     Dim working As Boolean
@@ -1125,9 +1206,6 @@ Private Sub YearCells(ByVal k As Long)
     Dim wages As Double
     Dim primary As Double
     Dim deferral As Double
-    Dim ownerFirst As Boolean
-    Dim medicareAge As Double
-    Dim maySave As Boolean
     Dim fixed As Double
     Dim spending As Double
     Dim careCost As Double
@@ -1151,25 +1229,7 @@ Private Sub YearCells(ByVal k As Long)
     ' The household's saving is its request less what is above the limits: the request bit for bit where no limit binds.
     deferral = 0
     If working Then deferral = MinOf(MaxOf(0, wages), Entered(32) * cpi) - (mExcess(1) + mExcess(2))
-    ownerFirst = (Entered(121) = 1)
-    If ownerFirst Then
-        medicareAge = Entered(104)
-    Else
-        medicareAge = Entered(105)
-    End If
-    If Entered(101) = 0 Then
-        maySave = True
-    ElseIf ownerFirst Or joint Then
-        If medicareAge = NEVER_ENROLLED Then
-            maySave = True
-        ElseIf ownerFirst Then
-            maySave = (mAge(k) < medicareAge)
-        Else
-            maySave = (mSpouseAge(k) < medicareAge)
-        End If
-    Else
-        maySave = False
-    End If
+    HsaSaving k, working, joint, wages - deferral
     If mYearOf(k) < Entered(39) Then
         fixed = Entered(38)
     ElseIf mYearOf(k) = Entered(39) Then
@@ -1196,10 +1256,9 @@ Private Sub YearCells(ByVal k As Long)
     mCell(P_TAX_INDEX) = mTaxIndex(k)
     mCell(P_WAGES) = wages
     mCell(P_DEFERRAL) = deferral
-    mCell(P_HSA) = 0
-    If working And maySave Then mCell(P_HSA) = MinOf(MaxOf(0, wages - deferral), Entered(34) * cpi)
+    mCell(P_HSA) = mHsaSaved
     mCell(P_MATCH) = 0
-    If working Then mCell(P_MATCH) = Entered(33) * cpi - (mUnmade(1) + mUnmade(2))
+    If working Then mCell(P_MATCH) = MaxOf(Entered(33) * cpi - (mUnmade(1) + mUnmade(2)), 0)
     BenefitCells k
     mCell(P_SOCIAL_SECURITY) = mCell(P_BENEFIT_PRIMARY) + mCell(P_BENEFIT_SPOUSE)
     mCell(P_BENEFIT_TOTAL) = mCell(P_SOCIAL_SECURITY)
@@ -1220,6 +1279,8 @@ Private Sub YearCells(ByVal k As Long)
     mCell(P_SAVING_SPOUSE) = SavingStatus(2)
     mCell(P_UNMADE_PRIMARY) = mUnmade(1)
     mCell(P_UNMADE_SPOUSE) = mUnmade(2)
+    mCell(P_EXCESS_HSA) = mHsaExcess
+    mCell(P_SAVING_HSA) = HsaStatus()
     HealthCells k, careCost
 End Sub
 

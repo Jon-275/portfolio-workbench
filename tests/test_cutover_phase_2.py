@@ -50,6 +50,7 @@ from release_workbook import APPROVED_WORKBOOKS
 from risk_engine import ledger_view
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import ScenarioError
+import v170_surcharge
 from workbook_cent_requests import cent_run
 from workbook_formulas import FormulaView
 from workbook_recalc import recalculate
@@ -73,6 +74,9 @@ ENGINE_RULES: dict[str, Callable[[], AbstractContextManager[None]]] = {
     'cent': cent_run,
     # Before H2 a year taxed the income of the whole opening brokerage value, whatever a sale took.
     'h2 undone': h2_undone.undone,
+    # The cases that need both dated returns (ENTRY_RULES) expect the 2026 Medicare surcharge of v1.7.0. Since cp5-h5a the
+    # engine prices 2027 from the published 2027 table: a joint income of 220,000 is above 218,000 and not above 224,000.
+    'returns': v170_surcharge.undone,
 }
 # Entries the release asks for that the fixtures do not give; a case's own entries still win.
 ENTRY_RULES: dict[str, Entries] = {
@@ -84,6 +88,8 @@ ENTRY_RULES: dict[str, Entries] = {
     'joint rates': {'Tax_Tables': {f'B{row}': 0 for row in range(30, 39)}},
     # A household that reaches Medicare needs both dated returns: status, tax year and income.
     'returns': {'Inputs': {'D138': 'MFJ', 'D140': 2025, 'D139': 'MFJ', 'D141': 2026, 'D123': 0}},
+    # v1.7.0 let the HSA pay every healthcare cost of a yearly budget. Since cp5-c1 it pays the shares a person enters.
+    'hsa shares': {'Inputs': {'D144': 1, 'D145': 1}},
 }
 MOVED: dict[str, str] = {
     'grossup_crosses_progressive_bracket': 'cent',
@@ -94,6 +100,7 @@ MOVED: dict[str, str] = {
     'liquidated_brokerage_reopens_with_only_the_new_deposit_basis': 'h2 undone',
     'california_senior_credit_and_phaseout_use_federal_agi': 'california',
     'scenario_selector_uses_active_cash_controls': 'joint rates',
+    'hsa_covers_eligible_healthcare_once': 'hsa shares',
     'health_mixed_medicare_and_marketplace': 'returns',
     'health_irmaa_prior_return_filing_status': 'returns',
     'health_hsa_owner_under65_excludes_spouse_medicare': 'returns',
@@ -243,7 +250,7 @@ class FixturesOnPython(unittest.TestCase):
         self.assertEqual((len(ledger_expectations(case)), len(report_expectations(case))), (41, 1))
 
     def test_phase2_ledger_expectations(self) -> None:
-        """76 of the 93 cases hold as written; the 12 moved and 5 refused cases are counted beside them."""
+        """75 of the 93 cases hold as written; the 13 moved and 5 refused cases are counted beside them."""
         every = cases(2)
         self.assertFalse(MOVED.keys() & REFUSED.keys())
         self.assertLessEqual(MOVED.keys() | REFUSED.keys(), every.keys())
@@ -256,11 +263,11 @@ class FixturesOnPython(unittest.TestCase):
             """The ledger expectations of the named cases."""
             return sum(len(ledger_expectations(every[name])) for name in names)
 
-        self.assertEqual((len(every), len(as_written), len(MOVED), len(REFUSED)), (93, 76, 12, 5))
-        # 427 ledger expectations: 361 held as written and 64 under a named rule. The other 2 belong to refused
+        self.assertEqual((len(every), len(as_written), len(MOVED), len(REFUSED)), (93, 75, 13, 5))
+        # 427 ledger expectations: 353 held as written and 72 under a named rule. The other 2 belong to refused
         # cases, which have no rows to read: the blank opening age of invalid_age126 and the healthcare status
         # of health_missing_medicare_lookback_blocks_decision.
-        self.assertEqual((count(as_written), count(MOVED), count(REFUSED)), (361, 64, 2))
+        self.assertEqual((count(as_written), count(MOVED), count(REFUSED)), (353, 72, 2))
 
     def test_moved_cases_hold_under_the_named_rule(self) -> None:
         """Each moved case holds in full under its rule and not without it; a cent case moves by under a dollar."""

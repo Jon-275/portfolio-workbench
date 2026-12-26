@@ -36,7 +36,7 @@ import reader_refusal_census_live as live
 import saved_ledger
 import test_policy_c1 as c1
 import test_policy_h1_1 as h11
-import test_policy_h4_4 as h44
+import test_policy_h4_5 as h45
 import test_policy_h5b as h5b
 import test_written_rows as written_rows
 from parity_fields import LEDGER_FIELDS, fields_digest
@@ -333,7 +333,13 @@ class Written(unittest.TestCase):
     def test_a_saved_plan_with_two_benefits_is_read(self) -> None:
         """The reader of a saved workbook accepts each year of both benefits, a survivor's too, and refuses another figure."""
         held = couple((68, 60), (66, 62), alive=73, r14=0.02)
-        found, rows = chain.price(c1.model(held)), facts.entry_rows(held)
+        found = chain.price(c1.model(held))
+        computed = facts.entry_rows(held)
+        # The spouse claims in 2028 and dies after 2031, when the primary is 73. The survivor is paid 60% of 40,000, on the primary's index.
+        both, alone = (sum(amount * found.ledger(index, year) for amount, index in zip(paid, INDEXES, strict=True))
+                       for year, paid in ((2031, (30_000, 10_000)), (2032, (24_000, 0))))
+        self.assertAlmostEqual(found.ledger(BENEFIT, 2031), both, 6)
+        self.assertAlmostEqual(found.ledger(BENEFIT, 2032), alone, 6)
         sheets = {sheet: {column for name, _, column in found.view.values if name == sheet}
                   for sheet in ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')}
 
@@ -344,7 +350,7 @@ class Written(unittest.TestCase):
             cells[0] |= changes
             lookback = {column: found.view.values['Projection', row - 2, column] for column in ('AK', 'AG')} if year > found.opening + 2 else None
             scenario._validate_year(row, *cells, held.values, held.one_offs, held.conventions.real_wage_growth, lookback_projection=lookback,
-                                    computed=rows[year - found.opening - 1])
+                                    computed=computed[year - found.opening - 1])
 
         for year in c1.years(found):
             with self.subTest(year=year):
@@ -533,6 +539,8 @@ class Movement(chain.ChainTests):
     TASK = 'cp5-h1-2'
     FACTS = frozenset(('benefit_by_owner',))
     FILLED = FILLED
+    # The survivor's row of the Joint readings holds the share, not dollars. Its digest moves with it.
+    INPUTS = dict.fromkeys(('2', '2 on detailed healthcare', '3'), ('inputs.values.55',))
     EDITS: Mapping[str, Mapping[str, tuple[str, ...]]] = {
         'formulas': {
             # One checked amount less: no entry is worked out from two others any more, and the checks after it move up a row.
@@ -547,12 +555,16 @@ class Movement(chain.ChainTests):
         'names': {'names': ('Engine_InputErrors',)},
         'modules': {
             'EngineFactFields': ('(end)',),
-            'EngineFacts': ('(declarations)', '(order)', 'BenefitCells', 'BenefitIndex', 'Calendar', 'CheckBenefits', 'YearCells', 'YearFacts'),
+            'EngineFacts': ('(declarations)', '(order)', 'BenefitCells', 'BenefitIndex', 'Calendar', 'CheckBenefits', 'CheckedClaimAge', 'ClaimAge', 'YearCells', 'YearFacts'),
             'EngineLedger': ('EngineLedger_PathInputs', 'PostedAmounts'),
             'EngineLedgerFields': ('EngineLedgerFields_BlankStaged',),
             'EnginePlan': ('IsMoneyRow',),
-            'EngineSheetRead': ('ReadPlanEntries',), 'EngineSocialSecurity': ('(declarations)',)}}
-    UNUSED = tuple(name for name in h44.Movement.UNUSED if name not in ('spouse_benefit_amount', 'spouse_claim_age'))
+            'EngineSheetRead': ('ReadPlanEntries',),
+            # The pure functions join the engine whole. This unit runs Gross and SurvivorGross. The others wait for cp5-h1-3 to cp5-h1-5.
+            'EngineSocialSecurity': ('(declarations)', '(end)', '(order)', *(f'EngineSocialSecurity_{name}' for name in (
+                'ClaimAmount', 'ClaimNumerator', 'FullRetirementMonths', 'Gross', 'MonthlyExempt', 'Received', 'SurvivorGross', 'Tested',
+                'Withheld')), 'ExcessEarnings', 'Fault', 'SmallerOf')}}
+    UNUSED = tuple(name for name in h45.Movement.UNUSED if name not in ('spouse_benefit_amount', 'spouse_claim_age'))
 
     def test_chain_is_the_engine_now(self) -> None:
         """(a, b) The base and every unit's moves are, by hex, what this tree gives in every population."""
@@ -591,7 +603,8 @@ class Movement(chain.ChainTests):
         for name, entry in self._moved()['readings'].items():
             with self.subTest(reading=name):
                 self.assertEqual(entry['status'], 'words')
-                self.assertEqual({field.removeprefix('view.') for field in entry['fields']} - FILLED, set())
+                share = {'inputs.values.55', 'inputs.digest.text'} if name in self.INPUTS else set()
+                self.assertEqual({field.removeprefix('view.') for field in entry['fields']} - FILLED, share)
         self.assertEqual({population: list(self._moved().get(population, {})) for population in ('tapes', 'price_paths')},
                          {'tapes': [], 'price_paths': []})
 

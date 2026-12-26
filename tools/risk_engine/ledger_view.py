@@ -76,7 +76,7 @@ _TAX_DEFAULTS = {'AS': 'california_taxable', 'AT': 'california_tax', 'CC': 'cali
                  'CD': 'california_exemption_credit'}
 FACT_COLUMNS: dict[str, tuple[str, ...]] = {
     'Projection': ('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'N', 'O', 'AG', 'AW', 'AX', 'AY', 'BT', 'BU', 'CH',
-                   'CI', 'CJ', 'CL', 'CM', 'CN', 'CO', 'CQ', 'CR', 'CS', 'CT', 'CY', 'DC', 'DD', 'DE'),
+                   'CI', 'CJ', 'CK', 'CL', 'CM', 'CN', 'CO', 'CP', 'CQ', 'CR', 'CS', 'CT', 'CY', 'DC', 'DD', 'DE'),
     'Healthcare': ('D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'M', 'N', 'O', 'W', 'X', 'AG', 'AH'),
 }
 # The Year_Policy names of ``SavingLimits``, in its order. A limit says so in its name; the wage threshold is no limit.
@@ -265,7 +265,7 @@ def _opening(plan: _Plan) -> dict[str, dict[str, Value]]:
     proj['CG'] = 1.0
     proj['CH'] = household
     proj['DG'] = 'Opening balances'
-    proj['CN'] = proj['CO'] = NOT_SAVING
+    proj['CN'] = proj['CO'] = proj['CP'] = NOT_SAVING
     for column in ('DC', 'DD', 'DE'):
         proj[column] = plan.opening['Projection', column]
     flow = _zeros('Cash_Flow')
