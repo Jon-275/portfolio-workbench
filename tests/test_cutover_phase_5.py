@@ -102,6 +102,8 @@ BEFORE_FORMULAS, MODEL_FORMULAS = 291712, 263638
 # Task cp5-h1-4 added 6: the notice of withheld benefits and its parts (B159, D159, E159), the cell of Plan Inputs that shows it,
 # and the two counts of years without a benefit on Report_Data.
 STAGED_FORMULAS = 67 + 33 + 11 + 98 + 98 + 21 + 4 + 8 + 10 + 3 - 2 + 1 + 6
+# Task cp6-u2 added the line on Summary that says what state the result is in.
+RESULT_LINE = 1
 FIXTURE_SHEET = 'Engine_Inputs'
 # The fewest Python files the import census must read under tools/ and tests/.
 SCANNED = 680
@@ -294,7 +296,7 @@ class Built(unittest.TestCase):
         self.assertEqual(measured.totals['formula_cells'], budget['formula_cells'])
         # Unit K9-6 split the 17 formulas over 800 characters into helper cells, which are formula cells too.
         helpers = sum(len(engine_candidate.formula_parts(self.view, sheet)) for sheet in self.view.sheetnames)
-        self.assertEqual(measured.totals['formula_cells'] - helpers, BEFORE_FORMULAS - MODEL_FORMULAS + STAGED_FORMULAS)
+        self.assertEqual(measured.totals['formula_cells'] - helpers, BEFORE_FORMULAS - MODEL_FORMULAS + STAGED_FORMULAS + RESULT_LINE)
         self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1054, 799))
 
 
