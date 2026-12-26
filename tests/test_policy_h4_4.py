@@ -343,11 +343,11 @@ ESTIMATES = frozenset((143, PRIMARY_PRIOR, SPOUSE_PRIOR))
 
 
 def longest_notes() -> dict[int, str]:
-    """Return the longest text of each note: a spouse's start age as entered, their HSA by estimate, and both wages at the largest salary."""
+    """Return the longest text of each note: a spouse's start age as entered, an HSA by estimate, and both wages at the largest salary."""
     ages = (plan_notices.StartAge(2, 1959, 73, used, plan_notices.HYPOTHETICAL, True, 2026, 2099) for used in range(72, 121) if used != 73)
-    coverage = plan_notices.Coverage(2026, 30, 30, 70, 90, 90, True, True, 126, 1e12, 0, 1, None)
+    coverage = [plan_notices.coverage_text(plan_notices.Coverage(2026, 30, 30, 70, 90, 90, True, owns, 126, 1e12, 0, 1, None)) for owns in (False, True)]
     yours, theirs = plan_notices.wages_sentences(pay_of({**PAY, 12: 1e12, 126: 0.5}))
-    return {67: max(map(plan_notices.text, ages), key=len), 143: plan_notices.coverage_text(coverage), PRIMARY_PRIOR: yours, SPOUSE_PRIOR: theirs}
+    return {67: max(map(plan_notices.text, ages), key=len), 143: max(coverage, key=len), PRIMARY_PRIOR: yours, SPOUSE_PRIOR: theirs}
 
 
 def combinations() -> Iterator[tuple[dict[int, str], int, str]]:

@@ -461,6 +461,8 @@ SAVES: Mapping[int, Any] = {8: 40, 9: 42, 10: 53, 12: 200_000, 13: 0.03, REQUEST
                             130: 2026, 137: 'Joint', COVERAGE: None}
 FOR_A_COUPLE = ('HSA coverage type is not entered. This plan assumes family coverage while you are both living and self-only after a death, '
                 'for {} HSA, {}.')
+# Saving to an account of the spouse ends with their death, so no year of it has self-only coverage.
+FOR_THE_SPOUSE = 'HSA coverage type is not entered. This plan assumes family coverage while you are both living, for {} HSA, {}.'
 FOR_ONE = 'HSA coverage type is not entered. This plan assumes self-only coverage for {} HSA, {}.'
 # What differs from SAVES, and whose account and which years a person is told of. Nothing where no estimate decides on anything.
 TOLD: tuple[tuple[Mapping[int, Any], str, str], ...] = (
@@ -499,7 +501,8 @@ def said_of(changes: Mapping[int, Any], whose: str, when: str) -> str:
     """Return the notice typed above for such a plan."""
     if not when:
         return ''
-    return (FOR_ONE if changes.get(137) == 'Single' else FOR_A_COUPLE).format(whose, when)
+    single, spouse_owns = changes.get(137) == 'Single', changes.get(OWNER) == 2
+    return (FOR_ONE if single else FOR_THE_SPOUSE if spouse_owns else FOR_A_COUPLE).format(whose, when)
 
 
 def coverage_of(values: Mapping[int, Any]) -> plan_notices.Coverage:
@@ -523,7 +526,10 @@ class Notice(unittest.TestCase):
                 self.assertEqual((plan_notices.coverage_text(facts_), plan_notices.coverage_estimates(facts_)), (expected, int(bool(expected))))
 
     def test_the_notice_and_the_status_agree(self) -> None:
-        """The years of the notice are exactly those whose status says that the coverage is assumed."""
+        """The years of the notice are those whose status says that the coverage is assumed, in plans whose pay leaves some to save.
+
+        The notice shows when the person may save. It does not look at pay that 401(k) saving uses up, so there the last plan has it alone.
+        """
         seen = 0
         for ages, owner, alive, retires, request, coverage, mode in itertools.product(
                 ((40, 64), (63, 40), (64, 66), (62, 63)), (1, 2), (0, 1, 5), (1, 2, 4), (0, 6_000), (None, FAMILY), ({}, {**BY_PERSON, 'r104': 64, 'r105': 126})):
@@ -537,6 +543,8 @@ class Notice(unittest.TestCase):
         self.assertGreater(seen, 40)
         for held in (alone(40, 6_000, None), alone(40, 6_000), alone(64, 6_000, None), alone(66, 6_000, None)):
             self.assertEqual(plan_notices.coverage_estimates(coverage_of(held.values)), int(statuses(held)[0].endswith(ASSUMED)))
+        used_up = alone(40, 6_000, None, salary=20_000, saving=20_000)
+        self.assertEqual((plan_notices.coverage_estimates(coverage_of(used_up.values)), statuses(used_up)[0]), (1, NOT_SAVING))
 
     def test_where_it_is_shown(self) -> None:
         """The sentence stands beside its row before any calculation, and on the three report pages and in the count."""
