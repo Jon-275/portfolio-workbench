@@ -325,10 +325,11 @@ class Built(unittest.TestCase):
             cells = self.view.sheet(sheet)
             self.assertEqual([address for address, cell in cells.items() if re.fullmatch('[A-Z]+7', address)
                               and (cell.is_formula or cell.value not in (None, ''))], [], sheet)
-            self.assertEqual([address for address, cell in cells.items() if cell.is_formula
-                              and not re.fullmatch('K[AB][0-9]+', address)], [], sheet)
-        captions = {address: self.view.cell(trial.SHEET, address).value for address in ('A1', 'A2', 'A3', 'B3')}
-        self.assertEqual(captions, {'A1': 'Market trial results', 'A2': CAPTION, 'A3': None, 'B3': None})
+            # Task cp6-freshness: A3 says whether the stored run is out of date. No other cell outside the rank helpers is a formula.
+            self.assertEqual({address: cell.formula for address, cell in cells.items() if cell.is_formula
+                              and not re.fullmatch('K[AB][0-9]+', address)}, {'A3': "'Risk Results'!$B$3"}, sheet)
+        captions = {address: self.view.cell(trial.SHEET, address).value for address in ('A1', 'A2', 'B3')}
+        self.assertEqual(captions, {'A1': 'Market trial results', 'A2': CAPTION, 'B3': None})
 
     def test_identity_survives(self) -> None:
         """The identity block is on Engine_State with its text of before, closed over the input sheets."""
