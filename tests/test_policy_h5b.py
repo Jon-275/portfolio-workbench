@@ -14,10 +14,11 @@ from __future__ import annotations
 import itertools
 import json
 import unittest
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import MappingProxyType
 from typing import Any
 
@@ -322,6 +323,10 @@ def entry_cases() -> list[tuple[dict[int, Any], str]]:
     return found
 
 
+# 66 in 2026 with a last age of 67. The plan tests the return of 2025 alone; the market run's longest lives test that of 2026, too.
+SHORT: Mapping[int, Any] = {**PERSON, 53: 67, SECOND_STATUS: None, SECOND_YEAR: None, SECOND_INCOME: None}
+
+
 class Entries(unittest.TestCase):
     """What is said of the past returns on Plan Inputs."""
 
@@ -350,6 +355,22 @@ class Entries(unittest.TestCase):
                                                        'before the opening year on Plan Inputs row 103.')
         held = saved_ledger.plan_inputs(record).values
         self.assertEqual([held[row] for row in HISTORY_ROWS], ['Single', 2025, 0, 'Single', 2026, 0])
+
+    def test_a_return_only_the_market_run_needs(self) -> None:
+        """Python refuses the whole plan for it. ``InCalc`` holds the workbook, which stops the market run alone."""
+        self.assertEqual(said(SHORT), refused(SECOND_STATUS, STATUS_ASKED))
+        self.assertEqual(said({**PERSON, 53: 67}), '')
+
+    def test_a_confirmed_zero_replaces_no_entry(self) -> None:
+        """A recorded plan that holds any of the six cells of its past returns is not read as its twin of 0."""
+        plan = baseline.read('ks-single')['entered']['overrides']
+        self.assertEqual(saved_ledger.confirmed_zero(plan)[input_order.SHEET][input_order.V1_ENTRIES['F138']], 'Single')
+        for row, value in ((FIRST_INCOME, 50_000), (FIRST_STATUS, 'Single'), (FIRST_YEAR, 2025), (SECOND_INCOME, 0), (SECOND_STATUS, 'MFJ'),
+                           (SECOND_YEAR, 2026)):
+            with self.subTest(row=row):
+                held = {**plan[input_order.SHEET], input_order.V1_ENTRIES[f'F{row}']: value}
+                with self.assertRaisesRegex(ValueError, f'^Inputs!F{row} already holds '):
+                    saved_ledger.confirmed_zero({**plan, input_order.SHEET: held})
 
     def test_the_rows_say_when_they_are_needed(self) -> None:
         """The notes of the six rows and of the check name both modes."""
@@ -492,24 +513,22 @@ class InCalc(written_rows.LedgerInCalc):
                 self.assertIn(str(python.exception), result.detail)
                 self.assertFalse((self.folder / 'actual_ledger.txt').exists())
 
+    def read_in_vba(self, told: list[tuple[dict[int, Any], str]], scenario: int) -> None:
+        """Read each case with the reader of the VBA engine, and hold what it says: nothing for one that it accepts."""
+        self.exercise_reader('ExerciseReturns', reader_source(), reader_probe(told, scenario))
+
     def test_the_sheet_reader_says_the_same(self) -> None:
         """The reader of the VBA engine refuses each entry in the words of the Python reader, and accepts what it accepts."""
         told = [(case, reason) for case, reason in entry_cases() if case[MODE] == 0]
         for scenario in (1, 3):
             with self.subTest(scenario=scenario):
-                self.exercise_reader('ExerciseReturns', reader_source(), reader_probe(told, scenario))
+                self.read_in_vba(told, scenario)
 
-    def test_the_workbook_check_agrees_with_the_reader(self) -> None:
-        """The check on Inputs says of each case what the reader says, and it names an error in a cell as a missing entry."""
+    def checked(self, cases: Sequence[Mapping[int, Any]], checks: Mapping[str, str]) -> list[dict[str, Any]]:
+        """Calculate formulas of the build on a sheet of each case's own, and return what they say by name."""
         assert parity.SOFFICE is not None
-        # LibreOffice counts a logical value as a number and Excel does not, so those cases say nothing here. Both readers
-        # refuse them, which the tests above hold.
-        told = [(case, reason) for case, reason in entry_cases() if not any(type(case.get(row)) is bool for row in HISTORY_ROWS)]
-        self.assertLess(len(told), len(entry_cases()))
-        told += [({**PERSON, row: '=NA()'}, refused(row, asked)) for row, asked in (
-            (FIRST_STATUS, STATUS_ASKED), (FIRST_INCOME, INCOME_ASKED), (SECOND_YEAR, YEAR_ASKED))]
-        check, book = chain.now('formulas')['Inputs']['B142'][''], Workbook()
-        for number, (case, _) in enumerate(told):
+        book = Workbook()
+        for number, case in enumerate(cases):
             sheet = book.create_sheet(f'Case {number}')
             sheet['B4'], sheet['B130'], sheet['B54'], sheet['B9'] = 1, 2026, 90, 0
             for row, value in {**case, **{row: 2026 - case[row] for row in (8, 9) if row in case}}.items():
@@ -517,14 +536,37 @@ class InCalc(written_rows.LedgerInCalc):
                     sheet[f'D{row}'], sheet[f'B{row}'] = '=""' if value is None else value, f'=INDEX($D{row}:$F{row},1,$B$4)'
                 else:
                     sheet[f'B{row}'] = value
-            sheet['B142'] = f'={check}'
-        source, target = self.folder.parent / 'checks.xlsx', self.folder.parent / 'calculated-checks'
-        book.save(source)
-        target.mkdir()
-        found = load_workbook(recalculate(source, target, self.folder.parent / 'checks-profile', parity.SOFFICE, 120), data_only=True)
-        for number, (case, reason) in enumerate(told):
+            for position, check in enumerate(checks.values(), 1):
+                sheet[f'J{position}'] = f'={check}'
+        with TemporaryDirectory(prefix='h5b-checks-') as scratch:
+            source, target = Path(scratch) / 'checks.xlsx', Path(scratch) / 'calculated'
+            book.save(source)
+            target.mkdir()
+            found = load_workbook(recalculate(source, target, Path(scratch) / 'profile', parity.SOFFICE, 120), data_only=True)
+        return [{name: found[f'Case {number}'][f'J{position}'].value for position, name in enumerate(checks, 1)}
+                for number in range(len(cases))]
+
+    def test_a_return_only_the_market_run_needs(self) -> None:
+        """The workbook calculates such a plan: its reader and its plan check accept it, and the check of the market run refuses it."""
+        self.read_in_vba([(dict(SHORT), '')], 1)
+        formulas = chain.now('formulas')
+        plan, market = formulas['Inputs']['B142'][''], formulas['Engine_State']['AL6'][''].replace('Inputs!$', '$')
+        said_of = self.checked([SHORT, {**PERSON, 53: 67}], {'plan': plan, 'market': market})
+        self.assertEqual(said_of[0], {'plan': 'OK', 'market': refused(SECOND_STATUS, STATUS_ASKED).partition(': ')[2].rstrip('.')})
+        self.assertEqual(said_of[1], {'plan': 'OK', 'market': 'OK'})
+
+    def test_the_workbook_check_agrees_with_the_reader(self) -> None:
+        """The check on Inputs says of each case what the reader says, and it names an error in a cell as a missing entry."""
+        # LibreOffice counts a logical value as a number and Excel does not, so those cases say nothing here. Both readers
+        # refuse them, which the tests above hold.
+        told = [(case, reason) for case, reason in entry_cases() if not any(type(case.get(row)) is bool for row in HISTORY_ROWS)]
+        self.assertLess(len(told), len(entry_cases()))
+        told += [({**PERSON, row: '=NA()'}, refused(row, asked)) for row, asked in (
+            (FIRST_STATUS, STATUS_ASKED), (FIRST_INCOME, INCOME_ASKED), (SECOND_YEAR, YEAR_ASKED))]
+        found = self.checked([case for case, _ in told], {'plan': chain.now('formulas')['Inputs']['B142']['']})
+        for shown, (case, reason) in zip(found, told, strict=True):
             with self.subTest(case=case):
-                self.assertEqual(found[f'Case {number}']['B142'].value, reason.partition(': ')[2].rstrip('.') or 'OK')
+                self.assertEqual(shown['plan'], reason.partition(': ')[2].rstrip('.') or 'OK')
 
 
 # The plans refused from this unit on, with the visible cell of the layout each was recorded on. Every one has yearly budgets

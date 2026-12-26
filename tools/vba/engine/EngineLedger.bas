@@ -13,7 +13,7 @@ Public Sub EngineLedger_PolicyRow(ByVal k As Long, ByRef grid() As Double)
     End If
     grid(k, YEAR_POLICY_YEAR) = EngineFacts_Year(k, FACT_YEAR)
     grid(k, YEAR_POLICY_RMD_DIVISOR) = EngineFacts_Year(k, FACT_RMD_DIVISOR)
-    For j = 0 To YEAR_POLICY_ROTH_CATCH_UP_WAGE_THRESHOLD - YEAR_POLICY_DEFERRAL_LIMIT
+    For j = 0 To YEAR_POLICY_HSA_CATCH_UP_LIMIT - YEAR_POLICY_DEFERRAL_LIMIT
         grid(k, YEAR_POLICY_DEFERRAL_LIMIT + j) = EngineFacts_Year(k, FACT_CONTRIBUTION_LIMITS_DEFERRAL + j)
     Next j
     grid(k, YEAR_POLICY_CONTRIBUTION_LIMITS_BASE_YEAR) = LIMITS_BASE_YEAR
@@ -66,6 +66,7 @@ Private Sub RowKinds(ByVal r As Long, ByRef kinds() As Long)
     kinds(r, PROJECTION_SURCHARGE_LOOKBACK_STATUS) = ENGINE_CELL_TEXT
     kinds(r, PROJECTION_CONTRIBUTION_STATUS_PRIMARY) = ENGINE_CELL_TEXT
     kinds(r, PROJECTION_CONTRIBUTION_STATUS_SPOUSE) = ENGINE_CELL_TEXT
+    kinds(r, PROJECTION_HSA_CONTRIBUTION_STATUS) = ENGINE_CELL_TEXT
     kinds(r, PROJECTION_BENEFIT_TIMING_STATUS_PRIMARY) = ENGINE_CELL_TEXT
     kinds(r, PROJECTION_BENEFIT_TIMING_STATUS_SPOUSE) = ENGINE_CELL_TEXT
     kinds(r, FLOW_AT + CASH_FLOW_FUNDING_STATUS) = ENGINE_CELL_TEXT
@@ -178,6 +179,7 @@ Private Sub OpeningRow(ByVal r As Long, ByRef grid() As Double)
     grid(r, PROJECTION_SURCHARGE_LOOKBACK_STATUS) = 4
     grid(r, PROJECTION_CONTRIBUTION_STATUS_PRIMARY) = 1
     grid(r, PROJECTION_CONTRIBUTION_STATUS_SPOUSE) = 1
+    grid(r, PROJECTION_HSA_CONTRIBUTION_STATUS) = 1
     grid(r, PROJECTION_BENEFIT_TIMING_STATUS_PRIMARY) = 7
     grid(r, PROJECTION_BENEFIT_TIMING_STATUS_SPOUSE) = 7
     grid(r, CARE_AT + HEALTHCARE_IRMAA_LOOKBACK_FILING_STATUS) = grid(r, PROJECTION_FILING_STATUS)
@@ -308,18 +310,20 @@ Private Sub PostedAmounts(ByVal r As Long, ByVal k As Long, ByRef savedFacts() A
     grid(r, PROJECTION_CONTRIBUTION_STATUS_SPOUSE) = savedFacts(k, 40)
     grid(r, PROJECTION_EMPLOYER_UNMADE_PRIMARY) = savedFacts(k, 41)
     grid(r, PROJECTION_EMPLOYER_UNMADE_SPOUSE) = savedFacts(k, 42)
-    grid(r, PROJECTION_BENEFIT_INDEX_PRIMARY) = savedFacts(k, 43)
-    grid(r, PROJECTION_BENEFIT_INDEX_SPOUSE) = savedFacts(k, 44)
-    grid(r, PROJECTION_BENEFIT_GROSS_PRIMARY) = savedFacts(k, 45)
-    grid(r, PROJECTION_BENEFIT_GROSS_SPOUSE) = savedFacts(k, 46)
-    grid(r, PROJECTION_BENEFIT_GROSS_TOTAL) = savedFacts(k, 47)
-    grid(r, PROJECTION_BENEFIT_WITHHELD_PRIMARY) = savedFacts(k, 48)
-    grid(r, PROJECTION_BENEFIT_WITHHELD_SPOUSE) = savedFacts(k, 49)
-    grid(r, PROJECTION_BENEFIT_RECEIVED_PRIMARY) = savedFacts(k, 50)
-    grid(r, PROJECTION_BENEFIT_RECEIVED_SPOUSE) = savedFacts(k, 51)
-    grid(r, PROJECTION_BENEFIT_WITHHELD_TOTAL) = savedFacts(k, 52)
-    grid(r, PROJECTION_BENEFIT_TIMING_STATUS_PRIMARY) = savedFacts(k, 53)
-    grid(r, PROJECTION_BENEFIT_TIMING_STATUS_SPOUSE) = savedFacts(k, 54)
+    grid(r, PROJECTION_HSA_CONTRIBUTION_EXCESS) = savedFacts(k, 43)
+    grid(r, PROJECTION_HSA_CONTRIBUTION_STATUS) = savedFacts(k, 44)
+    grid(r, PROJECTION_BENEFIT_INDEX_PRIMARY) = savedFacts(k, 45)
+    grid(r, PROJECTION_BENEFIT_INDEX_SPOUSE) = savedFacts(k, 46)
+    grid(r, PROJECTION_BENEFIT_GROSS_PRIMARY) = savedFacts(k, 47)
+    grid(r, PROJECTION_BENEFIT_GROSS_SPOUSE) = savedFacts(k, 48)
+    grid(r, PROJECTION_BENEFIT_GROSS_TOTAL) = savedFacts(k, 49)
+    grid(r, PROJECTION_BENEFIT_WITHHELD_PRIMARY) = savedFacts(k, 50)
+    grid(r, PROJECTION_BENEFIT_WITHHELD_SPOUSE) = savedFacts(k, 51)
+    grid(r, PROJECTION_BENEFIT_RECEIVED_PRIMARY) = savedFacts(k, 52)
+    grid(r, PROJECTION_BENEFIT_RECEIVED_SPOUSE) = savedFacts(k, 53)
+    grid(r, PROJECTION_BENEFIT_WITHHELD_TOTAL) = savedFacts(k, 54)
+    grid(r, PROJECTION_BENEFIT_TIMING_STATUS_PRIMARY) = savedFacts(k, 55)
+    grid(r, PROJECTION_BENEFIT_TIMING_STATUS_SPOUSE) = savedFacts(k, 56)
     grid(r, PROJECTION_ROTH_IRA_SAVINGS_FUNDED) = amounts(k, 1)
     grid(r, PROJECTION_HSA_REIMBURSEMENT_FOR_ELIGIBLE_HEALTHCARE) = amounts(k, 2)
     grid(r, PROJECTION_SEPP_72T_PAYMENT) = amounts(k, 3)
@@ -737,7 +741,7 @@ Private Sub DecisionRows(ByVal r As Long, ByVal k As Long, ByRef grid() As Doubl
                 kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER
             End If
         Next j
-        For j = YEAR_POLICY_DEFERRAL_LIMIT To YEAR_POLICY_ROTH_CATCH_UP_WAGE_THRESHOLD
+        For j = YEAR_POLICY_DEFERRAL_LIMIT To YEAR_POLICY_HSA_CATCH_UP_LIMIT
             If EngineKernel_Policy(k, j, value) Then
                 grid(r, POLICY_AT + j) = value
                 kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER
@@ -829,11 +833,11 @@ Public Sub EngineLedger_PathInputs(ByVal n As Long, ByRef savedFacts() As Double
     Erase amounts
     Erase selections
     If n <> EngineKernel_Posted() Then Err.Raise ENGINE_ERROR, "EngineLedger", "Wrong posted prefix."
-    ReDim savedFacts(0 To n, 1 To 54)
+    ReDim savedFacts(0 To n, 1 To 56)
     ReDim amounts(0 To n, 1 To 96)
     ReDim selections(0 To n, 1 To 2)
     For k = 1 To n
-        For j = 1 To 54
+        For j = 1 To 56
             savedFacts(k, j) = EngineFacts_Saved(k, j)
         Next j
         For j = 1 To 96

@@ -145,9 +145,9 @@
   {"name": "projection.household_profile", "sheet": "Projection", "column": "CH", "v170_column": "CH", "header": "Household profile", "unit": "text", "type": "text", "written_by": "facts"},
   {"name": "projection.deferral_excess_primary", "sheet": "Projection", "column": "CI", "v170_column": "", "header": "Deferral excess, primary", "unit": "usd_nominal", "type": "number", "written_by": "facts"},
   {"name": "projection.deferral_excess_spouse", "sheet": "Projection", "column": "CJ", "v170_column": "", "header": "Deferral excess, spouse", "unit": "usd_nominal", "type": "number", "written_by": "facts"},
-  {"name": "projection.hsa_contribution_excess", "sheet": "Projection", "column": "CK", "v170_column": "", "header": "HSA contribution excess", "unit": "usd_nominal", "type": "number", "written_by": "facts"},
-  {"name": "projection.employer_unmade_primary", "sheet": "Projection", "column": "CL", "v170_column": "", "header": "Employer unmade, primary", "unit": "usd_nominal", "type": "number", "written_by": "facts"},
-  {"name": "projection.employer_unmade_spouse", "sheet": "Projection", "column": "CM", "v170_column": "", "header": "Employer unmade, spouse", "unit": "usd_nominal", "type": "number", "written_by": "facts"},
+  {"name": "projection.hsa_contribution_excess", "sheet": "Projection", "column": "CK", "v170_column": "", "header": "HSA amount not saved", "unit": "usd_nominal", "type": "number", "written_by": "facts"},
+  {"name": "projection.employer_unmade_primary", "sheet": "Projection", "column": "CL", "v170_column": "", "header": "Match not made, primary", "unit": "usd_nominal", "type": "number", "written_by": "facts"},
+  {"name": "projection.employer_unmade_spouse", "sheet": "Projection", "column": "CM", "v170_column": "", "header": "Match not made, spouse", "unit": "usd_nominal", "type": "number", "written_by": "facts"},
   {"name": "projection.contribution_status_primary", "sheet": "Projection", "column": "CN", "v170_column": "", "header": "Contribution status, primary", "unit": "text", "type": "text", "written_by": "facts"},
   {"name": "projection.contribution_status_spouse", "sheet": "Projection", "column": "CO", "v170_column": "", "header": "Contribution status, spouse", "unit": "text", "type": "text", "written_by": "facts"},
   {"name": "projection.hsa_contribution_status", "sheet": "Projection", "column": "CP", "v170_column": "", "header": "HSA contribution status", "unit": "text", "type": "text", "written_by": "facts"},
@@ -537,11 +537,6 @@
   {"name": "funding_detail.review_detail", "sheet": "Funding_Detail", "column": "AU", "v170_column": "", "header": "Review detail", "unit": "text", "type": "text", "written_by": "funding"}
  ],
  "staged": {
-  "projection.hsa_contribution_excess": "cp5-h4-5",
-  "projection.hsa_contribution_status": "cp5-h4-5",
-  "year_policy.hsa_self_only_limit": "cp5-h4-5",
-  "year_policy.hsa_family_limit": "cp5-h4-5",
-  "year_policy.hsa_catch_up_limit": "cp5-h4-5"
  },
  "code_bases": {"funding_detail.status": 1, "funding_detail.legal_kind": 1, "funding_detail.shortfall_reason": 1, "funding_detail.review_rule": 1, "funding_detail.review_detail": 1, "year_policy.state_kind": 0},
  "codes": {

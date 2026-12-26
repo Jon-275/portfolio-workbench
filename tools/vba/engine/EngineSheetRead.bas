@@ -551,7 +551,9 @@ Private Sub ReadPlanEntries(ByRef held As Variant, ByRef jurisdiction As String)
                         If ExpenseBlank(held(r, 1)) Then
                             If r = 132 Then held(r, 1) = held(14, 1)
                             If r = 72 Then held(r, 1) = 0#
-                            If r >= 102 And r <= 124 Then
+                            ' The plan status refuses a blank HSA owner while the account holds money. Without money it is 1.
+                            If r = 121 Then held(r, 1) = 1#
+                            If r >= 102 And r <= 120 Then
                                 If held(101, 1) = 0# Then held(r, 1) = 0#
                             End If
                         End If
@@ -735,6 +737,32 @@ Private Sub CheckPositive(ByVal value As Variant, ByVal place As String)
     If value <= 0 Then Refuse place & " needs a number above 0."
 End Sub
 
+' Name the cell of a Medicare surcharge figure no plan can use. The kernel checks the same figures without a cell's name.
+' Rule: the five floors are above 0 and rise, an amount is 0 or more, and a minimum floor and the rounding are above 0.
+' Source: table:medicare_surcharge
+' Python: risk_engine.facts:surcharge_law
+Private Sub CheckSurchargeFigures(ByRef held As Variant)
+    Dim addresses() As String
+    Dim i As Long
+    Dim r As Long
+    Dim place As String
+    Dim value As Variant
+    addresses = Split("C441 C442 C443 C444 C445 C451 C452 C453 C454 C455 C456 C457 C458 C459 C460 B461 B462 B463 B464 B465", " ")
+    For i = 0 To UBound(addresses)
+        place = "Tax_Tables!" & addresses(i)
+        r = CLng(Mid$(addresses(i), 2)) - SOURCE_FIRST_ROW + 1
+        value = held(r, Asc(Mid$(addresses(i), 1, 1)) - 64)
+        If VarType(value) <> vbDouble Then Refuse place & " needs a number."
+        If i >= 1 And i <= 4 Then
+            If value <= held(r - 1, 3) Then Refuse place & " needs a number above Tax_Tables!" & addresses(i - 1) & "."
+        ElseIf i >= 5 And i <= 14 Then
+            If value < 0 Then Refuse place & " needs a number of 0 or more."
+        ElseIf value <= 0 Then
+            Refuse place & " needs a number above 0."
+        End If
+    Next i
+End Sub
+
 ' Name the cell of a start-age figure no plan can use. The kernel checks the same figures without a cell's name.
 ' Rule: every bound, start age and status is there, and an age is a whole number from 72 to 120. A range of birth years
 ' starts the year after the one above it ends, and ends in a whole year.
@@ -825,9 +853,14 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
             CheckPositive held(415 - SOURCE_FIRST_ROW + 1, 3), "Tax_Tables!C415"
             CheckPositive held(416 - SOURCE_FIRST_ROW + 1, 3), "Tax_Tables!C416"
             CheckPositive held(417 - SOURCE_FIRST_ROW + 1, 3), "Tax_Tables!C417"
+            CheckPositive held(418 - SOURCE_FIRST_ROW + 1, 3), "Tax_Tables!C418"
+            CheckPositive held(419 - SOURCE_FIRST_ROW + 1, 3), "Tax_Tables!C419"
+            CheckPositive held(420 - SOURCE_FIRST_ROW + 1, 3), "Tax_Tables!C420"
             CheckPositive held(421 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B421"
             CheckPositive held(422 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B422"
             CheckPositive held(423 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B423"
+            CheckPositive held(424 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B424"
+            CheckSurchargeFigures held
             CheckPositive held(498 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B498"
             CheckPositive held(499 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B499"
             CheckSenior held
@@ -1169,7 +1202,7 @@ Public Function EngineSheetRead_PrepareBase() As Long
         If VarType(ready) = vbString Then
             If ready <> "OK" And ready = ThisWorkbook.Worksheets("Inputs").Range("B142").Value2 Then Refuse ready & "."
         End If
-        ' The status of the inputs that no rule uses yet names the row and what to enter.
+        ' The status of the rows with a check of their own names the row and what to enter.
         ready = ThisWorkbook.Worksheets("Inputs").Range("B154").Value2
         If VarType(ready) = vbString Then
             If ready <> "OK" Then Refuse ready

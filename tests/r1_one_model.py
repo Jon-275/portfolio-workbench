@@ -16,7 +16,8 @@ from sys import executable
 from tempfile import TemporaryDirectory
 
 import input_order
-from shared_state_baseline import OPTION, ROOT
+from irmaa_history import MEDICARE_AGE
+from shared_state_baseline import OPTION, ROOT, zero_returns
 from six_state_release_matrix import _ordinary_controls
 
 
@@ -50,12 +51,13 @@ class Case:
         ages = {8: self.age, 10: retire, 45: min(70, max(68, self.age + 1)), 53: LAST_AGE}
         if self.profile == 'Joint':
             ages[9] = self.age - 2
+        returns = zero_returns(SLOT, joint=self.profile == 'Joint', opening=2026) if self.age >= MEDICARE_AGE else {}
         merged = {sheet: dict(cells) for sheet, cells in _ordinary_controls(self.profile, SLOT).items()}
         for sheet, cells in (
             # The release opens on scenario 1; select the slot these cases edit.
             *input_order.route_entries({'Inputs': {'B4': 3, 'F136': self.state, 'F137': self.profile}},
                                        ordered=True, held=input_order.EXAMPLE_ENTRIES).items(),
-            ('Plan Inputs', input_order.fixture_entries({f'{SLOT}{row}': value for row, value in ages.items()})),
+            ('Plan Inputs', input_order.fixture_entries({**{f'{SLOT}{row}': value for row, value in ages.items()}, **returns})),
         ):
             merged.setdefault(sheet, {}).update(cells)
         return merged

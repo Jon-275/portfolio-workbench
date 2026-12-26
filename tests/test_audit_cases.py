@@ -47,7 +47,7 @@ SETTLED: dict[tuple[str, str], audit.Value] = {
     ('claim/claim45', audit.SUMMARY): None, ('claim/claim45', 'N15'): None, ('claim/employed62', 'N6'): None,
 }
 # The cases of those checks whose value this release shows.
-FIXED_CASES = ('control/nonqualified', 'control/medicare', 'edge/oregon', 'other/oregon', 'control/smaller')
+FIXED_CASES = ('control/nonqualified', 'control/medicare', 'edge/oregon', 'other/oregon', 'control/smaller', 'age/excess', 'other/health')
 KIT: dict[str, dict[int, object]] = {
     'age/base': {}, 'age/45': {10: 45}, 'age/65': {10: 65}, 'age/67': {10: 67}, 'age/all': LIQUIDATE,
     'age/excess': {32: 50000, 34: 15000}, 'age/rmd': {67: 73},

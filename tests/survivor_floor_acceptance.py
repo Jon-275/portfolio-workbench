@@ -11,6 +11,7 @@ from risk_engine.facts import scenario_inputs
 from risk_engine.market import PathSpec, path_model
 from risk_engine.scenario import load_scenario
 import saved_ledger
+from shared_state_baseline import zero_returns
 from workbook_recalc import recalculate
 from xlsx_acceptance import joint_fixture_selection, prepare_xlsx
 from xlsx_read import Workbook
@@ -35,7 +36,7 @@ def verify(source: Path, office: str) -> None:
             gross = 18000 * medical_share
             inputs = {**COMMON['Inputs'], **joint_fixture_selection(source), 'D8': 66, 'D9': 66, 'D10': 67, 'D53': 68, 'D54': 66,
                       'D43': 4000, 'D44': combined, 'D45': 67, 'D55': .60, 'D57': medical_share,
-                      'D101': 0, 'B132': 0}
+                      'D101': 0, 'B132': 0, **zero_returns('D', joint=True, opening=2026)}
             changes = {'Inputs': inputs, 'Risk_Trials': {'B3': 2206}, 'Risk_Settings': {'B29': 1},
                        'Risk_Data': {'Z6': 'running'}}
             prepared = folder / ('test' + source.suffix)

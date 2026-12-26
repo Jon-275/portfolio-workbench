@@ -7,6 +7,7 @@ from openpyxl.utils.cell import get_column_letter
 from parity_fields import TRIAL_FIELDS
 from risk_engine.facts import plan_facts
 from risk_engine.native_annual import NativeAnnualModel
+from shared_state_baseline import zero_return_rows
 from test_market_path_run import RecordInCalc, trial_inputs
 from test_written_rows import AUDIT
 
@@ -55,7 +56,7 @@ def run(case):
     for count, end, vary in [(1, 64, False), (5, 72, True), (1, 125, False)]:
         changes = {53: end, 54: min(66, end)}
         if end == 125:
-            changes.update({8: 124, 9: 123, 10: 124, 54: 125})
+            changes.update({8: 124, 9: 123, 10: 124, 54: 125, **zero_return_rows(joint=True, opening=2026)})
         bills = {base.opened[2].calendar_year: 5_000_000.} if vary else {}
         plan = export.run_inputs(fixture.changed_plan(raw, base.name, changes, one_offs=bills),
                                  pairs=count, seed=137, vary=vary, guardrail=(1., .25, .5))

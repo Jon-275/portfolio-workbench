@@ -113,7 +113,7 @@ class MovementChecks(unittest.TestCase):
                 m.snapshot(root, folder.name)
 
     def test_miniature_manifest(self) -> None:
-        """Use all 23 paths at tiny scale and require the typed evidence even on accepted raw bytes."""
+        """Use all 25 paths at tiny scale and require the typed evidence even on accepted raw bytes."""
         with TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             files = {}

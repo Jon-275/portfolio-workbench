@@ -472,7 +472,9 @@ Since task cp5-h5b both modes also share the return that a year tests, which is 
 test the entered returns of `Inputs` rows 122, 138, 140 and 123, 139, 141. From year 3 on it is the settled plan year two back:
 its adjusted gross income plus tax-exempt interest, never an income tried while a draw is searched for, and its filing status.
 With yearly budgets everyone alive of 65 or more in a retired year is covered. When someone is covered in year 1 or 2 and that
-return has no income or no status, both engines and the plan status refuse the plan and name the cell. A 0 that was entered is
+return has no income or no status, both engines and the plan status refuse the plan and name the cell. They differ on a return
+that only the market run's longest lives need, which happens only when the plan ends at most one year after the opening age:
+Python refuses the whole plan, and the workbook calculates the base plan and stops only the market run. A 0 that was entered is
 an income of 0. `Projection` holds the income tested and says where it is from: `Entered return`, `Plan year` or `Not covered`.
 Since task cp5-h4-1 a person's 401(k) saving before tax stops at the year's limit. `facts.saving_limits` and
 `EngineFacts.ContributionLimits` take the 2027 column of the block and its step. The limit of a year is the published one plus
@@ -485,7 +487,7 @@ Since task cp5-h4-2 the limit of a person of 50 or more is higher by a catch-up,
 Since task cp5-h4-3 a person's saving and the employer's money share one limit, the total additions limit or pay if less. The
 employer's room is that limit less the person's saving without catch-ups. With two earners row 126 splits the match too. What
 does not fit is written as not made and reaches no other figure. The match is its entry less those amounts, so it is the entry
-bit for bit where no limit binds. A joint Missouri return no longer splits saving by the share of pay: the primary's own
+bit for bit where no limit binds, and never below 0. A joint Missouri return no longer splits saving by the share of pay: the primary's own
 income is pay less `deferral_by_owner` less `primary_hsa_contribution`, which is 0 when the spouse owns the account. These two
 take the places of the household's saving in the quote's facts (55 and 56), so no other place moves.
 Since task cp5-h4-4 a person of 50 or more has no catch-up in a year when their own wages of the year before were above the
@@ -494,6 +496,13 @@ plan year those wages are the row before of `Projection!BT` and `BU`. For the fi
 `EngineFacts.FirstYearPriorWages` read `Inputs` rows 152 and 153. A blank takes the person's part of this year's salary. This
 is the owner's decision of December 24, 2026 for this one fact and no wider rule for blanks. The status of the year and notice
 157 say that it is an estimate. The status compares an excess with half a cent, so the last bits of a split are no excess.
+Since task cp5-h4-5 the HSA contribution stops at the year's limit of the coverage, and is 0 from the owner's Medicare age on
+and for a survivor of the owner. `facts._hsa_saving` and `EngineFacts.HsaSaving` are the one place of the rule. They read
+the coverage from `Inputs` row 143. When it is blank, the people alive in the year decide, and the status and notice 156 say
+that it is an estimate. Rows 104 and 105 decide for the owner alone, and only with costs by person. The limits step by 50 and
+round down with the others, although the law rounds to the nearest 50. The year's limits hold three more values.
+`Inputs` row 160 holds what the three report pages show of all notices (`plan_notices.report_text`): each in full while they
+have at most 250 characters together, else one sentence with their count and their rows on `Plan Inputs`.
 Since task cp5-h1-1 a Social Security claim age is a whole number from 62 to 70 or the plan is refused: `Inputs` row 45 always,
 whatever the benefit is, and the spouse's row 147 in a Joint plan. `facts._claim_age` and `EngineFacts.CheckedClaimAge` check it before
 any year is built, and the readers and the plan status name the cell. It is never estimated (owner's decision of December 15, 2026).
@@ -554,7 +563,7 @@ The five-path check uses the written ledger. The old path hint remains a refusal
 | --- | --- |
 | `base` | `actual_base.txt`, the base plan's ledger in the ledger transport. It must equal `expected_base.txt` bit for bit, over the plan's years times the fields of `parity_fields.FIELDS`. |
 | `audit` | `audit.txt`, as `name count` lines: `years`, `transactions` (one a year), `balances_checked` (at least one a year) and `balances_open` (none). This is invariant 5. |
-| `ledger` (five paths) | `actual_ledger.txt` with 5,266 fields and `answered.txt` with nine postings. The review in 2152 withholds the second posting on path three. |
+| `ledger` (five paths) | `actual_ledger.txt` with 5,446 fields and `answered.txt` with nine postings. The review in 2152 withholds the second posting on path three. |
 | `full` | `answered.txt` with the pair count, plus `numbers.txt` and `texts.txt`. Python checks each occupied position and the empty tail across all seven destinations. |
 
 ### Reuse the banner that ships today
@@ -1067,7 +1076,7 @@ VBA results must equal Python results exactly.
 9. **Random draws are gated on the 32-bit words,** not on the normal draws. The normal draws depend on the host's math library.
 10. **Text is not evidence.** One of 16 generator dump files differed between Excel and Python only in how `CStr` printed a number. Compare numbers through the exact transport.
 11. **Margins near zero are counted, not tolerated.** Both engines apply the `-1e-9` rule for paying and must report the same count of such cases. The enumeration oracle applies the same rule, or counts and names the cases where a strict oracle differs. No parity check may apply any other tolerance to a margin.
-12. **No shipped or compared value is subnormal, with one named exception.** Excel for Mac holds a subnormal number (magnitude below 2.2250738585072014e-308) and negative zero as 0 in a cell ([measured](../development/excel-digits.md)). So no shipped value may be subnormal, and a comparison of the two engines fails on a subnormal value on either side (`engine_parity.compare_values`). The exception, by the lead ruling of 2026-12-18 (option (a)), is K-3's constructed edge household `constructed-signed-zero`, which exists to probe signed zero and tiny values: its subnormal facts are counted and named in every report, never refused silently. They are 84 of the 730,522 compared facts (`Year!exempt` 72, `Year!cash_income` 8, `Year!one_off` 2, `Opening!basis` 2), and `test_engine_facts_export` recounts them by field. A subnormal fact in any other household fails. The Python workbook writers assert the rule, the authoring writers included (`workbook_plan.write_plan` for the `model_plan.py` template constants, `author_model.py`, `package_model.py`) and the separate-returns diagnostic (`mfs_workbook.py`, whose `Decimal` amounts are compared exactly), and `annual.reconcile` refuses a subnormal value on each side it compares, naming the side and the cell (`tests/test_cell_numbers.py`). The VBA engine's writer (`EngineWriter_Commit`) does not yet; it is an open item of units K-5 and K-6.
+12. **No shipped or compared value is subnormal, with one named exception.** Excel for Mac holds a subnormal number (magnitude below 2.2250738585072014e-308) and negative zero as 0 in a cell ([measured](../development/excel-digits.md)). So no shipped value may be subnormal, and a comparison of the two engines fails on a subnormal value on either side (`engine_parity.compare_values`). The exception, by the lead ruling of 2026-12-18 (option (a)), is K-3's constructed edge household `constructed-signed-zero`, which exists to probe signed zero and tiny values: its subnormal facts are counted and named in every report, never refused silently. They are 84 of the 748,942 compared facts (`Year!exempt` 72, `Year!cash_income` 8, `Year!one_off` 2, `Opening!basis` 2), and `test_engine_facts_export` recounts them by field. A subnormal fact in any other household fails. The Python workbook writers assert the rule, the authoring writers included (`workbook_plan.write_plan` for the `model_plan.py` template constants, `author_model.py`, `package_model.py`) and the separate-returns diagnostic (`mfs_workbook.py`, whose `Decimal` amounts are compared exactly), and `annual.reconcile` refuses a subnormal value on each side it compares, naming the side and the cell (`tests/test_cell_numbers.py`). The VBA engine's writer (`EngineWriter_Commit`) does not yet; it is an open item of units K-5 and K-6.
 
 **Decision A10 and the host.** A10 says the shipped workbook holds example values written by the Python engine, and that Mac qualification proves the VBA engine reproduces them. The owner settled the host and the scope on December 15, 2026, after the review:
 
@@ -2117,14 +2126,14 @@ One thing is held less closely since then. Each stage of the precision change (S
 | Figures in the blocks | 98 | `tools/law_sources.py` |
 | Figures that could not be confirmed | 0 | |
 | VBA modules that differ from CP3 | 6 | `MODULES` |
-| Formula cells | 28,585 | the authored workbook |
-| Formula cells allowed in `build` | 28,585 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `build` | 10,626,500 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `engine_candidate` | 9,745,086 | `tests/workbook_budget.json` |
+| Formula cells | 28,616 | the authored workbook |
+| Formula cells allowed in `build` | 28,616 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `build` | 10,726,708 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `engine_candidate` | 9,759,690 | `tests/workbook_budget.json` |
 
 Why the budget rose from CP3, measured on one Mac. In `build` the sheet XML grew by 241,602 bytes: 14,942 for the new input rows, 6,758 for their status and checks, 90,709 for the blank formatted cells of the 64 staged columns, 33,299 for the source blocks, and 95,894 for the live context, which gained a segment for each new input cell and each law figure, with their error checks. `engine_candidate` grew by the same amounts but for the input rows, 14,855 bytes, and the live context, 82,249. The input rows and their checks added 67 formula cells to each, and the live context 240: 44 for the input rows and 196 for the law figures.
 
-Task cp5-h7-a, the first rule, adds 27 formulas and 10,141 bytes to `build` against the last CP4 build: 4,982 for the values that four staged fields now hold, 4,178 for the notice, its checks and the `VARIES` marks on `Inputs`, 749 for the line on `Summary` and 232 for texts on the other sheets. Task cp5-h7-b adds 130 bytes, the words at the head of `Annual Detail`. The review of both tasks adds 3 formulas and 462 bytes, for what the notice says of an estimate. Task cp5-c1 adds no formula. The healthcare test in `Income_Targeting!B31` is 45 characters longer, for the third status it accepts, and `build` is 960 bytes smaller.
+Task cp5-h7-a, the first rule, adds 27 formulas and 10,141 bytes to `build` against the last CP4 build: 4,982 for the values that four staged fields now hold, 4,178 for the notice, its checks and the `VARIES` marks on `Inputs`, 749 for the line on `Summary` and 232 for texts on the other sheets. Task cp5-h7-b adds 130 bytes, the words at the head of `Annual Detail`. The review of both tasks adds 3 formulas and 462 bytes, for what the notice says of an estimate. Task cp5-c1 adds 4 formulas: the checks of the HSA's owner and of its share of long-term care, and the notice of HSA money the plan does not use, with the cell of `Plan Inputs` that shows it. The healthcare test in `Income_Targeting!B31` is 45 characters longer, for the third status it accepts, and `build` is 796 bytes smaller. Task cp5-h5a adds no formula and 33,254 bytes to `build`: 31,532 for the values that 16 columns of `Year_Policy` now hold, 1,456 for the two tier columns of `Projection`, 255 for texts on `Tax_Tables` and 11 on `Engine_State`. `engine_candidate`, which holds no results, is 798 bytes smaller. Task cp5-h5b adds 5 formulas and 7,393 bytes to `build`. The formulas are helper cells: the check of the past returns, `Inputs!B142`, now asks in both healthcare modes and names the row to fill in, so it is 822 characters longer and is split into more parts. The two columns of `Projection` for the income and the filing status that the surcharge tests hold values, 3,858 bytes. `engine_candidate` is 3,319 bytes larger: 1,966 on `Engine_State` for the same check of the market run, 1,081 on `Inputs`, 402 on `Plan Inputs` for the notes on the return rows, and 130 fewer on `Projection`. Tasks cp5-h4-1 and cp5-h4-2 add no formula and 14,069 bytes to `build`: 13,533 for the values that four columns of `Projection` and four of `Year_Policy` now hold, and 536 for texts, 200 on `Inputs` and 200 on `Plan Inputs` for the note on 401(k) saving and 136 on `Tax_Tables`. `engine_candidate`, which holds no results, is 48 bytes larger: the same texts, less 488 for the marks of those columns. Task cp5-h4-3 adds no formula and 3,503 bytes to `build`: 3,240 for the values that two more columns of `Projection` and one of `Year_Policy` now hold, and 263 for texts, 121 on `Inputs` and 121 on `Plan Inputs` for the note on the employer match and 21 on `Tax_Tables`. `engine_candidate` is 74 bytes larger: the same texts, less 189 for the marks of those columns. Task cp5-h4-4 adds 8 formulas and 3,778 bytes to `build`: the notice of last year's wages with its parts, six cells of `Inputs`, and two cells of `Plan Inputs` that show it. 1,697 bytes are on `Inputs`, 112 on `Plan Inputs`, 133 on the three report pages for the longer text of all notices, 38 on `Tax_Tables`, and 1,798 on `Year_Policy` for the values of the threshold. `engine_candidate`, which holds no results, is 1,900 bytes larger. Task cp5-h4-5 adds 10 formulas and 10,389 bytes to `build`: the notice of the HSA coverage with its parts, four cells of `Inputs`, five more there that make one text of all notices for the report pages, and the cell of `Plan Inputs` that shows the notice. 8,327 bytes are for the values of two more columns of `Projection` and three of `Year_Policy`, 2,265 are on `Inputs`, 22 on `Plan Inputs` and 68 on `Tax_Tables`, and the three report pages are 293 smaller, because each now reads that one text. `engine_candidate` is 1,732 bytes larger. Task cp5-h1-1 adds 1 formula and 2,214 bytes to `build`: the core checks, `Inputs!B71`, ask for a Social Security claim age from 62 to 70, so they are longer and take one more helper cell. 1,287 bytes are on `Inputs` and 927 on `Plan Inputs`, for the notes and the entry rules of the two claim ages. `engine_candidate` is 1,954 bytes larger. Task cp5-h1-2 adds 9 formulas and 6,949 bytes to `build`. Two are on `Report_Data`, the ages at which benefits start and start again. The line of `Summary` that says when Social Security starts names both people and takes eight helper cells, and one more cell labels the spouse's benefit. `Engine_State` has two cells fewer, as no entry is worked out from two others any more. 4,577 bytes are on `Projection`, for the values of five more columns, 2,162 on `Summary` and 606 on `Report_Data`. `engine_candidate`, which holds no results, is 1,456 bytes larger. Task cp5-h1-3 adds 1 formula and 1,265 bytes to `build`. The formula is `Summary!B145`, which now names a full retirement benefit when that is what was entered. 678 bytes are on `Inputs` for the notes and checks of the two basis rows, 245 on `Summary`, 98 on `Plan Inputs`, 4 on `Tax_Tables`, and 240 on `Engine_State`, where the live context holds the example's own basis in each of its three columns. `engine_candidate` is 1,030 bytes larger. Task cp5-h1-4 adds 6 formulas and 17,230 bytes to `build`: the notice of withheld benefits and its two parts on `Inputs`, the cell of `Plan Inputs` that shows it, and two counts of years without a benefit on `Report_Data`. 8,505 bytes are on `Projection` and 5,202 on `Year_Policy`, for the values that ten staged fields now hold; 1,960 on `Inputs`, 667 on `Report_Data`, 437 on `Summary`, 359 on `Plan Inputs` and 100 on `Tax_Tables`. `engine_candidate` is 2,867 bytes larger. Task cp5-h1-5 adds no formula and no byte to either: it changes only the VBA, and no figure of the example.
 
 What the gate holds equal to CP3:
 
@@ -2141,7 +2150,7 @@ What it does not show:
 - Not compared: how `Plan Inputs`, `Inputs` and `Engine_State` look, the workbook-wide settings (calculation mode, opening view and theme), the saved results of formulas, the build stamp, and the market endings on detailed healthcare.
 - It starts no spreadsheet program. How the new rows and tables look, print and protect in Excel is not tested by it.
 
-The source blocks stand on `Tax_Tables` from row 410, under the state tax table. L05 left the law cells of rows 1 to 265 unchanged. One of them was known to be wrong: `Tax_Tables!C93` held 446.40 for the fourth 2026 Part B surcharge, and the published figure is 446.30. Task cp5-h5a corrected it, and no rule reads that table any more.
+The source blocks stand on `Tax_Tables` from row 410, under the state tax table. L05 left the law cells of rows 1 to 265 unchanged. One of them was known to be wrong: `Tax_Tables!C93` held 446.40 for the fourth 2026 Part B surcharge, and the published figure is 446.30. Task cp5-h5a corrected it, and no rule reads that table any more. Both engines still add up its six yearly amounts among the 44 law cells (`facts.law_cells`, `EnginePolicy_LawCells`), so a blank or a text in C89:D94 still stops the plan.
 
 One figure is provisional. The regulation leaves the start age of people born in 1959 open, and the proposed rule of July 19, 2024 gives them age 73. The block marks it so.
 
@@ -2266,7 +2275,7 @@ This record changes rules that existing tests encode. The first version of this 
 
 The projection uses a newly built set of facts followed by federal and state pricing. Replacing inputs invalidates the previous projection. Only the posted prefix of a successful or review run may be inspected. A full display request currently refuses an unfinished review, pending the review row and writer tests.
 
-In development, mode `ledger` uses the 478 registered columns in order: 452 that the engines write and 26 staged ones that stay blank until a rule of CP5 writes them. It takes the same supplied return route as the annual comparison. The five balance and check sheets start with opening positions in row 5. Policy and funding use row 5 for the first annual decision. Kind zero is absent. Kind one is numeric, including zero, and kind two holds a text code. Check every present key by path, kind, workbook row and registered field. Compare bits before Excel storage. A missing search width or a missing source year stays blank. A subnormal amount is permitted only in the named synthetic transport case. The cell writer boundary must refuse it.
+In development, mode `ledger` uses the 478 registered columns in order: 457 that the engines write and 21 staged ones that stay blank until a rule of CP5 writes them. It takes the same supplied return route as the annual comparison. The five balance and check sheets start with opening positions in row 5. Policy and funding use row 5 for the first annual decision. Kind zero is absent. Kind one is numeric, including zero, and kind two holds a text code. Check every present key by path, kind, workbook row and registered field. Compare bits before Excel storage. A missing search width or a missing source year stays blank. A subnormal amount is permitted only in the named synthetic transport case. The cell writer boundary must refuse it.
 
 Opening tax index and qualified medical premiums follow rule 7. They use one multiplication per year in both engines. Across the 71-plan development population, paired comparison with the host power formulation changed the opening index in one case and qualified premiums in 137 cells. The largest absolute changes were below 2.23e-16 index units and less than $0.000000000004 respectively. The change affects the display. No tax inputs, funding choices or historical receipts are replaced.
 
@@ -2332,11 +2341,12 @@ balance the final two context chunks without changing segment order, splitting a
 segment or exceeding either Excel limit. Existing stored chunks with a different
 split will be stale until recalculated.
 
-### Inputs that no rule uses yet
+### Inputs that v1.8.0 adds
 
-Both engines read `Inputs` rows 143 to 153 (`input_order.STAGED`). No rule uses them, except the two
-HSA shares in rows 144 and 145 since task cp5-c1 and last year's wages in rows 152 and 153 since task cp5-h4-4, which are
-marked `used` there.
+Both engines read `Inputs` rows 143 to 153 (`input_order.STAGED`). Every row has a rule and is marked `used` there: HSA
+coverage in row 143 since task cp5-h4-5, the two HSA shares in rows 144 and 145 since task cp5-c1, the spouse's benefit in
+rows 146 and 147 since task cp5-h1-2, the basis of each benefit in rows 148 and 149 since task cp5-h1-3, the birth months in
+rows 150 and 151 since task cp5-h1-4 and last year's wages in rows 152 and 153 since task cp5-h4-4.
 The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 stays unread.
 
 - A blank stays blank: `None` in Python and a blank cell in the block. It is never 0 or the
@@ -2344,6 +2354,10 @@ The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 st
   that may be blank, and the VBA list is generated from it.
 - Both engines refuse what `Inputs!B154` refuses, with its text. VBA reads that cell when the
   plan is not ready. Python checks the same ranges and names the cell on `Plan Inputs`.
+- Two older rows have the same kind of check since task cp5-c1 (`input_order.HSA_CHECKS`), in both
+  healthcare modes: the HSA's owner in a Joint plan (row 121) and the HSA's share of long-term care
+  (row 124). `Inputs!B125` leaves both to it. A blank owner reads as 1, and is accepted only while the
+  balance and the contribution of the HSA are 0.
 - A Single plan holds fixed values in the spouse rows and does not use what is typed there, so
   a value there moves neither a figure nor the digest. The live context still has those cells,
   so an edit shows the results as out of date. VBA still refuses a formula, an error or a
@@ -2352,16 +2366,17 @@ The Plan block has 153 rows, stated in `contracts/engine_facts.json`. Row 142 st
   The v1.7.0 layout keeps `risk-scenario-v6` and its digests. The live context gains 33
   segments, one for each entry cell, and stays in six chunks.
 
-`test_new_inputs_inactive` and `test_policy_h5a` hold that no value of the rows without a rule moves a figure.
+`test_new_inputs_inactive` holds that a birth month no rule needs moves no figure.
 
 ### Law figures of the source blocks
 
 Both engines read the 98 figures of the seven source blocks on `Tax_Tables`
-(`tools/law_sources.py`). Four blocks have a rule: the start ages of required withdrawals and the
-Uniform Lifetime divisor of age 72 (task cp5-h7-a), the 2027 column of the Medicare surcharge (task cp5-h5a), and the 2027
-deferral limit, catch-ups, total additions limit and Roth catch-up wage threshold with their steps from the contribution limits
-(tasks cp5-h4-1 to cp5-h4-4). The divisors of ages 73 to 120 stay in the older
-table of `Tax_Tables`, B99:B131 and H99:H113. No rule uses the other three blocks yet.
+(`tools/law_sources.py`). Six blocks have a rule: the start ages of required withdrawals and the
+Uniform Lifetime divisor of age 72 (task cp5-h7-a), the 2027 column of the Medicare surcharge (task cp5-h5a), the 2027
+deferral limit, catch-ups, total additions limit, Roth catch-up wage threshold and HSA limits with their steps from the
+contribution limits (tasks cp5-h4-1 to cp5-h4-5), the claim factors and full retirement ages (task cp5-h1-3), and the two
+monthly exempt amounts of the earnings test (task cp5-h1-4). The HSA catch-up has no step. The divisors of ages 73 to 120 stay in the older
+table of `Tax_Tables`, B99:B131 and H99:H113. No rule uses the senior deduction block yet.
 
 - A figure is an unlocked entry cell. It is a number or a blank. Anything else is refused by
   both engines, which name the cell.
@@ -2378,9 +2393,11 @@ table of `Tax_Tables`, B99:B131 and H99:H113. No rule uses the other three block
   - a status of the 1959 row other than 0 or 1;
   - a divisor that is not above 0;
   - a contribution limit in use, or its step, that is not above 0;
-  - a rounding of the surcharge floors that is not above 0;
+  - an exempt amount of the earnings test that is not above 0;
+  - a surcharge floor that is not above 0 and above the floor before it, a surcharge amount below 0,
+    and a minimum floor or a rounding of the floors that is not above 0;
   - any of these left blank. The 2026 column and the published Joint floors of the surcharge may be blank: no rule reads them.
-- The VBA sheet reader names the cell. The kernel holds the same rules in `EngineFacts` and stops
+- The VBA sheet reader names the cell. The kernel holds the same rules in `EngineFacts` and `EnginePolicy` and stops
   with one text for each, since it may turn no number into text.
 - A workbook with the blocks has the digest schema `risk-scenario-v8`, which adds the figures by
   address. Both Python readers do so, `plan_inputs` and `scenario._read`, and

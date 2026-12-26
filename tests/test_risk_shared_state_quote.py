@@ -104,7 +104,7 @@ class SharedStateQuoteTests(unittest.TestCase):
         twin = missouri_shared_quote.price(missouri_shared_quote.MissouriYearFacts(
             year=2028, joint=True, primary_age=64, spouse_age=66, tax_index=(1 + INFLATION) ** 2,
             inflation=INFLATION, federal_agi=result.agi, federal_capital_income=result.federal_capital_income,
-            taxable_social_security=result.taxable_ss, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0,
+            taxable_social_security=result.taxable_ss, primary_benefit_share=0.5, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0,
             account_owner=2, traditional_draw=30_000.0, conversion=10_000.0, other_income=6_000.0,
             interest=2_000.0, dividends=3_000.0,
             federal_income_tax=result.federal_ordinary + result.federal_gains + result.amt,

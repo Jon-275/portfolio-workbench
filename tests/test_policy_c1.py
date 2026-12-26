@@ -6,8 +6,9 @@ from the year the account's owner is 65. The account pays that sum, at most the 
 When a spouse who owned the account dies, it is the survivor's from the next year on, in both healthcare modes.
 
 ``Rule`` holds that in the Python engine against ``reference/hsa.py`` and the hand figures of ``reference/worked_cases.json``.
-``Entries`` holds the two inputs, ``Written`` the ledger fields the unit fills, ``InCalc`` the VBA engine and ``Movement``
-this unit's part of the policy movement chain (``policy_moves``).
+``Entries`` holds what the shares and the owner of the account accept, ``Notice`` what a plan is told when all three shares are
+0%, ``Written`` the ledger fields the unit fills, ``InCalc`` the VBA engine and the checks of the workbook, and ``Movement`` this
+unit's part of the policy movement chain (``policy_moves``).
 """
 from __future__ import annotations
 
@@ -25,18 +26,27 @@ from unittest.mock import patch
 
 import audit_cases
 import cp4_gate as gate
+import engine_fixture as fixture
+import engine_market_export as export
+import engine_parity as parity
+import engine_year_opening as opening
 import input_order
+import plan_notices
 import policy_moves as chain
 import precision_moves as moves
 import python_baseline as baseline
 import python_baseline_model
 import saved_ledger
 import test_written_rows as written_rows
+from openpyxl import Workbook, load_workbook
+from parity_fields import RECORD_FIELDS, TRIAL_FIELDS, fields_digest
 from policy_reference import LAW, hsa
 from risk_engine import facts, ledger
 from risk_engine.annual import AnnualModel
 from risk_engine.market import FIXED_STRESSES, PathSpec, path_model, plan_ages
-from risk_engine.plan_inputs import PlanInputs, ScenarioError
+from risk_engine.plan_inputs import PlanInputs, ScenarioError, load_plan_inputs
+from test_market_path_run import scenario_audit
+from workbook_recalc import recalculate
 
 HAND = json.loads((Path(__file__).parent / 'reference' / 'worked_cases.json').read_text(encoding='utf-8'))
 BEFORE, WITH_MEDICARE, CARE_SHARE, OWNER = 144, 145, 124, 121
@@ -46,6 +56,14 @@ SURCHARGE, STATUS = 'healthcare.medicare_income_surcharge', 'healthcare.healthca
 PAID, BALANCE = 'projection.hsa_reimbursement_for_eligible_healthcare', 'projection.hsa_balance'
 GAP, PROFILE = 'projection.essential_funding_shortfall', 'projection.household_profile'
 NOTICE = "HSA treated as the surviving spouse's"
+HSA_BALANCE, HSA_CONTRIBUTION, DETAILED, HOUSEHOLD = 31, 34, 101, 137
+# What the plan status and both engines say of a share or an owner that is not accepted.
+SHARE_ASKED = {row: f'Enter a percentage from 0% to 100% on Plan Inputs row {line}'
+               for row, line in ((BEFORE, 45), (WITH_MEDICARE, 46), (CARE_SHARE, 129))}
+OWNER_ASKED = 'Enter 1 or 2 on Plan Inputs row 36'
+# The notice of a plan with yearly budgets that holds HSA money the shares never let it use.
+UNUSED_HSA = ('Your HSA pays none of your healthcare budgets or long-term care, because its shares on Plan Inputs rows 45, 46 and 129 '
+              'are 0%.')
 JOINT: Mapping[str, Any] = {'r136': 'TX', 'r137': 'Joint'}
 
 
@@ -247,34 +265,133 @@ class Rule(unittest.TestCase):
         self.assertEqual(compared, 20 * 3 * 6)
 
 
+def entered(values: Mapping[int, Any]) -> PlanInputs:
+    """Read the first scenario of the build with some rows of Plan Inputs typed in."""
+    laid: dict[str, Any] = {'B4': 1}
+    for row, value in values.items():
+        cell = gate.entry_cell(row, 1)
+        assert cell is not None
+        laid[cell[1]] = value
+    return load_plan_inputs(gate.authored(), overrides={input_order.SHEET: laid})
+
+
+def said(values: Mapping[int, Any]) -> str:
+    """Return what the reader says of such a plan: the refusal, or nothing."""
+    try:
+        entered(values)
+    except ScenarioError as refused:
+        return str(refused)
+    return ''
+
+
+def place(row: int) -> str:
+    """Name the cell a person fills for a row, in the first scenario."""
+    return f'{input_order.SHEET}!D{input_order.ROWS[row]}'
+
+
 class Entries(unittest.TestCase):
-    """The two shares on Plan Inputs."""
+    """What the shares and the owner of the account accept on Plan Inputs."""
 
     def test_a_blank_share_is_refused(self) -> None:
-        """A blank, a text and a share outside 0 to 100% stop the plan and name the cell; 0 and 100% are accepted."""
-        for row in (BEFORE, WITH_MEDICARE):
-            cell = gate.entry_cell(row, 1)
-            assert cell is not None
-            for value in (None, '', -0.01, 1.01, 'half', True):
-                with self.subTest(row=row, value=value), self.assertRaisesRegex(ScenarioError, f'^{"!".join(cell)}: '):
-                    gate.read_example(gate.authored(), '1', {cell: value})
+        """In both healthcare modes a blank, a text and a share outside 0 to 100% stop the plan and name the cell; 0 and 100% are accepted."""
+        for (row, asked), mode in itertools.product(SHARE_ASKED.items(), (0, 1)):
+            for value in (None, '', -0.01, -1, 1.01, 1.5, 40, 'half', True):
+                with self.subTest(row=row, mode=mode, value=value):
+                    self.assertEqual(said({row: value, DETAILED: mode}), f'{place(row)}: {asked}.')
             for value in (0, 0.35, 1):
-                self.assertEqual(gate.read_example(gate.authored(), '1', {cell: value}).inputs.values[row], value)
-            # The engine itself never takes a blank for 0%.
-            held = household(1962, (0.5, 0.5), r42=1_000, r43=1_000)
-            with self.assertRaisesRegex(ValueError, f'Inputs row {row} '):
-                facts.plan_facts(replace(household(1963, r42=1_000, r43=1_000, r53=66), values=MappingProxyType({**held.values, 8: 63, row: None})))
+                self.assertEqual(entered({row: value, DETAILED: mode}).values[row], value)
+        # The engine itself never takes a blank for 0%.
+        held = household(1963, (0.5, 0.5), r42=1_000, r43=1_000, r53=66, r58=64, r59=5_000, r60=1)
+        for row in SHARE_ASKED:
+            with self.subTest(row=row), self.assertRaisesRegex(ValueError, f'Inputs row {row} '):
+                facts.plan_facts(replace(held, values=MappingProxyType({**held.values, row: None})))
+
+    def test_the_owner_of_a_couple(self) -> None:
+        """In both modes a couple's owner is 1 or 2. A blank is accepted only where the account never holds money, and reads as 1."""
+        for mode in (0, 1):
+            plain = {HOUSEHOLD: 'Joint', DETAILED: mode}
+            for money, value in itertools.product(({}, {HSA_BALANCE: 5_000}, {HSA_CONTRIBUTION: 100}), (3, 0, 1.5, 'you', True)):
+                with self.subTest(mode=mode, money=money, value=value):
+                    self.assertEqual(said({**plain, **money, OWNER: value}), f'{place(OWNER)}: {OWNER_ASKED}.')
+            for blank in (None, ''):
+                for money in ({HSA_BALANCE: 5_000}, {HSA_CONTRIBUTION: 100}):
+                    with self.subTest(mode=mode, money=money, blank=blank):
+                        self.assertEqual(said({**plain, **money, OWNER: blank}), f'{place(OWNER)}: {OWNER_ASKED}.')
+                self.assertEqual(entered({**plain, OWNER: blank}), entered({**plain, OWNER: 1}))
+            for value in (1, 2):
+                self.assertEqual(entered({**plain, HSA_BALANCE: 5_000, OWNER: value}).values[OWNER], value)
+
+    def test_a_single_plan_keeps_its_own_check_of_the_owner(self) -> None:
+        """A Single plan accepts 1 only, with the message it always had."""
+        self.assertEqual(said({OWNER: 2}), 'Inputs!B121: a Single plan requires the primary account owner.')
+        self.assertEqual(said({OWNER: None}), 'Inputs!B121: a Single plan requires the primary account owner.')
+
+    def test_the_build_holds_a_share_of_care(self) -> None:
+        """Every scenario of a new workbook holds a number in each share, and the v1.7.0 example held 0% for care."""
+        literals = chain.now('literals')[input_order.SHEET]
+        for row, column in itertools.product(SHARE_ASKED, 'DEF'):
+            self.assertEqual(literals[f'{column}{input_order.ROWS[row]}'][''], '0')
+        self.assertEqual(load_plan_inputs(baseline.WORKBOOK).values[CARE_SHARE], 0)
+
+    def test_an_older_workbook_is_held_to_the_same_checks(self) -> None:
+        """A workbook of the v1.7.0 layout with a wrong share of care is refused by the name of its own cell."""
+        cell = input_order.LAYOUTS['ordered-inputs-native-v1'][f'D{CARE_SHARE}']
+        for value in (None, -1, 40):
+            with self.subTest(value=value), self.assertRaisesRegex(
+                    ScenarioError, f'^Plan Inputs!{cell}: Enter a percentage from 0% to 100%[.]$'):
+                load_plan_inputs(baseline.WORKBOOK, overrides={input_order.SHEET: {cell: value}})
+
+    def test_every_page_names_the_row(self) -> None:
+        """The plan status takes in both checks before those of rows 143 to 153, and Planning Metrics shows it too."""
+        build = chain.now('formulas')
+        self.assertTrue(build['Inputs']['B154'][''].startswith('IF(I121<>"OK",I121,IF(I124<>"OK",I124,IF(I143<>"OK",I143,'))
+        self.assertIn(OWNER_ASKED, build['Inputs']['I121'][''])
+        self.assertIn(SHARE_ASKED[CARE_SHARE], build['Inputs']['I124'][''])
+        self.assertIn('IF(Inputs!$B$133<>"OK",Inputs!$B$133,Inputs!$B$154)', build['Planning Metrics']['B25'][''])
 
     def test_the_rows_say_what_they_do(self) -> None:
         """The two rows are in use and say what 0% means; the row no rule uses yet still says so."""
         literals = chain.now('literals')[input_order.SHEET]
-        for row, status in ((143, '"Not used yet"'), (BEFORE, None), (WITH_MEDICARE, None)):
+        for row, status in ((143, None), (BEFORE, None), (WITH_MEDICARE, None)):
             with self.subTest(row=row):
                 self.assertEqual(literals.get(f'H{input_order.ROWS[row]}', {}).get(''), status)
-        for row in (BEFORE, WITH_MEDICARE):
-            self.assertIn('0% means the HSA pays none of this budget.', literals[f'G{input_order.ROWS[row]}'][''])
+        for row, what in ((BEFORE, 'this budget'), (WITH_MEDICARE, 'this budget'), (CARE_SHARE, 'this care')):
+            self.assertIn(f'0% means the HSA pays none of {what}.', literals[f'G{input_order.ROWS[row]}'][''])
         self.assertIn('both', literals[f'G{input_order.ROWS[OWNER]}'][''])
         self.assertEqual([gate.example('1').inputs.values[row] for row in (BEFORE, WITH_MEDICARE)], [0, 0])
+
+
+# Plans, and whether each is told that its HSA pays nothing: the mode, the balance, the contribution and the shares of rows 144, 145
+# and 124.
+TOLD: tuple[tuple[int, float, float, tuple[float, float, float], bool], ...] = (
+    (0, 50_000, 0, (0, 0, 0), True), (0, 0, 3_000, (0, 0, 0), True), (0, 50_000, 3_000, (0, 0, 0), True),
+    (0, 0, 0, (0, 0, 0), False), (1, 50_000, 3_000, (0, 0, 0), False), (0, 50_000, 0, (0.01, 0, 0), False),
+    (0, 50_000, 0, (0, 0.5, 0), False), (0, 50_000, 0, (0, 0, 1), False),
+)
+
+
+class Notice(unittest.TestCase):
+    """What a plan with HSA money and three shares of 0% is told."""
+
+    def test_the_words(self) -> None:
+        """The notice shows with yearly budgets, HSA money and three shares of 0%, and in no other plan."""
+        for detailed, balance, contribution, shares, told in TOLD:
+            with self.subTest(detailed=detailed, balance=balance, contribution=contribution, shares=shares):
+                self.assertEqual(plan_notices.hsa_text(plan_notices.Hsa(detailed, balance, contribution, shares)), UNUSED_HSA if told else '')
+
+    def test_where_it_is_shown(self) -> None:
+        """It stands beside the first share and on the three report pages, and adds nothing to the count of estimates."""
+        build = chain.now('formulas')
+        self.assertEqual(build['Plan Inputs'][f'H{input_order.ROWS[BEFORE]}'][''], 'Inputs!B158')
+        # Row 160 of Inputs joins the notices for the pages. One notice alone has no space beside it.
+        self.assertEqual(build['Inputs']['F160'][''], 'TRIM(B155&" "&B156&" "&B157&" "&B158&" "&B159)')
+        every = 'Inputs!$B$160'
+        self.assertEqual(build['Summary']['B14'][''], every)
+        for sheet, cell in (('Annual Detail', 'B4'), ('Risk Results', 'B5')):
+            self.assertIn(f'IF({every}="",""," "&{every})', build[sheet][cell][''])
+        self.assertEqual(build['Inputs']['C160'][''], 'SUM(C155,C156,C157,C158,C159)')
+        self.assertIn('IF(Inputs!C160=0,"Ready to review"', build['Plan Inputs']['A3'][''])
+        self.assertNotIn('C158', {**build['Inputs'], **chain.now('literals')['Inputs']})
 
 
 class Written(unittest.TestCase):
@@ -323,6 +440,80 @@ class InCalc(written_rows.LedgerInCalc):
                     self.assertIn(code, {value for key, value in found.items() if key[3] == written_rows.NAMES.index(STATUS) + 1})
 
 
+    def test_market_paths_and_reserves_equal_python(self) -> None:
+        """With nonzero shares a drawn market path, its flexible leg and both stresses with a medical reserve are Python's by hex.
+
+        The VBA engine draws each path and prices it on its own. The record holds every trial column and 40 amounts of each year.
+        """
+        held = household(1963, (0.5, 0.25), r9=65, r42=4_000, r43=6_000, r52=60_000, r53=70, r58=64, r59=5_000, r60=2, r124=0.4,
+                         medical=0.02, r14=0.02, **JOINT)
+        held = export.run_inputs(held, pairs=1, seed=137, vary=True)
+        qualified = written_rows.AUDIT.index('HSA-eligible healthcare') + 1
+        parity.install_profile(self.profile, parity.loader_sources())
+        for start, codes in ((1, (1, 1001)), (34, (2206, 2207))):
+            with self.subTest(codes=codes):
+                lengths, audit, trial = scenario_audit(held, codes)
+                self.assertTrue(any(audit[1, 0, year, qualified] > 0 for year in range(1, lengths[0] + 1)))
+                opening.write_supplied(self.folder, replace(opening.run_household('c1-market', held), name='record'), (None,))
+                (self.folder / 'returns.txt').unlink()
+                fixture.write_manifest(self.folder, fixture.Manifest('record', fields_digest(RECORD_FIELDS), {'paths': 2, 'start': start}))
+                (self.folder / 'codes.txt').write_text(''.join(f'{code}\n' for code in codes), encoding='ascii')
+                result = parity.run_macro(self.profile, 'Standard.ParityMarket.ParityMarket_Run', {parity.FOLDER_VARIABLE: str(self.folder)},
+                                          done=self.folder / 'done.txt', started=self.folder / 'started.txt', limit=600)
+                self.assertEqual((result.status, result.detail), ('done', ''))
+                for file, names, wanted in (('trial.txt', TRIAL_FIELDS, trial), ('path_audit.txt', written_rows.AUDIT, audit)):
+                    actual, repeats = fixture.read_ledger(self.folder / file, names)
+                    self.assertFalse(repeats)
+                    report = parity.compare_values(wanted, actual, names)
+                    self.assertTrue(report.exact, report.summary() + str(report.first))
+                    self.assertEqual(report.compared, len(wanted))
+                    print(f'{file} of {codes}: {report.compared} values matched.', flush=True)
+
+    def test_the_workbook_checks_agree_with_the_reader(self) -> None:
+        """The status cells of the build refuse exactly the plans the Python reader refuses, in the same words. The notice agrees too."""
+        assert parity.SOFFICE is not None
+        blanks = (None, 1, 2, 3, 0, 1.5, 'you')
+        money: tuple[Mapping[int, Any], ...] = ({}, {HSA_BALANCE: 5_000}, {HSA_CONTRIBUTION: 100})
+        cases: list[dict[int, Any]] = [
+            *({HOUSEHOLD: who, DETAILED: mode, CARE_SHARE: share} for who, mode, share in
+              itertools.product(('Single', 'Joint'), (0, 1), (0, 0.35, 1, None, -1, 1.5, 40, 'half'))),
+            *({HOUSEHOLD: 'Joint', DETAILED: mode, OWNER: owner, **held} for mode, owner, held in itertools.product((0, 1), blanks, money))]
+        build = chain.now('formulas')['Inputs']
+        book, plain = Workbook(), entered({HOUSEHOLD: 'Joint'}).values
+        for number, case in enumerate(cases):
+            sheet = book.create_sheet(f'Case {number}')
+            sheet['B4'], sheet['B137'] = 1, case[HOUSEHOLD]
+            for row in (HSA_BALANCE, HSA_CONTRIBUTION):
+                sheet[f'B{row}'] = case.get(row, 0)
+            for row in (*range(DETAILED, CARE_SHARE + 1), input_order.SPOUSE_MARKETPLACE_START_ROW):
+                value = case.get(row, plain[row])
+                sheet[f'D{row}'], sheet[f'B{row}'] = '=""' if value is None else value, f'=INDEX($D{row}:$F{row},1,$B$4)'
+            for staged in input_order.STAGED:
+                sheet[f'I{staged.row}'] = 'OK'
+            for cell in ('I121', 'I124', 'B125', 'B154'):
+                sheet[cell] = f'={build[cell][""]}'
+        for number, (detailed, balance, contribution, shares, _) in enumerate(TOLD):
+            sheet = book.create_sheet(f'Told {number}')
+            for row, value in ((DETAILED, detailed), (HSA_BALANCE, balance), (HSA_CONTRIBUTION, contribution),
+                               *zip((BEFORE, WITH_MEDICARE, CARE_SHARE), shares, strict=True)):
+                sheet[f'B{row}'] = value
+            sheet['B158'] = f'={build["B158"][""]}'
+        source, target = self.folder.parent / 'checks.xlsx', self.folder.parent / 'calculated-checks'
+        book.save(source)
+        target.mkdir()
+        found = load_workbook(recalculate(source, target, self.folder.parent / 'checks-profile', parity.SOFFICE, 120), data_only=True)
+        refused = 0
+        for number, case in enumerate(cases):
+            with self.subTest(case=case):
+                sheet, reason = found[f'Case {number}'], said(case)
+                self.assertEqual((sheet['B125'].value, sheet['B154'].value), ('OK', reason.partition(': ')[2].rstrip('.') or 'OK'))
+                refused += bool(reason)
+        self.assertEqual(refused, 2 * 2 * 5 + 2 * (4 * 3 + 2))
+        for number, (*_, told) in enumerate(TOLD):
+            with self.subTest(told=TOLD[number]):
+                self.assertEqual(found[f'Told {number}']['B158'].value or '', UNUSED_HSA if told else '')
+
+
 # The recorded plans that hold money in the account while retired, with each figure the rule set in the first year it moved.
 # At 0% the account pays nothing, so the bill is met from other money, or is a cash gap where there is none.
 PAYS_LESS: Mapping[str, tuple[int, Mapping[str, float]]] = {
@@ -369,14 +560,17 @@ class Movement(chain.ChainTests):
     FACTS = frozenset({'qualified_medical', 'surcharge_qualifies'})
     FILLED = frozenset({BUDGET_PART, CARE_PART})
     EDITS = {
-        'formulas': {'Income_Targeting': ('B31',)},
-        'literals': {'Healthcare': ('AG3', 'AH3'), 'Inputs': ('G121', 'G144', 'G145'),
-                     'Plan Inputs': ('G36', 'G45', 'G46', 'H45', 'H46')},
-        'looks': {'Healthcare': ('conditionalFormatting', 'sheetData')},
+        'formulas': {'Annual Detail': ('B4',), 'Income_Targeting': ('B31',), 'Inputs': ('B125', 'B154', 'B158', 'I121', 'I124'),
+                     'Plan Inputs': ('A3', 'H45'), 'Planning Metrics': ('B25',), 'Risk Results': ('B5',), 'Summary': ('B14',)},
+        'literals': {'Healthcare': ('AG3', 'AH3'), 'Inputs': ('A154', 'A158', 'G121', 'G124', 'G144', 'G145'),
+                     'Plan Inputs': ('G129', 'G36', 'G45', 'G46', 'H45', 'H46')},
+        'looks': {'Annual Detail': ('sheetData',), 'Healthcare': ('conditionalFormatting', 'sheetData'),
+                  'Risk Results': ('sheetData',), 'Summary': ('sheetData',)},
         'modules': {
             'EngineFacts': ('(declarations)', 'Budget', 'EngineFacts_Saved', 'HealthCells', 'PersonBudget', 'PrepareFacts', 'YearFacts'),
             'EngineLedger': ('EngineLedger_PathInputs', 'HealthRow', 'PostedAmounts', 'QualifiedPremiums'),
             'EngineLedgerFields': ('EngineLedgerFields_BlankStaged',),
+            'EngineSheetRead': ('EngineSheetRead_PrepareBase', 'ReadPlanEntries'),
             'EngineWriter': ('ReportText',)},
     }
     UNUSED = ('hsa_coverage', 'spouse_benefit_amount', 'spouse_claim_age', 'primary_benefit_basis', 'spouse_benefit_basis',

@@ -112,12 +112,12 @@ Public Const PAYROLL_COLUMN_TOTAL As Long = 35
 
 ' Where each group starts in the facts field list
 Public Const FACTS_BASE_YEAR As Long = 0
-Public Const FACTS_BASE_POLICY As Long = 63
-Public Const FACTS_BASE_OPENING As Long = 117
-Public Const FACTS_BASE_ASSUMPTIONS As Long = 139
-Public Const FACTS_BASE_LAW As Long = 152
-Public Const FACTS_BASE_PAYROLL As Long = 196
-Public Const FACTS_FIELD_TOTAL As Long = 210
+Public Const FACTS_BASE_POLICY As Long = 66
+Public Const FACTS_BASE_OPENING As Long = 120
+Public Const FACTS_BASE_ASSUMPTIONS As Long = 142
+Public Const FACTS_BASE_LAW As Long = 155
+Public Const FACTS_BASE_PAYROLL As Long = 199
+Public Const FACTS_FIELD_TOTAL As Long = 213
 
 ' Year: risk_engine.facts.YearFacts
 Public Const FACT_YEAR As Long = 1
@@ -181,9 +181,12 @@ Public Const FACT_CONTRIBUTION_LIMITS_CATCH_UP As Long = 58
 Public Const FACT_CONTRIBUTION_LIMITS_CATCH_UP_60_63 As Long = 59
 Public Const FACT_CONTRIBUTION_LIMITS_ANNUAL_ADDITIONS As Long = 60
 Public Const FACT_CONTRIBUTION_LIMITS_ROTH_CATCH_UP_WAGE_THRESHOLD As Long = 61
-Public Const FACT_EARNINGS_TEST_EXEMPT_BEFORE As Long = 62
-Public Const FACT_EARNINGS_TEST_EXEMPT_DURING As Long = 63
-Public Const FACT_TOTAL As Long = 63
+Public Const FACT_CONTRIBUTION_LIMITS_HSA_SELF_ONLY As Long = 62
+Public Const FACT_CONTRIBUTION_LIMITS_HSA_FAMILY As Long = 63
+Public Const FACT_CONTRIBUTION_LIMITS_HSA_CATCH_UP As Long = 64
+Public Const FACT_EARNINGS_TEST_EXEMPT_BEFORE As Long = 65
+Public Const FACT_EARNINGS_TEST_EXEMPT_DURING As Long = 66
+Public Const FACT_TOTAL As Long = 66
 
 ' Policy: engine_fixture.federal_policy over risk_engine.tax.TaxTables.for_year
 Public Const POLICY_FEDERAL_DEDUCTION As Long = 1
