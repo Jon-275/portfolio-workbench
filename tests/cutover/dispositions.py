@@ -725,6 +725,8 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "structure_and_reports: python -m unittest discover -s tests -p 'test_engine_step_names.py'",
          # Task cp6-speed: the stored numbers the annual loop reads without a call.
          "structure_and_reports: python -m unittest discover -s tests -p 'test_engine_storage.py'",
+         # Task cp6-speed: the short calculations of the Missouri owner's percent.
+         "structure_and_reports: python -m unittest discover -s tests -p 'test_engine_owner_share.py'",
          # Milestone L07: what Summary says of its result, and what a stopped run says.
          "release_workbook: python -m unittest discover -s tests -p 'test_summary_assumptions.py'",
          # Milestone L07: the units, ages and limits of Plan Inputs.
