@@ -389,7 +389,7 @@ def guidance(start_sheet):
             'G42': 'Enter yearly premiums and care costs before Medicare.',
             'G43': 'Enter yearly Medicare, supplemental and out-of-pocket costs.',
             'G44': 'Enter both yearly benefits for the claim age in row 45.',
-            'G45': 'Enter the claim age used for the benefits in row 44.',
+            'G45': 'Enter the claim age used for the benefits in row 44, from 62 to 70.',
             'G46': 'Enter yearly tax-exempt interest. See cash share in row 89.',
             'G47': 'Enter the yearly amount to move from traditional savings to Roth.',
             'G48': 'Use 1 for taxable first or 2 for traditional up to row 49.',

@@ -314,7 +314,7 @@ def shown(plan: Priced, cell: str) -> Any:
 
 
 def refusals() -> dict[str, Cells]:
-    """Return what the reader says of each base plan it refuses for want of a past return."""
+    """Return what the reader says of each base plan it refuses, for want of a past return or for a claim age outside 62 to 70."""
     said = {name: saved_ledger.refusal(added_record(name) if population == 'added' else baseline.read(name))
             for population in ('households', 'added') for name in names(population)}
     return {name: {'says': {'': text}} for name, text in said.items() if text}

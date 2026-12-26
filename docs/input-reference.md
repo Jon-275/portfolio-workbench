@@ -13,7 +13,7 @@ Choose the scenario before entering figures. Check the active values as you work
 | Section | What to enter or review |
 | --- | --- |
 | Household and plan dates | Set the opening year, your birth year, retirement age and **Plan through age**. Enter a spouse's birth year for **Joint**. The plan uses the age each person reaches in the opening year, so the ages change when you change that year. The birth month rows are [not used yet](#rows-not-used-yet). In each scenario, use the **State tax jurisdiction** and **Household filing profile** dropdowns. [Available states](model-guide.md#state-choices). |
-| Pay and retirement income | Enter wages before taxes and deductions. Set the number of earners for a Joint plan. Enter estimated Social Security at the selected claim age. For a plan that starts in retirement, leave pay blank. Use one earner for a Single plan and enter spouse information for Joint. The spouse benefit and benefit basis rows are [not used yet](#rows-not-used-yet). |
+| Pay and retirement income | Enter wages before taxes and deductions. Set the number of earners for a Joint plan. Enter estimated Social Security at the selected claim age, a whole number from **62 to 70**. For a plan that starts in retirement, leave pay blank. Use one earner for a Single plan and enter spouse information for Joint. The spouse benefit and benefit basis rows are [not used yet](#rows-not-used-yet). |
 | Savings and contributions | Enter account balances at the start of the plan. Enter annual contributions and any employer match separately. Choose the health savings account (HSA) owner here. Enter last year's wages from your employer if you save in a 401(k) and are 50 or over. The HSA coverage row is [not used yet](#rows-not-used-yet). |
 | Spending and healthcare | Include healthcare in working-year spending. Enter retirement living costs and retirement healthcare budgets separately. Use **0** for a period you model with no spending. Enter past-return information here when someone has Medicare in the first two plan years. Then enter the share of each healthcare budget your HSA can cover, before Medicare and at age 65 or older. At **0%** the HSA pays none of that budget. [How the HSA pays](model-methods.md#what-an-hsa-pays). |
 | Review your plan | Resolve any input messages and open **Summary** for the base result. |
@@ -35,6 +35,19 @@ An entry in the selected scenario must still be a value the row accepts. If it i
 | Household and plan dates | Birth month for each person. |
 | Pay and retirement income | Spouse Social Security benefit and claim age. Social Security benefit basis for each person. |
 | Savings and contributions | Health plan coverage for HSA savings. |
+
+### Social Security claim age
+
+**Social Security claim age** must be a whole number from **62 to 70**. Nobody can claim before 62, and waiting past 70 adds nothing.
+
+| Your situation | What to enter |
+| --- | --- |
+| You have not claimed | The age at which you plan to claim. |
+| You already receive benefits | The age when you claimed. |
+| You are over 70 and have not claimed | **70**. |
+| You will have no benefit | **0** for the benefit, and any age from 62 to 70. The age then changes nothing. |
+
+With any other entry the plan has no result, and the message at the top of **Plan Inputs** names the row. The plan never picks an age for you. In a **Joint** plan the spouse's claim age has the same limits.
 
 ### Account access, withdrawals and taxes
 
@@ -98,7 +111,7 @@ Leave pay and current spending blank if the plan starts in retirement. Leave ret
 
 **Rows 44–53.**
 
-Enter Social Security for the people in the plan, claim age, outside tax-exempt interest, planned Roth conversions, withdrawal order and the taxable income ceiling. Enter the brokerage cost basis from your records and any other taxable income. Choose an end age up to **125**.
+Enter Social Security for the people in the plan, claim age (see [Social Security claim age](#social-security-claim-age)), outside tax-exempt interest, planned Roth conversions, withdrawal order and the taxable income ceiling. Enter the brokerage cost basis from your records and any other taxable income. Choose an end age up to **125**.
 
 Rows 86–89 set how much outside income is available as cash and when other taxable income starts and stops. Count tax-exempt interest once across investment returns and outside income.
 

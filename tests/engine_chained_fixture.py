@@ -125,17 +125,23 @@ def chained_vector(vector: Sequence[float], year: Any, tax: Any) -> list[float]:
     return [float(value) for value in tail]
 
 
+# Recorded years no engine can build again. v1.7.0 paid this plan's benefit from 45, in 2036. Since task cp5-h1-1 a claim age is 62
+# to 70, so its twin claims at 62, in 2053, from when the two have the same year facts. The quote leg still compares these 17
+# years, from the recorded facts themselves.
+NOT_BUILT = {'audit-claim-claim45': range(2036, 2053)}
+
+
 def quoted_households() -> dict[str, PlanInputs]:
     """The fixture's households as the recorded quotes hold them: with no limit on 401(k) saving, as in v1.7.0."""
     return {name: saved_ledger.no_limits(inputs) for name, inputs in engine_fixture.fixture_households().items()}
 
 
 def chained_cases(cases: Sequence[quote.Case], households: Mapping[str, Any]) -> dict[str, list[quote.Case]]:
-    """The recorded cases by household, in order, for every household of the policy fixture they come from."""
+    """The recorded cases by household, in order, for every household of the policy fixture they come from, but for ``NOT_BUILT``."""
     found: dict[str, list[quote.Case]] = {}
     for case in cases:
         plan = case.name.split(' ', 1)[0].split('/', 1)[1]
-        if plan in households:
+        if plan in households and year_of(case) not in NOT_BUILT.get(plan, ()):
             found.setdefault(plan, []).append(case)
     return found
 

@@ -551,7 +551,8 @@ class Movement(chain.ChainTests):
                          {(75, None): 48, (73, 73): 4})
         for name in entered:
             with self.subTest(typed=name):
-                found = chain.price(python_baseline_model.model(baseline.read(name), as_recorded=True))
+                with saved_ledger.any_claim_age():  # One plan was recorded with a claim age this release refuses.
+                    found = chain.price(python_baseline_model.model(baseline.read(name), as_recorded=True))
                 self.assertEqual(chain.plan_cells(found.figures), {field: steps for field, steps in chain.base()['households'][name].items()
                                                                   if not field.startswith('field.')})
 

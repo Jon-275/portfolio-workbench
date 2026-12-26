@@ -418,7 +418,7 @@ class Registry(TestCase):
         self.assertEqual({suite.id: sorted(suite.measures) for suite in nightly.REGISTRY if suite.built},
                          {**dict.fromkeys(BUILT, []), 'quote': ['refusals'], 'product-states': ['refusals'],
                           'seeded-python': ['years between two dollars']})
-        self.assertEqual(suites['quote'].pins['compared'], 4139908)
+        self.assertEqual(suites['quote'].pins['compared'], 4121040)
         self.assertEqual(suites['seeded-python'].pins['seeds'], 10000)
         self.assertFalse(suites['seeded-python'].needs_calc)
         self.assertEqual(suites['base-plan'].pins['compared'], 798694)

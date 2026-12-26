@@ -100,7 +100,8 @@ SELECTED = 'IFERROR(IF(ISBLANK(INDEX($D$136:$F$136,1,$B$4)),"",INDEX($D$136:$F$1
 KEPT = {
     # One more guard since cp5-h7-a, the check of the entered start age (row 67), and 12 since cp5-h5b: in B142 a wrong or
     # missing entry of a past return names its row, also when the cell holds an error. Its two copies on Engine_State do too.
-    'Inputs': {'guard': 38, 'text': 8},
+    # One more since cp5-h1-1, the check of the Social Security claim age (row 45).
+    'Inputs': {'guard': 39, 'text': 8},
     'Risk_Data': {'guard': 32, 'text': 2},
     'Engine_State': {'guard': 26, 'text': 6, 'sentinel': 1},
     'Plan Inputs': {'text': 1, 'blank': 7},
@@ -115,7 +116,7 @@ OUTSIDE = {'Conversion Detail!@format': 'TRUE', 'Path_Ledger!@validation': 'FALS
 # or the condition of an IF; ``whole`` is the whole value of its cell, format or validation. A guard whose
 # fallback changes side, or that moves out of a check, changes a number here.
 GUARDS = {
-    'Inputs': {('FALSE', 'check'): 23, ('TRUE', 'check'): 15},
+    'Inputs': {('FALSE', 'check'): 24, ('TRUE', 'check'): 15},
     'Risk_Data': {('FALSE', 'whole'): 32},
     'Engine_State': {('FALSE', 'check'): 2, ('TRUE', 'check'): 24},
     'Path_Ledger': {('FALSE', 'whole'): 4},
@@ -569,7 +570,7 @@ class Built(unittest.TestCase):
         return float(value)
 
     def test_every_call_is_classified(self) -> None:
-        """No call is refused, and the calls by sheet and class are the 132 that stay, with two outside cells."""
+        """No call is refused, and the calls by sheet and class are the 133 that stay, with two outside cells."""
         self.assertEqual([(call.where, call.fallback, call.reason) for call in self.found.refused], [])
         counts = self.found.counts()
         table = {sheet: {kind: counts[sheet, kind] for kind in audit.KEPT if counts[sheet, kind]}
@@ -592,9 +593,9 @@ class Built(unittest.TestCase):
             for sheet, kind in moved)
         self.assertEqual(moved, [], 'the calls of each sheet and class whose count moved:\n' + differing)
         self.assertEqual(table, KEPT)
-        self.assertEqual(dict(totals), {'guard': 99, 'text': 23, 'blank': 7, 'sentinel': 3})
+        self.assertEqual(dict(totals), {'guard': 100, 'text': 23, 'blank': 7, 'sentinel': 3})
         self.assertEqual(outside, {place: (fallback, 'guard') for place, fallback in OUTSIDE.items()})
-        self.assertEqual((sum(totals.values()), len(rewritten), len(outside), len(self.found.calls)), (132, 10, 2, 134))
+        self.assertEqual((sum(totals.values()), len(rewritten), len(outside), len(self.found.calls)), (133, 10, 2, 135))
         self.assertEqual(self.found.print_names, 3)
 
     def test_guards_keep_their_side_and_their_place(self) -> None:

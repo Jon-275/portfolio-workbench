@@ -33,13 +33,14 @@ from types import MappingProxyType
 from typing import NamedTuple
 
 from filing_profile import PROFILE_ROW
+from input_order import CLAIM_AGE_ROW, OLDEST_CLAIM, SPOUSE_CLAIM_AGE_ROW, YOUNGEST_CLAIM
 from irmaa_history import HISTORY, MEDICARE_AGE, older_return_status, projected_return_status, record_error
 from roth_contributions import annual_limits
 
 from .paths import AccountReturns
 from .plan_inputs import Conventions, PlanInputs, RiskSettings
 from .scenario import (CACHED_INPUT_ROWS, HSA_RETURN_ROWS, OLDEST_START, START_AGE_ROW, YOUNGEST_START, Cell, Scenario,
-                       ScenarioError)
+                       ScenarioError, claim_age_allowed)
 
 Cells = dict[tuple[str, str], Cell]
 
@@ -572,6 +573,14 @@ def projection_age(value: float) -> int:
     return int(value)
 
 
+def _claim_age(inputs: PlanInputs, row: int) -> int:
+    """Return an entered Social Security claim age, refusing anything but a whole number from 62 to 70."""
+    age = _number(inputs, row)
+    if not claim_age_allowed(age):
+        raise ValueError(f'Inputs row {row} needs a whole Social Security claim age from {YOUNGEST_CLAIM} to {OLDEST_CLAIM}.')
+    return int(age)
+
+
 def _index(value: float, field: str, year: int) -> float:
     """Require a positive normal binary64 price before it is used or written."""
     if not float_info.min <= value <= float_info.max:
@@ -586,7 +595,8 @@ def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: in
     compounded (``compound``); otherwise it compounds year by year, which is the same rule. Healthcare prices move with the path as they
     do with the entered rate. Pay follows the entered rate on every path. The entered rate
     and every rate of the path must be finite and greater than -100%. Even a positive
-    annual factor can compound outside the range of a normal binary64 index.
+    annual factor can compound outside the range of a normal binary64 index. A claim age that is not a whole number
+    from 62 to 70 stops the plan here, before any year is built. A spouse's is looked at in a Joint plan only.
     """
     opening_age = projection_age(_number(inputs, 8))
     years = projection_age(_number(inputs, 53) if end_age is None else end_age) - opening_age
@@ -596,6 +606,9 @@ def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: in
         raise ValueError('The entered inflation rate must be finite and greater than -100%.')
     medical = _number(inputs, 132) if 132 in inputs.values else base
     single = inputs.values.get(PROFILE_ROW) == 'Single'
+    first_claim = max(0, _claim_age(inputs, CLAIM_AGE_ROW) - opening_age)
+    if not single:
+        _claim_age(inputs, SPOUSE_CLAIM_AGE_ROW)
     rates = tuple(inflation) if inflation is not None else (base,) * max(0, years)
     if len(rates) != years:
         raise ValueError('The inflation path must give one rate for each plan year.')
@@ -603,7 +616,6 @@ def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: in
         raise ValueError('Each inflation rate must be finite and greater than -100%.')
     constant = len(set(rates)) <= 1
     opening_index = _index(compound(1 + base, opening_year - BASE_YEAR), 'opening tax index', opening_year)
-    first_claim = max(0, int(_number(inputs, 45)) - opening_age)
     rows = [_Row(0, opening_year, opening_age, 0 if single else int(_number(inputs, 9)),
                  'Single' if single else 'Joint', 'Start', 1.0, opening_index, opening_index, 1.0, 1.0, 1.0, base)]
     dating_rate = rates[0] if rates and opening_year == BASE_YEAR else base

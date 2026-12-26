@@ -54,10 +54,11 @@ def inputs_of(name: str) -> PlanInputs:
 def saved_model_of(name: str) -> NativeAnnualModel:
     """Build one household's model with the v1.7.0 arithmetic put back: its facts are the saved cells."""
     inputs = inputs_of(name)
-    with v170_precision.reapplied():
+    with v170_precision.reapplied(), saved_ledger.any_claim_age():
         return NativeAnnualModel.from_facts(inputs, facts.plan_facts(inputs))
 
 
+@saved_ledger.any_claim_age()
 @v170_precision.reapplied()
 def reconcile(name: str) -> tuple[Counter[str], list[str]]:
     """Compare every saved cell of one household with its computed value, rounded as saved; count by field, name each mismatch."""

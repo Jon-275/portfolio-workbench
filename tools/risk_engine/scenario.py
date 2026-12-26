@@ -849,6 +849,24 @@ def check_start_age(sheet: Any, column: str) -> None:
         _invalid(place, f'enter a whole age from {YOUNGEST_START} to {OLDEST_START}, or leave it blank for the age the law sets')
 
 
+def check_claim_age(sheet: Any, column: str) -> None:
+    """Refuse an entered Social Security claim age by the name of its visible cell: a whole number from 62 to 70, never a blank.
+
+    A spouse's claim age has the same limits and is read with the other rows of ``staged_entries``, in a Joint plan only.
+    """
+    address = f'{column}{input_order.CLAIM_AGE_ROW}'
+    place = f'{input_order.SHEET}!{sheet.places[address]}' if isinstance(sheet, OrderedInputs) else f'Inputs!{address}'
+    cell = sheet[address]
+    if cell.data_type in ('e', 'f') or not claim_age_allowed(cell.value):
+        _invalid(place, f'{input_order.CLAIM_AGE_ASK[0].lower()}{input_order.CLAIM_AGE_ASK[1:]}. {input_order.CLAIM_AGE_HELP.removesuffix(".")}')
+
+
+def claim_age_allowed(value: object) -> bool:
+    """Whether a value is an age at which a person can claim Social Security."""
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and input_order.YOUNGEST_CLAIM <= value <= input_order.OLDEST_CLAIM and value % 1 == 0)
+
+
 def _has_staged(sheet: Any) -> bool:
     """Whether a workbook's layout has the input rows that no rule uses yet."""
     return isinstance(sheet, OrderedInputs) and f'D{input_order.STAGED[0].row}' in sheet.entries
@@ -928,6 +946,7 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
         _invalid('Inputs!B133', 'dated Medicare returns require an opening year')
     check_birth_years(raw['Inputs'], selected_col, profile)
     check_start_age(raw['Inputs'], selected_col)
+    check_claim_age(raw['Inputs'], selected_col)
     ages = []
     for row in (8, 10, 53):
         location = f'Inputs!{selected_col}{row}'
@@ -1036,8 +1055,10 @@ def _validate_assumptions(inputs: Mapping[int, Cell]) -> None:
     start = integer(8, 0, 125)
     end = integer(53, start, 125)
     _matches(inputs[70], end - start + 1, 'Inputs!B70')
-    for row in (9, 10, 45, 50, 87, 88):
+    for row in (9, 10, 50, 87, 88):
         integer(row, 0, 125)
+    if not claim_age_allowed(inputs[input_order.CLAIM_AGE_ROW]):
+        _invalid(f'Inputs!B{input_order.CLAIM_AGE_ROW}', input_order.CLAIM_AGE_ASK)
     if inputs[START_AGE_ROW] is not None:
         integer(START_AGE_ROW, YOUNGEST_START, OLDEST_START)
     # Like the workbook's healthcare check, judge the spouse credit start age only for a

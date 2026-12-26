@@ -523,18 +523,18 @@ class Results(unittest.TestCase):
         import test_product_reader_groups as reader
 
         groups = []
-        for i, size in enumerate((15, 15, 15, 14)):
+        for i, size in enumerate((15, 15, 15, 15)):
             group = [probe.name for probe in reader.probes(str(i))]
             self.assertEqual(len(group), size)
             groups.append(group)
             self.assertEqual(grid.matrix.owners(*grid.worker(str(i))), list(range(i + 1, 14, 4)))
             self.assertEqual(self.engine(f'reader-{i}', arm(f'reader-{i}'))['witnesses'],
                              [f'Reader group {i}: {size} edits and restores verified.'])
-        self.assertEqual(len({name for group in groups for name in group}), 59)
-        self.assertEqual([group[-1] for group in groups], ['birth-years-overlap', 'birth-years-order', 'birth-year-part',
-                                                      'source'])
+        self.assertEqual(len({name for group in groups for name in group}), 60)
+        self.assertEqual([group[-1] for group in groups], ['source', 'birth-years-overlap', 'birth-years-order',
+                                                      'birth-year-part'])
         digest = hashlib.sha256(json.dumps(groups, separators=(',', ':')).encode()).hexdigest()
-        self.assertEqual(digest, 'f12d9d5436febf69f6a4838ee94d399c8ab8a4ad87e4d6cd86583a423024f730')
+        self.assertEqual(digest, 'a9fbe337ccb268938e6bbee434f2fcafbb4dafadabf228c3677915c8bcf8b9cd')
 
     def test_removed_or_replaced_new_checks_cannot_reuse_a_green_receipt(self) -> None:
         """Exercise every new invocation, including two equal counts in the recovery arm."""

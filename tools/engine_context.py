@@ -645,6 +645,17 @@ def return_refusals() -> list[str]:
     return [*lines, '    End Select', f'    ReturnRefusal = "{input_order.SHEET}!" & Mid$("DEF", CLng(scenario), 1) & reason', 'End Function']
 
 
+def age_place(name: str, row: int, what: str) -> list[str]:
+    """Generate the function that names the cell where a person enters an age for the selected scenario."""
+    columns, places = zip(*((column, input_order.ENTRIES[f'{column}{row}'][1:]) for column in 'DEF'), strict=True)
+    if len(set(places)) != 1:
+        raise ValueError(f'The ages of Inputs row {row} do not share one row of {input_order.SHEET}.')
+    return [f"' The cell where a person enters {what} for the selected scenario.",
+            f'Private Function {name}(ByVal scenario As Double) As String',
+            f'    {name} = "{input_order.SHEET}!" & Mid$("{"".join(columns)}", CLng(scenario), 1) & "{places[0]}"',
+            'End Function', '']
+
+
 def reader_mapping() -> str:
     """Generate the product reader's Plan row membership and named block order."""
     rows = plan_rows()
@@ -676,16 +687,10 @@ def reader_mapping() -> str:
         for c, col in enumerate('BC', 1):
             expression = input_order.relay(f'{col}{74 + r}').replace('"', '""')
             lines.extend((f'        Case {2 * r + c}', f'            ExpenseLink = "{expression}"'))
-    row = input_order.START_AGE_ROW
-    columns, places = zip(*((column, input_order.ENTRIES[f'{column}{row}'][1:]) for column in 'DEF'), strict=True)
-    if len(set(places)) != 1:
-        raise ValueError(f'The start ages of Inputs row {row} do not share one row of {input_order.SHEET}.')
     lines.extend(('    End Select', 'End Function', '',
-                  "' The cell where a person enters the start age of required withdrawals for the selected scenario.",
-                  'Private Function StartAgePlace(ByVal scenario As Double) As String',
-                  f'    StartAgePlace = "{input_order.SHEET}!" & Mid$("{"".join(columns)}", CLng(scenario), 1) & "{places[0]}"',
-                  'End Function', ''))
-    lines.extend((*return_refusals(), '',
+                  *age_place('StartAgePlace', input_order.START_AGE_ROW, 'the start age of required withdrawals'),
+                  *age_place('ClaimAgePlace', input_order.CLAIM_AGE_ROW, 'the Social Security claim age'),
+                  *return_refusals(), '',
                   "' Locate the editable source independently of the resolved input block.",
                   'Private Function ExpenseSource() As Range',
                   f'    Set ExpenseSource = ThisWorkbook.Worksheets("{input_order.SHEET}").Range('

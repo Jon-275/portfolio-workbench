@@ -75,8 +75,8 @@ class ProductShards(unittest.TestCase):
     def test_exact_partition_excludes_excel_only_cases(self) -> None:
         states.inventory()
         self.assertEqual(states.SHARDS, 6)
-        self.assertEqual(states.PINS, {'cases': 98, 'checkpoints': 94, 'reader_probes': 59, 'sessions': 12,
-                                       'read': 54520, 'changed_on_read': 1, 'compared': 244})
+        self.assertEqual(states.PINS, {'cases': 98, 'checkpoints': 94, 'reader_probes': 60, 'sessions': 12,
+                                       'read': 54520, 'changed_on_read': 1, 'compared': 246})
         with patch.dict(states.TAGS, {'market': states.TAGS['market'].replace('retry', 'missing')}):
             with self.assertRaises(ValueError):
                 states.inventory()

@@ -97,9 +97,9 @@ LIMIT = engine_context.MAX_FORMULA
 # opening year and the two birth years where it named the two ages, and since cp5-h7-a the ages a person may enter as
 # the start of required withdrawals. Inputs!B155, the notice of that start age, is an eighteenth, added by cp5-h7-a.
 # Since cp5-h5b the three past-return checks (Inputs!B142, Engine_State!AL5 and AL6) also ask with yearly budgets, and name
-# the row a person sees.
+# the row a person sees. Since cp5-h1-1 Inputs!B71 asks for a Social Security claim age from 62 to 70 by its row.
 FROZEN = {
-    ('Inputs', 'B71'): (5865, '76ed0aba3b19e641e7a47e75d96cea7afc93a827f6deddbb4b6758a7d18feb2f'),
+    ('Inputs', 'B71'): (6067, '30181f2c45fb75d39e5ab6f50e80faf6db532d8b70240c54caeac306601eb194'),
     ('Inputs', 'B84'): (1744, '94aff8c35553aea0f78b70c150b25b8e8d3a689d82fbe844f0e3ba41e53d3f7a'),
     ('Inputs', 'B99'): (1105, '80f26831fd56b15d41ff55f8b7419fba471ac08d839d929d1fbad4a3ee00ff26'),
     ('Inputs', 'B125'): (1087, '70257388f253f58a34cf9486a498f45b6bd5c5da430a280a8ec2989f148880b5'),

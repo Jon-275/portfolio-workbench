@@ -63,6 +63,11 @@ Private Const NEVER_ENROLLED As Long = 126
 Private Const MEDICARE_AGE As Long = 65
 ' The start age of required withdrawals: its Inputs row and range, and its rows on Tax_Tables (facts.START_AGE_COHORTS).
 Private Const START_AGE_ROW As Long = 67
+' The Social Security claim ages: their Inputs rows and range (input_order).
+Private Const CLAIM_AGE_ROW As Long = 45
+Private Const SPOUSE_CLAIM_AGE_ROW As Long = 147
+Private Const YOUNGEST_CLAIM As Double = 62
+Private Const OLDEST_CLAIM As Double = 70
 Private Const YOUNGEST_START As Long = 72
 Private Const OLDEST_START As Long = 120
 Private Const FIRST_COHORT_ROW As Long = 521
@@ -301,6 +306,15 @@ Public Function EngineFacts_IndexFailureYear() As Long
     EngineFacts_IndexFailureYear = mIndexFailureYear
 End Function
 
+' Rule: a Social Security claim age is a whole number from 62 to 70.
+' Source: record:the-year-opening-in-vba
+' Python: risk_engine.facts:_claim_age
+Private Function ClaimAge(ByVal value As Double, ByVal reason As String) As Double
+    If Not (value >= YOUNGEST_CLAIM And value <= OLDEST_CLAIM) Then Refuse reason
+    If EnginePlan_Whole(value) <> value Then Refuse reason
+    ClaimAge = value
+End Function
+
 ' Port of facts._calendar: every plan row's calendar and price indexes, the opening row first.
 ' On the entered rate every plan year has that rate; on the Samples path each has its own.
 Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, ByVal lastAge As Double, _
@@ -320,6 +334,7 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
     Dim indexYear As Double
     Dim issue As String
     Dim firstClaim As Double
+    Dim spouseClaim As Double
     Dim datingRate As Double
     Dim cpi As Double
     Dim medicalIndex As Double
@@ -356,6 +371,11 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
         medical = baseRate
     End If
     singleProfile = EnginePlan_IsText(PROFILE_ROW, "Single")
+    firstClaim = ClaimAge(Entered(CLAIM_AGE_ROW), "Inputs row 45 needs a whole Social Security claim age from 62 to 70.")
+    firstClaim = MaxOf(0, firstClaim - openingAge)
+    If Not singleProfile Then
+        spouseClaim = ClaimAge(Entered(SPOUSE_CLAIM_AGE_ROW), "Inputs row 147 needs a whole Social Security claim age from 62 to 70.")
+    End If
     If customPath Then
         If years < 1 Then Refuse "The last age must be later than the opening age."
         If LBound(prices) <> 1 Then Refuse "Market prices must start at the first plan year."
@@ -389,7 +409,6 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
     openingIndex = EngineFacts_Compound(1 + baseRate, openingYear - BASE_YEAR)
     If Not UsableIndex(openingIndex) Then GoTo InvalidIndex
     On Error GoTo 0
-    firstClaim = MaxOf(0, EnginePlan_Whole(Entered(45)) - openingAge)
     mYearTotal = rateTotal
     ReDim mYearOf(0 To rateTotal)
     ReDim mAge(0 To rateTotal)

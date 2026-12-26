@@ -3,7 +3,8 @@
 from lxml import etree as ET
 
 from filing_profile import PROFILE_ROW as WORKBOOK_HOUSEHOLD_PROFILE_ROW
-from input_order import SPOUSE_MARKETPLACE_START_ROW, ROWS, SHEET, STAGED, START_AGE_ROW, StagedInput
+from input_order import (CLAIM_AGE_ASK, CLAIM_AGE_HELP, CLAIM_AGE_ROW, OLDEST_CLAIM, SPOUSE_MARKETPLACE_START_ROW, ROWS, SHEET, STAGED,
+                         START_AGE_ROW, YOUNGEST_CLAIM, StagedInput)
 from irmaa_history import HISTORY
 import state_catalog
 import state_tax_table
@@ -43,7 +44,8 @@ YOUNGEST_START_AGE, OLDEST_START_AGE = 72, 120
 
 _INPUT_RULES = (
     _between('B4', 1, 3, 'Choose scenario 1, 2 or 3.', whole=True),
-    _ages('D8:F10 ' + _rows(45, 50, 53, 87, 88)),
+    _ages('D8:F10 ' + _rows(50, 53, 87, 88)),
+    _between(_rows(CLAIM_AGE_ROW), YOUNGEST_CLAIM, OLDEST_CLAIM, f'{CLAIM_AGE_ASK}. {CLAIM_AGE_HELP}', whole=True),
     _between(_rows(START_AGE_ROW), YOUNGEST_START_AGE, OLDEST_START_AGE,
              f'Enter a whole age from {YOUNGEST_START_AGE} to {OLDEST_START_AGE}, or leave blank for the age the law sets.',
              whole=True, optional=True),
@@ -115,7 +117,7 @@ RULES = {
 
 def staged_rule(staged: StagedInput, cells: str) -> tuple[str, str, str, int, int, str, bool]:
     """The entry rule of an input row that no rule of the plan uses yet, for the cells a person fills."""
-    message = f'{staged.ask}, or leave it blank.' if staged.optional else f'{staged.ask}.'
+    message = f'{staged.ask}, or leave it blank.' if staged.optional else f'{staged.ask}{staged.more}.'
     return _between(cells, staged.low, staged.high, message, whole=staged.whole, optional=staged.optional)
 
 
@@ -258,6 +260,8 @@ def core_input_checks(*, single_profile: str | None = None):
             if rows == [START_AGE_ROW]:
                 issue = (f'Enter a whole age from {YOUNGEST_START_AGE} to {OLDEST_START_AGE} on Inputs row {START_AGE_ROW}, '
                          'or leave it blank.')
+            elif rows == [CLAIM_AGE_ROW]:
+                issue = f'{CLAIM_AGE_ASK} on Inputs row {CLAIM_AGE_ROW}. {CLAIM_AGE_HELP}'
             elif len(rows) == 1:
                 issue = f'Check Inputs row {first_row}'
             else:
@@ -267,7 +271,7 @@ def core_input_checks(*, single_profile: str | None = None):
 
 
 _GROUP_MESSAGES = {
-    8: 'Check both birth years, Social Security, the conversion end age and the plan horizon',
+    8: 'Check both birth years, the conversion end age and the plan horizon',
     11: 'Check the number of earners, Roth account type and withdrawal order on Inputs',
     12: 'Check for text or a negative amount in pay, savings, spending and income on Inputs',
     29: 'Check the first Roth tax year on Inputs',

@@ -2097,9 +2097,12 @@
       "overrides": {
         "Inputs": {
           "D101": 1,
+          "D8": 61,
+          "D10": 62,
+          "D53": 62,
           "D52": 30000,
           "D44": 6000,
-          "D45": 55,
+          "D45": 62,
           "D46": 5000,
           "D102": 1,
           "D106": 10000,
@@ -3428,25 +3431,27 @@
       "name": "social_security_does_not_fall_after_claim_during_deflation",
       "overrides": {
         "Inputs": {
+          "D8": 61,
+          "D10": 62,
           "D14": -0.05,
           "D44": 1000,
-          "D45": 55,
-          "D53": 57
+          "D45": 62,
+          "D53": 64
         }
       },
       "expects": [
         {
-          "age": 55,
+          "age": 62,
           "column": "N",
           "equals": 950
         },
         {
-          "age": 56,
+          "age": 63,
           "column": "N",
           "equals": 950
         },
         {
-          "age": 57,
+          "age": 64,
           "column": "N",
           "equals": 950
         },
@@ -3464,25 +3469,27 @@
       "name": "existing_social_security_benefit_keeps_its_opening_level",
       "overrides": {
         "Inputs": {
+          "D8": 62,
+          "D10": 63,
           "D14": -0.05,
           "D44": 1000,
-          "D45": 54,
-          "D53": 57
+          "D45": 62,
+          "D53": 65
         }
       },
       "expects": [
         {
-          "age": 55,
+          "age": 63,
           "column": "N",
           "equals": 1000
         },
         {
-          "age": 56,
+          "age": 64,
           "column": "N",
           "equals": 1000
         },
         {
-          "age": 57,
+          "age": 65,
           "column": "N",
           "equals": 1000
         },
@@ -3830,15 +3837,18 @@
       "name": "survivor_benefit_tracks_combined_social_security",
       "overrides": {
         "Inputs": {
+          "D8": 61,
+          "D10": 62,
+          "D53": 62,
           "D44": 40000,
-          "D45": 55,
-          "D54": 54,
+          "D45": 62,
+          "D54": 61,
           "D55": 0.6
         }
       },
       "expects": [
         {
-          "age": 55,
+          "age": 62,
           "column": "N",
           "equals": 24000
         },

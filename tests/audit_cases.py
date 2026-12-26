@@ -26,10 +26,12 @@ The record (``tests/audit/v170_cases.json``)
 - ``decided`` and ``computed_by`` are absent, not null, on every basis that does not use them.
 - A correct value differs from ``v170`` by more than a cent. A fixed check has a correct value.
 - A run validates the record before it reads or copies any workbook.
-- ``refused``, on a case only when this release refuses its plan as recorded for want of a past return: ``unit``, the task
-  that began to refuse it, ``says``, the reader's words, and ``confirmed``, the returns entered with an income of 0. The
-  case then runs as its twin, with ``confirmed`` beside ``inputs``, so each of its checks is still replayed. v1.7.0 has
-  the same cells and asks for none of them with yearly budgets, so the twin shows what the case showed there.
+- ``refused``, on a case only when this release refuses its plan as recorded: ``unit``, the task that began to refuse it,
+  and ``says``, the reader's words. A plan refused for want of a past return also has ``confirmed``, the returns entered
+  with an income of 0. The case then runs as its twin, with ``confirmed`` beside ``inputs``, so each of its checks is
+  still replayed. v1.7.0 has the same cells and asks for none of them with yearly budgets, so the twin shows what the case
+  showed there. A plan refused for its claim age has no such twin: no age from 62 to 70 gives its figures. Its own entries
+  are replayed on the v1.7.0 workbook, and this release's engine takes the age for that run only (``any_claim_age``).
 
 The workbook a run reads
 
@@ -121,7 +123,8 @@ NUMBERED = ('recorded', 'derived', 'decided')  # bases that carry a correct valu
 DECIDED = ('decided', 'decided_rule')          # bases settled by a dated owner decision
 BASES = (*NUMBERED, 'decided_rule', 'needs_decision', 'none')
 PLAN_UNITS = ('H1-1', 'H1-4', 'H3-2', 'M1')    # the plan units computed_by may name; the record names each one
-REFUSED_IN = ('cp5-h5b',)                      # the tasks whose rule refuses a recorded plan
+RETURNS_ASKED, CLAIM_AGES = 'cp5-h5b', 'cp5-h1-1'
+REFUSED_IN = (RETURNS_ASKED, CLAIM_AGES)        # the tasks whose rule refuses a recorded plan
 SUMMARY = 'Summary!B8'
 OPEN_TOLERANCE = 1e-6    # an open check still shows the v1.7.0 value
 FIXED_TOLERANCE = 0.005  # a fixed check shows the corrected value to the cent
@@ -219,6 +222,9 @@ def _refusal_problems(name: str, case: Case) -> list[str]:
     if 'refused' not in case:
         return []
     refused = case['refused']
+    if isinstance(refused, Mapping) and refused.get('unit') == CLAIM_AGES:
+        return ([] if set(refused) == {'unit', 'says'} and isinstance(refused['says'], str) and refused['says'] else
+                [f'{name}: a refused claim age needs unit and what the reader says, and nothing else'])
     if not isinstance(refused, Mapping) or set(refused) != {'unit', 'says', 'confirmed'}:
         return [f'{name}: refused needs unit, says and confirmed, and nothing else']
     found: list[str] = []
@@ -523,11 +529,14 @@ def engine_receipt(file: Path, cells: Iterable[str] = ()) -> dict[str, Any]:
     ``walk_first_failure_age`` is the shown run's. The reconcile figures are of the run under the
     workbook's cent requests (``cent_run``), which the formula workbook's rows are held to.
     A workbook that predates unit OR-1 (the tracked v1.7.0 workbook, until the release
-    rebuild) is replayed on its own Oregon amounts (``workbook_oregon_amounts``). All runs
+    rebuild) is replayed on its own Oregon amounts (``workbook_oregon_amounts``), and on any claim
+    age it took (``saved_ledger.any_claim_age``). All runs
     hold ``ENGINE_LOCK``: the H2-undone and cent runs patch shared engine functions, so no
     other case may run the engine while they do.
     """
-    with ENGINE_LOCK, workbook_oregon_amounts(file):
+    import saved_ledger  # here, not at the top: it imports python_baseline, which imports this module
+
+    with ENGINE_LOCK, saved_ledger.any_claim_age(), workbook_oregon_amounts(file):
         return _engine_receipt(file, cells)
 
 

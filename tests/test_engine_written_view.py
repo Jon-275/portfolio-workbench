@@ -132,13 +132,19 @@ def texas() -> tuple[Any, Any, int, dict[tuple[str, int, str], Any]]:
     return model, view, prefix, saved
 
 
+def recorded_view(model: Any, years: Any) -> Any:
+    """Write the view of a plan as recorded. It works out the facts again, with a claim age that this release refuses too."""
+    with saved_ledger.any_claim_age():
+        return ledger_view.written_view(model, years)
+
+
 @cache
 def recorded(name: str) -> tuple[Mapping[str, Any], Any, tuple[Any, ...], Any]:
     """Return one recorded plan's record, model, walk years and written view (its fact fields do not depend on draws)."""
     record = python_baseline.read(name)
     model = python_baseline_model.model(record, as_recorded=True)
     years = tuple(model.run(model.baseline_returns, audit=True).years)
-    return record, model, years, ledger_view.written_view(model, years)
+    return record, model, years, recorded_view(model, years)
 
 
 def views() -> list[tuple[str, Any, tuple[Any, ...], Any]]:
@@ -391,7 +397,7 @@ class FlatReturnTests(unittest.TestCase):
                 for plan in ('or-single', 'or-joint'):
                     model = python_baseline_model.model(python_baseline.read(plan), as_recorded=True)
                     held = workbook_cent_requests.run(model, model.baseline_returns)
-                    view = ledger_view.written_view(model, held.years)
+                    view = recorded_view(model, held.years)
                     for index, result in enumerate(held.years):
                         if not index:
                             continue
@@ -453,7 +459,7 @@ class RecordedFormulaTests(unittest.TestCase):
             self.assertEqual((len(held.years), prefix), expected[name], name)
             h2 += len(held.years) - prefix
             ended += held.ended_year is not None
-            view = ledger_view.written_view(model, held.years)
+            view = recorded_view(model, held.years)
             for item in audited:
                 key0 = item.sheet, first, item.column
                 self.assertTrue(agrees(item.unit, saved.get(key0), view.values[key0])[0], (name, key0))
@@ -481,7 +487,7 @@ class RecordedFormulaTests(unittest.TestCase):
                     original = python_baseline_model.model(python_baseline.read(name), as_recorded=True)
                     legacy = workbook_cent_requests.run(original, original.baseline_returns)
                     self.assertGreaterEqual(len(legacy.years), prefix)
-                    reference = ledger_view.written_view(original, legacy.years)
+                    reference = recorded_view(original, legacy.years)
                     for row in range(first + 1, first + 1 + prefix):
                         for item in audited:
                             cell = item.sheet, row, item.column

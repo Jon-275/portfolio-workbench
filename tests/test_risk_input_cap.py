@@ -421,8 +421,8 @@ class ReaderPopulationTests(TestCase):
             return patch.object(module, 'refuse_entries_above_cap', side_effect=counted)
 
         with TemporaryDirectory(prefix='money-cap-audit-') as directory, \
-                counting('plan_inputs'), counting('scenario'):
-            for case in cases:
+                counting('plan_inputs'), counting('scenario'), saved_ledger.any_claim_age():
+            for case in cases:  # One case has a claim age this release refuses. Its money entries are checked all the same.
                 with self.subTest(case=case['id']):
                     copy = Path(directory) / f"{case['id'].replace('/', '-')}.xlsx"
                     write_values(baseline.WORKBOOK, copy, {'Inputs': audit.entered(case)})

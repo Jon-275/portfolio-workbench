@@ -151,6 +151,7 @@ def _entered(book: Any, *, california_loss_applies: bool) -> dict[int, Cell]:
     values: dict[int, Cell] = {4: selected, PROFILE_ROW: profile}
     reader.check_birth_years(sheet, column, profile)
     reader.check_start_age(sheet, column)
+    reader.check_claim_age(sheet, column)
     opening_age, retirement_age, last_age = (
         reader._integer(entry(row), f'Inputs!{column}{row}', 0, 125) for row in (8, 10, 53))
     unused = {12, 36} if last_age <= opening_age or retirement_age <= opening_age + 1 else set()

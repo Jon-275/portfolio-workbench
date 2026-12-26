@@ -494,6 +494,9 @@ plan year those wages are the row before of `Projection!BT` and `BU`. For the fi
 `EngineFacts.FirstYearPriorWages` read `Inputs` rows 152 and 153. A blank takes the person's part of this year's salary. This
 is the owner's decision of December 24, 2026 for this one fact and no wider rule for blanks. The status of the year and notice
 157 say that it is an estimate. The status compares an excess with half a cent, so the last bits of a split are no excess.
+Since task cp5-h1-1 a Social Security claim age is a whole number from 62 to 70 or the plan is refused: `Inputs` row 45 always,
+whatever the benefit is, and the spouse's row 147 in a Joint plan. `facts._claim_age` and `EngineFacts.ClaimAge` check it before
+any year is built, and the readers and the plan status name the cell. It is never estimated (owner's decision of December 15, 2026).
 The five-path check uses the written ledger. The old path hint remains a refusal control.
 
 | Mode | What the harness must write |
