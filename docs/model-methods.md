@@ -43,7 +43,7 @@ Do not use these rules as they stand for a year with other income. Wages, benefi
 | Price index | 1.8539440983 | Prices rise 2.5% a year. Start with 1 and multiply by 1.025, 25 times. |
 | Spending | $77,865.65 | The retirement spending you enter, $42,000, × the price index |
 | Healthcare | $22,247.33 | The yearly budget before Medicare, $12,000, × the price index |
-| Need before tax | $100,112.9813 | Spending + healthcare, shown to four decimals because step 5 needs them |
+| Need before tax | $100,112.9813 | Spending + healthcare, or $54,000 × the price index. Step 5 needs the four decimals. |
 
 ### 2. Choose the withdrawal
 
@@ -72,7 +72,7 @@ The two rates are the income yields of the retirement mix on **Asset_Allocation*
 
 ### 4. Work out the tax
 
-Amounts the law indexes rise with your inflation input. The workbook's latest published federal amounts are for 2027, so the indexed ones rise for the 24 years to 2051. Other amounts are fixed by law and stay the same.
+For 2051, the federal amounts the law indexes rise with your inflation input. The workbook's latest published federal amounts are for 2027, so the indexed ones rise for the 24 years to 2051. Other amounts are fixed by law and stay the same.
 
 | Figure | 2051 | Where it comes from |
 | --- | --- | --- |
@@ -112,8 +112,8 @@ A withdrawal can raise the tax, and a higher tax raises the need. The plan looks
 
 **What it can ask for.** Any withdrawal you are required to take comes first, at its exact amount. Above that the plan can ask for:
 
-- a whole dollar;
-- the exact amount that empties an account;
+- a whole dollar, counting the required withdrawal;
+- the exact amount that empties an account, or one of the parts Roth savings are paid out in;
 - the cent just before or just after a point where tax or a credit jumps.
 
 **How it searches.** Tax and credits change their rules at known points, such as the top of a tax band. Between two points, the money left after bills and tax follows a line, or a simple curve, that can be solved directly.
@@ -125,7 +125,7 @@ A withdrawal can raise the tax, and a higher tax raises the need. The plan looks
 
 In 2051 no tax is due, so each dollar withdrawn pays one dollar of bills. The line reaches the need at $100,112.9813, and the next whole dollar is $100,113.
 
-**If nothing pays.** The year has a shortfall, and the plan uses the amount that leaves the least unpaid. This can happen when only an amount between two whole dollars would pay. The shortfall can then be less than a dollar.
+**If nothing pays.** If the year has a Roth conversion, the plan first tries again without it. If still nothing pays, the year has a shortfall, and the plan uses the amount that leaves the least unpaid. This can happen when only an amount between two whole dollars would pay. The shortfall can then be less than a dollar.
 
 **How sure the answer is.** The search goes up in order and passes no point on its list, so the first amount that pays is the smallest it can ask for, as long as the list is complete. A rule missing from the list is noticed only where the plan calculates the whole year. If such a rule changed the result for just a few dollars below the answer, the plan would not see it and the withdrawal could be wrong. The project's tests compare the search with a second, slower one on a set of recorded plan years.
 

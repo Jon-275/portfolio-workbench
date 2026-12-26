@@ -9,6 +9,7 @@
   {"row": "Healthcare", "text": "$22,247.33", "value": "22247.329180", "source": "projection.gross_healthcare_before_marketplace_credit"},
   {"row": "Healthcare", "text": "$12,000", "value": "12000", "source": "input.42"},
   {"row": "Need before tax", "text": "$100,112.9813", "value": "100112.981309", "source": "projection.cash_need_before_current_tax"},
+  {"row": "Need before tax", "text": "$54,000", "value": "54000", "source": "input.37", "plus": "input.42"},
   {"row": "Brokerage account at the start", "text": "$1,249,367.60", "value": "1249367.603227", "source": "projection.taxable_balance", "year": 2050},
   {"row": "Withdrawal", "text": "$100,113", "value": "100113.000000", "source": "projection.taxable_withdrawal"},
   {"row": "Stays invested", "text": "$1,149,254.60", "value": "1149254.603227", "source": "projection.taxable_balance", "year": 2050, "less": "projection.taxable_withdrawal"},

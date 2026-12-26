@@ -7,7 +7,7 @@ engine's own run of the example plan. ``InTheGuide`` holds each printed text to 
 
 A source is the name of a ledger field, or ``input.<row>`` (an entry of Plan Inputs, by its row of ``Inputs``), ``law.<cell>``
 (a published amount on ``Tax_Tables``), ``mix.<name>`` (the retirement mix) or ``v170.<field>`` (the record of v1.7.0).
-``less`` names a second field of the worked year, taken from the first. After a rule change, print the figures with
+``less`` names a second source of the worked year, taken from the first, and ``plus`` one added to it. After a rule change, print the figures with
 ``PYTHONPATH=tools:tests python tests/test_docs_worked_year.py --print``.
 """
 from __future__ import annotations
@@ -73,8 +73,8 @@ def engine(source: str, year: int) -> float:
 def calculated(figure: Figure) -> float:
     """Return a figure of the fixture as the engine calculates it."""
     year = worked()['year']
-    less = figure.get('less')
-    return engine(figure['source'], figure.get('year', year)) - (engine(less, year) if less else 0.0)
+    less, plus = figure.get('less'), figure.get('plus')
+    return engine(figure['source'], figure.get('year', year)) - (engine(less, year) if less else 0.0) + (engine(plus, year) if plus else 0.0)
 
 
 def shown(value: Decimal | float, like: str) -> str:
@@ -162,6 +162,13 @@ class InTheGuide(unittest.TestCase):
             with self.subTest(figure['source'], text=figure['text']):
                 place = table[figure['row']] if figure['row'] else prose
                 self.assertRegex(place, rf'(?<![\d.,$]){re.escape(figure["text"])}(?![\d%]|[.,]\d)')
+
+    def test_two_sentences_give_the_figure_they_name(self) -> None:
+        """The line of the method note ends at the need and the withdrawal, and the 0% band is named with its own top."""
+        text = {row: figure['text'] for row, figure in results().items()}
+        self.assertIn(f'reaches the need at {text["Need"]}, and the next whole dollar is {text["Withdrawal"]}.',
+                      section(METHODS, 'How a withdrawal is found'))
+        self.assertIn(f'the top of the 0% band, {text["Top of the 0% band"]}.', section(METHODS, HEADING))
 
     def test_each_row_has_its_result_in_the_fixture(self) -> None:
         """No row of the tables is left out of the fixture."""
