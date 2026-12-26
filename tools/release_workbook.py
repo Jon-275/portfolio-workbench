@@ -114,6 +114,30 @@ def verify_stamp(data: bytes, source: dict) -> dict:
     return stamp
 
 
+def read_git(root: Path, *args: str) -> bytes:
+    """Read committed objects without checking out the release or executing its code."""
+    try:
+        return subprocess.check_output(['git', *args], cwd=root, stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f'Cannot verify release history: {args}') from error
+
+
+def check_delta(root: Path, start: str, end: str, expected: set[str]) -> None:
+    """Require exact paths, statuses and regular file modes on each side of the manifest."""
+    read_git(root, 'merge-base', '--is-ancestor', start, end)
+    raw = read_git(root, 'diff', '--raw', '--no-renames', '-z', start, end, '--').split(b'\0')
+    paths = set()
+    for header, name in zip(raw[:-1:2], raw[1::2], strict=True):
+        old, mode, _, _, status = header.split()
+        path = name.decode()
+        required = (b':000000', b'A') if artifact_kind(path) == 'record' else (b':100644', b'M')
+        if path not in expected or (old, status) != required or mode != b'100644':
+            raise ValueError(f'Unexpected release change: {path}')
+        paths.add(path)
+    if paths != expected:
+        raise ValueError(f'Missing release artifacts: {sorted(expected - paths)}')
+
+
 def validate_artifacts(root: Path, release: str, receipt: bytes, receipt_sha256: str) -> dict:
     """Compare committed artifacts with the separately reviewed Mac qualification receipt."""
     from release_manifest_diff import validate_manifest
@@ -130,47 +154,25 @@ def validate_artifacts(root: Path, release: str, receipt: bytes, receipt_sha256:
     if not re.fullmatch('[0-9a-f]{40}', release):
         raise ValueError('Supply the full release commit.')
 
-    def git(*args: str) -> bytes:
-        """Read committed objects without checking out the release or executing its code."""
-        try:
-            return subprocess.check_output(['git', *args], cwd=root, stderr=subprocess.PIPE)
-        except subprocess.CalledProcessError as error:
-            raise ValueError(f'Cannot verify release history: {args}') from error
-
     def read(commit: str, path: str) -> bytes:
         """Read the exact file, without filters or working copy changes."""
-        return git('cat-file', 'blob', f'{commit}:{path}')
+        return read_git(root, 'cat-file', 'blob', f'{commit}:{path}')
 
     data = read(release, WORKBOOK)
     source = record['source']
     stamp = verify_stamp(data, source)
     build = stamp['commit']
-    if git('rev-parse', build + '^{tree}').decode().strip() != stamp['tree']:
+    if read_git(root, 'rev-parse', build + '^{tree}').decode().strip() != stamp['tree']:
         raise ValueError('Stamped build tree differs from its commit.')
-    git('merge-base', '--is-ancestor', build, release)
-
-    def delta(start: str, end: str, expected: set[str]) -> None:
-        """Require exact paths, statuses and regular file modes on each side of the manifest."""
-        git('merge-base', '--is-ancestor', start, end)
-        raw = git('diff', '--raw', '--no-renames', '-z', start, end, '--').split(b'\0')
-        paths = set()
-        for header, name in zip(raw[:-1:2], raw[1::2], strict=True):
-            old, mode, _, _, status = header.split()
-            path = name.decode()
-            required = (b':000000', b'A') if artifact_kind(path) == 'record' else (b':100644', b'M')
-            if path not in expected or (old, status) != required or mode != b'100644':
-                raise ValueError(f'Unexpected release change: {path}')
-            paths.add(path)
-        if paths != expected:
-            raise ValueError(f'Missing release artifacts: {sorted(expected - paths)}')
+    read_git(root, 'merge-base', '--is-ancestor', build, release)
 
     manifest = read(release, MANIFEST)
     public = json.loads(manifest)
     staged = public['source_commit']
     if not isinstance(staged, str) or not re.fullmatch('[0-9a-f]{40}', staged):
         raise ValueError('Expected a full source commit.')
-    delta(build, staged, set(RELEASE_ARTIFACTS) - {MANIFEST})
-    delta(staged, release, {MANIFEST})
+    check_delta(root, build, staged, set(RELEASE_ARTIFACTS) - {MANIFEST})
+    check_delta(root, staged, release, {MANIFEST})
     digest = source['sha256']
     validate_approval(read(build, APPROVAL), read(staged, APPROVAL), digest)
     validate_changelog(read(build, 'CHANGELOG.md'), read(staged, 'CHANGELOG.md'))
