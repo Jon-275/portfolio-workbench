@@ -723,6 +723,8 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          # Milestone L07: the headers of the VBA procedures and the register of their steps.
          "structure_and_reports: python -m unittest discover -s tests -p 'test_vba_declarations.py'",
          "structure_and_reports: python -m unittest discover -s tests -p 'test_engine_step_names.py'",
+         # Milestone L07: what Summary says of its result, and what a stopped run says.
+         "release_workbook: python -m unittest discover -s tests -p 'test_summary_assumptions.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
          "release_workbook: python -m unittest discover -s tests -p 'test_social_security.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
