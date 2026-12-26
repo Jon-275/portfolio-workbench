@@ -35,6 +35,8 @@ Private mScratch As Integer
 Private mScratchPath As String
 
 ' Build the powers of two and the limits once. Every step is exact.
+' Rule: the transport splits a number at 2^26, and only exact steps build the powers.
+' Source: record:parity-contract
 Private Sub Prepare()
     Dim k As Long
     Dim p As Double
@@ -57,11 +59,15 @@ Private Sub Prepare()
 End Sub
 
 ' Stop with the harness's own error number and a plain reason.
+' Rule: an entry point traps the error and writes it to a result file.
+' Source: record:vba-port-rules
 Private Sub Refuse(ByVal reason As String)
     Err.Raise PARITY_REFUSED, "ParityCodec", reason
 End Sub
 
 ' Open the scratch file that shows the bits of a number. Call once before encoding.
+' Rule: infinity and NaN are found from the number's bytes, which only a file shows here.
+' Source: record:harness-results
 Public Sub ParityCodec_Begin(ByVal folderName As String)
     Prepare
     If mScratch <> 0 Then Refuse "ParityCodec_Begin was called twice."
@@ -71,6 +77,8 @@ Public Sub ParityCodec_Begin(ByVal folderName As String)
 End Sub
 
 ' Close and delete the scratch file. Safe to call when it is not open.
+' Rule: the scratch file belongs to one run.
+' Source: record:harness-results
 Public Sub ParityCodec_End()
     If mScratch = 0 Then Exit Sub
     Close #mScratch
@@ -83,6 +91,8 @@ End Sub
 ' negative result is a set sign bit, which is how zero is told from negative zero:
 ' arithmetic cannot tell them apart without producing infinity. All eleven exponent
 ' bits set is infinity or NaN.
+' Rule: the exponent bits are read from the number's bytes.
+' Source: record:harness-results
 Private Function TopBits(ByVal x As Double) As Long
     Dim topHalf As Long
     If mScratch = 0 Then Refuse "ParityCodec_Begin was not called before a number was encoded."
@@ -92,6 +102,8 @@ Private Function TopBits(ByVal x As Double) As Long
 End Function
 
 ' The double for four integers. Refuses anything but the one text of a double.
+' Rule: the value is (-1)^sign x (high x 2^26 + low) x 2^exponent.
+' Source: record:parity-contract
 Public Function ParityCodec_Decode(ByVal signBit As Long, ByVal high As Long, ByVal low As Long, _
                                    ByVal binaryExponent As Long) As Double
     Dim mantissa As Double
@@ -116,6 +128,8 @@ Public Function ParityCodec_Decode(ByVal signBit As Long, ByVal high As Long, By
 End Function
 
 ' The one text of a finite double. Refuses infinity and NaN.
+' Rule: a number travels as four integers: sign, high half, low half and exponent.
+' Source: record:parity-contract, record:harness-results
 Public Function ParityCodec_Encode(ByVal x As Double) As String
     Dim signBit As Long
     Dim e As Long
@@ -158,6 +172,8 @@ Public Function ParityCodec_Encode(ByVal x As Double) As String
 End Function
 
 ' A plain whole number from its text. Refuses any text CStr would not print for it.
+' Rule: neither side of the transport parses or prints decimal text.
+' Source: record:parity-contract
 Public Function ParityCodec_Whole(ByVal token As String) As Long
     Dim n As Long
     n = CLng(token)
@@ -166,6 +182,8 @@ Public Function ParityCodec_Whole(ByVal token As String) As Long
 End Function
 
 ' The double held in tokens(first) to tokens(first + 3).
+' Rule: a number travels as four integers.
+' Source: record:parity-contract
 Public Function ParityCodec_FromTokens(ByRef tokens() As String, ByVal first As Long) As Double
     If UBound(tokens) < first + 3 Then Refuse "A number is four integers."
     ParityCodec_FromTokens = ParityCodec_Decode(ParityCodec_Whole(tokens(first)), _
@@ -182,6 +200,8 @@ End Function
 ' Fills lines(1 To n) and returns n. The lines gather in a local array whose size is held in
 ' its own variable: in LibreOffice, a ReDim Preserve sized from the array's own UBound lost
 ' every line written to it.
+' Rule: LF and CRLF files read alike; a line ended by CR alone is not split.
+' Source: record:harness-results
 Public Function ParityCodec_ReadLines(ByVal path As String, ByRef lines() As String) As Long
     Dim f As Integer
     Dim piece As String
@@ -220,6 +240,8 @@ End Function
 
 ' The lines of one piece that Line Input returned, as found(1 To n); returns n. The piece
 ' is split at each LF, an LF at its end adds no line, and a CR at the end of a line is dropped.
+' Rule: what Line Input returns is split again at LF, and a CR before it is dropped.
+' Source: record:harness-results
 Public Function ParityCodec_PieceLines(ByVal piece As String, ByRef found() As String) As Long
     Dim pieces() As String
     Dim total As Long
@@ -242,6 +264,8 @@ Public Function ParityCodec_PieceLines(ByVal piece As String, ByRef found() As S
 End Function
 
 ' Read a values file: a "count n" line, then one number per line. Fills v(1 To n).
+' Rule: the numbers of a fixture file travel in the exact transport.
+' Source: record:parity-contract
 Public Function ParityCodec_ReadValues(ByVal path As String, ByRef v() As Double) As Long
     Dim lines() As String
     Dim total As Long
@@ -268,6 +292,8 @@ End Function
 
 ' Text as the ASCII token Python's quote(text, safe="") writes: letters, digits and
 ' _ . - ~ stay, and every other character becomes % and two capital hex digits.
+' Rule: both engines take the same input blocks, so a text must arrive unchanged.
+' Source: record:facts-results-k-3
 Public Function ParityCodec_Quote(ByVal plain As String) As String
     Dim k As Long
     Dim code As Long
@@ -287,6 +313,8 @@ Public Function ParityCodec_Quote(ByVal plain As String) As String
 End Function
 
 ' The text for a token ParityCodec_Quote writes. Any other token is refused.
+' Rule: both engines take the same input blocks, so a text must arrive unchanged.
+' Source: record:facts-results-k-3
 Public Function ParityCodec_Unquote(ByVal quoted As String) As String
     Dim k As Long
     Dim high As Long
@@ -310,6 +338,8 @@ Public Function ParityCodec_Unquote(ByVal quoted As String) As String
 End Function
 
 ' One ledger line: trial, policy, year and 1-based field index, then the number.
+' Rule: each value is keyed as the expected file keys it.
+' Source: record:facts-results-k-3
 Public Function ParityCodec_LedgerLine(ByVal trial As Long, ByVal policy As Long, ByVal planYear As Long, _
                                        ByVal fieldIndex As Long, ByVal x As Double) As String
     ParityCodec_LedgerLine = CStr(trial) & " " & CStr(policy) & " " & CStr(planYear) & " " & _
