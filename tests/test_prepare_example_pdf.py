@@ -12,6 +12,7 @@ from zipfile import ZipFile
 from lxml import etree
 from pypdf import PdfWriter
 
+import input_record
 from prepare_example_pdf import attach, data_table, element, kids, verify_age_axis
 import prepare_report_print
 from prepare_report_print import CHART, DRAWING, sparse_age_labels, verify_report_source
@@ -187,7 +188,7 @@ class ReleasePdfTieTests(unittest.TestCase):
 
     def book(self, folder: Path, name: str, *, status: str, run: bool, plan: object = 1_234_567,
              prepared: str = 'Prepared Dec 12, 2026', note: str = '', seed: int = 2026, record: str = RECORD,
-             chart: float = 43_000) -> Path:
+             chart: float = 43_000, last: str = '') -> Path:
         """Write a small workbook with the cells the tie reads."""
         from openpyxl import Workbook
 
@@ -197,6 +198,7 @@ class ReleasePdfTieTests(unittest.TestCase):
         summary['B6'] = f'Retire at age 60 • {prepared}'
         summary['B8'] = plan
         summary['B31'] = note
+        summary[f'D{input_record.LAST_ROW}'] = last
         book.create_sheet('Report_Data')['AE2'] = chart
         results = book.create_sheet('Risk_Data')
         results['Z1'] = status
@@ -223,6 +225,7 @@ class ReleasePdfTieTests(unittest.TestCase):
             self.assertGreater(check_run_of_release(release, run), 0)
             for name, options, error in (
                 ('moved-plan', {'plan': 1_234_568}, 'Summary!B8 differs'),
+                ('moved-last-row', {'last': 'Not included'}, 'Summary!D192 differs'),
                 ('other-seed', {'seed': 7}, 'pair count or seed'),
                 ('other-inputs', {'record': 'native-risk-v6|n1|tOR|'}, 'different assumptions'),
                 ('not-run', {'status': 'stale'}, 'not complete'),
