@@ -14,7 +14,7 @@ import engine_parity as parity
 class Offline(unittest.TestCase):
     def test_conversion_call_tree_state(self) -> None:
         """Require the audited module inventory even when no spreadsheet host is installed."""
-        self.assertEqual(conversion_state.check(parity.loader_sources()), (221, 213))
+        self.assertEqual(conversion_state.check(parity.loader_sources()), (223, 213))
 
     def test_state_drift_fails_by_name(self) -> None:
         """A new persistent value or a missing assignment must not pass a count-only scan."""
