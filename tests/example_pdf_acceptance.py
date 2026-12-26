@@ -32,13 +32,14 @@ from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, TextStr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import formula_split
+import input_record
 from workbook_formulas import split_reference
 from xlsx_read import Workbook
 
 
 # The run time and the TODAY() preparation date differ between any two runs of one workbook.
 VOLATILE = re.compile(r'\d{4}-\d{2}-\d{2} \d{2}:\d{2}|Prepared [A-Z][a-z]{2} \d{1,2}, \d{4}')
-SUMMARY_ROWS, SUMMARY_COLUMNS = (1, 190), (2, 9)
+SUMMARY_ROWS, SUMMARY_COLUMNS = (1, input_record.LAST_ROW), (2, 9)
 PRIVATE_TEXT = re.compile(r'(?:/users/|/home/|[a-z]:[\\/]|macintosh hd|[\w.+-]+@[\w.-]+\.[a-z]{2,})', re.I)
 CHART_LABELS = 'Portfolio balance by age Age Middle 80% of balances Base projection Simulated median'
 
