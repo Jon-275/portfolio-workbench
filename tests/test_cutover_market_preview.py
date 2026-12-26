@@ -196,7 +196,7 @@ class PreviewControls(unittest.TestCase):
 
 
 def tracked_household(edits: Mapping[str, Mapping[str, Any]]) -> PlanInputs:
-    """Return the recorded household as this release holds it: one older surcharge figure and two headings corrected (cp5-h5a)."""
+    """Return the recorded household as this release holds it: one older surcharge figure and two headings corrected (cp5-h5a), two notes (cp6-u1)."""
     tracked = python_baseline_model.entered(edits)
     return replace(tracked, law=MappingProxyType({**tracked.law, **CORRECTED_LAW}))
 
