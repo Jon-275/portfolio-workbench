@@ -22,7 +22,8 @@ from xlsx_read import Workbook, q, sheet_parts
 
 LONGER = 'Enter retirement spending on Inputs for the longer market tests.'
 BASE_REQUIRED = 'Enter retirement spending on Inputs'
-EXTEND = 'Extend or correct the plan'
+EXTEND = ('Market risk needs a plan with at least one year after the opening year. '
+          'Check Plan through age and any message on Plan Inputs.')
 # Opening age 54; the three projected base years cover ages 55–57.
 # Blank cells are intentional. Zero is a valid selected budget.
 CASES = (

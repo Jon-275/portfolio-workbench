@@ -98,7 +98,7 @@ def check_candidate(test: TestCase, path: Path) -> None:
         workbook = etree.fromstring(archive.read('xl/workbook.xml'))
         print_ranges = [n.text for n in workbook.iterfind('.//{*}definedName[@name="_xlnm.Print_Area"]')
                         if 'Summary!' in (n.text or '')]
-        test.assertEqual(print_ranges, ['Summary!$B$2:$I$189'])
+        test.assertEqual(print_ranges, ['Summary!$B$2:$I$192'])
 
 
 def exercise(test: TestCase, tracked: Path) -> None:

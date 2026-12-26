@@ -172,6 +172,8 @@ PROBES = (
     Probe('birth-year-part', 'Tax_Tables', {'C523': 1959.5}, UNORDERED.format('C523'), UNORDERED.format('C523')),
     # An amount at full retirement age, in a year that reaches the claim age (cp5-h1-3).
     plan('claim-age-reached', {'D8': 62, 'D45': 62, 'D148': 2}, f'Plan Inputs!D25: {STARTED}', STARTED),
+    # A Medicare start age above 126. The workbook refused it before; the Python reader does since cp6-u2.
+    plan('medicare-age', {'D101': 1, 'D104': 127}, f'Inputs!D104: {INTEGER}'),
 )
 
 

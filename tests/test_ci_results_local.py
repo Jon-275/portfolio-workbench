@@ -523,7 +523,7 @@ class Results(unittest.TestCase):
         import test_product_reader_groups as reader
 
         groups = []
-        for i, size in enumerate((16, 15, 15, 15)):
+        for i, size in enumerate((16, 16, 15, 15)):
             group = [probe.name for probe in reader.probes(str(i))]
             self.assertEqual(len(group), size)
             groups.append(group)
