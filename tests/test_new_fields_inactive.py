@@ -148,9 +148,14 @@ LAST_CP3_ROW = 407  # The last row of the state tax table.
 # Every cell of Tax_Tables to row 407 as cp4-l2a left it: address, value and formula, a line each, in their order.
 LAW_AND_STATE_CELLS = '5ed9d7c93b87fb520db616a2165ff30c6215509f305dfa6448b843b1e09749a4'
 # What task cp5-h5a changed there, before and after: the amount CMS published, and that no plan year uses the 2026 table.
+# Task cp6-u1 changed two notes, which sent people to the hidden Inputs sheet.
 CORRECTED = {'C93': (446.4, 446.3),
              'A87': ('Medicare income surcharges · 2026', 'Medicare income surcharges · 2026 · not used by the plan'),
-             'A181': ('Medicare income thresholds · Single · 2026', 'Medicare income thresholds · Single · 2026 · not used by the plan')}
+             'A181': ('Medicare income thresholds · Single · 2026', 'Medicare income thresholds · Single · 2026 · not used by the plan'),
+             'D68': ('Adjust on the Inputs sheet for your household size; Alaska and Hawaii are higher',
+                     'Filing profile on Plan Inputs sets household size. See rows 213–215. Alaska and Hawaii are higher.'),
+             'D76': ('Used to estimate qualified dividends, including reinvested amounts, for NIIT. Change this assumption on Inputs.',
+                     'Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.')}
 PRIMARY = ('https://www.irs.gov/', 'https://www.cms.gov/', 'https://www.govinfo.gov/', 'https://www.congress.gov/',
            'https://www.law.cornell.edu/uscode/', 'https://www.law.cornell.edu/cfr/')
 RECORD = ROOT / 'docs' / 'decisions' / 'engine-architecture.md'

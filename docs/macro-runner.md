@@ -1,10 +1,60 @@
-# Market-risk runner
+# The buttons on Summary
 
-The **Run market risk** button on **Summary** refreshes the market results in desktop Excel. The macro calculates every trial's cash flow, taxes, healthcare, withdrawals and account balances with the same annual rules as the base plan, checks the results and updates the report. [Market risk guide](risk-analysis.md)
+Four buttons on the right of **Summary** do the calculating. They need desktop Excel for Mac with macros on. Nothing is calculated until you choose one.
+
+| Button | What it does | What it needs |
+| --- | --- | --- |
+| **Calculate plan** | Updates the plan and the Roth conversion comparison. | Entries the plan accepts. |
+| **Run market risk** | Runs the market paths and stress tests. | A plan that is up to date. |
+| **Cancel** | Asks a running calculation to stop. | A calculation that is running. |
+| **View path** | Shows one market path year by year on **Path_Ledger**. | Market results that are up to date. |
+
+Choose **Calculate plan** after any change to your entries. The market results are then out of date too, so choose **Run market risk** if you use them. [Market risk guide](risk-analysis.md)
+
+A run shows its progress in the status bar at the bottom of the window. The page does not redraw until the run ends. If a plan run ends with nothing to report, no message appears and the line under the title of **Summary** says **Up to date with the inputs.**
+
+## What Cancel keeps
+
+Choose **Cancel** once and wait. The run stops at its next safe point. Once the plan calculation has started, it finishes, and Cancel stops the comparison that follows.
+
+| You cancel | What you keep |
+| --- | --- |
+| The plan calculation, before it starts | The results you had. The message says **Calculation cancelled. The prior results are unchanged.** |
+| The conversion comparison, which follows the plan | The new plan. Only the comparison is not updated. The message says **Comparison cancelled.** |
+| Market risk | The market results you had. The message says **No cells changed. Any previous batch remains in place.** |
+
+Results you keep can still be out of date. The line under the title of **Summary** says so.
+
+## What the messages mean
+
+A run that stops shows a message. Read it before you close it, because the workbook does not store it.
+
+| The message says | What to do |
+| --- | --- |
+| **Calculation stopped.** and the name of an entry | Correct that entry and choose **Calculate plan** again. |
+| **Calculate the plan before the market results.** | Choose **Calculate plan**, then **Run market risk**. |
+| **Calculate the plan and market results before requesting a path.** | Choose **Run market risk**, then **View path**. |
+| **The inputs changed during the run. Calculate again.** | Choose **Calculate plan** again and do not edit while it runs. |
+| **The plan changed.** or **The market assumptions changed.** | An entry changed during a market run. Choose **Calculate plan**, then **Run market risk**. |
+| **First review on path** or **Failed on** a path, with its number | The market run stopped at that path and kept the results you had. [Report it](https://github.com/Jon-275/financial-model/issues/new/choose) with the whole message. Leave your own figures out. |
+| **The results could not be written** | Choose the button again. Do not use results that are marked as not current. |
+| **A calculation is already running. Use Cancel to stop it.** | Wait, or choose **Cancel**. |
+| **The plan needs review.** | [Read what a review means](model-guide.md#needs-review). |
+| **This is a fault in the workbook, not in your entries.** | No results were changed. [Report it](https://github.com/Jon-275/financial-model/issues/new/choose) with the code in the message. Leave your own figures out. |
+
+A run that stops before it writes changes no result.
+
+## Macros off
+
+With macros off you can read and print the saved results. If you change an entry, the results on **Summary** go blank and stay blank, because the buttons do not run. Put the old entry back, or open the workbook again and choose **Enable Macros**.
+
+## Manual calculation
+
+Keep Excel's calculation set to **Automatic**. Excel can switch to manual when another open workbook uses it. The line under the title can then be late: it can say that the results are up to date after you changed an entry.
+
+**Calculate plan** still works in manual mode. It reads your present entries and brings the line up to date. So after a change, always choose **Calculate plan** before you read a result. Then set the mode back to **Automatic**.
 
 ## Inspect a trial
-
-For setup, running, cancellation and error messages, follow the [market risk guide](risk-analysis.md#run-the-analysis).
 
 On **Path_Ledger**, enter a path code in **B3**, then choose **View path** on **Summary**. The sheet shows that path year by year: age, year, opening and closing balances, any shortfall and any spending cut. Check **Displayed code** and **View status** before using the figures. Saved results for every trial start in row 8 of **Risk_Trials**.
 
@@ -16,7 +66,7 @@ Both paired records are saved even when their outcomes match. On **Risk_Trials**
 
 ## How Excel verifies a run
 
-Each random path has a fixed-spending result and a flexible-spending result. The two use the same returns and inflation. Excel can reuse the fixed result when it verifies that the cut is zero and the opening balance meets the threshold in every year. Otherwise it calculates the flexible result separately.
+Each random path has a fixed-spending result and a flexible-spending result. The two use the same returns and inflation. If the balance is never low enough to trigger a cut, Excel uses the fixed result for both. Otherwise it calculates the flexible result separately.
 
 A trial that needs review stops the run before the report is updated. After the last trial, Excel calculates the three ranked funding paths again and compares each with its saved record. **View path** recalculates the selected path from the current inputs and shows it only when it matches the saved trial. [Workbook schedules](workbook-schedules.md)
 

@@ -90,6 +90,9 @@ ENTRY_RULES: dict[str, Entries] = {
     'returns': {'Inputs': {'D138': 'MFJ', 'D140': 2025, 'D139': 'MFJ', 'D141': 2026, 'D123': 0}},
     # v1.7.0 let the HSA pay every healthcare cost of a yearly budget. Since cp5-c1 it pays the shares a person enters.
     'hsa shares': {'Inputs': {'D144': 1, 'D145': 1}},
+    # Since cp5-m1 a person of 65 or over has a deduction of up to 6,000 until 2028, more than the whole forced withdrawal of 3,577.24.
+    # The cases expect its tax of 20%, so here the deduction ends before the first plan year.
+    'senior deduction': {'Tax_Tables': {'B512': 2025}},
 }
 MOVED: dict[str, str] = {
     'grossup_crosses_progressive_bracket': 'cent',
@@ -105,6 +108,8 @@ MOVED: dict[str, str] = {
     'health_irmaa_prior_return_filing_status': 'returns',
     'health_hsa_owner_under65_excludes_spouse_medicare': 'returns',
     'health_missing_spouse_only_benchmark_blocks_decision': 'returns',
+    'rmd_reinvests_only_net_cash': 'senior deduction',
+    'rmd_uses_spouse_owners_age': 'senior deduction',
 }
 # The cell the reader names when it refuses a case, and the entry rule the case is read under.
 REFUSED: dict[str, tuple[str, str | None]] = {
@@ -250,7 +255,7 @@ class FixturesOnPython(unittest.TestCase):
         self.assertEqual((len(ledger_expectations(case)), len(report_expectations(case))), (41, 1))
 
     def test_phase2_ledger_expectations(self) -> None:
-        """75 of the 93 cases hold as written; the 13 moved and 5 refused cases are counted beside them."""
+        """73 of the 93 cases hold as written; the 15 moved and 5 refused cases are counted beside them."""
         every = cases(2)
         self.assertFalse(MOVED.keys() & REFUSED.keys())
         self.assertLessEqual(MOVED.keys() | REFUSED.keys(), every.keys())
@@ -263,11 +268,11 @@ class FixturesOnPython(unittest.TestCase):
             """The ledger expectations of the named cases."""
             return sum(len(ledger_expectations(every[name])) for name in names)
 
-        self.assertEqual((len(every), len(as_written), len(MOVED), len(REFUSED)), (93, 75, 13, 5))
-        # 427 ledger expectations: 353 held as written and 72 under a named rule. The other 2 belong to refused
+        self.assertEqual((len(every), len(as_written), len(MOVED), len(REFUSED)), (93, 73, 15, 5))
+        # 427 ledger expectations: 337 held as written and 88 under a named rule. The other 2 belong to refused
         # cases, which have no rows to read: the blank opening age of invalid_age126 and the healthcare status
         # of health_missing_medicare_lookback_blocks_decision.
-        self.assertEqual((count(as_written), count(MOVED), count(REFUSED)), (353, 72, 2))
+        self.assertEqual((count(as_written), count(MOVED), count(REFUSED)), (337, 88, 2))
 
     def test_moved_cases_hold_under_the_named_rule(self) -> None:
         """Each moved case holds in full under its rule and not without it; a cent case moves by under a dollar."""

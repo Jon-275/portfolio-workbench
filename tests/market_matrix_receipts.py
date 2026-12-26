@@ -27,10 +27,11 @@ import market_thousand as runs
 COMMIT = '9ea09f8705f933f14727cde54ccea8fe9ef22cc6'
 TREE = '4bf7322e05f9f3e36e546f72ef7bf668256a0468'
 # The two source sets of this checkout, moved with task cp4-l2a (EngineLedger, EngineLedgerFields and ParityFunding)
-# and with cp4-l1b (EngineFactFields and EnginePlan).
+# and with cp4-l1b (EngineFactFields and EnginePlan). Task cp6-d2b changed their comments only: the headers of the procedures.
+# Task cp6-speed changed how the modules read stored values, not the values.
 # The measurement of COMMIT stands for COMMIT alone: ``require_source`` refuses it for any later source.
-LOADER = '56f60dff8da75d148c56a3cd7c8b4c7c068441131e699193f555b6a847a3cfd2'
-OBSERVER = 'd8150b8b5feb0e1ea09cb679322fc0cadbe00fb6a11aa2e632c77216246aa6b8'
+LOADER = '651e4d6b48dd124675d32df35fe23dec0809ed74d2eec5d72c1517a119e523d5'
+OBSERVER = '0303c204a83f3690de48f64da3d17270ba12f972c00904348bcfc620a8fc510b'
 HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
 NAMES = ('texas-example', *(s + '-' + f for s in ('ca', 'fl', 'ks', 'mo', 'or', 'tx') for f in ('single', 'joint')))
 MODES = ('normal', 'no-reuse', 'no-facts-reuse')

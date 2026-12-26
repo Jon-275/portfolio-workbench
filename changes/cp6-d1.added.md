@@ -1,0 +1,3 @@
+The guide **How the model calculates the plan** now works through one year of the example plan, 2051, step by step, so you can follow it with a calculator: the bills, the withdrawal, the income, why the tax is zero, and the closing balances. A second new section says in plain words how the plan finds a withdrawal, what that search cannot see, and what **Needs review** means. No figure in the workbook changes.
+
+For maintainers: `test_docs_worked_year` holds each figure of the worked year to the Python engine and to the guide, and `test_docs_figures` holds that no figure in those sections is left out.

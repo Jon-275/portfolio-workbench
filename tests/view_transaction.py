@@ -33,9 +33,9 @@ AREAS = (*market.AREAS, 'Path_Ledger!B3', '?Path_Ledger!E3', '?Path_Ledger!H3', 
          'Path_Ledger!K3:N3', 'Path_Ledger!A7:H131')
 SAVES = ('first', 'fixed', 'rollback', 'lost', 'stress', 'rebatch', 'final')
 BANNERS = {
-    'none': 'Run ViewPath after calculating market results.',
+    'none': 'Choose View path after calculating market results.',
     'current': 'The table shows the displayed code. Changing B3 only selects the next path.',
-    'stale': 'These results are stale. Refresh the plan and market results, then run ViewPath.',
+    'stale': 'These results are stale. Refresh the plan and market results, then choose View path.',
 }
 NEEDS_BATCH = 'Calculate the plan and market results before requesting a path.'
 RESTORED = 'The prior display was restored.'

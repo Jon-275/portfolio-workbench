@@ -8,6 +8,7 @@ import state_filing
 from filing_profile import HOUSEHOLD_LABEL, PROFILE_ROW
 from filing_risk_identity import FILING_SELECTOR_FORMULAS, WORKBOOK_FILING_SCHEMA_LABEL
 import irmaa_history
+from market_validation import LONGER_PLAN, V1_LONGER_PLAN
 from native_risk import BATCH_HISTORY_HORIZON, filing_inspection_formula
 from risk_engine.scenario import ScenarioError, validate_state_filing_layout, validate_state_runtime_layout
 from state_policy import (
@@ -52,8 +53,9 @@ def workbook(state: str, profile: str) -> Workbook:
 
 
 def publish(raw: Workbook, home: str) -> None:
-    """Give a layout the trial model of the published v1.7.0 workbook, with that release's state and past-return formulas."""
+    """Give a layout the trial model of the published v1.7.0 workbook, with that release's state, gate and past-return texts."""
     raw.create_sheet('Trial_Inputs')
+    raw[home]['AL4'] = raw[home]['AL4'].value.replace(LONGER_PLAN, V1_LONGER_PLAN)
     raw['Inputs']['B136'] = '=' + PUBLISHED_STATE_POLICY_SELECTOR_FORMULA
     raw['Inputs']['B142'] = irmaa_history.workbook_status_formula(end_age='$B$53', published=True)
     for address, end_age in (('AL5', '$F$3'), ('AL6', BATCH_HISTORY_HORIZON)):
@@ -86,7 +88,12 @@ class StateFilingLayoutTests(unittest.TestCase):
         publish(raw, 'Market_Paths')
         with self.assertRaisesRegex(ScenarioError, 'Market_Paths!AL4'):
             validate_state_filing_layout(raw)
+        # Nor is the full gate in this release's words (cp6-u2).
+        self.assertIn(LONGER_PLAN, full)
         raw['Market_Paths']['AL4'] = full
+        with self.assertRaisesRegex(ScenarioError, 'Market_Paths!AL4'):
+            validate_state_filing_layout(raw)
+        raw['Market_Paths']['AL4'] = full.replace(LONGER_PLAN, V1_LONGER_PLAN)
         self.assertIs(validate_state_filing_layout(raw), FLORIDA_POLICY)
         # An engine workbook has no trial model: its gate is the shorter one, on Engine_State.
         engine = workbook('FL', 'Single')
