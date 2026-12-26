@@ -1946,7 +1946,8 @@ CP6_D2 = TaskCount('cp6-d2', added=16, gone=2, modules=('test_vba_declarations',
         ('test_vba_lint.RepositorySourceTests.test_procedure_headers_reads_comments_as_the_lint_does',)),
 ))
 CP6_U2 = TaskCount('cp6-u2', added=15, modules=('test_summary_assumptions',))
-CP6_U1 = TaskCount('cp6-u1', added=12, modules=('test_plan_inputs_layout',))
+CP6_U1 = TaskCount('cp6-u1', added=13, modules=('test_plan_inputs_layout',), tests=(
+    'test_cp6_scope.Scope.test_only_the_named_notes_are_left_out',))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
