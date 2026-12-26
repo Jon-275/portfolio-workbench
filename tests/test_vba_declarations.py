@@ -2,12 +2,14 @@
 
 ``WAITING`` names the procedures that do not pass yet. Plan unit D-2b writes their headers. The list can
 only shrink: a listed procedure that passes or is gone fails the test, and so does an unlisted one that
-does not pass. After the modules change, one command writes ``WAITING``, the counts in the engine record
-and the new steps of the register:
+does not pass. ``FIELD_FIRST_MOST`` is how many headers do not say first what the procedure does. After the
+modules change, one command writes ``WAITING``, both numbers, the counts in the engine record and the new
+steps of the register:
 
     PYTHONPATH=tools:tests .venv/bin/python tests/test_vba_declarations.py --write
 
-It never changes or removes a registered step and never raises ``WAITING_MOST``.
+It only takes names off ``WAITING`` and only lowers the numbers. It prints each new procedure that needs a
+header and each new step. It never changes or removes a registered step.
 """
 from __future__ import annotations
 
@@ -29,12 +31,15 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import law_sources
 from test_docs_and_glossary import _anchors_in_markdown
 from test_engine_step_names import REGISTER, names_a_function, registered_steps
-from vba_declarations import QUALNAME, header_fields, header_findings, procedure_headers
+from vba_declarations import HEADER_FIELDS, QUALNAME, header_fields, header_findings, procedure_headers
 import vba_modules
 
 RECORD = ROOT / 'docs' / 'decisions' / 'engine-architecture.md'
+# The file that holds the lists and numbers below.
+LISTS = Path(__file__)
 COUNTS = re.compile(r'^- Counts: .*$', re.MULTILINE)
 WAITING_MOST = 528
+FIELD_FIRST_MOST = 227
 # Each module, then its procedures.
 WAITING = """
 EngineInputs: CellAt EngineInputs_AddBlock EngineInputs_BlockLabel EngineInputs_BlockTotal EngineInputs_Clear
@@ -163,6 +168,12 @@ def tree_sources() -> dict[str, str]:
     return vba_modules.sources((*vba_modules.ENGINE, *vba_modules.HARNESS))
 
 
+def field_first(sources: dict[str, str]) -> list[str]:
+    """Name the procedures whose header starts with a field, so no line says what they do."""
+    return [f'{module}.{name}' for module, source in sources.items() for name, header in procedure_headers(source)
+            if header and header[0].partition(':')[0] in HEADER_FIELDS]
+
+
 def counts(steps: dict[str, str]) -> str:
     """Return the line of the engine record that counts the headers."""
     sources = tree_sources()
@@ -170,43 +181,47 @@ def counts(steps: dict[str, str]) -> str:
     headers = {f'{module}.{name}': header for module, source in sources.items()
                for name, header in procedure_headers(source)}
     fields = {name: header_fields(header) for name, header in headers.items()}
-    have = {field: sum(bool(found[field]) for found in fields.values()) for field in ('Rule', 'Source', 'Python')}
+    have = {field: sum(bool(found[field]) for found in fields.values()) for field in HEADER_FIELDS}
     bare = sum(not (found['Rule'] and found['Source']) for found in fields.values())
-    silent = sum(bool(header) and header[0].partition(':')[0] in have for header in headers.values())
     return (f'- Counts: the {len(sources)} linted modules hold {len(headers)} procedures: {have["Rule"]} have a `Rule:` '
             f'line, {have["Source"]} a `Source:` line and {have["Python"]} a `Python:` line. {len(steps)} are registered '
             f'steps. {len(findings)} wait for plan unit D-2b: {bare} lack a `Rule:` or `Source:` line, and '
             f'{len(findings) - bare} have both but break another part of the rule, such as a `Python:` line in free text '
-            f'or one that names no function that exists. {silent} headers start with a field, so no line says what the procedure does: no '
-            'test refuses that.')
+            f'or one that names no function that exists. {len(field_first(sources))} headers start with a field, so no line says what the '
+            'procedure does: that number can only fall.')
 
 
 def write() -> None:
-    """Register the new steps, then write ``WAITING`` and the counts from the tree."""
-    steps = registered_steps() if REGISTER.exists() else {}
-    for module, source in tree_sources().items():
+    """Register the new steps, then write the shorter ``WAITING``, the lower numbers and the counts from the tree."""
+    record = RECORD.read_text(encoding='utf-8')
+    if len(COUNTS.findall(record)) != 1:
+        raise ValueError(f'The record needs one "- Counts:" line, found {len(COUNTS.findall(record))}.')
+    sources, steps = tree_sources(), registered_steps()
+    for module, source in sources.items():
         for name, header in procedure_headers(source):
-            fields = header_fields(header)
+            fields, step = header_fields(header), f'{module}.{name}'
             named = fields['Python']
-            if (fields['Rule'] and fields['Source'] and len(named) == 1 and QUALNAME.fullmatch(named[0])
-                    and names_a_function(named[0])):
-                steps.setdefault(f'{module}.{name}', named[0])
+            if (step not in steps and fields['Rule'] and fields['Source'] and len(named) == 1
+                    and QUALNAME.fullmatch(named[0]) and names_a_function(named[0])):
+                steps[step] = named[0]
+                print(f'new step: {step} = {named[0]}')
     REGISTER.write_text(json.dumps(steps, indent=2, sort_keys=True) + '\n', encoding='ascii')
+    findings = set(header_findings(sources, steps, source_resolver()))
+    for name in sorted(findings - waiting()):
+        print(f'needs a header: {name}')
     # A registered step never waits: its fault stays a failure.
-    names = set(header_findings(tree_sources(), steps, source_resolver())) - set(steps)
-    block = '\n'.join(fill(f'{module}: ' + ' '.join(name.partition('.')[2] for name in sorted(names)
-                                                    if name.startswith(f'{module}.')), 118, subsequent_indent='    ')
-                      for module in tree_sources() if any(name.startswith(f'{module}.') for name in names))
-    path = Path(__file__)
-    text = path.read_text(encoding='ascii')
-    path.write_text(re.sub(r'(?<=^WAITING = """\n).*?(?=^""")', lambda match: f'{block}\n' if block else '', text,
-                           count=1, flags=re.MULTILINE | re.DOTALL), encoding='ascii')
-    record, found = COUNTS.subn(lambda match: counts(steps), RECORD.read_text(encoding='utf-8'))
-    if found != 1:
-        raise ValueError(f'The record needs one "- Counts:" line, found {found}.')
-    RECORD.write_text(record, encoding='utf-8')
-    print(f'{len(names)} wait ({WAITING_MOST} at most), {len(steps)} steps')
-    print('added to the list:', *sorted(names - waiting()))
+    names = (findings & waiting()) - set(steps)
+    block = ''.join(fill(f'{module}: ' + ' '.join(name.partition('.')[2] for name in sorted(names)
+                                                  if name.startswith(f'{module}.')), 118, subsequent_indent='    ') + '\n'
+                    for module in sources if any(name.startswith(f'{module}.') for name in names))
+    first = min(FIELD_FIRST_MOST, len(field_first(sources)))
+    text = LISTS.read_text(encoding='ascii')
+    for pattern, value in ((r'(?<=^WAITING = """\n).*?(?=^""")', block), (r'(?<=^WAITING_MOST = )\d+$', str(len(names))),
+                           (r'(?<=^FIELD_FIRST_MOST = )\d+$', str(first))):
+        text = re.sub(pattern, value, text, count=1, flags=re.MULTILINE | re.DOTALL)
+    LISTS.write_text(text, encoding='ascii')
+    RECORD.write_text(COUNTS.sub(lambda match: counts(steps), record), encoding='utf-8')
+    print(f'{len(names)} wait, {first} headers start with a field, {len(steps)} steps')
 
 
 GOOD = """' Adds two amounts.
