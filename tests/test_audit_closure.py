@@ -346,7 +346,11 @@ class FinalRecord(TestCase):
         self.assertEqual(chain.findings(chain.moves_between(plans(chain.chain()), final())), [])
 
     def test_the_engine_gives_the_record(self) -> None:
-        self.assertEqual(chain.findings(chain.moves_between(final(), measured(), by_hex=chain.by_hex_here())), [])
+        """Every figure is the record's. Two notes of ``Tax_Tables`` have a new text since (cp6-u1), held as ``test_cp6_scope`` holds them."""
+        from test_cp6_scope import beside_the_notes
+
+        moved = chain.moves_between(final(), measured(), by_hex=chain.by_hex_here())
+        self.assertEqual(beside_the_notes(moved, final()['readings']), [])
 
     def test_what_the_record_leaves_out_is_named(self) -> None:
         self.assertEqual(sorted((*FIGURES, *BUILD_PARTS)), sorted(chain.POPULATIONS))
