@@ -1,14 +1,11 @@
 """Hold every VBA procedure to the header fields of port rule 21 (docs/decisions/engine-architecture.md).
 
-``WAITING`` names the procedures that do not pass yet. Plan unit D-2b writes their headers. The list can
-only shrink: a listed procedure that passes or is gone fails the test, and so does an unlisted one that
-does not pass. After the modules change, one command writes ``WAITING``, its number, the counts in the engine
+Every procedure needs a full header. After the modules change, one command writes the counts in the engine
 record and the new steps of the register:
 
     PYTHONPATH=tools:tests .venv/bin/python tests/test_vba_declarations.py --write
 
-It only takes names off ``WAITING``. It prints each new procedure that needs a
-header and each new step. It never changes or removes a registered step.
+It prints each new step and each procedure that needs a header. It never changes or removes a registered step.
 """
 from __future__ import annotations
 
@@ -20,7 +17,6 @@ from pathlib import Path
 import re
 import sys
 from tempfile import TemporaryDirectory
-from textwrap import fill
 import unittest
 from unittest.mock import patch
 
@@ -34,28 +30,7 @@ from vba_declarations import HEADER_FIELDS, QUALNAME, header_fields, header_find
 import vba_modules
 
 RECORD = ROOT / 'docs' / 'decisions' / 'engine-architecture.md'
-# The file that holds the lists and numbers below.
-LISTS = Path(__file__)
 COUNTS = re.compile(r'^- Counts: .*$', re.MULTILINE)
-WAITING_MOST = 15
-# Each module, then its procedures.
-WAITING = """
-ParityCodec: ParityCodec_Begin ParityCodec_Decode ParityCodec_Encode ParityCodec_End ParityCodec_FromTokens
-    ParityCodec_LedgerLine ParityCodec_PieceLines ParityCodec_Quote ParityCodec_ReadLines ParityCodec_ReadValues
-    ParityCodec_Unquote ParityCodec_Whole Prepare Refuse TopBits
-"""
-
-
-def waiting() -> set[str]:
-    """Return the procedures of ``WAITING`` as ``Module.Procedure``."""
-    names: set[str] = set()
-    module = ''
-    for word in WAITING.split():
-        if word.endswith(':'):
-            module = word[:-1]
-        else:
-            names.add(f'{module}.{word}')
-    return names
 
 
 def source_resolver() -> Callable[[str], bool]:
@@ -84,21 +59,17 @@ def tree_sources() -> dict[str, str]:
 def counts(steps: dict[str, str]) -> str:
     """Return the line of the engine record that counts the headers."""
     sources = tree_sources()
-    findings = header_findings(sources, steps, source_resolver())
     headers = {f'{module}.{name}': header for module, source in sources.items()
                for name, header in procedure_headers(source)}
     fields = {name: header_fields(header) for name, header in headers.items()}
     have = {field: sum(bool(found[field]) for found in fields.values()) for field in HEADER_FIELDS}
-    bare = sum(not (found['Rule'] and found['Source']) for found in fields.values())
     return (f'- Counts: the {len(sources)} linted modules hold {len(headers)} procedures: {have["Rule"]} have a `Rule:` '
             f'line, {have["Source"]} a `Source:` line and {have["Python"]} a `Python:` line. {len(steps)} are registered '
-            f'steps. {len(findings)} wait for plan unit D-2b: {bare} lack a `Rule:` or `Source:` line, and '
-            f'{len(findings) - bare} have both but break another part of the rule, such as a `Python:` line in free text '
-            'or one that names no function that exists.')
+            'steps.')
 
 
 def write() -> None:
-    """Register the new steps, then write the shorter ``WAITING``, its number and the counts from the tree."""
+    """Register the new steps, then write the counts from the tree."""
     record = RECORD.read_text(encoding='utf-8')
     if len(COUNTS.findall(record)) != 1:
         raise ValueError(f'The record needs one "- Counts:" line, found {len(COUNTS.findall(record))}.')
@@ -112,20 +83,11 @@ def write() -> None:
                 steps[step] = named[0]
                 print(f'new step: {step} = {named[0]}')
     REGISTER.write_text(json.dumps(steps, indent=2, sort_keys=True) + '\n', encoding='ascii')
-    findings = set(header_findings(sources, steps, source_resolver()))
-    for name in sorted(findings - waiting()):
+    findings = header_findings(sources, steps, source_resolver())
+    for name in sorted(findings):
         print(f'needs a header: {name}')
-    # A registered step never waits: its fault stays a failure.
-    names = (findings & waiting()) - set(steps)
-    block = ''.join(fill(f'{module}: ' + ' '.join(name.partition('.')[2] for name in sorted(names)
-                                                  if name.startswith(f'{module}.')), 118, subsequent_indent='    ') + '\n'
-                    for module in sources if any(name.startswith(f'{module}.') for name in names))
-    text = LISTS.read_text(encoding='ascii')
-    for pattern, value in ((r'(?<=^WAITING = """\n).*?(?=^""")', block), (r'(?<=^WAITING_MOST = )\d+$', str(len(names)))):
-        text = re.sub(pattern, value, text, count=1, flags=re.MULTILINE | re.DOTALL)
-    LISTS.write_text(text, encoding='ascii')
     RECORD.write_text(COUNTS.sub(lambda match: counts(steps), record), encoding='utf-8')
-    print(f'{len(names)} wait, {len(steps)} steps')
+    print(f'{len(findings)} need a header, {len(steps)} steps')
 
 
 GOOD = """' Adds two amounts.
@@ -213,18 +175,15 @@ class WriteTests(unittest.TestCase):
     """The command on a fictional module, with every file it writes in a temporary folder."""
 
     def run_write(self, record: str) -> tuple[dict[str, str], str]:
-        """Run the command where one listed procedure is finished and one new one has no header."""
-        bare = "\n' {0}.\nPrivate Sub {0}()\nEnd Sub\n"
-        source = (GOOD.replace('Total', 'Done') + bare.format('Old') + bare.format('Fresh')
+        """Run the command where one procedure is finished, one has no header and one is a new step."""
+        source = (GOOD.replace('Total', 'Done') + "\n' Fresh.\nPrivate Sub Fresh()\nEnd Sub\n"
                   + GOOD.replace('Total', 'Ported').replace('Public', "' Python: risk_engine.facts:plan_facts\nPublic"))
         with TemporaryDirectory() as folder:
-            files = {name: Path(folder) / name for name in ('lists', 'register', 'record')}
-            texts = ('WAITING_MOST = 2\nWAITING = """\nSample: Done Old\n"""\n', '{}\n', record)
-            for path, text in zip(files.values(), texts, strict=True):
+            files = {name: Path(folder) / name for name in ('register', 'record')}
+            for path, text in zip(files.values(), ('{}\n', record), strict=True):
                 path.write_text(text, encoding='utf-8')
             printed = StringIO()
-            with (patch.multiple(sys.modules[__name__], LISTS=files['lists'], RECORD=files['record'],
-                                 REGISTER=files['register'], WAITING='Sample: Done Old',
+            with (patch.multiple(sys.modules[__name__], RECORD=files['record'], REGISTER=files['register'],
                                  tree_sources=lambda: {'Sample': source}, source_resolver=lambda: lambda item: True),
                   patch('test_engine_step_names.REGISTER', files['register']), redirect_stdout(printed)):
                 try:
@@ -233,32 +192,26 @@ class WriteTests(unittest.TestCase):
                     print(error)
             return {name: path.read_text(encoding='utf-8') for name, path in files.items()}, printed.getvalue()
 
-    def test_the_command_only_takes_names_off_the_list(self) -> None:
+    def test_the_command_writes_the_new_steps_and_the_counts(self) -> None:
         files, printed = self.run_write('- Counts: none.\n')
-        self.assertEqual(files['lists'], 'WAITING_MOST = 1\nWAITING = """\nSample: Old\n"""\n')
         self.assertIn('needs a header: Sample.Fresh\n', printed)
+        self.assertNotIn('Sample.Done', printed)
         self.assertEqual(json.loads(files['register']), {'Sample.Ported': 'risk_engine.facts:plan_facts'})
         self.assertIn('new step: Sample.Ported = risk_engine.facts:plan_facts\n', printed)
-        self.assertIn('4 procedures', files['record'])
+        self.assertIn('3 procedures', files['record'])
 
     def test_the_command_writes_nothing_when_the_record_has_no_count_line(self) -> None:
         for record in ('No line.\n', '- Counts: one.\n- Counts: two.\n'):
             files, printed = self.run_write(record)
             self.assertIn('one "- Counts:" line', printed)
             self.assertEqual((files['register'], files['record']), ('{}\n', record))
-            self.assertIn('Sample: Done Old', files['lists'])
 
 
 class RepositoryHeaderTests(unittest.TestCase):
     """The headers of the engine and harness modules."""
 
-    def test_only_the_listed_procedures_wait_for_a_header(self) -> None:
-        findings = header_findings(tree_sources(), registered_steps(), source_resolver())
-        listed = waiting()
-        self.assertEqual({name: said for name, said in findings.items() if name not in listed}, {},
-                         'these need a full header')
-        self.assertEqual(sorted(listed - set(findings)), [], 'these pass or are gone: take them out of WAITING')
-        self.assertEqual(len(listed), WAITING_MOST, 'WAITING can only shrink, and its number with it')
+    def test_every_procedure_has_a_full_header(self) -> None:
+        self.assertEqual(header_findings(tree_sources(), registered_steps(), source_resolver()), {})
 
     def test_the_record_counts_the_headers(self) -> None:
         self.assertEqual(COUNTS.findall(RECORD.read_text(encoding='utf-8')), [counts(registered_steps())])
