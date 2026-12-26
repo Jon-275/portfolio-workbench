@@ -552,7 +552,7 @@ The five-path check uses the written ledger. The old path hint remains a refusal
 | --- | --- |
 | `base` | `actual_base.txt`, the base plan's ledger in the ledger transport. It must equal `expected_base.txt` bit for bit, over the plan's years times the fields of `parity_fields.FIELDS`. |
 | `audit` | `audit.txt`, as `name count` lines: `years`, `transactions` (one a year), `balances_checked` (at least one a year) and `balances_open` (none). This is invariant 5. |
-| `ledger` (five paths) | `actual_ledger.txt` with 5,321 fields and `answered.txt` with nine postings. The review in 2152 withholds the second posting on path three. |
+| `ledger` (five paths) | `actual_ledger.txt` with 5,446 fields and `answered.txt` with nine postings. The review in 2152 withholds the second posting on path three. |
 | `full` | `answered.txt` with the pair count, plus `numbers.txt` and `texts.txt`. Python checks each occupied position and the empty tail across all seven destinations. |
 
 ### Reuse the banner that ships today
