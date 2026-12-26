@@ -180,9 +180,11 @@ class Rows(unittest.TestCase):
 
     def test_one_different_cell_is_refused_by_name(self) -> None:
         """The last bit of a market value, a base value past the plan and a rank each count."""
+        sheet, columns = next(iter(candidate_layout.headers().items()))
+        last = f'{columns[1][0]}{candidate_layout.LAST_ROW}'
         for key, value, message in (
                 (('Risk_Trials', 'JY2040'), Cell(None, 2040 / 7 * (1 + 2 ** -52), 'n'), 'differ at Risk_Trials!'),
-                (('Projection', 'C130'), Cell(None, 0, 'n'), 'base: Excel and Python differ at Projection!C130'),
+                ((sheet, last), Cell(None, 0, 'n'), f'base: Excel and Python differ at {sheet}!{last}'),
                 (('Risk_Data', 'Z14'), Cell(None, 11, 'n'), 'rank_ids: Excel and Python differ at Risk_Data!Z14'),
                 (('Risk_Data', 'Z8'), Cell('live', LIVE, 'f'), 'Risk_Data!Z8 is not a saved engine output')):
             with self.subTest(key=key), patch.dict(self.saved, {key: value}), self.assertRaisesRegex(ValueError, message):
