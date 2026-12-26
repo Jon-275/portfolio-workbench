@@ -1,0 +1,1 @@
+Missouri plans run faster in Excel for Mac. When one owner of a joint return has almost all the income, or a share is very near a half percent, the engine finds the whole percent with a short exact calculation. The percent is the same as before. No result changes.
