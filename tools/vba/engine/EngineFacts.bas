@@ -913,13 +913,14 @@ Private Sub EmployerUnmade(ByVal k As Long, ByVal working As Boolean, ByVal join
     mUnmade(2) = OwnerUnmade(2, k, partner, asked - first)
 End Sub
 
-' Rule: a person's saving is above the limit, within it, or there is none.
+' Rule: a person's saving is above the limit, by more than half a cent, within it, or there is none. Less than that is what the
+' split of a request leaves in the last bits.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:OwnerSaving.status
 Private Function SavingStatus(ByVal owner As Long) As Double
     SavingStatus = SAVING_NONE
     If mSaved(owner) > 0 Then SavingStatus = SAVING_WITHIN
-    If mExcess(owner) > 0 Then SavingStatus = SAVING_ABOVE
+    If mExcess(owner) * 200 > 1 Then SavingStatus = SAVING_ABOVE
 End Function
 
 ' Port of facts._year_cells: one plan year's cells, each in its workbook formula's order.

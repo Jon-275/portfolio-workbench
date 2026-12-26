@@ -51,7 +51,7 @@ PLAN_ROWS = 70
 BALANCE_ROWS = (25, 26, 27, 31)
 # Each federal and California bracket table: first row and length. Column D holds the rate steps.
 BRACKET_TABLES = ((6, 7), (17, 3), (30, 9), (144, 7), (154, 3), (160, 9))
-SURCHARGE_ROWS = range(89, 95)  # The older 2026 surcharge table, which no rule reads.
+SURCHARGE_ROWS = range(89, 95)  # The older 2026 surcharge table, which no rule reads. A blank amount in it still stops the plan.
 COVERAGE = ('None', 'Marketplace', 'Other', 'COBRA', 'Marketplace')
 # The age required withdrawals start. The rows of the law block on Tax_Tables hold the first and last birth year of a
 # cohort (columns B and C, blank for no bound) and its age (D); the 1959 cohort is provisional while its status is 1.
@@ -134,8 +134,8 @@ class OwnerSaving(NamedTuple):
 
     @property
     def status(self) -> str:
-        """Say how the saving stands to the limit."""
-        return ABOVE_LIMIT if self.excess > 0 else WITHIN_LIMITS if self.saved > 0 else NOT_SAVING
+        """Say how the saving stands to the limit. Half a cent or less is what the split of a request leaves in the last bits."""
+        return ABOVE_LIMIT if self.excess * 200 > 1 else WITHIN_LIMITS if self.saved > 0 else NOT_SAVING
 
 
 @dataclass(frozen=True, slots=True)
@@ -367,13 +367,31 @@ class SurchargeTable(NamedTuple):
 
 
 def surcharge_law(inputs: PlanInputs) -> SurchargeLaw:
-    """Read the surcharge figures of 2027. A person in a tier pays its Part B and its Part D amount in each of 12 months."""
-    step = _source(inputs, SURCHARGE_STEP)
-    if not step > 0:
-        raise ValueError(f'Tax_Tables!{SURCHARGE_STEP} needs a number above 0.')
-    return SurchargeLaw(tuple(_source(inputs, f'C{row}') for row in SURCHARGE_FLOORS),
-                        tuple(_source(inputs, f'B{row}') for row in SURCHARGE_MINIMA), step,
-                        tuple((_source(inputs, f'C{row}') + _source(inputs, f'C{row + 5}')) * 12 for row in SURCHARGE_PART_B))
+    """Read the surcharge figures of 2027. A person in a tier pays its Part B and its Part D amount in each of 12 months.
+
+    A figure no plan can use is refused by the name of its cell: a blank, a floor that is not above 0 and the floor before
+    it, an amount below 0, and a minimum floor or a rounding that is not above 0.
+    """
+    def positive(cell: str) -> float:
+        """Return a figure that is above 0."""
+        value = _source(inputs, cell)
+        if not value > 0:
+            raise ValueError(f'Tax_Tables!{cell} needs a number above 0.')
+        return value
+
+    floors = [positive(f'C{SURCHARGE_FLOORS[0]}')]
+    for row in SURCHARGE_FLOORS[1:]:
+        value = _source(inputs, f'C{row}')
+        if not value > floors[-1]:
+            raise ValueError(f'Tax_Tables!C{row} needs a number above Tax_Tables!C{row - 1}.')
+        floors.append(value)
+    amounts = {}
+    for row in range(SURCHARGE_PART_B.start, SURCHARGE_PART_B.stop + 5):
+        amounts[row] = _source(inputs, f'C{row}')
+        if amounts[row] < 0:
+            raise ValueError(f'Tax_Tables!C{row} needs a number of 0 or more.')
+    return SurchargeLaw(tuple(floors), tuple(positive(f'B{row}') for row in SURCHARGE_MINIMA), positive(SURCHARGE_STEP),
+                        tuple((amounts[row] + amounts[row + 5]) * 12 for row in SURCHARGE_PART_B))
 
 
 def surcharge_table(law: SurchargeLaw, factor: float) -> SurchargeTable:
@@ -492,8 +510,9 @@ def assumptions(inputs: PlanInputs) -> Assumptions:
 def law_cells(inputs: PlanInputs) -> dict[str, Cell]:
     """Return the tax table the engine prices from: the law literals and its 44 formula cells.
 
-    The formula cells are each bracket table's rate steps (column D) and the six annual
-    Medicare surcharges (column E); they are computed here from the literals beside them.
+    The formula cells are each bracket table's rate steps (column D) and the six yearly sums of the
+    older 2026 Medicare surcharge table (column E); they are computed here from the literals beside
+    them. No rule reads those sums, but a blank among their literals still stops the plan.
     """
     cells: dict[str, Cell] = dict(inputs.law)
     for start, length in BRACKET_TABLES:
@@ -816,6 +835,18 @@ def saved_rows(inputs: PlanInputs, inflation: Sequence[float] | None = None, *,
     start = _start_cells(rmd_start(inputs))
     return _opening_cells(inputs, first) | start, tuple(
         _year_cells(inputs, row, limits) | start for row, limits in zip(rows, saving_limits(inputs, rows), strict=True))
+
+
+def entry_rows(inputs: PlanInputs) -> tuple[Cells, ...]:
+    """Compute the annual cells that follow from the entries, one row for each plan year, without the start age of withdrawals.
+
+    The reader of a saved workbook uses it, so a figure that cannot be used is refused as an error of the workbook.
+    """
+    _, *rows = _calendar(inputs, None, None)
+    try:
+        return tuple(_year_cells(inputs, row, limits) for row, limits in zip(rows, saving_limits(inputs, rows), strict=True))
+    except ValueError as error:
+        raise ScenarioError(str(error)) from error
 
 
 def _opening_facts(inputs: PlanInputs, cells: Cells) -> OpeningFacts:

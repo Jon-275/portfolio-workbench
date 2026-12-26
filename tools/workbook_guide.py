@@ -83,7 +83,7 @@ def configure(put: Callable[[str, str, str, str], None], *, with_state_filing: b
         put('Inputs', 'J13', 'Tax and shared settings', 'report_link')
         for address, note in {
             'G9': 'Joint only. Your spouse’s age in the opening year. Plan Inputs asks for the birth year.',
-            'G11': 'Use 1 for Single. For Joint, enter how many people earn wages.',
+            'G11': 'Use 1 for Single. For Joint, enter how many people earn wages. With one wage earner the plan takes that person to be you. If only your spouse works, enter 2 earners and a primary share of 0%.',
             'G32': 'Enter total annual pre-tax 401(k) contributions for the plan. Each person saves up to the yearly limit. The rest stays in taxed pay.',
             'G33': 'Enter what employers add each year for the plan. One yearly limit covers this and each person’s own saving. What is above it is not added. Projection shows it.',
             'G35': 'Enter the annual Roth IRA savings goal for the plan.',
