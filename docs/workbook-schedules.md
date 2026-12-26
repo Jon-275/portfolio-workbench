@@ -43,7 +43,7 @@ The sheet list below shows where to inspect each calculation in Excel.
 
 ### Cash_Flow and Projection
 
-In a retired year the HSA pays the healthcare you marked as eligible, up to its balance. It pays nothing else. Income and available withdrawals then pay taxes, prior unpaid spending and current bills. During working years, cash left after these costs can fund eligible Roth IRA savings; the rest goes to taxable savings.
+In a retired year the HSA pays eligible healthcare and long-term care, up to its balance. From the year its owner turns 65 it also pays any Medicare income surcharge. It pays nothing else. [What an HSA pays](model-methods.md#what-an-hsa-pays) Income and available withdrawals then pay taxes, prior unpaid spending and current bills. During working years, cash left after these costs can fund eligible Roth IRA savings; the rest goes to taxable savings.
 
 On **Cash_Flow**, use **Open income sources** to see pay after pre-tax contributions, Social Security and spendable outside income. The model also includes any Marketplace premium credit. Columns **AR–AW** separate prior unpaid spending, repayments, current bills paid and new unpaid amounts. Bills unpaid in their due year still count as shortfalls after repayment. Unpaid spending carries forward without interest.
 
@@ -70,7 +70,7 @@ Published amounts are used where the workbook has them, up to 2027. Later amount
 
 Each row is one year. You need this sheet in two cases:
 
-- **A shortfall.** **Short** is 1 in a year with an unpaid cost. **Shortfall reason** is filled in only when less than one cent is unpaid. To see what went unpaid, open **Cash_Flow**.
+- **A shortfall.** **Short** is 1 in a year with an unpaid cost. **Shortfall reason** is blank unless the unpaid amount is under one cent. To see what went unpaid, open **Cash_Flow**.
 - **A review.** **Review rule** names the check that failed. Give that name when you [report it](https://github.com/Jon-275/financial-model/issues/new/choose).
 
 **Selected draw** is the withdrawal the plan chose for the year. The other columns count the steps of the search. [How a withdrawal is found](model-methods.md#how-a-withdrawal-is-found)

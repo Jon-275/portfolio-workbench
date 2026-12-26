@@ -14,7 +14,7 @@ Choose the scenario before entering figures. Check the active values as you work
 | --- | --- |
 | Household and plan dates | Set the opening year, your birth year, retirement age and **Plan through age**. Enter a spouse's birth year for **Joint**. The plan uses the age each person reaches in the opening year, so the ages change when you change that year. Enter a [birth month](#birth-month) only if the plan asks for it. In each scenario, use the **State tax jurisdiction** and **Household filing profile** dropdowns. [Available states](model-guide.md#state-choices). |
 | Pay and retirement income | Enter wages before taxes and deductions. Set the number of earners for a Joint plan. Enter your own yearly Social Security, your claim age, a whole number from **62 to 70**, and [which age the amount is for](#which-age-the-amount-is-for). In a Joint plan enter the same three for the spouse. For a plan that starts in retirement, leave pay blank. Use one earner for a Single plan and enter spouse information for Joint. |
-| Savings and contributions | Enter account balances at the start of the plan. Enter annual contributions and any employer match separately. Choose the health savings account (HSA) owner here. Enter last year's wages from your employer if you save in a 401(k) and are 50 or over. Enter your HSA coverage: **1** for self-only or **2** for family. It sets the [yearly HSA limit](model-methods.md#yearly-hsa-limits). |
+| Savings and contributions | Enter account balances at the start of the plan. Enter annual contributions and any employer match separately. Choose the health savings account (HSA) owner here. For each person who saves in a 401(k) and is 50 or over in the first plan year, enter their opening-year wages from that employer. Enter your HSA coverage: **1** for self-only or **2** for family. It sets the [yearly HSA limit](model-methods.md#yearly-hsa-limits). |
 | Spending and healthcare | Include healthcare in working-year spending. Enter retirement living costs and retirement healthcare budgets separately. Use **0** for a period you model with no spending. Enter past-return information here when someone has Medicare in the first two plan years. Then enter the share of each healthcare budget your HSA can cover, before Medicare and at age 65 or older. At **0%** the HSA pays none of that budget. [How the HSA pays](model-methods.md#what-an-hsa-pays). |
 | Review your plan | Resolve any input message, open **Summary** and choose **Calculate plan**. |
 | Investment and cost assumptions | Review working-year and retirement investment profiles, growth, inflation, fees and the withdrawal rate used for the spending benchmark. |
@@ -39,13 +39,13 @@ Any other entry stops the plan. **Calculate plan** gives no new result, and the 
 
 ### Each person's benefit
 
-Enter one yearly amount for each person, before tax and in opening-year prices, then say [which age it is for](#which-age-the-amount-is-for). Use the figure before the next January increase. If benefits have started, enter the amount before anything is withheld for wages. The plan works out what wages withhold, so an amount already reduced for them would count them twice.
+Enter one yearly amount for each person, before tax and in opening-year prices, then say [which age it is for](#which-age-the-amount-is-for). Use the figure before the next January increase. If benefits have started, enter the amount before anything is withheld for wages. The plan subtracts for wages itself. Do not subtract first.
 
 - **Joint:** enter the spouse's own benefit in **Spouse Social Security benefit in opening-year dollars**. If the spouse has none, enter **0** there and any age from 62 to 70. Both rows need a number.
 - **Single:** the plan does not read the spouse rows.
 - **From an earlier version:** earlier workbooks had one amount for the household. If yours held both people's benefits, split it: your part in your row and the spouse's part in the spouse's row. Until you do, the whole amount starts at your claim age. Enter **1** in the basis row of each part that is the amount at the claim age.
 
-The amount after a first death is a share of both benefits together. The share also counts a spouse's benefit that they had not claimed yet. If the first death comes before your claim age, no benefit is paid until you reach it, even if your spouse was already paid. **Summary** then says when benefits stop and when they start again. See [Social Security for two people](model-methods.md#social-security-for-two-people).
+The amount after a first death is a share of both benefits together. The share also counts a spouse's benefit that they had not claimed yet. If the first death comes before your claim age, benefits stop until you reach that age. **Summary** then says when benefits stop and when they start again. See [Social Security for two people](model-methods.md#social-security-for-two-people).
 
 ### Which age the amount is for
 
@@ -55,7 +55,7 @@ A Social Security statement gives an amount for each claim age. Say which one yo
 | --- | --- |
 | The amount at your claim age | **1**. The plan uses it as it is. |
 | The amount at your [full retirement age](glossary.md#fra) | **2**. The plan lowers it for an earlier claim and raises it for a later one. |
-| You reach your claim age by the opening year | **1**, with the yearly amount before anything is withheld for wages, or the amount at your claim age if you have not claimed yet. The plan does not accept **2** here. |
+| You reach your claim age by the opening year | **1**. If you have claimed, enter the yearly amount before anything is withheld for wages. If not, enter the amount at your claim age. The plan does not accept **2** here. |
 | No benefit | Leave the row blank, with **0** as the amount. **1** and **2** are also accepted. |
 
 With an amount and a blank here the plan has no result, and the message at the top of **Plan Inputs** names the row. The plan never assumes which age an amount is for. A new workbook starts with **1** in your row, for the example's own benefit. Check it when you enter yours. [How the amount changes with the claim age](model-methods.md#social-security-for-two-people).
@@ -70,25 +70,25 @@ Enter a whole month from **1** to **12** in **Your birth month** or **Spouse bir
 - has a benefit
 - has wages in the year they reach 67. After a first death all wages are the primary's.
 
-Otherwise leave the row blank. If the plan needs a month that is not there, it has no result, and the message at the top of **Plan Inputs** names the row. The plan never assumes a month. A test to a later age on **Risk Results** can reach the year of 67 when the plan itself ends before it. The plan then keeps its result, and only the market run stops and asks for the month. A `Single` plan does not read the spouse row. [How wages reduce a benefit](model-methods.md#wages-before-full-retirement-age).
+Otherwise leave the row blank. If the plan needs a month that is not there, it has no result, and the message at the top of **Plan Inputs** names the row. The plan never assumes a month. A market test can run to a later age than your plan and reach the year you turn 67. The plan then keeps its result, and only the market run stops and asks for the month. A `Single` plan does not read the spouse row. [How wages reduce a benefit](model-methods.md#wages-before-full-retirement-age).
 
 ### Savings and yearly limits
 
 Enter yearly amounts at opening-year prices. They rise with inflation. The law limits what a person can save, and the plan stops at the limit. What you ask for above it stays in pay and is taxed.
 
-While the results are up to date, **Plan Inputs** shows the limits of the first plan year beside the 401(k) and HSA contributions. The amounts for 2027, also given below, are published law. The limits of later years are the plan's estimates.
+While the results are up to date, **Plan Inputs** shows the limits of the first plan year beside the 401(k) and HSA contributions. The 2027 amounts below are official. The limits of later years are the plan's estimates.
 
-**401(k) contributions.** Enter **Annual pre-tax 401(k) contributions** for the whole household. Each person saves at most $25,500, and more from age 50. With two wage earners, **Primary share of combined wages** splits the pay, the contributions and the employer match. With one wage earner the plan takes that person to be you. If only your spouse works, enter 2 earners and a primary share of 0%. [Yearly 401(k) limits](model-methods.md#yearly-401k-limits)
+**401(k) contributions.** Enter **Annual pre-tax 401(k) contributions** for the whole household. In 2027 each person saves at most $25,500, and more from age 50. With two wage earners, **Primary share of combined wages** splits the pay, the contributions and the employer match. With one wage earner the plan takes that person to be you. If only your spouse works, enter 2 earners and a primary share of 0%. [Yearly 401(k) limits](model-methods.md#yearly-401k-limits)
 
-**Employer match.** Enter **Employer match / profit share** for the whole household. Each person's saving and match together stay within $75,000, or pay if that is less. What is above it is not added, and **Projection** shows it as **Match not made** for each person.
+**Employer match.** Enter **Employer match / profit share** for the whole household. Each person's saving and match together stay within $75,000 in 2027, or pay if that is less. Extra saving from age 50 does not count toward this limit. Match above the limit is not added, and **Projection** shows it as **Match not made** for each person.
 
-**Wages of the year before.** These rows matter only from age 50. A person whose own wages from this employer were above $155,000 cannot make the extra saving from age 50 in the first plan year. Each person is tested on their own wages, not on the household's. Use the employer that sponsors the 401(k). Enter each person's opening-year wages in **Primary opening-year Social Security wages from this employer (W-2 box 3)** and in the row for the spouse.
+**Wages of the year before.** These rows matter only from age 50. The law makes the extra saving Roth for a person whose own wages from this employer were above $155,000, the amount for 2027. The plan has no Roth 401(k) saving, so it leaves the extra out in the first plan year. Each person is tested on their own wages, not on the household's. Use the employer that sponsors the 401(k). Enter each person's opening-year wages in **Primary opening-year Social Security wages from this employer (W-2 box 3)** and in the row for the spouse.
 
 - Enter **0** if there were none.
 - If you leave a row blank, the plan estimates it from this year's salary. A note beside the row and in the reports says so.
 - Later years use the plan's own wages. [Catch-ups that must be Roth](model-methods.md#catch-ups-that-must-be-roth)
 
-**HSA contributions.** Enter **HSA contribution** for the household. The limit is $4,500 for self-only coverage and $9,000 for family coverage, with $1,000 more from age 55. **Health plan coverage for HSA savings** says which one you have. If you leave it blank, the plan uses family for `Joint`, and self-only for `Single` and, if you own the account, after a death. A note says so. There is no HSA saving from the year the account owner's Medicare starts. With yearly healthcare budgets that is the year they turn 65. With detailed healthcare it is the Medicare start age you enter. [Yearly HSA limits](model-methods.md#yearly-hsa-limits)
+**HSA contributions.** Enter **HSA contribution** for the household. In 2027 the limit is $4,500 for self-only coverage and $9,000 for family coverage, with $1,000 more when the account owner is 55 or over. **Health plan coverage for HSA savings** says which one you have. Blank means family for `Joint` and self-only for `Single`. If you own the account, it means self-only after a death. A note says so. There is no HSA saving from the year the account owner's Medicare starts. With yearly healthcare budgets that is the year they turn 65. With detailed healthcare it is the Medicare start age you enter. [Yearly HSA limits](model-methods.md#yearly-hsa-limits)
 
 **Roth IRA savings.** Enter **Annual Roth IRA savings target (combined)** for the people in the plan. Available cash, wages, contribution limits and income rules can reduce the amount saved. The model assumes these are the only IRA contributions. Estimate backdoor Roth contributions and tax separately.
 
@@ -128,7 +128,7 @@ The model projects whole years and uses age **60** for the age-59½ rule. [Accou
 
 Use the annual retirement healthcare budgets for an estimate before and after Medicare. This mode also includes a Medicare income surcharge when applicable, by the same table as detailed healthcare. It counts everyone who is retired and 65 or over as having Medicare. For coverage and costs by person, use **Detailed healthcare** and resolve any missing coverage or return information.
 
-The surcharge of a year follows the tax return of two years earlier. If someone has Medicare in the first or second plan year, enter the filing status, tax year and income of the past return that year uses, in either healthcare mode. The rows are at the end of **Spending and healthcare**. The first plan year uses the return for the year before the opening year, and the second uses the opening year's return. Use the status on each return. The household filing profile applies to the opening year of the plan. A plan with a past return missing has no result, and the message at the top of the sheet names the row to fill in. Enter **0** only if the income was 0.
+The surcharge of a year follows the tax return of two years earlier. If someone has Medicare in the first or second plan year, enter the filing status, tax year and income of the past return that year uses, in either healthcare mode. The rows are at the end of **Spending and healthcare**. A plan that opens in 2026 needs the 2025 return for 2027 and the 2026 return for 2028. Use the status on each return. The household filing profile applies to the opening year of the plan. A plan with a past return missing has no result, and the message at the top of the sheet names the row to fill in. Enter **0** only if the income was 0. In the two income rows **-1** means not entered. Leave it when no return is needed.
 
 ### Detailed healthcare
 
@@ -154,7 +154,7 @@ Keep **Detailed healthcare model?** at **0** to use the two yearly budgets. Set 
 
 ### Survivor and long-term care
 
-- **After a first death.** In a `Joint` plan enter your age at the first death, or **999** to keep both people. The survivor assumptions start the next year. Set the survivor's shares of both Social Security benefits, spending and healthcare.
+- **After a first death.** In a `Joint` plan enter your age at the first death, or **999** to keep both people. The plan treats you as the survivor, from the next year. Set the survivor's shares of both Social Security benefits, spending and healthcare.
 - **Long-term care.** Enter the start age, yearly cost and number of years. Use **999** as the start age to leave it out. The plan adds one period of care and adjusts its cost for inflation.
 - **HSA-qualified share of long-term care** is the part of this care your HSA can pay. At **0%** it pays none.
 
@@ -176,7 +176,9 @@ These entries are new or different since v1.7.0:
 
 | Entry | What to do |
 | --- | --- |
-| Birth years | Enter the year each person was born. Earlier versions asked for the current age. |
+| Birth years | Enter the year each person was born. Earlier versions asked for the age at the start of the opening year. The plan now uses the age reached in that year, so it can be one year higher. |
+| Birth month | Enter it only if the plan asks: a claim before 67 with wages in the year of 67. |
+| One earner who is your spouse | Enter 2 earners and a primary share of 0%. |
 | Social Security | Each person has a benefit, a claim age and a basis row. Split one household amount into two. Enter **1** as the basis for an amount at the claim age. |
 | Claim age | Use a whole number from **62 to 70**. Any other age stops the plan. |
 | **RMD start age** | Leave it blank. Do not copy the 75 of an earlier version. |
@@ -184,6 +186,8 @@ These entries are new or different since v1.7.0:
 | Shares the HSA can pay | Enter the three HSA-qualified shares. They start at **0%**, and then the HSA pays nothing toward these costs. |
 | **Health plan coverage for HSA savings** | Enter **1** for self-only or **2** for family. |
 | Past tax returns | Enter them if someone is retired and 65 or over in the first two plan years. |
+
+Copy the settings you changed on **Asset_Allocation**, **Income_Targeting** and **Risk_Settings** too. Do not copy **Tax_Tables**, because the new workbook has its own figures. Then run market risk again if you use it.
 
 The results can differ from the earlier ones, because the plan now applies more rules. Keep the old workbook and its report.
 

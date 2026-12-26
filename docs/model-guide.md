@@ -97,6 +97,8 @@ Read the line under the title first. It is printed with the page.
 
 In every state but the first, the results on **Summary** are blank. On the year-by-year sheets the last figures stay and turn gray when they are out of date. Do not use them.
 
+This line is about the plan only. The top of **Income_Targeting** says when the Roth conversion comparison is out of date. Page 1 says when market results are.
+
 A change in a scenario you are not viewing also makes the results out of date. A change of **Dollar view** does not.
 
 ### Read the report in page order
@@ -118,7 +120,7 @@ A shortfall means that any amount of spending or tax was unpaid when due. The **
 
 Open **Annual Detail** to compare income, savings used and unpaid costs in that year. Summary also lists workplace Roth savings that remain unavailable at the end.
 
-A later year can repay the cost. The first shortfall stays. In a separate fictional plan, $100 of spending goes unpaid at age 55 in 2027. Income of $2,000 comes the next year and repays it. The plan ends with $1,912, and its first shortfall is still at age 55.
+A later year can repay the cost. The first shortfall stays. In a separate fictional plan, $100 of spending goes unpaid at age 55 in 2027. Income of $2,000 comes the next year and repays it. Spending is the same every year, and what is left earns a return. The plan ends with $1,912, and its first shortfall is still at age 55.
 
 A plan can also show unpaid spending while money is left in the health savings account (HSA). The plan never takes a taxed HSA withdrawal to cover a shortfall.
 
@@ -130,7 +132,7 @@ A plan can also show unpaid spending while money is left in the health savings a
 - The Roth conversion comparison and market risk do not run.
 - **Funding_Detail** names the year and the check that failed.
 
-Do not change your inputs only to make the message go away. That result would be for another plan. [What to report](model-methods.md#how-a-withdrawal-is-found)
+Do not change your entries just to clear the message. You would get the result of a different plan. [What to report](model-methods.md#how-a-withdrawal-is-found)
 
 ### Print your plan
 
@@ -208,7 +210,8 @@ The workbook leaves the following items for you to estimate separately.
 
 - **Shortfalls and the HSA.** The plan never takes a taxed HSA withdrawal to cover a shortfall. A withdrawal that is not for eligible care would be taxed, and often carries an added tax. [What an HSA pays](model-methods.md#what-an-hsa-pays)
 - **Social Security.** A spousal addition to a low own benefit, and the credit at full retirement age for benefits withheld because of wages. [Social Security for two people](model-methods.md#social-security-for-two-people)
-- **Survivor planning.** Life insurance, pension survivor choices, the joint tax return for the year of death, changes to cost basis at death and the transfer of a health savings account after its owner dies.
+- **Roth 401(k) saving.** This includes extra saving from age 50 that must be Roth. [Catch-ups that must be Roth](model-methods.md#catch-ups-that-must-be-roth)
+- **Survivor planning.** Life insurance, pension survivor choices, the joint tax return for the year of death and changes to cost basis at death.
 - **Other filing statuses.** Married Filing Separately, Head of Household and Qualifying Surviving Spouse require calculations outside this workbook.
 - **Federal taxes.** Qualified charitable distributions and medical-expense deductions.
 - **State taxes.** Other states, moves between states, part-year residency, local and property taxes, sales taxes, changes in state law, California tax on HSA earnings and California’s treatment of certain municipal interest.

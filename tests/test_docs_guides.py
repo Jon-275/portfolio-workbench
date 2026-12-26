@@ -46,7 +46,7 @@ OTHER = {
     'worked out by a formula of the sheet': {'Example plan · TX · Single'},
     'the start of a list item or a paragraph': {
         'A shortfall.', 'A review.', 'After a first death.', 'Long-term care.', 'Survivor planning.', 'Other filing statuses.', 'Federal taxes.',
-        'State taxes.', 'Shortfalls and the HSA.', 'Social Security.', '401(k) contributions.', 'Employer match.', 'Wages of the year before.',
+        'State taxes.', 'Shortfalls and the HSA.', 'Roth 401(k) saving.', 'Social Security.', '401(k) contributions.', 'Employer match.', 'Wages of the year before.',
         'HSA contributions.', 'Roth IRA savings.', "Today's dollars:", 'Future dollars:', 'Joint:', 'Single:', 'From an earlier version:'},
     'a term of the guides': {'first shortfall'},
 }
@@ -55,7 +55,7 @@ OTHER = {
 MESSAGES = (
     'Calculation stopped.', 'Calculate the plan before the market results.', 'Calculate the plan and market results before requesting a path.',
     'The inputs changed during the run. Calculate again.', 'The plan changed.', 'The market assumptions changed.', 'First review on path',
-    'Failed on path', 'The results could not be written', 'A calculation is already running. Use Cancel to stop it.', 'The plan needs review.',
+    'Failed on', 'The results could not be written', 'A calculation is already running. Use Cancel to stop it.', 'The plan needs review.',
     'This is a fault in the workbook, not in your entries.', 'Calculation cancelled. The prior results are unchanged.', 'Comparison cancelled.',
     'No cells changed. Any previous batch remains in place.')
 # What the workbook no longer does, or what cannot be said of it.

@@ -54,7 +54,7 @@ Save a report before you change a plan. A new calculation replaces the old resul
 
 ### Results are out of date
 
-Choose **Calculate plan**. If the page does not react when you change an entry, Excel is set to manual calculation. Choose **Formulas → Calculation Options → Automatic**. [Manual calculation](macro-runner.md#manual-calculation)
+Choose **Calculate plan**. If the page does not react when you change an entry, Excel may be set to manual calculation. Set it to **Automatic**. [Manual calculation](macro-runner.md#manual-calculation)
 
 ### Macros are off
 
@@ -64,7 +64,7 @@ To calculate, close the workbook, open it again and choose **Enable Macros**. Do
 
 ### A run stopped
 
-Read the message before you close it. It says what happened and what to do. [What the messages mean](macro-runner.md#what-the-messages-mean)
+Read the message before you close it. It says why the run stopped. [What the messages mean](macro-runner.md#what-the-messages-mean)
 
 ### Printing
 

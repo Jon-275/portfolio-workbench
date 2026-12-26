@@ -12,11 +12,11 @@ Review the investment mix on **Asset_Allocation**, then set the following on **R
 
 | Setting | What it does |
 | --- | --- |
-| Spending-cut trigger, B6 | Compares the year's opening portfolio with the base plan's opening balance for that year. |
-| Cut, B7, and flexible share, B8 | Set how much of non-mortgage living costs can be cut. B10 shows the combined effect. |
-| Paired market paths, B29 | Use **100** for comparisons or **1,000** for a final report. Each pair uses the same markets for fixed and flexible spending. |
-| Seed, B30 | Keep it unchanged when comparing plans under the same sampled markets. Keep the pair count, return convention and inflation settings consistent too. |
-| Return and inflation settings | Review the return convention and whether inflation varies by year. [How these assumptions work](model-methods.md#market-returns-and-inflation) |
+| **Balance that triggers cuts**, B6 | Compares the year's opening portfolio with the base plan's opening balance for that year. |
+| **Cut to the flexible budget**, B7, and **Flexible share of living costs**, B8 | Set how much of non-mortgage living costs can be cut. B10 shows the combined effect. |
+| **Paired market paths**, B29 | Use **100** for comparisons or **1,000** for a final report. Each pair uses the same markets for fixed and flexible spending. |
+| **Random seed**, B30 | Keep it unchanged when comparing plans under the same sampled markets. Keep the pair count, return convention and inflation settings consistent too. |
+| **Investment return convention**, B9, and the inflation settings, B32 to B36 | Review the return convention and whether inflation varies by year. [How these assumptions work](model-methods.md#market-returns-and-inflation) |
 
 You can choose 1–1,000 pairs. Each run also includes 33 stress outcomes: 100 pairs give 233 outcomes; 1,000 give 2,033.
 
