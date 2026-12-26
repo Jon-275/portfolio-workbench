@@ -12,6 +12,7 @@ import market_batch_probes as batch
 import market_pair_probes as paired
 from risk_engine.market_layout import trial
 from risk_engine.market_layout import funding_paths as funding
+from shared_state_baseline import zero_return_rows
 import state_catalog
 import test_engine_market_parity as market
 import vba_modules
@@ -110,7 +111,8 @@ class MarketRowsInCalc(market.MarketInLibreOffice):
     def test_every_value_type_and_blank_and_rejected_reads(self) -> None:
         """Read every slot of each matrix without touching a worksheet."""
         first = paired.plan()
-        edge = fixture.changed_plan(first, 'tx-joint', {8: 124, 9: 123, 10: 124, 53: 125, 54: 125})
+        edge = fixture.changed_plan(first, 'tx-joint', {
+            8: 124, 9: 123, 10: 124, 53: 125, 54: 125, **zero_return_rows(joint=True, opening=2026)})
         edge = batch.export.run_inputs(edge, pairs=1, seed=4294967295, vary=False)
         try:
             modules = sources()

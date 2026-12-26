@@ -22,7 +22,7 @@ class Partition(unittest.TestCase):
         groups = [probes(str(i)) for i in range(4)]
         self.assertIs(groups[0][0], live.PROBES[0])
         names = [p.name for group in groups for p in group]
-        self.assertEqual(len(names), 60)
+        self.assertEqual(len(names), 61)
         self.assertEqual(len(set(names)), len(names))
         self.assertCountEqual(names, [p.name for p in live.PROBES])
         for invalid in ('', '-1', '4', ' 1', '00', 'all'):

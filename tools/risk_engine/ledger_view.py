@@ -76,7 +76,7 @@ _TAX_DEFAULTS = {'AS': 'california_taxable', 'AT': 'california_tax', 'CC': 'cali
                  'CD': 'california_exemption_credit'}
 FACT_COLUMNS: dict[str, tuple[str, ...]] = {
     'Projection': ('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'N', 'O', 'AG', 'AW', 'AX', 'AY', 'BT', 'BU', 'CH',
-                   'CI', 'CJ', 'CL', 'CM', 'CN', 'CO', 'CQ', 'CR', 'CS', 'CT', 'CU', 'CV', 'CW', 'CX', 'CY', 'CZ', 'DA', 'DB', 'DC',
+                   'CI', 'CJ', 'CK', 'CL', 'CM', 'CN', 'CO', 'CP', 'CQ', 'CR', 'CS', 'CT', 'CU', 'CV', 'CW', 'CX', 'CY', 'CZ', 'DA', 'DB', 'DC',
                    'DD', 'DE'),
     'Healthcare': ('D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'M', 'N', 'O', 'W', 'X', 'AG', 'AH'),
 }
@@ -269,7 +269,7 @@ def _opening(plan: _Plan) -> dict[str, dict[str, Value]]:
     proj['CH'] = household
     proj['DG'] = 'Opening balances'
     proj['DA'] = proj['DB'] = 'Opening balances'
-    proj['CN'] = proj['CO'] = NOT_SAVING
+    proj['CN'] = proj['CO'] = proj['CP'] = NOT_SAVING
     for column in ('DC', 'DD', 'DE'):
         proj[column] = plan.opening['Projection', column]
     flow = _zeros('Cash_Flow')

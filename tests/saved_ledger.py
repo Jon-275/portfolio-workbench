@@ -22,7 +22,7 @@ from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, TypeVar
 from unittest.mock import patch
 
 from openpyxl import load_workbook
@@ -46,6 +46,7 @@ from shared_state_baseline import zero_returns
 from v170_price_path import primary_saving
 
 Record = Mapping[str, Any]
+Plan = TypeVar('Plan', PlanInputs, Scenario)
 # Validation results the v1.7.0 loader required to read OK; they have no value to compute.
 GATE_ROWS = (71, 99, 125, 129)
 # Simple-budget healthcare cells that hold the year's Medicare surcharge: a result, not a fact.
@@ -57,9 +58,9 @@ DETAILED_ROW = 101
 # What a v1.7.0 workbook asked for: the benefit at the claim age. It has no row for the basis, and this release assumes none for a
 # blank, so the test side says it (task cp5-h1-3).
 BENEFIT_BASES: Mapping[int, Cell] = MappingProxyType({148: 1, 149: 1})
-# v1.7.0 had no limit on what a person saves or an employer adds: one that no request reaches stands for that.
+# v1.7.0 had no limit on what a person saves to a 401(k) or an HSA or an employer adds: one that no request reaches stands for that.
 NO_LIMIT = 1e12
-NO_LIMITS = SavingLimits(NO_LIMIT, 0, 0, NO_LIMIT, NO_LIMIT)
+NO_LIMITS = SavingLimits(NO_LIMIT, 0, 0, NO_LIMIT, NO_LIMIT, NO_LIMIT, NO_LIMIT, 0)
 # Its wages withheld no Social Security: the exempt amounts are ones no wages reach.
 NO_TEST = EarningsExempt(12 * NO_LIMIT, 12 * NO_LIMIT)
 # With household budgets v1.7.0 let the HSA pay every healthcare cost, which this release says as three shares of 100%.
@@ -85,7 +86,7 @@ def confirmed_zero(overrides: Entries) -> dict[str, dict[str, Any]]:
 
     With yearly budgets v1.7.0 asked for no past return and tested an income of 0. This release needs the returns when someone
     is on Medicare in the first two plan years, so there such a plan says the same with a confirmed 0 (task cp5-h5b). The
-    status of the returns is that of the household's profile.
+    status of the returns is that of the household's profile. A return that holds an entry is an error: a 0 never replaces it.
     """
     entered = dict(overrides.get(input_order.SHEET, {}))
 
@@ -96,6 +97,10 @@ def confirmed_zero(overrides: Entries) -> dict[str, dict[str, Any]]:
 
     column = 'DEF'[int(entered.get('B4', _tracked_entry('B4'))) - 1]
     returns = zero_returns(column, joint=held(f'{column}{PROFILE_ROW}') == 'Joint', opening=int(held('B130')))
+    unknown = {f'{column}{entry.magi}' for entry in HISTORY}
+    for address in returns:
+        if held(address) not in ((None, '', -1) if address in unknown else (None, '')):
+            raise ValueError(f'Inputs!{address} already holds {held(address)!r}; a confirmed 0 would replace it.')
     entered.update({input_order.V1_ENTRIES[address]: value for address, value in returns.items()})
     return {**{sheet: dict(cells) for sheet, cells in overrides.items()}, input_order.SHEET: entered}
 
@@ -229,13 +234,20 @@ def as_v170(values: Mapping[int, Cell]) -> Mapping[int, Cell]:
     return values if values[DETAILED_ROW] == 1 else MappingProxyType({**values, **V170_HSA_SHARES})
 
 
-def no_limits(inputs: PlanInputs) -> PlanInputs:
-    """Return a plan whose yearly limit on 401(k) saving never binds and whose wages withhold no benefit. v1.7.0 had neither rule."""
-    return without_earnings_test(replace(inputs, sources=MappingProxyType({**inputs.sources, 'C413': NO_LIMIT, 'C416': NO_LIMIT})))
+def no_limits(inputs: Plan) -> Plan:
+    """Return a plan, or the scenario of its workbook, whose yearly limits on 401(k) saving, an employer's money and HSA saving never bind.
+
+    Nor do its wages withhold a benefit. v1.7.0 had none of these rules. Two more rules of v1.8.0 on HSA saving stay, with yearly
+    budgets: none from age 65 on, and none by a survivor of the owner. No recorded plan or audit case asks for either:
+    ``test_policy_h4_5.Movement`` holds that no year of one has the status of either rule, but for a year at the entered Medicare
+    age, which v1.7.0 stopped too.
+    """
+    limits = dict.fromkeys(('C413', 'C416', 'C418', 'C419'), NO_LIMIT)
+    return without_earnings_test(replace(inputs, sources=MappingProxyType({**inputs.sources, **limits})))
 
 
-def without_earnings_test(inputs: PlanInputs) -> PlanInputs:
-    """Return a plan with exempt amounts that no wages reach, so that each benefit is received whole (task cp5-h1-4)."""
+def without_earnings_test(inputs: Plan) -> Plan:
+    """Return a plan, or its scenario, with exempt amounts that no wages reach, so that each benefit is received whole (task cp5-h1-4)."""
     return replace(inputs, sources=MappingProxyType({**inputs.sources, **dict.fromkeys(EXEMPT_CELLS, NO_LIMIT)}))
 
 

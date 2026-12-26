@@ -46,6 +46,7 @@ import saved_ledger
 import test_policy_c1 as c1
 import test_policy_h1_2 as h12
 import test_policy_h1_3 as h13
+import test_policy_h4_1 as h41
 import test_policy_h5b as h5b
 import test_written_rows as written_rows
 from parity_fields import LEDGER_FIELDS, fields_digest
@@ -484,7 +485,7 @@ class Entries(unittest.TestCase):
                 self.assertIn(text, literals[f'G{row}'][''])
             self.assertNotIn(f'H{row}', literals)
             self.assertEqual({literals.get(f'{column}{row}', {}).get('', '') for column in 'DEF'} - {'', '""'}, set())
-        self.assertEqual([entry.row for entry in input_order.STAGED if not entry.used], [143])
+        self.assertEqual([entry.row for entry in input_order.STAGED if not entry.used], [])
 
 
 class Written(unittest.TestCase):
@@ -551,6 +552,16 @@ class Written(unittest.TestCase):
                     with self.assertRaisesRegex(ScenarioError, r'saved calculation differs'):
                         check([{**cells[0], 'N': found.ledger(h12.TOTAL, year)}, *cells[1:]])
         self.assertEqual(refused, 3)  # 2027 to 2029: in 2030 the wages before the birth month are below the exempt amount
+
+    def test_a_saved_workbook_with_a_withheld_benefit_is_read(self) -> None:
+        """A saved engine run is read whole with what was received, and the benefit before the test is refused in its place."""
+        entries = {8: 1965, 10: 67, 12: 95_000, 13: 0, 14: 0, 32: 0, AMOUNT: 40_000, CLAIM: 62, BASIS: 1}
+        column = ledger.BY_NAME[h12.BENEFIT].column
+        found, read = h41.read_back(entries)
+        self.assertEqual([year.projection[column] for year in read.years], [found.ledger(h12.BENEFIT, year) for year in c1.years(found)])
+        self.assertEqual([year.projection[column] for year in read.years[:6]], [5_280] * 5 + [40_000])
+        with self.assertRaisesRegex(ScenarioError, f'^Projection!{column}6: saved calculation differs'):
+            h41.read_back(entries, {'Projection': {f'{column}6': 40_000}})
 
     def test_a_missing_month_is_an_error_of_the_workbook(self) -> None:
         """The reader of a saved workbook says that a month is missing, and names a figure of the law block that cannot be used."""
@@ -712,7 +723,7 @@ def cases() -> dict[str, PlanInputs]:
         **{f'h14-claim-{claim}': worker(60, claim, 24_000.37, 71_234.56, 9, r10=70, r13=0.01, r14=0.0251) for claim in (62, 64, 66, 67, 70)},
         'h14-saving': worker(r32=25_000, r33=5_000, r34=4_000, r14=0.02), 'h14-full-retirement-amount': h5b.changed(worker(r14=0.02), {BASIS: 2}),
         'h14-pair': workers(share=0.6, r14=0.0196), 'h14-pair-months': workers((63, 65), share=0.5, months=(9, 11), wages=140_000, r10=70, r14=0.02),
-        'h14-survivor': workers((63, 65), (62, 64), share=0.4, alive=65, months=(12, None), r10=70, r14=0.03),
+        'h14-survivor': workers((63, 65), (62, 64), share=0.4, alive=65, months=(12, 5), r10=70, r14=0.03),
         'h14-survivor-of-the-spouse': workers((63, 63), (62, 62), (0, 30_000), share=0, alive=65, months=(12, None), r10=70),
         'h14-survivor-without-a-share': h5b.changed(workers(alive=64), {SHARE: 0}),
         'h14-prices-fall': worker(r14=-0.03, wages=60_000), 'h14-single': h5b.changed(worker(), {THEIRS: 50_000, THEIR_BASIS: 1, THEIR_MONTH: 14}),
@@ -723,8 +734,9 @@ def cases() -> dict[str, PlanInputs]:
 
 def probes() -> list[reader.Probe]:
     """Return the entries the workbook itself must refuse on the example, and those it must take."""
-    works = {'D8': 66, 'D10': 70, f'D{CLAIM}': 62, 'D137': 'Single', 'D11': 1}
-    joint = {**works, 'D137': 'Joint', 'D9': 66, 'D11': 2, 'D126': 0.5, 'D54': 90, f'D{CLAIM}': 67, f'D{THEIRS}': 9_000, f'D{THEIR_CLAIM}': 62, f'D{THEIR_BASIS}': 1}
+    # The example's own ages, so the plan keeps its 61 rows.
+    works = {'D10': 70, f'D{CLAIM}': 62, 'D137': 'Single', 'D11': 1}
+    joint = {**works, 'D137': 'Joint', 'D11': 2, 'D126': 0.5, 'D54': 90, f'D{CLAIM}': 67, f'D{THEIRS}': 9_000, f'D{THEIR_CLAIM}': 62, f'D{THEIR_BASIS}': 1}
     found = [reader.plan(f'month-{value}', {**works, f'D{MONTH}': value}, f'{CELL[MONTH]}: {STATUS[MONTH]}', STATUS[MONTH]) for value in (None, 0, 13, 6.5, 'x', '7')]
     found += [reader.plan(f'spouse-month-{value}', {**joint, f'D{THEIR_MONTH}': value}, f'{CELL[THEIR_MONTH]}: {STATUS[THEIR_MONTH]}', STATUS[THEIR_MONTH])
               for value in (None, 0, 13, 6.5, 'x', '7')]
@@ -742,16 +754,16 @@ class Movement(chain.ChainTests):
     MOVED = {'households': {'audit-claim-employed62': 2027}, 'price_paths': {'audit-claim-employed62': None}, 'checks': {'claim/employed62': None}}
     CAUSES = (
         chain.Cause('households', 'audit-claim-employed62', 'The first year is tested', 2027,
-                    {WITHHELD[0]: 34_720, RECEIVED[0]: 5_280, h12.BENEFIT: 5_280, h12.TOTAL: 40_000, 'projection.current_year_tax': 19_018.1975}),
-        chain.Cause('households', 'audit-claim-employed62', 'The last year of wages', 2031, {WITHHELD[0]: 34_720, h12.BENEFIT: 5_280}),
-        chain.Cause('households', 'audit-claim-employed62', 'No wages, so nothing is withheld', 2032, {WITHHELD[0]: 0, h12.BENEFIT: 40_000}))
+                    {WITHHELD[0]: 34_720, RECEIVED[0]: 5_280, h12.TOTAL: 40_000, 'projection.current_year_tax': 19_018.1975}),
+        chain.Cause('households', 'audit-claim-employed62', 'The last year of wages', 2031, {WITHHELD[0]: 34_720, RECEIVED[0]: 5_280}),
+        chain.Cause('households', 'audit-claim-employed62', 'No wages, so nothing is withheld', 2032, {WITHHELD[0]: 0, RECEIVED[0]: 40_000}))
     FACTS = frozenset(('social_security', 'cash_income', 'benefit_by_owner', 'earnings_test_exempt'))
     # Less of the benefit is income, so the incomes that later surcharges test move in that plan.
     FILLED = FILLED | {h5b.TESTED, h5b.TIERS[0]}
     EDITS: Mapping[str, Mapping[str, tuple[str, ...]]] = {
         'formulas': {
-            'Annual Detail': ('B4',), 'Inputs': ('B159', 'D159', 'E159', 'I148', 'I149', 'I150', 'I151'), 'Plan Inputs': ('A3', 'H22'),
-            'Report_Data': ('Q10', 'Q9'), 'Risk Results': ('B5',), 'Summary': ('B14', 'B36')},
+            'Inputs': ('B159', 'C160', 'D159', 'D160', 'E159', 'E160', 'F160', 'I148', 'I149', 'I150', 'I151'), 'Plan Inputs': ('H22',),
+            'Report_Data': ('Q10', 'Q9'), 'Summary': ('B36',)},
         'literals': {
             'Inputs': ('A159', 'G146', 'G150', 'G151'), 'Plan Inputs': ('G13', 'G15', 'G21', 'G23', 'H13', 'H15'),
             'Projection': ('CU3', 'CV3', 'CW3', 'CX3', 'CZ3', 'DA3', 'DB3'), 'Report_Data': ('P10', 'P9'), 'Tax_Tables': ('A501', 'B496'),
@@ -769,11 +781,14 @@ class Movement(chain.ChainTests):
     UNUSED = tuple(name for name in h13.Movement.UNUSED if name not in ('primary_birth_month', 'spouse_birth_month', 'earnings_test_exempt'))
 
     def reference(self, plan: chain.Recorded, year: int) -> Mapping[str, float]:
-        """Return the benefits and exempt amounts of a year by the reference, on that plan's own prices and wages."""
+        """Return the benefits and exempt amounts of a year by the reference, on that plan's own prices and wages.
+
+        The chain does not record the cash the household receives. ``Rule`` holds the household's cash to what its people receive.
+        """
         wanted = reference(plan.inputs)[year - plan.opening - 1]
         return {**dict(zip(h12.GROSS, wanted.gross, strict=True)), **dict(zip(WITHHELD, wanted.withheld, strict=True)),
                 **dict(zip(RECEIVED, wanted.received, strict=True)), **dict(zip(EXEMPT, wanted.exempt, strict=True)), TOTAL: sum(wanted.withheld),
-                h12.TOTAL: sum(wanted.gross), h12.BENEFIT: sum(wanted.received), BASE_YEAR: 2027}
+                h12.TOTAL: sum(wanted.gross), BASE_YEAR: 2027}
 
     def test_chain_is_the_engine_now(self) -> None:
         """(a, b) The base and every unit's moves are, by hex, what this tree gives in every population."""

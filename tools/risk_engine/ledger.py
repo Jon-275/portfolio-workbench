@@ -99,9 +99,9 @@ PROJECTION_SOCIAL_SECURITY_PRICE_INDEX = Field('projection.social_security_price
 PROJECTION_HOUSEHOLD_PROFILE = Field('projection.household_profile', 'Projection', 'CH', 'CH', 86, 'Household profile', 'text', 'text', 'facts')
 PROJECTION_DEFERRAL_EXCESS_PRIMARY = Field('projection.deferral_excess_primary', 'Projection', 'CI', '', 87, 'Deferral excess, primary', 'usd_nominal', 'number', 'facts')
 PROJECTION_DEFERRAL_EXCESS_SPOUSE = Field('projection.deferral_excess_spouse', 'Projection', 'CJ', '', 88, 'Deferral excess, spouse', 'usd_nominal', 'number', 'facts')
-PROJECTION_HSA_CONTRIBUTION_EXCESS = Field('projection.hsa_contribution_excess', 'Projection', 'CK', '', 89, 'HSA contribution excess', 'usd_nominal', 'number', 'facts')
-PROJECTION_EMPLOYER_UNMADE_PRIMARY = Field('projection.employer_unmade_primary', 'Projection', 'CL', '', 90, 'Employer unmade, primary', 'usd_nominal', 'number', 'facts')
-PROJECTION_EMPLOYER_UNMADE_SPOUSE = Field('projection.employer_unmade_spouse', 'Projection', 'CM', '', 91, 'Employer unmade, spouse', 'usd_nominal', 'number', 'facts')
+PROJECTION_HSA_CONTRIBUTION_EXCESS = Field('projection.hsa_contribution_excess', 'Projection', 'CK', '', 89, 'HSA amount not saved', 'usd_nominal', 'number', 'facts')
+PROJECTION_EMPLOYER_UNMADE_PRIMARY = Field('projection.employer_unmade_primary', 'Projection', 'CL', '', 90, 'Match not made, primary', 'usd_nominal', 'number', 'facts')
+PROJECTION_EMPLOYER_UNMADE_SPOUSE = Field('projection.employer_unmade_spouse', 'Projection', 'CM', '', 91, 'Match not made, spouse', 'usd_nominal', 'number', 'facts')
 PROJECTION_CONTRIBUTION_STATUS_PRIMARY = Field('projection.contribution_status_primary', 'Projection', 'CN', '', 92, 'Contribution status, primary', 'text', 'text', 'facts')
 PROJECTION_CONTRIBUTION_STATUS_SPOUSE = Field('projection.contribution_status_spouse', 'Projection', 'CO', '', 93, 'Contribution status, spouse', 'text', 'text', 'facts')
 PROJECTION_HSA_CONTRIBUTION_STATUS = Field('projection.hsa_contribution_status', 'Projection', 'CP', '', 94, 'HSA contribution status', 'text', 'text', 'facts')
@@ -1005,12 +1005,7 @@ CODE_BASES: dict[str, int] = {
 }
 # The staged fields, blank in every row, each with the task that will write it.
 STAGED: dict[str, str] = {
-    'projection.hsa_contribution_excess': 'cp5-h4-5',
-    'projection.hsa_contribution_status': 'cp5-h4-5',
     'projection.senior_deduction': 'cp5-m1',
-    'year_policy.hsa_self_only_limit': 'cp5-h4-5',
-    'year_policy.hsa_family_limit': 'cp5-h4-5',
-    'year_policy.hsa_catch_up_limit': 'cp5-h4-5',
     'year_policy.senior_deduction_per_person': 'cp5-m1',
     'year_policy.senior_phaseout_start_single': 'cp5-m1',
     'year_policy.senior_phaseout_start_joint': 'cp5-m1',

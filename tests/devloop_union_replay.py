@@ -64,14 +64,16 @@ def check_review(book: Path, folder: Path, protected: str) -> None:
 
 
 def reader_order(root: Path) -> None:
-    """Require the four registered edit orders in addition to the matrix's full multiset replay."""
+    """Require the four registered edit orders in addition to the matrix's full multiset replay.
+
+    The registered list of each group gives its number of edits, so a lost, added or moved edit fails.
+    """
     from test_product_reader_groups import probes
 
     for i in range(4):
         lines = (root / f'group-{i}/cases/commands.txt').read_text('ascii').splitlines()
         names = [line[6:] for line in lines if line.startswith('proof ') and not line.startswith('proof restore-')]
-        require(len(names) == 15 and names == [case.name for case in probes(str(i))],
-                f'Wrong reader group {i} order or size.')
+        require(bool(names) and names == [case.name for case in probes(str(i))], f'Wrong reader group {i} order or size.')
 
 
 def replay(book: Path, folder: Path) -> None:

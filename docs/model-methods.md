@@ -117,7 +117,7 @@ Payroll taxes use wages by earner. Confirm **Primary share of combined wages** u
 
 If you ask to save $30,750, a person of 40 saves $25,500. The other $5,250 stays in pay and is taxed like the rest of it. It then pays that year's costs or is saved in the brokerage account.
 
-With two wage earners each person has a limit of their own, by their own age. **Primary share of combined wages** splits the pay, the amount you ask to save and the employer match. With one wage earner, and for a survivor, all of it belongs to one person.
+With two wage earners each person has a limit of their own, by their own age. **Primary share of combined wages** splits the pay, the amount you ask to save and the employer match. With one wage earner, and for a survivor, all of it belongs to one person. With one wage earner the plan takes that person to be you. If only your spouse works, enter 2 earners and a primary share of 0%.
 
 **A second limit covers your saving and the employer match together.** It is $75,000 for each person in 2027, or the person's pay if that is less. A catch-up does not count toward it. If you save $25,500 and enter a match of $60,000, the employer adds $49,500. The other $10,500 is not made: it does not become pay or cash, and **Projection** shows it for each person.
 
@@ -135,11 +135,30 @@ A person of 55 with wages of $160,000 in 2026 who asks to save $40,000 in 2027 s
 
 Only a person's own wages count, not those of the household. For the first plan year you enter last year's wages. If you leave them blank, the plan uses that person's current salary. It then shows a notice, and the status ends in **(wages estimated)**. Enter 0 if there were no such wages. Every later year uses the plan's own wages of the year before.
 
+### Yearly HSA limits
+
+While you work, the plan saves what you ask for to the health savings account (HSA), up to a limit set by your health plan coverage and the age of the account's owner. The plan assumes you have an HSA-eligible health plan all year. These are the 2027 limits.
+
+| Coverage | Under 55 | 55 or over |
+| --- | --- | --- |
+| Self-only | $4,500 | $5,500 |
+| Family | $9,000 | $10,000 |
+
+If you ask to save $6,000 with self-only coverage at age 40, the plan saves $4,500. The other $1,500 stays in pay and is taxed like the rest of it. It then pays that year's costs or is saved in the brokerage account. **Projection** shows the amount not saved and the reason.
+
+**You enter the coverage once and it holds in every year.** If you leave it blank, the plan uses family coverage for `Joint` while both people are living, and self-only coverage for `Single` and for a survivor. That is an estimate. The plan shows a notice, and the status ends in **(coverage assumed)**. It never changes coverage you enter.
+
+**Saving stops at Medicare age.** With detailed healthcare this is the owner's Medicare start age that you enter, and **126** means never. With yearly budgets it is 65. The plan saves nothing in the year the owner reaches that age, although the law allows a part of the limit for the months before Medicare starts.
+
+**A survivor does not add to an account that came from the spouse.** If the spouse owned the HSA, saving ends with their death. If you own it, you can go on saving after your spouse's death.
+
+**From 2028 the limits are an estimate.** The plan raises the self-only and family limits by your inflation rate, or by the inflation of each market trial, and never lowers them. It rounds each increase down to a multiple of $50. The law rounds to the nearest $50, so the plan's limit can be $50 below the official one. The extra $1,000 from age 55 does not rise with inflation.
+
 ### Medicare income surcharges
 
 People with Medicare pay more when their income of two years earlier is high. The plan assumes each of them has both Part B and Part D. The plan uses the published 2027 table for 2027. A tier starts just above its income limit: at exactly $112,000 a single person pays no surcharge, and one cent more puts that person in tier 1. The last tier is the exception and starts at its limit, $500,000 for a single person.
 
-**From 2028 the surcharges are an estimate.** The plan raises the 2027 income limits and amounts by your inflation rate. It rounds each limit to the nearest $1,000, keeps the first four at or above the minimum in the law and never lowers the last one. For a couple, the first four limits are twice the single limits and the last is 1.5 times. Actual figures are published each fall for the next year.
+**From 2028 the surcharges are an estimate.** The plan raises the 2027 income limits and amounts by your inflation rate. It rounds each limit to the nearest $1,000, keeps the first four at or above the minimum in the law and never lowers the last one. For a couple, the first four limits are twice the single limits and the last is 1.5 times. Actual figures are published each fall for the next year. Surcharge amounts usually grow faster than prices, so later surcharges may be too low.
 
 Each year tests the income and filing status of the tax return two years earlier. For the first two plan years you enter those returns. From the third year on, the plan uses its own adjusted gross income plus tax-exempt interest. After a first death the survivor is therefore tested on the couple's limits for two more years. With yearly healthcare budgets, everyone who is retired and 65 or over counts as having Medicare.
 
@@ -155,7 +174,7 @@ With yearly household budgets, the eligible amount has three parts:
 - **Long-term care.** The year's care cost times the HSA-qualified share of long-term care.
 - **Medicare income surcharges**, in full, from the year the HSA owner turns 65.
 
-**At 0% the HSA pays none of that cost.** The shares start at 0%, so enter them if you plan to use an HSA. Detailed healthcare uses the eligible costs you enter for each person instead of the two budget shares.
+**At 0% the HSA pays none of that cost.** The shares start at 0%, so enter them if you plan to use an HSA. A note beside the shares and on the reports tells you when your plan has HSA money and all three are 0%. Detailed healthcare uses the eligible costs you enter for each person instead of the two budget shares.
 
 If the spouse who owns the HSA dies first, the account becomes the survivor's. From the next year the survivor's age decides whether it can pay Medicare costs. **Healthcare** then shows **HSA treated as the surviving spouse's** while the account holds money. The model assumes the spouse is the account's beneficiary. The extra medical reserve in the market tests is never eligible. [IRS Publication 969](https://www.irs.gov/publications/p969)
 

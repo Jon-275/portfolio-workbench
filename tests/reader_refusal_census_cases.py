@@ -29,7 +29,8 @@ CLAIM_AGE = (f'Enter a whole Social Security claim age from 62 to 70 on Plan Inp
              'claimed, enter your age then. If you claimed after 70, or are over 70 and have not claimed, enter 70. With no benefit, '
              'enter 0 for it and any of these ages.')
 STAGED = input_order.STAGED[0].refusal
-REFUSALS = tuple(staged.refusal for staged in input_order.STAGED)
+STARTED = input_order.BENEFITS[0].started
+REFUSALS = (*(staged.refusal for staged in input_order.STAGED), *(benefit.started for benefit in input_order.BENEFITS))
 # What both engines and the workbook say of a past return: its status, its income and its year, by the row a person sees.
 NO_STATUS, NO_INCOME, NO_YEAR = (
     f'{irmaa_history.error_message(entry, kind, f" on Plan Inputs row {input_order.ROWS[irmaa_history.error_row(entry, kind)]}")}.'
@@ -159,7 +160,7 @@ PROBES = (
          'Plan Inputs!D22: enter a whole Social Security claim age from 62 to 70. If you have claimed, enter your age then. '
          'If you claimed after 70, or are over 70 and have not claimed, enter 70. With no benefit, enter 0 for it and any of these '
          'ages.', CLAIM_AGE),
-    # The status of the inputs no rule uses yet zeros B70, and VBA stops with its text.
+    # The status of the rows with a check of their own zeros B70, and VBA stops with its text.
     plan('staged', {'D143': 3}, f'Plan Inputs!D37: {STAGED}.', STAGED),
     plan('staged-formula', {'D143': '=1'}, 'Plan Inputs!D37: formula error or expected a literal value.',
          'Remove the formula at Plan Inputs!D37'),
@@ -169,6 +170,8 @@ PROBES = (
     Probe('birth-years-overlap', 'Tax_Tables', {'C521': 1960}, OVERLAP, OVERLAP),
     Probe('birth-years-order', 'Tax_Tables', {'C522': 1950}, UNORDERED.format('C522'), UNORDERED.format('C522')),
     Probe('birth-year-part', 'Tax_Tables', {'C523': 1959.5}, UNORDERED.format('C523'), UNORDERED.format('C523')),
+    # An amount at full retirement age, in a year that reaches the claim age (cp5-h1-3).
+    plan('claim-age-reached', {'D8': 62, 'D45': 62, 'D148': 2}, f'Plan Inputs!D25: {STARTED}', STARTED),
 )
 
 

@@ -9,7 +9,8 @@ an estimate that the plan discloses beside the entry, on the report pages and in
 
 ``Rule`` holds that in the Python engine against ``reference/contributions.py`` and the hand figures of
 ``reference/worked_cases.json``. ``Table`` holds the figures on ``Tax_Tables`` and what is refused, ``Notice`` the words a person
-sees, ``Written`` the ledger field the unit fills, ``InCalc`` the VBA engine and the formulas, and ``Movement`` what moves.
+sees, ``Written`` the ledger field the unit fills, ``SavedPlan`` the reader of a saved workbook, ``InCalc`` the VBA engine and
+the formulas, and ``Movement`` what moves.
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ import itertools
 import re
 import textwrap
 import unittest
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -43,6 +44,7 @@ import test_written_rows as written_rows
 from contribution_policy import published_limits
 from risk_engine import facts, ledger
 from risk_engine.plan_inputs import PlanInputs
+from risk_engine.scenario import ScenarioError
 from workbook_recalc import recalculate
 
 PRIMARY_PRIOR, SPOUSE_PRIOR = 152, 153
@@ -337,12 +339,30 @@ PAGES: Mapping[str, tuple[str, str, str, str]] = {
     'Risk Results': ('B5', 'BCDEFGHI', 'Market variation is |{}| times the workbook setting.', '0.12345678901234')}
 
 
-def longest_notices() -> dict[int, str]:
-    """Return the longest text of each notice row: a spouse's hypothetical start age, both wages at the largest salary, and withheld benefits."""
+# The row of Plan Inputs that each note stands beside, by its row of Inputs, and which notes are estimates.
+SEEN_ON = {45: 22, 67: 92, 143: 37, 144: 45, PRIMARY_PRIOR: 38, SPOUSE_PRIOR: 39}
+ESTIMATES = frozenset((143, PRIMARY_PRIOR, SPOUSE_PRIOR))
+
+
+def longest_notes() -> dict[int, str]:
+    """Return the longest text of each note: a spouse's start age as entered, an HSA by estimate, both wages at the largest salary, and withheld benefits."""
     ages = (plan_notices.StartAge(2, 1959, 73, used, plan_notices.HYPOTHETICAL, True, 2026, 2099) for used in range(72, 121) if used != 73)
-    return {plan_notices.START_AGE_NOTICE: max(map(plan_notices.text, ages), key=len),
-            plan_notices.WAGES_NOTICE: plan_notices.wages_text(pay_of({**PAY, 12: 1e12, 126: 0.5})),
-            plan_notices.WITHHELD_NOTICE: plan_notices.WITHHELD}
+    coverage = [plan_notices.coverage_text(plan_notices.Coverage(2026, 30, 30, 70, 90, 90, True, owns, 126, 1e12, 0, 1, None)) for owns in (False, True)]
+    yours, theirs = plan_notices.wages_sentences(pay_of({**PAY, 12: 1e12, 126: 0.5}))
+    return {67: max(map(plan_notices.text, ages), key=len), 143: max(coverage, key=len), PRIMARY_PRIOR: yours, SPOUSE_PRIOR: theirs,
+            144: plan_notices.HSA_TEXT, 45: plan_notices.WITHHELD}
+
+
+def combinations() -> Iterator[tuple[dict[int, str], int, str]]:
+    """Give each combination of the longest notes, with its count of estimates and what a report page must show of it."""
+    longest = longest_notes()
+    for size in range(len(longest) + 1):
+        for chosen in itertools.combinations(longest, size):
+            texts, used = [longest[row] for row in chosen], len(ESTIMATES.intersection(chosen))
+            rows = ', '.join(str(row) for row in sorted(SEEN_ON[row] for row in chosen))
+            counted = (f'{size} notes apply to this plan, {used} of them {"an estimate" if used == 1 else "estimates"}. '
+                       f'Read them on Plan Inputs, rows {rows}.')
+            yield {row: longest[row] if row in chosen else '' for row in longest}, used, ' '.join(texts) if len(' '.join(texts)) <= 250 else counted
 
 
 def pay_of(values: Mapping[int, Any]) -> plan_notices.Pay:
@@ -388,27 +408,43 @@ class Notice(unittest.TestCase):
         beside = build[input_order.SHEET]
         self.assertEqual([beside[f'H{input_order.ROWS[row]}'][''] for row in (PRIMARY_PRIOR, SPOUSE_PRIOR)], ['Inputs!F157', 'Inputs!G157'])
         for sheet, cell in (('Summary', 'B14'), ('Annual Detail', 'B4'), ('Risk Results', 'B5')):
-            self.assertIn('&" "&Inputs!$B$157', build[sheet][cell][''])
-            self.assertIn('TRIM(Inputs!$B$155&" "&', build[sheet][cell][''])
-        self.assertIn('SUM(Inputs!C155,Inputs!C157', beside['A3'][''])
+            self.assertIn('Inputs!$B$160', build[sheet][cell][''])
+        self.assertIn('&" "&B157', build['Inputs']['F160'][''])
+        self.assertIn('Inputs!C160', beside['A3'][''])
+        self.assertIn(',C157', build['Inputs']['C160'][''])
         for place, text in plan_notices.cells().items():
             if text.startswith('='):
                 self.assertEqual(build['Inputs'][place][''], text[1:])
                 self.assertLessEqual(max(map(len, re.findall(r'"([^"]*)"', text)), default=0), 255)
 
     def test_the_longest_notices_fit(self) -> None:
-        """Each page has lines enough for its own words and the longest text of every notice at once, and Summary keeps its first page."""
-        self.assertEqual(set(longest_notices()), set(plan_notices.ROWS), 'A notice row needs its longest text here.')
+        """Every combination of notes is shown in full or counted with each row named, and fits each page with the page's own words."""
+        self.assertEqual({entry for entry, _, _ in plan_notices.NOTES}, set(longest_notes()), 'A note needs its longest text here.')
+        shown = []
+        for notes, used, expected in combinations():
+            self.assertEqual(plan_notices.report_text(notes, used), expected)
+            shown.append(expected)
+        self.assertEqual((len(shown), sum(text.endswith('.') and 'notes apply' in text for text in shown)), (64, 57))
+        # Two ordinary notes are both shown.
+        pair_of = {143: 'HSA coverage type is not entered. This plan assumes self-only coverage for your HSA, 2027-2035.', PRIMARY_PRIOR: YOURS.format('80,000')}
+        shown.append(plan_notices.report_text(pair_of, 2))
+        self.assertEqual(shown[-1], ' '.join(pair_of.values()))
+        # One note alone is never counted. A text of the full room, in the longest ordinary words, fits too.
+        self.assertLessEqual(max(map(len, longest_notes().values())), plan_notices.REPORT_ROOM)
+        shown.append(' '.join(['contributions'] * 18)[:plan_notices.REPORT_ROOM])
         build, book = chain.now('formulas'), load_workbook(gate.authored())
         for name, (cell, columns, own, filled) in PAGES.items():
             with self.subTest(page=name):
                 sheet = book[name]
                 self.assertIn(f'{cell}:{columns[-1]}{cell[1:]}', {str(merged) for merged in sheet.merged_cells.ranges})
+                self.assertIn(plan_notices.on_report(), build[name][cell][''])
                 for words in own.split('|'):
                     self.assertTrue(words == '{}' or words in build[name][cell][''], words)
-                shown = ' '.join((own.replace('|', '').format(filled), *longest_notices().values()))
-                lines = textwrap.wrap(shown, int(sum(sheet.column_dimensions[column].width for column in columns)))
-                self.assertGreaterEqual(sheet.row_dimensions[int(cell[1:])].height, len(lines) * LINE, f'{len(lines)} lines')
+                room = int(sum(sheet.column_dimensions[column].width for column in columns))
+                lines = max(len(textwrap.wrap(f"{own.replace('|', '').format(filled)} {text}".strip(), room)) for text in shown)
+                self.assertGreaterEqual(sheet.row_dimensions[int(cell[1:])].height, lines * LINE, f'{lines} lines')
+                # No more than that: a plan without a note has no large empty row.
+                self.assertLess(sheet.row_dimensions[int(cell[1:])].height, (lines + 1) * LINE)
         summary = book['Summary']
         first = summary.row_breaks.brk[0].id
         self.assertLessEqual(sum(summary.row_dimensions[row].height for row in range(1, first + 1)), PAGE)
@@ -440,6 +476,24 @@ def cases() -> dict[str, PlanInputs]:
         'h44-sells': saver(None, salary=160_000, r14=0.025, r36=140_000, r25=800_000, r51=200_000),
         **{name: python_baseline_model.inputs(baseline.read(name)) for name in ('audit-claim-employed62', 'x-fl-joint-hsa-limit-aca', 'texas-example')},
     }
+
+
+class SavedPlan(unittest.TestCase):
+    """The Python reader of a saved workbook."""
+
+    def test_a_year_whose_catch_up_must_be_roth_is_read(self) -> None:
+        """A saved engine run without that catch-up is read, by an entry, by the plan's own wages and by the estimate for a blank."""
+        column = h41.SAVED_COLUMN
+        saver = {8: 1972, 10: 65, h41.REQUEST: 60_000}
+        # At 55 in 2027. Wages of 160,000 before stop the first catch-up only: 120,000 a year is below every threshold.
+        entered = {**saver, h41.SALARY: 120_000, PRIMARY_PRIOR: 160_000}
+        for entries, saved in ((entered, [25_500, 34_500, 35_000]), ({**saver, h41.SALARY: 200_000}, [25_500, 26_000, 26_500])):
+            with self.subTest(entries=entries):
+                found, read = h41.read_back(entries)
+                self.assertEqual([year.projection[column] for year in read.years], [found.ledger(h41.SAVED, year) for year in c1.years(found)])
+                self.assertEqual([year.projection[column] for year in read.years[:3]], saved)
+        with self.assertRaisesRegex(ScenarioError, f'^Projection!{column}6: saved calculation differs'):
+            h41.read_back(entered, {'Projection': {f'{column}6': 33_500}})
 
 
 class InCalc(written_rows.LedgerInCalc):
