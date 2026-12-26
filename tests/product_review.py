@@ -35,19 +35,22 @@ STOP = (2029, 'StepBudget', 13, True, 7)
 BANNER = 'The plan needs review from 2029 (StepBudget). Later years are not shown.'
 AREAS = ('?Engine_State!B2:B3', 'Engine_State!B6:B10', '?Engine_State!B101:B102')
 # The FI target at Planning Metrics!B8 is withheld along with ledger-dependent reports.
-GATE_DIGEST = 'cf5697abaf4ecff755f269cf612598ea7e141ddb48b73e45b2265a35c6d6ecdf'
-COUNTS = {'blank': 3797, 'zero': 1, 'chart': 630, 'banner': 13, 'line': 1}
-# The cells that show the banner: the first row of each sheet that has one, and the two market texts of a plan that is not current.
-BANNERS = {*(f'{name}!B1' for name in engine_candidate.SHOWN_BANNERS), 'Risk Results!B3', 'Risk_Settings!A43'}
+GATE_DIGEST = 'c3f5813733829a488f197d7b7283f4035c1ff4c661866dd82051a3d1f5d90e35'
+COUNTS = {'blank': 3797, 'zero': 1, 'chart': 630, 'banner': 16, 'line': 1}
+# The market pages that take their text of state from Risk Results!B3, on sheets the census does not read otherwise.
+PAGES = {'Risk_Trials!A3': "'Risk Results'!$B$3", 'Funding_Path_Data!A3': "'Risk Results'!$B$3",
+         'Funding_Paths!A2': 'IF(Risk_Data!$Z$1="current",IF(Summary!$K$18="Future dollars","Future dollars","Today’s dollars")&" from Summary. '
+                             'Each path keeps its own annual prices.",\'Risk Results\'!$B$3)'}
+# The cells that show the banner: the first row of each sheet that has one, and the market texts of a plan that is not current.
+BANNERS = {*(f'{name}!B1' for name in engine_candidate.SHOWN_BANNERS), 'Risk Results!B3', 'Risk_Settings!A43', *PAGES}
 # What the first page of Summary says of the plan, by the reading: the changed entry, then the review.
 RESULT_LINE = 'Summary!B4'
 LINES = {'stale': 'Out of date. Choose Calculate plan.', 'review': f'Needs review from {STOP[0]}. Later years are not shown.'}
 # One cell is withheld in part and is not among the blanks (cutover unit K9-3m): Risk_Settings!A44 shows the
-# market input message whatever the base status, and withholds only the last run's message. Its text is held here;
+# market input message whatever the base status, and withholds only the last run's message, which shows for a current batch alone. Its text is held here;
 # test_cutover_phase_3m holds what it shows.
 IN_PART = {'Risk_Settings!A44': 'IF(Engine_State!AL3<>"OK",Engine_State!AL3,'
-                                'IF(Engine_BaseStatus="current",IF(OR(Risk_Data!Z1="stale",Risk_Data!Z1="incomplete",Risk_Data!Z1="invalid",'
-                                'Risk_Data!Z9=""),"",Risk_Data!Z9),""))'}
+                                'IF(Risk_Data!Z1="current",Risk_Data!Z9&"",""))'}
 
 
 def expected(model: annual.AnnualModel) -> ledger_view.View:
@@ -229,6 +232,11 @@ def gates(book: Path) -> dict[str, str]:
                         found[key] = 'zero'
                     else:
                         raise ValueError(f'Unexpected review fallback at {key}')
+        for key, want in PAGES.items():
+            sheet, _, addr = key.partition('!')
+            if (cell := view.sheet(sheet).get(addr)) is None or cell.formula != want:
+                raise ValueError(f'Unexpected text of state at {key}')
+            found[key] = 'banner'
     digest = sha256(''.join(f'{key} {kind}\n' for key, kind in sorted(found.items())).encode()).hexdigest()
     if (digest != GATE_DIGEST or Counter(found.values()) != COUNTS or part != set(IN_PART)
             or {k for k, v in found.items() if v == 'banner'} != BANNERS):

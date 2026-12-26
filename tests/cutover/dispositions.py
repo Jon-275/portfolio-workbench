@@ -1948,7 +1948,7 @@ CP6_D2 = TaskCount('cp6-d2', added=16, gone=2, modules=('test_vba_declarations',
 CP6_U2 = TaskCount('cp6-u2', added=15, modules=('test_summary_assumptions',))
 CP6_U1 = TaskCount('cp6-u1', added=13, modules=('test_plan_inputs_layout',), tests=(
     'test_cp6_scope.Scope.test_only_the_named_notes_are_left_out',))
-CP6_FRESHNESS = TaskCount('cp6-freshness', added=2, modules=('test_public_freshness',))
+CP6_FRESHNESS = TaskCount('cp6-freshness', added=3, modules=('test_public_freshness',))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141

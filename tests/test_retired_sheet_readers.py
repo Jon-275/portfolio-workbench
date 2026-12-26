@@ -55,11 +55,10 @@ LISTED = {'Summary action guidance': 13, 'banner': 9, 'base verdict and gap': 3,
 # The cells whose text the build inherits and re-points to the market identity's home on Engine_State (K9-3m).
 MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'))
 # The market input message: always shown, as v1.7.0 showed it. Only the run's message is withheld,
-# also when the batch can no longer be used (cp6-freshness).
+# and it shows for a current batch alone (cp6-freshness).
 MARKET_MESSAGE_BEFORE = 'IF(Market_Paths!AL3<>"OK",Market_Paths!AL3,IF(Risk_Data!Z9="","",Risk_Data!Z9))'
 MARKET_MESSAGE = ('IF(Engine_State!AL3<>"OK",Engine_State!AL3,'
-                  'IF(Engine_BaseStatus="current",IF(OR(Risk_Data!Z1="stale",Risk_Data!Z1="incomplete",Risk_Data!Z1="invalid",'
-                  'Risk_Data!Z9=""),"",Risk_Data!Z9),""))')
+                  'IF(Risk_Data!Z1="current",Risk_Data!Z9&"",""))')
 # The status of the last market run (cp6-freshness): what it was in the draft, and the state of the batch that now comes first.
 RUN_STATUS_BEFORE = 'IF(Risk_Data!Z6="","No completed workbook run",Risk_Data!Z6)'
 RUN_STATUS = ('IF(Engine_BaseStatus="current",IF(Risk_Data!Z1="stale","Out of date. Choose Run market risk.",'

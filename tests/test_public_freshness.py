@@ -1,16 +1,19 @@
 """No old number looks current: one walk through the states of a packaged workbook (cp6-freshness).
 
-States of the plan: none, current, stale, invalid, review. States of the market batch: missing, current, stale, invalid,
+States of the plan in this walk: none, current, stale, invalid. States of the market batch: missing, current, stale, invalid,
 incomplete. A cancelled run is no state: it writes nothing, so the former batch keeps its own.
 
 - F1. In any state but ``current``, each result figure on a report sheet is blank, and the banner and the first page of Summary
   name the state. A figure that comes back after a new calculation is the new one.
-  The two market texts of a sheet with no banner, Risk Results!B3 and Risk_Settings!A43, show the banner's words themselves.
-- F2. In ``review``, the banner and Summary name the review year and no report figure shows.
+  A market page has no banner of its own, so its text of state shows the banner's words. On Risk_Trials and Funding_Path_Data
+  the stored rows stay, and turn grey when they are not of a current batch.
+- F2. In ``review`` the same holds, and the texts name the review year. ``product_review`` proves it, not this walk: there the
+  engine itself stops at a year, and every withheld cell and every text of state is read.
 - F3. A changed entry makes the plan and the market batch stale, and calculating the plan alone does not renew the batch. A
   changed market setting makes the batch stale and leaves the plan current. The status of the last run then says so on
-  Risk_Settings, and the message of that run is not shown.
-- F4. A batch with a missing or altered part is ``incomplete``, says so and shows no figure.
+  Risk_Settings. The message of a run shows only for a current batch.
+- F4. A batch with a missing or altered part is ``incomplete``, says so and shows no figure. A message without a finished run is not
+  shown.
 - F5. A cancelled market run leaves the former batch: a stale one stays stale, and with its own setting back it is current again,
   with the figures and the time it was run with.
 - F6. The cells of L07 follow F1: the result line, the two legal limits on Plan Inputs, and the sources of the Summary chart. Where
@@ -19,8 +22,7 @@ incomplete. A cancelled run is no state: it writes nothing, so the former batch 
 At every step the print area of Summary is B2:I192, so the result line prints, and every sheet is protected.
 
 What other modules hold is not repeated. ``test_engine_product_state`` holds a stopped or restored plan, the grey ledgers and, by
-``product_review``, every withheld cell and the years before a review that the engine itself reaches; here the walk types the
-review year into a current plan. ``market_transaction`` holds each stored cell of a batch, ``test_engine_market_status`` each
+``product_review``, every withheld cell and the years before a review. ``market_transaction`` holds each stored cell of a batch, ``test_engine_market_status`` each
 reason for its state, and ``test_view_transaction`` the page of one path.
 
 The walk needs LibreOffice and is skipped by name unless ``ENGINE_PARITY_REQUIRE_CALC=1``. It takes a plan of one projected year
@@ -36,7 +38,10 @@ from typing import NamedTuple
 from unittest import SkipTest, TestCase, main
 from unittest.mock import patch
 
+from lxml import etree
+
 import calc_binary
+import cp4_gate as gate
 import engine_candidate_workbook as candidate
 import engine_parity as parity
 import engine_state_calc as calc
@@ -45,6 +50,7 @@ import test_summary_assumptions as summary
 from engine_candidate import SHOWN_BANNERS
 from engine_fixture import encode
 from input_order import ROWS
+from workbook_formulas import FormulaView, X
 
 # The same short list is read at each step. A chart source is told from a report cell by its sheet, Report_Data.
 STATES = ('Engine_State!B2', 'Risk_Data!Z1')
@@ -54,20 +60,23 @@ LIMITS = ('Plan Inputs!H32', 'Plan Inputs!H34')
 BALANCE = 'Summary!B12'
 PLAN_FIGURES = (BALANCE, 'Planning Metrics!B29', *(f'Annual Detail!{column}7' for column in 'BCDEFGHIJ'), 'Report_Data!AE3', *LIMITS)
 MARKET_FIGURES = ('Risk Results!B7', 'Report_Data!AF3')
-MARKET_TEXTS = ('Summary!F13', 'Risk Results!B3', 'Risk_Settings!A43', 'Risk_Settings!A44')
+RUN_TEXTS = ('Summary!F13', 'Risk_Settings!A43', 'Risk_Settings!A44')
+# The three pages that say the same of the batch, and Funding_Paths, which names its dollars instead while the batch is current.
+PAGES = ('Risk Results!B3', 'Risk_Trials!A3', 'Funding_Path_Data!A3')
+VIEW = 'Funding_Paths!A2'
+MARKET_TEXTS = (*RUN_TEXTS, *PAGES, VIEW)
 CELLS = (*STATES, *BANNERS, LINE, *PLAN_FIGURES, *MARKET_FIGURES, *MARKET_TEXTS)
 SHEETS, PRINTED = 'protected', 'printed'
 L07 = (LINE, *LIMITS, 'Report_Data!AE3', 'Report_Data!AF3')
 
-REVIEW_YEAR = 2027
 BANNER = {
     'none': 'Calculate the plan.',
     'current': '',
     'stale': 'Results are out of date. Calculate.',
     'invalid': summary.INVALID_BANNER,
-    'review': f'The plan needs review from {REVIEW_YEAR} (StepBudget). Later years are not shown.',
 }
-# What the four market texts say of each batch while the plan is current. The last two are the status and the message of the last run.
+DOLLARS = 'Today?s dollars from Summary. Each path keeps its own annual prices.'
+# What the market texts say of each batch while the plan is current: Summary, the pages, then the status and message of the last run.
 SAID = {
     'missing': ('Run market risk', 'Market risk has not been run. Run market risk to include results.', 'No completed workbook run', ''),
     'stale': ('Refresh market risk', 'Risk results are out of date. Run market risk to update them.', 'Out of date. Choose Run market risk.', ''),
@@ -100,6 +109,7 @@ def brokerage(amount: float) -> str:
 WALK = (
     Step('opened', (), 'none', 'missing'),
     Step('calculated', ('call CalculatePlan',), 'current', 'missing'),
+    Step('part of a run', (calc.command(('text', 'Risk_Data', 'Z9', 'Updated 1 paired path.')),), 'current', 'missing', 'F4'),
     Step('first batch', ('call CalculateMarket',), 'current', 'current'),
     Step('entry changed', (brokerage(400000.0), 'save stale.xlsx'), 'stale', 'stale', 'F3'),
     Step('entry refused', (brokerage(1000000000001.0),), 'invalid', 'invalid'),
@@ -110,10 +120,11 @@ WALK = (
     Step('setting back', (market.UNDO,), 'current', 'current', 'F5', 'second batch'),
     Step('setting refused', (calc.command(('set', 'Risk_Settings', 'B30', -1)),), 'current', 'invalid', 'F3'),
     Step('trial altered', (market.UNDO, calc.command(('text', 'Risk_Trials', 'B9', 'another run')),), 'current', 'incomplete', 'F4'),
-    Step('review', (calc.command(('text', 'Engine_State', 'B7', 'StepBudget')),
-                    calc.command(('set', 'Engine_State', 'B6', REVIEW_YEAR))), 'review', 'stale', 'F2'),
     Step('stale copy opened', ('open stale.xlsx',), 'stale', 'stale', 'F1', 'entry changed'),
 )
+# The figures that must be new after a second calculation and after a second batch. Each depends on the entry that changed.
+RENEWED = (('calculated', 'calculated again', (BALANCE, 'Planning Metrics!B29', 'Annual Detail!J7', 'Report_Data!AE3')),
+           ('first batch', 'second batch', ('Report_Data!AF3',)))
 Look = dict[str, str]
 
 DRIVER = '''
@@ -196,15 +207,15 @@ def walk(book: Path, folder: Path, driver: str) -> tuple[list[str], dict[str, Lo
 
 def expected(step: Step) -> Look:
     """Return what each cell must say at a step. ``*`` ends a text whose figures the workbook adds."""
-    current, line = step.plan == 'current', summary.RESULT[step.plan].replace('2051', str(REVIEW_YEAR))
+    current, line = step.plan == 'current', summary.RESULT[step.plan]
     look = {STATES[0]: step.plan, STATES[1]: step.batch, **dict.fromkeys(BANNERS, BANNER[step.plan]), LINE: line}
     for cell in PLAN_FIGURES:
         look[cell] = '*' if current else '#N/A' if cell.startswith('Report_Data') else ''
     for cell in MARKET_FIGURES:
         look[cell] = '*' if current and step.batch == 'current' else '#N/A' if cell.startswith('Report_Data') and not current else ''
-    banner = BANNER[step.plan]
-    look |= dict(zip(MARKET_TEXTS, SAID[step.batch] if current else ('', banner, banner, ''), strict=True))
-    look[MARKET_TEXTS[-1]] = REFUSED.get(step.tag, look[MARKET_TEXTS[-1]])
+    short, page, status, message = SAID[step.batch] if current else ('', *(BANNER[step.plan],) * 2, '')
+    look |= dict(zip(RUN_TEXTS, (short, status, REFUSED.get(step.tag, message)), strict=True)) | dict.fromkeys(PAGES, page)
+    look[VIEW] = DOLLARS if current and step.batch == 'current' else page
     return look | {PRINTED: '1 1 1 8 191'}
 
 
@@ -217,7 +228,8 @@ def fits(want: str, found: str) -> bool:
 
 def findings(ends: Sequence[str], looks: Mapping[str, Look]) -> list[str]:
     """Return every way in which a walk breaks an invariant, each with the invariant, the step and the cell."""
-    found = []
+    found = [f'F1 {after}: {cell} still shows the figure of "{before}"' for before, after, cells in RENEWED for cell in cells
+             if looks[before][cell] == looks[after][cell]]
     runs = iter(ends)
     for step in WALK:
         for action in (row for row in step.does if row.startswith(('call ', 'run '))):
@@ -236,8 +248,6 @@ def findings(ends: Sequence[str], looks: Mapping[str, Look]) -> list[str]:
         for cell, text in look.items() if step.same else ():
             if text != looks[step.same].get(cell):
                 found.append(f'{step.rule} {step.tag}: {cell} shows {text!r}, and at "{step.same}" {looks[step.same].get(cell)!r}')
-    if looks['calculated'][BALANCE] == looks['calculated again'][BALANCE]:
-        found.append(f'F1 calculated again: {BALANCE} still shows the figure of the former entry')
     return found
 
 
@@ -250,7 +260,7 @@ class Judge(TestCase):
                 for step in WALK for row in step.does if row.startswith(('call ', 'run '))]
         looks = {step.tag: {cell: want.replace('*', '$1') for cell, want in expected(step).items()} | {SHEETS: '111'} for step in WALK}
         for tag in ('calculated again', 'second batch', 'setting changed', 'run cancelled', 'setting back', 'setting refused', 'trial altered'):
-            looks[tag][BALANCE] = '$2'
+            looks[tag] |= {cell: '$2' for _, _, cells in RENEWED for cell in cells if looks[tag][cell]}
         return ends, looks
 
     def test_each_fault_is_named(self) -> None:
@@ -260,11 +270,15 @@ class Judge(TestCase):
                 ('F1', 'entry changed', BALANCE, '$1'), ('F1', 'entry refused', 'Annual Detail!J7', '$1'),
                 ('F1', 'opened', 'Projection!B1', ''), ('F1', 'calculated again', BALANCE, '$1'),
                 ('F1', 'stale copy opened', 'Planning Metrics!B29', '$1'), ('F1', 'entry refused', SHEETS, '101'),
-                ('F2', 'review', LINE, summary.RESULT['current']), ('F2', 'review', 'Annual Detail!J7', '$1'),
+                ('F1', 'calculated again', 'Planning Metrics!B29', '$1'), ('F1', 'calculated again', 'Annual Detail!J7', '$1'),
+                ('F1', 'calculated again', 'Report_Data!AE3', '$1'), ('F1', 'second batch', 'Report_Data!AF3', '$1'),
+                ('F1', 'entry changed', 'Risk_Trials!A3', 'Scenario 1'), ('F1', 'setting changed', 'Funding_Path_Data!A3', 'Scenario 1'),
+                ('F1', 'opened', 'Funding_Path_Data!A3', ''), ('F4', 'trial altered', 'Risk_Trials!A3', 'Scenario 1'),
+                ('F1', 'entry changed', VIEW, 'Run market risk on Summary'), ('F1', 'setting changed', VIEW, DOLLARS),
                 ('F1', 'stale copy opened', 'Risk Results!B3', ''), ('F1', 'entry changed', 'Risk_Settings!A43', 'complete'),
                 ('F1', 'setting changed', 'Risk_Settings!A43', 'complete'), ('F1', 'calculated again', 'Risk_Settings!A44', 'Updated 1'),
                 ('F1', 'setting refused', 'Risk_Settings!A43', 'complete'), ('F1', 'opened', 'Risk Results!B3', ''),
-                ('F4', 'trial altered', 'Risk_Settings!A43', 'complete'), ('F5', 'run cancelled', 'Risk_Settings!A43', 'cancelled'),
+                ('F4', 'part of a run', 'Risk_Settings!A44', 'Updated 1'), ('F4', 'trial altered', 'Risk_Settings!A43', 'complete'), ('F5', 'run cancelled', 'Risk_Settings!A43', 'cancelled'),
                 ('F3', 'setting changed', STATES[0], 'stale'), ('F3', 'calculated again', STATES[1], 'current'),
                 ('F1', 'calculated again', 'Risk Results!B7', '100%'),
                 ('F4', 'trial altered', 'Risk Results!B7', '100%'), ('F4', 'trial altered', 'Risk Results!B3', 'Scenario 1'),
@@ -279,6 +293,32 @@ class Judge(TestCase):
         ends, looks = self.honest()
         ends[ends.index(next(row for row in ends if row.startswith('run')))] = 'run 103 2 -> done|'
         self.assertEqual(findings(ends, looks), ["F5 run cancelled: run 103 2 ended with 'done|'"])
+
+
+class Rows(TestCase):
+    """How the stored rows and the texts of state look. The authored workbook is read; no spreadsheet program runs."""
+
+    def test_former_rows_are_grey_and_no_text_of_state_is(self) -> None:
+        """One rule greys the stored rows of a batch that is not current. No text that names a state is in a grey area."""
+        with FormulaView(gate.authored()) as view:
+            styles = etree.fromstring(view.archive.read('xl/styles.xml')).find(X + 'dxfs')
+            grey: dict[str, list[tuple[str, str]]] = {}
+            for sheet in {cell.split('!')[0] for cell in MARKET_TEXTS}:
+                root = etree.fromstring(view.archive.read(view.parts[sheet]))
+                for area in root.iter(X + 'conditionalFormatting'):
+                    for rule in area.iter(X + 'cfRule'):
+                        colour = styles[int(rule.get('dxfId'))].find(f'{X}font/{X}color')
+                        if colour is not None and colour.get('rgb') == 'FF7F7F7F':
+                            self.assertEqual((rule.get('priority'), rule.get('stopIfTrue')), ('1', '1'), sheet)
+                            grey.setdefault(sheet, []).append((area.get('sqref'), rule.findtext(X + 'formula')))
+            self.assertEqual(view.names['Engine_MarketStatus'].replace("'", ''), 'Risk_Data!$Z$1')
+        old = 'AND($A8<>"",Engine_MarketStatus<>"current")'
+        self.assertEqual({sheet: grey.get(sheet) for sheet in ('Risk_Trials', 'Funding_Path_Data')},
+                         {'Risk_Trials': [('A8:JZ2040', old)], 'Funding_Path_Data': [('A8:GBH10', old)]})
+        for cell in MARKET_TEXTS[1:]:
+            sheet, address = cell.split('!')
+            held = {place for areas, _ in grey.get(sheet, ()) for place in gate.addresses(areas.split())}
+            self.assertNotIn(address, held, sheet)
 
 
 class Freshness(TestCase):

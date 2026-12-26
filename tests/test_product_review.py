@@ -73,6 +73,10 @@ class ReviewControls(unittest.TestCase):
         # The census follows a calculation sheet by its reads alone: gating one would load 1.6 million formulas.
         self.assertEqual(set(tables) - {*report_census.REPORT_SHEETS, *report_census.INPUT_SHEETS,
                                         *report_census.RESULT_SHEETS}, set())
+        # The text of state on three market pages (cp6-freshness), which the tracked workbook does not have either.
+        for key, text in review.PAGES.items():
+            sheet, _, address = key.partition('!')
+            tables[sheet] = {address: Cell(text, None, 'f')}
         metrics = tables['Planning Metrics']
         original = metrics['B8'].formula
         assert original is not None
@@ -83,7 +87,7 @@ class ReviewControls(unittest.TestCase):
                 review.gates(python_baseline.WORKBOOK)
             metrics['B8'] = Cell(target, None, 'f')
             cells = review.gates(python_baseline.WORKBOOK)
-            self.assertEqual(len(cells), 4442)
+            self.assertEqual(len(cells), 4445)
             self.assertEqual(cells['Planning Metrics!B8'], 'blank')
             self.assertEqual(cells['Summary!B4'], 'line')
             metrics['XFD1'] = metrics.pop('B8')
