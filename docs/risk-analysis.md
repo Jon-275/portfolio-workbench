@@ -37,7 +37,7 @@ The download has no market results. Summary and Risk Results show **Market risk 
 
 If a run stops, a message says why. Read it before you close it, because the workbook does not store it. A run that you cancel, or that stops before it writes, keeps the market results you had. A risk setting that is not accepted is also named under **Last run status** on **Risk_Settings**. [What the messages mean](macro-runner.md#what-the-messages-mean)
 
-**Risk results are out of date. Run market risk to update them.** means that you changed the plan or the risk settings after the run. Calculate the plan first if it is out of date too. Changing the dollar view does not require a new run.
+**Risk results are out of date. Run market risk to update them.** means that you changed the plan or the risk settings after the run. **Last run status** on **Risk_Settings** then says **Out of date. Choose Run market risk.** Calculate the plan first if it is out of date too. Changing the dollar view does not require a new run.
 
 ## Measured runtime
 

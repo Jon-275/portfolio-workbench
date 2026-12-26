@@ -83,9 +83,20 @@ GATE = 'Engine_BaseStatus="current"'
 # Where page 1 of Summary says what state the result is in. The draft holds the empty cell and its format.
 RESULT_LINE = 'B4'
 # A census cell withheld in part: its market input message is an input check and is always shown, as
-# v1.7.0 showed it. Only the run status it reads is withheld with the reports.
+# v1.7.0 showed it. Only the message of the last run is withheld with the reports.
 MESSAGE = ('Risk_Settings', 'A44')
-RUN_STATUS = 'IF(Risk_Data!Z9="","",Risk_Data!Z9)'
+RUN_MESSAGE = 'IF(Risk_Data!Z9="","",Risk_Data!Z9)'
+# The status of the last market run, and what it says of a batch that can no longer be used. The state is read from
+# Risk_Data!Z1 alone, and in these states the message of the run is not shown.
+RUN_STATUS = ('Risk_Settings', 'A43')
+BATCH = 'Risk_Data!Z1'
+UNUSABLE = {
+    'stale': 'Out of date. Choose Run market risk.',
+    'incomplete': 'The risk run is incomplete. Run it again.',
+    'invalid': 'Risk results are unavailable. Review the plan and risk assumptions.',
+}
+# The market texts that show the banner, and not a blank, while the base result is not current. Their sheets have no banner.
+BANNER_TEXTS = (('Risk Results', 'B3'), RUN_STATUS)
 GREY_DXF = (f'<dxf xmlns="{X}"><font><color rgb="FF7F7F7F"/></font>'
             '<fill><patternFill patternType="solid"><bgColor rgb="FFEDEDED"/></patternFill></fill></dxf>')
 # Child order of a worksheet (ECMA-376 CT_Worksheet), to place a new element where Excel expects it.
@@ -217,23 +228,30 @@ def short_reader(sheet: str, address: str, formula: str) -> str:
     return formula
 
 
-def gate(formula: str, *, chart: bool = False, zero: bool = False) -> str:
+def gate(formula: str, *, chart: bool = False, zero: bool = False, banner: bool = False) -> str:
     """Show a census formula only when the base result is current.
 
-    Otherwise it shows nothing; ``NA()`` for a chart source, so the chart draws nothing; and 0
-    for a cell a print area reads, so the print area stays a valid range (it then covers the
-    headers only).
+    Otherwise it shows nothing; ``NA()`` for a chart source, so the chart draws nothing; 0 for a
+    cell a print area reads, so the print area stays a valid range (it then covers the headers
+    only); and the banner for a text that says what state the results are in.
     """
-    other = '0' if zero else 'NA()' if chart else '""'
+    other = '0' if zero else 'NA()' if chart else 'Engine_Banner' if banner else '""'
     return f'IF({GATE},{formula},{other})'
 
 
 def market_message(formula: str) -> str:
-    """Show the market input message whatever the base status; withhold only the run status it reads."""
+    """Show the market input message whatever the base status; withhold the message of a run that can no longer be used."""
     ready = engine_market_layout.READY
-    if engine_market_layout.repoint(formula) != f'IF({ready}<>"OK",{ready},{RUN_STATUS})':
+    if engine_market_layout.repoint(formula) != f'IF({ready}<>"OK",{ready},{RUN_MESSAGE})':
         raise ValueError(f'Unexpected market message at {"!".join(MESSAGE)}.')
-    return f'IF({ready}<>"OK",{ready},{gate(RUN_STATUS)})'
+    unusable = ''.join(f'{BATCH}="{state}",' for state in UNUSABLE)
+    message = gate(f'IF(OR({unusable}Risk_Data!Z9=""),"",Risk_Data!Z9)')
+    return f'IF({ready}<>"OK",{ready},{message})'
+
+
+def run_status(formula: str) -> str:
+    """Say that the batch can no longer be used, and what to do; otherwise show how the last run ended."""
+    return ''.join(f'IF({BATCH}="{state}","{text}",' for state, text in UNUSABLE.items()) + formula + ')' * len(UNUSABLE)
 
 
 def _rehome_market(view: FormulaView, layout: engine_context.StateLayout,
@@ -778,7 +796,8 @@ def _gate_sheet(root: etree._Element, view: FormulaView, sheet: str, found: repo
             text = market_message(text)
             report.in_part.append(f'{sheet}!{address}')
         elif address in census:
-            text = gate(text, chart=address in charts, zero=address in zeros)
+            text = run_status(text) if (sheet, address) == RUN_STATUS else text
+            text = gate(text, chart=address in charts, zero=address in zeros, banner=(sheet, address) in BANNER_TEXTS)
             report.gated.setdefault(sheet, []).append(address)
             if address in charts:
                 report.chart_sources.setdefault(sheet, []).append(address)
