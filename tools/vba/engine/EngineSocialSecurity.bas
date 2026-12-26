@@ -5,8 +5,8 @@ Option Explicit
 ' functions as risk_engine.social_security, with the same order of arithmetic. No sheet, no file, no text: a kernel
 ' module.
 '
-' Nothing calls it yet. Task cp5-h1-2 wires the gross benefit of each person and of a survivor into the facts,
-' cp5-h1-3 the full retirement ages and claim factors, and cp5-h1-4 the exempt amounts and what is withheld.
+' EngineFacts takes the gross benefit of each person and of a survivor from here. Task cp5-h1-3 wires the full
+' retirement ages and claim factors, and cp5-h1-4 the exempt amounts and what is withheld.
 '
 ' Every law figure is an argument that the caller takes from the source blocks of the tax tables. months() is
 ' indexed by birth year, its last row for that year and later. numerators() is indexed by claim age, and holds

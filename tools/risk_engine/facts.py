@@ -33,7 +33,8 @@ from types import MappingProxyType
 from typing import NamedTuple
 
 from filing_profile import PROFILE_ROW
-from input_order import CLAIM_AGE_ROW, OLDEST_CLAIM, SPOUSE_CLAIM_AGE_ROW, YOUNGEST_CLAIM
+from input_order import (BENEFIT_ROW, CLAIM_AGE_ROW, OLDEST_CLAIM, SPOUSE_BENEFIT_ROW, SPOUSE_CLAIM_AGE_ROW, SURVIVOR_SHARE_ROW,
+                         YOUNGEST_CLAIM)
 from irmaa_history import HISTORY, MEDICARE_AGE, older_return_status, projected_return_status, record_error
 from roth_contributions import annual_limits
 
@@ -41,6 +42,7 @@ from .paths import AccountReturns
 from .plan_inputs import Conventions, PlanInputs, RiskSettings
 from .scenario import (CACHED_INPUT_ROWS, HSA_RETURN_ROWS, OLDEST_START, START_AGE_ROW, YOUNGEST_START, Cell, Scenario,
                        ScenarioError, claim_age_allowed)
+from .social_security import FACTOR_SCALE, gross, survivor_gross
 
 Cells = dict[tuple[str, str], Cell]
 
@@ -77,6 +79,8 @@ LIMITS_BASE_YEAR = 2027
 CATCH_UP_AGE, LARGER_CATCH_UP_AGE, LARGER_CATCH_UP_END = 50, 60, 64
 NOT_SAVING, WITHIN_LIMITS, ABOVE_LIMIT = 'Not saving', 'Within limits', 'Above the limit'
 MUST_BE_ROTH, WAGES_ESTIMATED = 'Catch-up must be Roth', ' (wages estimated)'
+# How a Social Security amount is quoted. No rule reads the two basis rows yet, so every amount is one at the claim age.
+AT_CLAIM_AGE = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,7 +176,8 @@ class YearFacts:
     published for 2027 is priced at ``tax_index / (1 + dating_rate)``. It is the entered rate,
     or the first rate of the price path when the plan opens in 2026, as in v1.7.0.
     ``deferral_by_owner`` is what the primary and the spouse save of ``deferral``. ``primary_hsa_contribution`` is
-    ``hsa_contribution`` when the primary owns that account, and 0 when a living spouse does.
+    ``hsa_contribution`` when the primary owns that account, and 0 when a living spouse does. ``benefit_by_owner`` is the
+    primary's and the spouse's part of ``social_security``. A survivor's benefit is the primary's part.
     """
 
     year: int
@@ -220,6 +225,7 @@ class YearFacts:
     dating_rate: float
     deferral_by_owner: tuple[float, float]
     primary_hsa_contribution: float
+    benefit_by_owner: tuple[float, float]
     contribution_limits: SavingLimits
 
 
@@ -544,7 +550,7 @@ class _Row:
     tax_index: float
     prior_tax_index: float
     medical_index: float
-    benefit_index: float
+    benefit_indexes: tuple[float, float]
     wage_index: float
     dating_rate: float
 
@@ -581,6 +587,36 @@ def _claim_age(inputs: PlanInputs, row: int) -> int:
     return int(age)
 
 
+def _check_benefits(inputs: PlanInputs, single: bool) -> None:
+    """Refuse a yearly benefit below 0 and, for a couple, a survivor's share outside 0 to 1. A Single plan reads no spouse row."""
+    for row in (BENEFIT_ROW,) if single else (BENEFIT_ROW, SPOUSE_BENEFIT_ROW):
+        if _number(inputs, row) < 0:
+            raise ValueError(f'Inputs row {row} needs a yearly Social Security benefit of 0 or more.')
+    if not single and not 0 <= _number(inputs, SURVIVOR_SHARE_ROW) <= 1:
+        raise ValueError(f'Inputs row {SURVIVOR_SHARE_ROW} needs a survivor share of Social Security from 0 to 1.')
+
+
+def _benefit_index(before: float, cpi: float, started: bool) -> float:
+    """Return a person's benefit index: the highest price index from their claim year to now, or 0 while they have no benefit."""
+    return max(before, cpi) if started else 0
+
+
+def _benefits(inputs: PlanInputs, row: _Row) -> tuple[float, float]:
+    """Return a year's benefit of the primary and of the spouse.
+
+    Each person has their own amount on their own index. A survivor has the entered share of both amounts together on the
+    primary's index, and the spouse's benefit ends. Every amount is quoted at the claim age.
+    """
+    yours, theirs = row.benefit_indexes
+    amount = _number(inputs, BENEFIT_ROW)
+    if row.household == 'Survivor':
+        share, second = _number(inputs, SURVIVOR_SHARE_ROW), _number(inputs, SPOUSE_BENEFIT_ROW)
+        return survivor_gross(share, amount, second, yours) if yours else 0, 0
+    # The spouse's index is 0 in a Single plan, so the row is not read there.
+    return (gross(amount, AT_CLAIM_AGE, FACTOR_SCALE, yours) if yours else 0,
+            gross(_number(inputs, SPOUSE_BENEFIT_ROW), AT_CLAIM_AGE, FACTOR_SCALE, theirs) if theirs else 0)
+
+
 def _index(value: float, field: str, year: int) -> float:
     """Require a positive normal binary64 price before it is used or written."""
     if not float_info.min <= value <= float_info.max:
@@ -596,7 +632,8 @@ def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: in
     do with the entered rate. Pay follows the entered rate on every path. The entered rate
     and every rate of the path must be finite and greater than -100%. Even a positive
     annual factor can compound outside the range of a normal binary64 index. A claim age that is not a whole number
-    from 62 to 70 stops the plan here, before any year is built. A spouse's is looked at in a Joint plan only.
+    from 62 to 70 stops the plan here, before any year is built, and so does a benefit or a survivor's share that cannot
+    be used. A spouse's entries are looked at in a Joint plan only.
     """
     opening_age = projection_age(_number(inputs, 8))
     years = projection_age(_number(inputs, 53) if end_age is None else end_age) - opening_age
@@ -606,9 +643,8 @@ def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: in
         raise ValueError('The entered inflation rate must be finite and greater than -100%.')
     medical = _number(inputs, 132) if 132 in inputs.values else base
     single = inputs.values.get(PROFILE_ROW) == 'Single'
-    first_claim = max(0, _claim_age(inputs, CLAIM_AGE_ROW) - opening_age)
-    if not single:
-        _claim_age(inputs, SPOUSE_CLAIM_AGE_ROW)
+    claims = _claim_age(inputs, CLAIM_AGE_ROW), 0 if single else _claim_age(inputs, SPOUSE_CLAIM_AGE_ROW)
+    _check_benefits(inputs, single)
     rates = tuple(inflation) if inflation is not None else (base,) * max(0, years)
     if len(rates) != years:
         raise ValueError('The inflation path must give one rate for each plan year.')
@@ -616,10 +652,12 @@ def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: in
         raise ValueError('Each inflation rate must be finite and greater than -100%.')
     constant = len(set(rates)) <= 1
     opening_index = _index(compound(1 + base, opening_year - BASE_YEAR), 'opening tax index', opening_year)
-    rows = [_Row(0, opening_year, opening_age, 0 if single else int(_number(inputs, 9)),
-                 'Single' if single else 'Joint', 'Start', 1.0, opening_index, opening_index, 1.0, 1.0, 1.0, base)]
+    opening_ages = opening_age, 0 if single else int(_number(inputs, 9))
+    # A benefit in payment at the opening rises from the opening prices.
+    in_payment = (float(opening_ages[0] >= claims[0]), float(not single and opening_ages[1] >= claims[1]))
+    rows = [_Row(0, opening_year, *opening_ages, 'Single' if single else 'Joint', 'Start', 1.0, opening_index, opening_index,
+                 1.0, in_payment, 1.0, base)]
     dating_rate = rates[0] if rates and opening_year == BASE_YEAR else base
-    indexes = [1.0]
     cpi = medical_index = 1.0
     for step, rate in enumerate(rates, 1):
         age, year = opening_age + step, opening_year + step
@@ -631,12 +669,14 @@ def _calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: in
         tax_index = _index(compound(1 + base, year - BASE_YEAR) if constant and rate == base else cpi * opening_index,
                            'tax index', year)
         wage_index = _index(compound(1 + base, step), 'wage index', year) if inputs.conventions.real_wage_growth else 1.0
-        indexes.append(cpi)
         household = 'Single' if single else 'Survivor' if age > _number(inputs, 54) else 'Joint'
+        spouse_age = 0 if single else opening_ages[1] + step
+        yours, theirs = rows[-1].benefit_indexes
         rows.append(_Row(
-            step, year, age, 0 if single else int(_number(inputs, 9)) + step, household,
+            step, year, age, spouse_age, household,
             _phase(age, _number(inputs, 10)), cpi, tax_index, rows[-1].tax_index, medical_index,
-            max(indexes[min(step, first_claim):]),
+            (_benefit_index(yours, cpi, age >= claims[0]),
+             _benefit_index(theirs, cpi, household == 'Joint' and spouse_age >= claims[1])),
             wage_index, dating_rate))
     return rows
 
@@ -838,6 +878,7 @@ def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits, prior: tupl
     fixed = entered(38) if row.year < entered(39) else entered(38) * entered(40) / 12 if row.year == entered(39) else 0
     spending = (max(0, entered(36 if working else 37) - entered(38)) * row.cpi + fixed) * (entered(56) if survivor else 1)
     care = _care(inputs, row.age, row.medical_index)
+    yours, theirs = _benefits(inputs, row)
     cells: Cells = {
         ('Projection', 'A'): row.step, ('Projection', 'B'): row.year, ('Projection', 'C'): row.age,
         ('Projection', 'D'): row.spouse_age, ('Projection', 'E'): row.phase, ('Projection', 'F'): row.filing,
@@ -845,8 +886,7 @@ def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits, prior: tupl
         ('Projection', 'J'): deferral,
         ('Projection', 'K'): min(max(0, wages - deferral), entered(34) * row.cpi) if working and may_save else 0,
         ('Projection', 'L'): entered(33) * row.cpi - (unmade[0] + unmade[1]) if working else 0,
-        ('Projection', 'N'): ((entered(55) if survivor else entered(44)) * row.benefit_index
-                              if row.age >= entered(45) else 0),
+        ('Projection', 'N'): yours + theirs,
         ('Projection', 'O'): entered(52) * row.cpi if entered(87) <= row.age <= entered(88) else 0,
         ('Projection', 'AG'): entered(46) * row.cpi, ('Projection', 'AW'): spending,
         ('Projection', 'AX'): inputs.one_offs.get(row.year, 0) * row.cpi, ('Projection', 'AY'): care,
@@ -855,6 +895,8 @@ def _year_cells(inputs: PlanInputs, row: _Row, limits: SavingLimits, prior: tupl
         ('Projection', 'CI'): first.excess, ('Projection', 'CJ'): second.excess,
         ('Projection', 'CL'): unmade[0], ('Projection', 'CM'): unmade[1],
         ('Projection', 'CN'): first.status, ('Projection', 'CO'): second.status,
+        ('Projection', 'CQ'): row.benefit_indexes[0], ('Projection', 'CR'): row.benefit_indexes[1],
+        ('Projection', 'CS'): yours, ('Projection', 'CT'): theirs, ('Projection', 'CY'): yours + theirs,
     }
     return cells | _health(inputs, row, care)
 
@@ -996,7 +1038,8 @@ def _year_facts(inputs: PlanInputs, cells: Cells, rates: Mapping[int, float], ta
                           limit + (catchup if spouse_age >= 50 else 0) if has_spouse else 0),
         roth_phaseout=roth_phaseout, savings_share=entered(91) if has_spouse else 1, rmd_divisor=divisor,
         sepp_window=sepp, dating_rate=dating_rate, deferral_by_owner=(first.saved, second.saved),
-        primary_hsa_contribution=0.0 if spouse_owns_hsa else hsa_contribution, contribution_limits=saving)
+        primary_hsa_contribution=0.0 if spouse_owns_hsa else hsa_contribution,
+        benefit_by_owner=(p('CS'), p('CT')), contribution_limits=saving)
 
 
 def _check_returns(inputs: PlanInputs, years: Sequence[YearFacts]) -> None:

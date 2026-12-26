@@ -33,7 +33,7 @@ DATACLASSES: dict[type, str] = {
                      'flexible_base one_off medical qualified_medical long_term_care medicare_count '
                      'surcharge_qualifies legacy_irmaa_count irmaa_single aca roth_target savings_capacity '
                      'roth_phaseout savings_share rmd_divisor sepp_window dating_rate deferral_by_owner '
-                     'primary_hsa_contribution contribution_limits',
+                     'primary_hsa_contribution benefit_by_owner contribution_limits',
     market.PathSpec: 'code returns inflation end_age medical_floor flexible',
     ledger_fields.Field: 'name sheet column v170_column index header unit type written_by',
     schedule.Schedule: 'rule measure knots pieces inclusive period anchors',
@@ -117,12 +117,13 @@ class InterfaceTests(TestCase):
                 self.assertEqual([field.name for field in fields(record)], names.split())
 
     def test_year_facts_carry_every_period_field_that_is_not_a_tax_quote(self) -> None:
-        """A year's facts hold each ``Period`` field but the sheet, the tax quote's, the surcharge table and the primary's savings, plus nine more."""
+        """A year's facts hold each ``Period`` field but the sheet, the tax quote's, the surcharge table and the primary's savings, plus ten more."""
         period = {field.name for field in fields(annual.Period)}
         year = {field.name for field in fields(facts.YearFacts)}
         self.assertEqual(period - year, {'sheet', 'year_tax', 'payroll', 'sdi', 'surcharge', 'primary_deferral', 'primary_hsa'})
         self.assertEqual(year - period, {'year', 'step', 'household', 'spouse_wages', 'long_term_care',
-                                         'medical_index', 'fixed_spending', 'deferral_by_owner', 'primary_hsa_contribution'})
+                                         'medical_index', 'fixed_spending', 'deferral_by_owner', 'primary_hsa_contribution',
+                                         'benefit_by_owner'})
 
     def test_each_function_keeps_its_parameters(self) -> None:
         """Every shared function has exactly the agreed parameter names, order and defaults."""

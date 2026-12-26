@@ -27,7 +27,7 @@ from engine_context import (
 )
 from filing_profile import PROFILE_ROW
 from irmaa_history import HISTORY
-from risk_engine.money_cap import EXPENSE_ROWS, MONEY_ROWS, STAGED_MONEY_ROWS, SURVIVOR_BENEFIT_ROW
+from risk_engine.money_cap import EXPENSE_ROWS, MONEY_ROWS, STAGED_MONEY_ROWS
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import SCENARIO_INPUT_ROWS
 from vba_modules import ENGINE
@@ -118,9 +118,9 @@ class ContextGeneratorTest(unittest.TestCase):
         self.assertTrue(formula.endswith(',""))))'))
 
     def test_cap_rows_equal_money_cap(self) -> None:
-        """B17: the cap cells cover the money rows, the survivor amount and the expense cells, and VBA's rows agree."""
+        """B17: the cap cells cover the money rows and the expense cells, and VBA's rows agree."""
         formulas = '\n'.join(formula for _, formula in cap_cells())
-        for row in (*MONEY_ROWS, SURVIVOR_BENEFIT_ROW):
+        for row in MONEY_ROWS:
             self.assertIn(f'Inputs!$B${row}', formulas)
         for row in EXPENSE_ROWS:
             self.assertIn(f'Inputs!$C${row}', formulas)
@@ -130,7 +130,7 @@ class ContextGeneratorTest(unittest.TestCase):
         rows: set[int] = set()
         for first, last in re.findall(r'\b([0-9]{1,3})(?: To ([0-9]{1,3}))?\b', body.split('Case', 1)[1]):
             rows.update(range(int(first), int(last or first) + 1))
-        self.assertEqual(rows, {*MONEY_ROWS, SURVIVOR_BENEFIT_ROW, *STAGED_MONEY_ROWS})
+        self.assertEqual(rows, {*MONEY_ROWS, *STAGED_MONEY_ROWS})
         # The status of a staged row refuses more than the cap, so no cap cell reads one.
         self.assertFalse([row for row in STAGED_MONEY_ROWS if f'Inputs!$B${row}' in formulas])
 

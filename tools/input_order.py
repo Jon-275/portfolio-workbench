@@ -73,6 +73,8 @@ _MONTH = (1, 12, 'Enter a whole month from 1 to 12')
 _AMOUNT = (0, 10 ** 12, 'Enter an amount from 0 to 1 trillion')
 # The ages at which a person can claim Social Security. A claim after 70 adds nothing to the benefit.
 CLAIM_AGE_ROW, SPOUSE_CLAIM_AGE_ROW = 45, 147
+# The yearly benefit of each person at that age, and the share of both together that a survivor receives.
+BENEFIT_ROW, SPOUSE_BENEFIT_ROW, SURVIVOR_SHARE_ROW = 44, 146, 55
 YOUNGEST_CLAIM, OLDEST_CLAIM = 62, 70
 CLAIM_AGE_ASK = f'Enter a whole Social Security claim age from {YOUNGEST_CLAIM} to {OLDEST_CLAIM}'
 CLAIM_AGE_HELP = ('If benefits have started, enter the age when you claimed. '
@@ -88,13 +90,13 @@ STAGED = (
     StagedInput('hsa_share_with_medicare', 145, 'HSA-qualified share of healthcare cost, age 65+', '%',
                 'Share of this yearly budget your HSA can cover. 0% means the HSA pays none of this budget.', 0, *_SHARE,
                 'percent', used=True),
-    StagedInput('spouse_benefit_amount', 146, 'Spouse Social Security benefit in opening-year dollars', "today's $",
-                'Joint only. Enter the yearly benefit before the next January increase.', 0, *_AMOUNT, 'money',
-                joint_only=True),
+    StagedInput('spouse_benefit_amount', SPOUSE_BENEFIT_ROW, 'Spouse Social Security benefit in opening-year dollars', "today's $",
+                'Joint only. Enter the yearly benefit at the claim age below, before the January increase. None: 0.', 0, *_AMOUNT, 'money',
+                joint_only=True, used=True),
     StagedInput('spouse_claim_age', SPOUSE_CLAIM_AGE_ROW, 'Spouse Social Security claim age', 'years',
                 f'Joint only. Enter {YOUNGEST_CLAIM} to {OLDEST_CLAIM}. If benefits have started, the age when your spouse claimed. '
                 f'Over {OLDEST_CLAIM} and not claimed: {OLDEST_CLAIM}.', 67,
-                YOUNGEST_CLAIM, OLDEST_CLAIM, CLAIM_AGE_ASK, joint_only=True, more=f'. {_SPOUSE_HELP}'),
+                YOUNGEST_CLAIM, OLDEST_CLAIM, CLAIM_AGE_ASK, joint_only=True, more=f'. {_SPOUSE_HELP}', used=True),
     StagedInput('primary_benefit_basis', 148, 'Primary Social Security benefit basis', '1 or 2',
                 'Needed when there is a benefit amount. 1 = quoted at the claim age. '
                 '2 = quoted at full retirement age. Blank = not confirmed.', '', *_CHOICE),
@@ -151,7 +153,7 @@ SECTIONS = (
 LABELS = {
     130: 'Opening year', 8: 'Your birth year', 9: 'Spouse birth year (Joint only)',
     10: 'Retirement age', 53: 'Plan through age', 11: 'Number of wage earners',
-    32: 'Annual pre-tax 401(k) contributions',
+    32: 'Annual pre-tax 401(k) contributions', BENEFIT_ROW: 'Your Social Security, annual benefit',
 }
 UNITS = {8: 'year', 9: 'year'}
 MEDICARE_YEARS = ('Needed only when someone has Medicare in the first two plan years. '
@@ -160,7 +162,7 @@ NOTES = {
     8: 'Enter the year you were born. The plan uses the age you reach in the opening year.',
     9: 'Joint only. The plan uses the age your spouse reaches in the opening year.',
     26: 'Enter the pre-tax balance of the owner selected under Account access, withdrawals and taxes.',
-    44: 'Enter the total yearly benefit for the Social Security claim age below.',
+    BENEFIT_ROW: 'Enter your own yearly benefit at the claim age below. A spouse’s benefit has its own row.',
     CLAIM_AGE_ROW: (f'Enter {YOUNGEST_CLAIM} to {OLDEST_CLAIM}. If benefits have started, the age when you claimed. '
                     f'Over {OLDEST_CLAIM} and not claimed: {OLDEST_CLAIM}. No benefit: any of these ages.'),
     46: 'Enter outside tax-exempt interest. Set the share paid in cash below.',

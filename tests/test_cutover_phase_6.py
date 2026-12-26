@@ -10,7 +10,8 @@ between 501 and 800 characters is touched.
 - L1. No cell formula, defined name, conditional format or validation is over 800 characters.
 - L2. The split is a substitution: putting each helper's text back where it is read gives the text of
   before, character for character.
-  Task cp5-h7-a added an eighteenth, the notice of the start age of required withdrawals on ``Inputs``.
+  Task cp5-h7-a added an eighteenth, the notice of the start age of required withdrawals on ``Inputs``, and task
+  cp5-h1-2 a nineteenth, the line of ``Summary`` that says when Social Security starts for each person.
 - L3. The texts of before are frozen: ``FROZEN`` holds the length and SHA-256 of each of the 17 as the build
   of unit K9-5 held them, and the texts put back are held to those.
 - L4. An argument moves only where a reference to a cell that holds its value reads as the value
@@ -97,9 +98,10 @@ LIMIT = engine_context.MAX_FORMULA
 # opening year and the two birth years where it named the two ages, and since cp5-h7-a the ages a person may enter as
 # the start of required withdrawals. Inputs!B155, the notice of that start age, is an eighteenth, added by cp5-h7-a.
 # Since cp5-h5b the three past-return checks (Inputs!B142, Engine_State!AL5 and AL6) also ask with yearly budgets, and name
-# the row a person sees. Since cp5-h1-1 Inputs!B71 asks for a Social Security claim age from 62 to 70 by its row.
+# the row a person sees. Since cp5-h1-1 Inputs!B71 asks for a Social Security claim age from 62 to 70 by its row, and since
+# cp5-h1-2 for the survivor's share of Social Security. Summary!B58 is a nineteenth, added by cp5-h1-2: it names both people.
 FROZEN = {
-    ('Inputs', 'B71'): (6067, '30181f2c45fb75d39e5ab6f50e80faf6db532d8b70240c54caeac306601eb194'),
+    ('Inputs', 'B71'): (6086, 'e70afd143ff3e9f11d5e906a35b490487dc69bd6492d8f2d269878ad5dfb542c'),
     ('Inputs', 'B84'): (1744, '94aff8c35553aea0f78b70c150b25b8e8d3a689d82fbe844f0e3ba41e53d3f7a'),
     ('Inputs', 'B99'): (1105, '80f26831fd56b15d41ff55f8b7419fba471ac08d839d929d1fbad4a3ee00ff26'),
     ('Inputs', 'B125'): (1087, '70257388f253f58a34cf9486a498f45b6bd5c5da430a280a8ec2989f148880b5'),
@@ -108,6 +110,7 @@ FROZEN = {
     ('Inputs', 'B155'): (1263, '183d76d3e593093c4c47ba28a5c745f0a6597897c3fc57ed782afaa04a2f6be3'),
     ('Summary', 'B9'): (923, '12e98b2ba12a381120b5e097793ca3e639a10ed55883c1b57bccb2445e055730'),
     ('Summary', 'B31'): (835, 'a99eeb59f7cfd9de8e83ee48116ec0d7f1700422cfe2397e6299adfd0957ab4c'),
+    ('Summary', 'B58'): (1079, '4344a88d729293b9db33cfc186096f55f05cddf2e48f0764a5a9e30d6715c795'),
     ('Summary', 'B69'): (945, '8d6d9ad506d6d8892c858f2fce91d13f007bab06c9ea5f9e6c34b1de1ff8011f'),
     ('Summary', 'B100'): (1018, 'c7d9464999733c187bb4d6d6055f9301b4be924cef24642ecbbc4a0a9731d089'),
     ('Asset_Allocation', 'B94'): (968, '310bce59005e80f41e892eedeff62008649a7a6a79c7bbf7739e6da61e055e78'),
@@ -124,6 +127,7 @@ PLAIN = sorted({*FROZEN, ('Risk_Data', 'Z5'), ('Path_Ledger', 'H3')} - {('Risk R
 # What the 17 show in the shipped example, as the K9-5 build saved them.
 UNRUN = 'Market risk has not been run. Run market risk to include results.'
 SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None, ('Summary', 'B9'): 'Based on the assumptions in this scenario.',
+         ('Summary', 'B58'): 'Cash income and accessible savings must cover retirement costs until Social Security starts at age 67.',
          ('Summary', 'B31'): UNRUN, ('Summary', 'B69'): UNRUN, ('Summary', 'B100'): UNRUN,
          ('Risk Results', 'B3'): UNRUN, ('Engine_State', 'B4'): 61}
 # The SHA-256 of the market identity (Engine_State!BB3) and of the six chunks of the live context

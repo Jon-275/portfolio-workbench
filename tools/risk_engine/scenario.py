@@ -925,6 +925,22 @@ def source_entries(book: Any) -> dict[str, Cell] | None:
     return found
 
 
+def _survivor_share(sheet: Any, entry: float, benefit: float, location: str, *, modern: bool) -> tuple[float, float]:
+    """Return the survivor's share of Social Security in a saved workbook, and what its active cell shows.
+
+    The active cell shows the share. In a workbook built before v1.8.0 it shows dollars: the share of the household's one
+    benefit. The oldest layouts, with no opening year, have those dollars as the entry, so the share comes from them.
+    """
+    if not modern:
+        if not 0 <= entry <= benefit:
+            _invalid(location, 'expected a survivor benefit from zero to the household benefit')
+        return entry / benefit if entry else 0, entry
+    if not 0 <= entry <= 1:
+        _invalid(location, 'expected a share from zero to one')
+    in_dollars = f'B{input_order.BENEFIT_ROW}*' in str(sheet[f'B{input_order.SURVIVOR_SHARE_ROW}'].value)
+    return entry, entry * benefit if in_dollars else entry
+
+
 def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state_filing: bool = False,
             california_loss_applies: bool = True) -> tuple[int, dict[int, Cell], dict[int, float]]:
     source = list(raw['Inputs'].iter_rows(min_row=4, max_row=129, max_col=6))
@@ -990,11 +1006,10 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
                 saved = None
         else:
             _number(value, location)
-        if modern and row == 55:
-            if not 0 <= value <= 1:
-                _invalid(location, 'expected a share from zero to one')
-            value *= inputs[44]
-        _matches(saved, value, f'Inputs!B{row}')
+        shown = value
+        if row == input_order.SURVIVOR_SHARE_ROW:
+            value, shown = _survivor_share(raw['Inputs'], value, inputs[input_order.BENEFIT_ROW], location, modern=modern)
+        _matches(saved, shown, f'Inputs!B{row}')
         inputs[row] = value
 
     selected_rates = raw['Asset_Allocation']['B99'].data_type == 'f'
@@ -1083,10 +1098,10 @@ def _validate_assumptions(inputs: Mapping[int, Cell]) -> None:
     integer(60, 0, 125)
 
     for row in (12, *range(25, 28), *range(30, 39), 41, 42, 43, 44,
-                46, 47, 49, 51, 52, 55, 56, 57, 59, 62, 127, 128):
+                46, 47, 49, 51, 52, 56, 57, 59, 62, 127, 128):
         if inputs[row] < 0:
             _invalid(f'Inputs!B{row}', 'expected a nonnegative amount')
-    for row in (61, 69, 86, 89, 90, 91, 126):
+    for row in (input_order.SURVIVOR_SHARE_ROW, 61, 69, 86, 89, 90, 91, 126):
         if not 0 <= inputs[row] <= 1:
             _invalid(f'Inputs!B{row}', 'expected a fraction from zero to one')
     if inputs[14] <= -1 or inputs[13] < -1:
@@ -1282,7 +1297,12 @@ def _validate_year(row, p, cash, health, roth, checks, inputs, one_offs, real_wa
         hsa_eligible = inputs[101] == 0 or ((owner == 1 or not survivor)
                                             and (medicare_age == 126 or owner_age < medicare_age))
         hsa = min(wages - deferral, inputs[34] * index) if working and hsa_eligible else 0
-        social_security = (inputs[55] if survivor else inputs[44]) * benefit_index if age >= inputs[45] else 0
+        benefit = inputs[input_order.SURVIVOR_SHARE_ROW] * (inputs[44] + inputs[146]) if survivor else inputs[44]
+        social_security = benefit * benefit_index if age >= inputs[45] else 0
+        if not primary_only and not survivor and spouse >= inputs[147]:
+            # The spouse's own benefit rises from the spouse's own claim year.
+            spouse_claim_step = min(step, max(0, int(inputs[147] - inputs[9])))
+            social_security += inputs[146] * (max(index, (1 + inputs[14]) ** spouse_claim_step) if 'CG' in p else index)
         other = inputs[52] * index if inputs[87] <= age <= inputs[88] else 0
         exempt = inputs[46] * index
         fixed = inputs[38] if year < inputs[39] else 0
@@ -1427,6 +1447,10 @@ def _digest(inputs, one_offs, tax, allocation, sequence, stress_returns, return_
             with_state_catalog: bool = False, staged: Mapping[str, Cell] | None = None,
             sources: Mapping[str, Cell] | None = None) -> str:
     # Numeric cells are canonicalized across engines that distinguish 1 and 1.0.
+    if staged is None:
+        # A workbook built before v1.8.0 keeps its digest, which held the survivor's benefit in dollars.
+        share = input_order.SURVIVOR_SHARE_ROW
+        inputs = {**inputs, share: inputs[share] * inputs[input_order.BENEFIT_ROW]}
     payload = {
         'schema': 'risk-scenario-v1',
         'inputs': {row: None if inputs[row] is None and row in input_order.OPTIONAL_BLANKS else float(inputs[row])

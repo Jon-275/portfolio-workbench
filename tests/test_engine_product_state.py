@@ -240,7 +240,7 @@ class ProductState(unittest.TestCase):
         self.assertIn('pasted-17-digit-input-is-invalid', self.native())
 
     def test_derived_17_digit_cell_calculates(self) -> None:
-        self.assertIn('derived-17-digit-cell-calculates', self.context())
+        self.assertIn('derived-share-cell-calculates', self.context())
 
     def test_entry_literal_replaced_by_equal_formula(self) -> None:
         self.assertIn('entry-literal-replaced-by-equal-formula', self.context())

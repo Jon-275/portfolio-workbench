@@ -34,6 +34,18 @@ The workbook uses other adjusted gross income, tax-exempt interest and half of S
 
 For plans that include a survivor, the workbook uses single-filer rules starting the year after the first death. Under **Survivor and long-term care**, enter the survivor’s shares of combined Social Security, spending and healthcare. A `Single` scenario starts with one person and uses that person’s amounts from the opening year. [State choices](model-guide.md#state-choices)
 
+<a id="social-security-for-two-people"></a>
+
+## Social Security for two people
+
+Each person has their own benefit. It starts in the year that person reaches their own claim age, or in the first plan year if they are already past it. The model counts a full year of benefits in that year.
+
+- **Yearly increases.** From the claim year the benefit follows prices and stays at its previous high if prices fall. Before the claim year the entered amount rises with prices.
+- **After a first death.** From the next year the survivor has the entered share of both benefits together, from the year the primary reaches their claim age. The spouse's benefit ends. With benefits of $30,000 and $10,000 and a share of 60%, the survivor has $24,000 a year in opening-year prices.
+- **What the plan leaves out.** It adds no spousal benefit to a low own benefit, and it does not apply Social Security's own rules and limits for a surviving spouse. If the person would receive a spousal benefit, enter the total they expect. [Benefits for a spouse](https://www.ssa.gov/oact/quickcalc/spouse.html)
+
+A `Single` plan has one benefit and reads no spouse row.
+
 ## Tax rates and healthcare credits
 
 **Tax_Tables** lists published rates and the years they apply. The model estimates later amounts where applicable. The calculation includes federal income tax, payroll tax, the alternative minimum tax and the net investment income tax. The active state selection determines the state tax estimate. The federal estimate includes the additional standard deduction at age 65. See the [annual tax review](annual-tax-review.md) for sources and updates. For higher-income Medicare enrollees, the workbook calculates the income surcharge using income from two years earlier. A Roth conversion can raise future Medicare costs.

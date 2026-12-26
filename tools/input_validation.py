@@ -229,7 +229,7 @@ def core_input_checks(*, single_profile: str | None = None):
                 for r in range(range_boundaries(area)[1], min(69, range_boundaries(area)[3]) + 1)]
         expressions = []
         for row in rows:
-            # B55 is the survivor benefit in dollars. The selected scenario stores the share.
+            # B55 shows a blank share as 0, so check the entry itself.
             ref = 'INDEX(D55:F55,1,B4)' if row == 55 else f'B{row}'
             if kind == 'custom':
                 expression = first.replace('D54', ref)
@@ -276,7 +276,7 @@ _GROUP_MESSAGES = {
     12: 'Check for text or a negative amount in pay, savings, spending and income on Inputs',
     29: 'Check the first Roth tax year on Inputs',
     54: 'Check the age for survivor or long-term care costs on Inputs',
-    55: 'Check the survivor benefit, tax rate and early withdrawal percentages on Inputs',
+    55: 'Check the survivor’s share of Social Security, tax rate and early withdrawal percentages on Inputs',
 }
 
 

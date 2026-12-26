@@ -193,13 +193,25 @@ def scenario(record: Record) -> Scenario:
     """Return the scenario the v1.7.0 loader produced, holding the saved cells the engine read, with ``LAW_FIGURES``.
 
     The rows such a workbook does not have are what this release reads for it (``carried_rows``): each HSA share is 0%. A
-    household refused for want of a past return has the ``confirmed_zero`` of its twin.
+    household refused for want of a past return has the ``confirmed_zero`` of its twin. v1.7.0 held the survivor's benefit in
+    dollars, and this release holds its share of the household's one benefit.
     """
     stored = record['scenario']
     one_offs = {int(year): baseline.unnumber(amount) for year, amount in stored['one_offs'].items()}
     held = baseline.scenario_from(record)
-    inputs = MappingProxyType({**held.inputs, **carried_rows(), **confirmed_rows(record)})
+    share = input_order.SURVIVOR_SHARE_ROW
+    inputs = MappingProxyType({**held.inputs, share: survivor_share(held.inputs), **carried_rows(), **confirmed_rows(record)})
     return replace(held, inputs=inputs, one_offs=MappingProxyType(one_offs), sources=LAW_FIGURES, **stored['conventions'])
+
+
+def survivor_share(inputs: Mapping[int, Cell]) -> float:
+    """Return the survivor's share of a stored household, which gives its stored dollars back to the last bit."""
+    dollars, benefit = inputs[input_order.SURVIVOR_SHARE_ROW], inputs[input_order.BENEFIT_ROW]
+    assert isinstance(dollars, int | float) and isinstance(benefit, int | float)
+    share = dollars / benefit if dollars else 0.0
+    if share * benefit != dollars:
+        raise ValueError(f'No share of {benefit!r} is {dollars!r}.')
+    return share
 
 
 def as_v170(values: Mapping[int, Cell]) -> Mapping[int, Cell]:
@@ -354,10 +366,15 @@ def model(record: Record) -> SavedModel:
 
 
 def entered_rows(record: Record) -> dict[int, Cell]:
-    """Return the ``Inputs`` rows the v1.7.0 loader read as entered values."""
+    """Return the ``Inputs`` rows the v1.7.0 loader read as entered values, with the survivor's share for the dollars it made of it.
+
+    A household with no benefit has 0 dollars at every share, so its share is the one it is entered with now.
+    """
     stored = record['scenario']
     calculated = set(stored['calculated_input_rows'])
-    return {int(row): baseline.uncell(value) for row, value in stored['inputs'].items() if int(row) not in calculated}
+    found = {int(row): baseline.uncell(value) for row, value in stored['inputs'].items() if int(row) not in calculated}
+    row = input_order.SURVIVOR_SHARE_ROW
+    return found | {row: survivor_share(found) if found[input_order.BENEFIT_ROW] else plan_inputs(record).values[row]}
 
 
 def carried_rows() -> dict[int, Cell]:

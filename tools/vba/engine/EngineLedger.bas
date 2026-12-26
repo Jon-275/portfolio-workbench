@@ -298,6 +298,11 @@ Private Sub PostedAmounts(ByVal r As Long, ByVal k As Long, ByRef savedFacts() A
     grid(r, PROJECTION_CONTRIBUTION_STATUS_SPOUSE) = savedFacts(k, 40)
     grid(r, PROJECTION_EMPLOYER_UNMADE_PRIMARY) = savedFacts(k, 41)
     grid(r, PROJECTION_EMPLOYER_UNMADE_SPOUSE) = savedFacts(k, 42)
+    grid(r, PROJECTION_BENEFIT_INDEX_PRIMARY) = savedFacts(k, 43)
+    grid(r, PROJECTION_BENEFIT_INDEX_SPOUSE) = savedFacts(k, 44)
+    grid(r, PROJECTION_BENEFIT_GROSS_PRIMARY) = savedFacts(k, 45)
+    grid(r, PROJECTION_BENEFIT_GROSS_SPOUSE) = savedFacts(k, 46)
+    grid(r, PROJECTION_BENEFIT_GROSS_TOTAL) = savedFacts(k, 47)
     grid(r, PROJECTION_ROTH_IRA_SAVINGS_FUNDED) = amounts(k, 1)
     grid(r, PROJECTION_HSA_REIMBURSEMENT_FOR_ELIGIBLE_HEALTHCARE) = amounts(k, 2)
     grid(r, PROJECTION_SEPP_72T_PAYMENT) = amounts(k, 3)
@@ -777,11 +782,11 @@ Public Sub EngineLedger_PathInputs(ByVal n As Long, ByRef savedFacts() As Double
     Erase amounts
     Erase selections
     If n <> EngineKernel_Posted() Then Err.Raise ENGINE_ERROR, "EngineLedger", "Wrong posted prefix."
-    ReDim savedFacts(0 To n, 1 To 42)
+    ReDim savedFacts(0 To n, 1 To 47)
     ReDim amounts(0 To n, 1 To 96)
     ReDim selections(0 To n, 1 To 2)
     For k = 1 To n
-        For j = 1 To 42
+        For j = 1 To 47
             savedFacts(k, j) = EngineFacts_Saved(k, j)
         Next j
         For j = 1 To 96

@@ -263,11 +263,11 @@ Private Sub LoadPayroll()
     Next r
 End Sub
 
-' Whether an Inputs row holds a money amount the cap applies to: money_cap.MONEY_ROWS, and the
-' survivor row 55 and money_cap.STAGED_MONEY_ROWS, which PlanInputs.values checks with them (money_cap.FIELDS).
+' Whether an Inputs row holds a money amount the cap applies to: money_cap.MONEY_ROWS, and
+' money_cap.STAGED_MONEY_ROWS, which PlanInputs.values checks with them (money_cap.FIELDS).
 Private Function IsMoneyRow(ByVal r As Long) As Boolean
     Select Case r
-        Case 12, 25, 26, 27, 30 To 38, 42, 43, 44, 46, 47, 49, 51, 52, 55, 59, 62, 106 To 115, 118, 119, 120, _
+        Case 12, 25, 26, 27, 30 To 38, 42, 43, 44, 46, 47, 49, 51, 52, 59, 62, 106 To 115, 118, 119, 120, _
              122, 123, 127, 128, 146, 152, 153
             IsMoneyRow = True
         Case Else

@@ -43,7 +43,7 @@ class CalendarIndexes(TestCase):
         """Provide the calendar rows of the selected plan and a supplied price tape."""
         state = self.vm.module('EnginePlan').variables
         state['mloaded'].set(True)
-        for row in (8, 9, 10, 14, 45, 53, 54, 130, 132, 147):
+        for row in (8, 9, 10, 14, 44, 45, 53, 54, 55, 130, 132, 146, 147):
             state['mplankind'].get().set([row], 1)
             state['mplannumber'].get().set([row], float(inputs.values[row]))
         state['mrule'].get().set([1], inputs.conventions.real_wage_growth)

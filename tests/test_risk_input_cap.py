@@ -229,7 +229,7 @@ class InventoryTests(TestCase):
     def test_plan_inputs_refuses_each_money_row_and_each_expense(self) -> None:
         """The constructor, for a caller that builds the inputs directly: every money row, an expense, NaN."""
         inputs = example()
-        for row in (*cap.MONEY_ROWS, cap.SURVIVOR_BENEFIT_ROW, *cap.STAGED_MONEY_ROWS):
+        for row in (*cap.MONEY_ROWS, *cap.STAGED_MONEY_ROWS):
             for value in (ABOVE, math.nan):
                 planted = MappingProxyType({**inputs.values, row: value})
                 refused(self, f'PlanInputs.values[{row}]', lambda: replace(inputs, values=planted))
@@ -247,7 +247,7 @@ class InventoryTests(TestCase):
     def test_scenario_refuses_each_money_field(self) -> None:
         """The constructor, for a caller that builds a scenario directly: rows, expenses, owned amounts."""
         scenario = _scenario_of(example())
-        for row in (*cap.MONEY_ROWS, cap.SURVIVOR_BENEFIT_ROW, *cap.STAGED_MONEY_ROWS):
+        for row in (*cap.MONEY_ROWS, *cap.STAGED_MONEY_ROWS):
             refused(self, f'Scenario.inputs[{row}]',
                     lambda: replace(scenario, inputs=MappingProxyType({**scenario.inputs, row: ABOVE})))
         with self.assertRaises(cap.InputAboveCap) as stopped:

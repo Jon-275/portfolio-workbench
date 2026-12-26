@@ -44,14 +44,14 @@ def verify(source: Path, office: str) -> None:
             scenario = saved_ledger.with_law_figures(load_scenario(calculated))
             period = path_model(scenario_inputs(scenario), PathSpec(2206, (), (0., 0.), 68, 18_000., False))
             years = period.run(period.baseline_returns, audit=True).years
-            equal('Python annual survivor benefit in dollars', scenario.inputs[55], ssa)
+            equal('Python survivor share of Social Security', scenario.inputs[55], .60)
             equal('Python survivor healthcare share', scenario.inputs[57], medical_share)
             with Workbook(calculated) as book:
                 inputs, health = book['Inputs'], book['Trial_Healthcare']
                 equal('Selected trial', book['Risk_Trials']['B3'].value, 2206)
                 equal('Valid trial', book['Risk_Trials']['C7'].value, 1)
                 column = 'D'
-                for k, expected in {f'{column}55': .60, 'B55': ssa,
+                for k, expected in {f'{column}55': .60, 'B55': .60,
                                     f'{column}57': medical_share, 'B57': medical_share}.items():
                     equal(f'Inputs!{k}', inputs[k].value, expected)
                 for row, year in enumerate(years, 6):

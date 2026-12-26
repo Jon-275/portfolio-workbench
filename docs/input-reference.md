@@ -13,7 +13,7 @@ Choose the scenario before entering figures. Check the active values as you work
 | Section | What to enter or review |
 | --- | --- |
 | Household and plan dates | Set the opening year, your birth year, retirement age and **Plan through age**. Enter a spouse's birth year for **Joint**. The plan uses the age each person reaches in the opening year, so the ages change when you change that year. The birth month rows are [not used yet](#rows-not-used-yet). In each scenario, use the **State tax jurisdiction** and **Household filing profile** dropdowns. [Available states](model-guide.md#state-choices). |
-| Pay and retirement income | Enter wages before taxes and deductions. Set the number of earners for a Joint plan. Enter estimated Social Security at the selected claim age, a whole number from **62 to 70**. For a plan that starts in retirement, leave pay blank. Use one earner for a Single plan and enter spouse information for Joint. The spouse benefit and benefit basis rows are [not used yet](#rows-not-used-yet). |
+| Pay and retirement income | Enter wages before taxes and deductions. Set the number of earners for a Joint plan. Enter your own yearly Social Security at the selected claim age, a whole number from **62 to 70**. In a Joint plan enter the spouse’s benefit and claim age in the two rows below yours. For a plan that starts in retirement, leave pay blank. Use one earner for a Single plan and enter spouse information for Joint. The benefit basis rows are [not used yet](#rows-not-used-yet). |
 | Savings and contributions | Enter account balances at the start of the plan. Enter annual contributions and any employer match separately. Choose the health savings account (HSA) owner here. Enter last year's wages from your employer if you save in a 401(k) and are 50 or over. The HSA coverage row is [not used yet](#rows-not-used-yet). |
 | Spending and healthcare | Include healthcare in working-year spending. Enter retirement living costs and retirement healthcare budgets separately. Use **0** for a period you model with no spending. Enter past-return information here when someone has Medicare in the first two plan years. Then enter the share of each healthcare budget your HSA can cover, before Medicare and at age 65 or older. At **0%** the HSA pays none of that budget. [How the HSA pays](model-methods.md#what-an-hsa-pays). |
 | Review your plan | Resolve any input messages and open **Summary** for the base result. |
@@ -26,14 +26,14 @@ Choose the scenario before entering figures. Check the active values as you work
 
 ### Rows not used yet
 
-These 7 rows are in place for the next rules. No calculation uses them, so a value the row accepts changes no result. If you change one, the results show as out of date until you calculate again, and they come out the same. The **Status** column shows **Not used yet** beside each one. Leave them as they are for now.
+These 5 rows are in place for the next rules. No calculation uses them, so a value the row accepts changes no result. If you change one, the results show as out of date until you calculate again, and they come out the same. The **Status** column shows **Not used yet** beside each one. Leave them as they are for now.
 
 An entry in the selected scenario must still be a value the row accepts. If it is not, the message at the top of the sheet names the row, and that scenario has no result until you correct it. You can leave a row blank where its note says what a blank means. The rows for a spouse are checked only in a **Joint** plan.
 
 | Section | Rows |
 | --- | --- |
 | Household and plan dates | Birth month for each person. |
-| Pay and retirement income | Spouse Social Security benefit and claim age. Social Security benefit basis for each person. |
+| Pay and retirement income | Social Security benefit basis for each person. |
 | Savings and contributions | Health plan coverage for HSA savings. |
 
 ### Social Security claim age
@@ -48,6 +48,16 @@ An entry in the selected scenario must still be a value the row accepts. If it i
 | You will have no benefit | **0** for the benefit, and any age from 62 to 70. The age then changes nothing. |
 
 With any other entry the plan has no result, and the message at the top of **Plan Inputs** names the row. The plan never picks an age for you. In a **Joint** plan the spouse's claim age has the same limits.
+
+### Each person's benefit
+
+Enter one yearly amount for each person: what that person receives at their own claim age, before tax and in opening-year prices. If benefits have started, enter the amount paid now, before the next January increase.
+
+- **Joint:** enter the spouse's own benefit in **Spouse Social Security benefit in opening-year dollars**. If the spouse has none, enter **0** there and any age from 62 to 70. Both rows need a number.
+- **Single:** the plan does not read the spouse rows.
+- **From an earlier version:** earlier workbooks had one amount for the household. If yours held both people's benefits, split it: your part in your row and the spouse's part in the spouse's row. Until you do, the whole amount starts at your claim age.
+
+The amount after a first death is a share of both benefits together. See [Social Security for two people](model-methods.md#social-security-for-two-people).
 
 ### Account access, withdrawals and taxes
 
@@ -111,7 +121,7 @@ Leave pay and current spending blank if the plan starts in retirement. Leave ret
 
 **Rows 44–53.**
 
-Enter Social Security for the people in the plan, claim age (see [Social Security claim age](#social-security-claim-age)), outside tax-exempt interest, planned Roth conversions, withdrawal order and the taxable income ceiling. Enter the brokerage cost basis from your records and any other taxable income. Choose an end age up to **125**.
+Enter your yearly Social Security, claim age (see [Social Security claim age](#social-security-claim-age)), outside tax-exempt interest, planned Roth conversions, withdrawal order and the taxable income ceiling. Enter the brokerage cost basis from your records and any other taxable income. Choose an end age up to **125**.
 
 Rows 86–89 set how much outside income is available as cash and when other taxable income starts and stops. Count tax-exempt interest once across investment returns and outside income.
 
@@ -121,7 +131,7 @@ Rows 86–89 set how much outside income is available as cash and when other tax
 
 **Rows 54–69.**
 
-- **Survivor (Joint only).** Enter your age at the first death in row 54, or **999** to keep a two-person plan. Survivor assumptions start the following year. Set shares of combined Social Security, spending and healthcare in rows 55–57. Column B shows the resulting annual Social Security amount.
+- **Survivor (Joint only).** Enter your age at the first death in row 54, or **999** to keep a two-person plan. Survivor assumptions start the following year. Set shares of combined Social Security, spending and healthcare in rows 55–57. The Social Security share is a percentage from 0% to 100% of both people's benefits together.
 - **Long-term care:** enter start age, annual cost and duration in rows 58–60. Use **999** as the start age to leave it out. The model adds one period of care and adjusts its cost for inflation.
 - **Traditional account tax estimate:** row 61 sets the rate used for after-tax net worth.
 - **Required withdrawals:** leave row 67 blank for the start age the law sets for the account owner's birth year: 72 if born in 1950 or earlier, 73 if born from 1951 to 1959, and 75 if born in 1960 or later. The age for people born in 1959 is an estimate until the IRS rules are final. Enter a whole age from 72 to 120 only to test another start age; the workbook then says how it differs from the law.

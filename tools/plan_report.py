@@ -8,6 +8,7 @@ import plan_notices
 import risk_presentation as risk
 import state_tax_table
 from filing_profile import PROFILE_ROW
+from input_order import SPOUSE_BENEFIT_ROW, SPOUSE_CLAIM_AGE_ROW
 from state_policy import CALIFORNIA_POLICY, WORKBOOK_CA_POLICY_VERSION_CELL, WORKBOOK_JURISDICTION_ROW
 from targeting import DETAIL as CONVERSION_DETAIL
 
@@ -65,6 +66,11 @@ INDEX_LINK_ROW = 8 + sum(len(items)+2 for _,items in DETAIL_GROUPS)
 CASH_HEADERS = ('Year', 'Age', 'Income used', 'Savings used', 'Other spending',
                 'Healthcare', 'Tax due', 'Unpaid')
 SINGLE_FILING = 'EXACT(Inputs!$B$137,"Single")'
+
+_AGES, _BENEFITS = 'Projection!$C$5:$C$130', 'Projection!$N$5:$N$130'
+BENEFITS_PAID = f'SUM({_BENEFITS})>0'
+# The primary's age in the first year that pays anyone a benefit. A couple's first benefit can be the spouse's.
+FIRST_BENEFIT_AGE = f'INDEX({_AGES},MATCH(1,INDEX(ISNUMBER({_BENEFITS})*({_BENEFITS}>0),0),0))'
 SINGLE_FILING_SUFFIX = f'&IF({SINGLE_FILING},"   •   Single filer (diagnostic)","")'
 
 
@@ -166,7 +172,7 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
     end_age = 'Inputs!$B$53'
     retirement = 'Report_Data!$Q$5'
     gap = 'Report_Data!$Q$6'
-    first_age = f'INDEX(Projection!$C$5:$C$130,{gap})'
+    first_age = f'INDEX({_AGES},{gap})'
     unpaid_tax = f'INDEX(Cash_Flow!$O$5:$O$130,{gap})'
     unpaid_spending = f'INDEX(Cash_Flow!$Q$5:$Q$130,{gap})'
     cpi = price_index_at(gap)
@@ -207,7 +213,7 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
 
     summary('B33', f'="2 / Retirement cash flow   •   "&{scenario}', 'report_kicker')
     summary('B34', 'How you’ll pay for retirement', 'report_title')
-    summary('B36', f'=IF(AND({ok},SUM(Projection!$N$6:$N$130)>0),"Social Security is included from age "&MAX(Inputs!$B$45,Inputs!$B$8+1)&" in this projection.","")', 'report_caption')
+    summary('B36', f'=IF(AND({ok},{BENEFITS_PAID}),"Social Security is included from age "&{FIRST_BENEFIT_AGE}&" in this projection.","")', 'report_caption')
     summary('B38', f'=IF(Report_Data!$Q$4>0,"Income and savings used to pay bills around retirement.",IF({ok},"This projection ends before the first modeled retirement year.","Cash flow is available after you resolve the item on page 1."))')
     summary('B39', f'=IF({FUTURE_VIEW},"Future dollars show what you expect to pay or receive in each year.","Today’s dollars show opening-year purchasing power. The forecast includes inflation.")', 'report_caption')
     for column, label in zip('BCDEFGHI', CASH_HEADERS):
@@ -229,11 +235,16 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
     no_benefit = '"No Social Security benefit is entered for the couple."'
     if with_single_filing_profile or with_state_filing:
         no_benefit = f'IF({SINGLE_FILING},"No Social Security benefit is entered.",{no_benefit})'
-    summary('B58', f'=IF({ok},IF(Inputs!$B$44=0,{no_benefit},'
-            'IF(Inputs!$B$45>Inputs!$B$53,"Social Security starts after the selected end age.",'
+    # A Single plan shows no spouse. The active cell of the spouse's benefit is read for a couple only.
+    spouse_benefit = f'IF({SINGLE_FILING},0,Inputs!$B${SPOUSE_BENEFIT_ROW})'
+    claims = (f'IF({spouse_benefit}=0,"",IF(Inputs!$B$44=0," Your spouse claims at "," You claim at "&Inputs!$B$45&" and your spouse at ")'
+              f'&Inputs!$B${SPOUSE_CLAIM_AGE_ROW}&".")')
+    summary('B58', f'=IF({ok},IF(AND(Inputs!$B$44=0,{spouse_benefit}=0),{no_benefit},'
+            f'IF(AND(Inputs!$B$53>Inputs!$B$8,NOT({BENEFITS_PAID})),"Social Security starts after the selected end age.",'
             'IF(Report_Data!$Q$4=0,"The plan ends before a full retirement year.",'
-            'IF(Inputs!$B$45<=MAX(Inputs!$B$10,Inputs!$B$8+1),"Social Security is included from the first projected retirement year.",'
-            '"Cash income and accessible savings must cover retirement costs until Social Security starts at age "&Inputs!$B$45&".")))),"")')
+            f'IF({FIRST_BENEFIT_AGE}<=MAX(Inputs!$B$10,Inputs!$B$8+1),"Social Security is included from the first projected retirement year.",'
+            f'"Cash income and accessible savings must cover retirement costs until Social Security starts at age "&{FIRST_BENEFIT_AGE}&".")))'
+            f'&{claims}),"")')
     first_single = 'MAX(Inputs!$B$8+1,Inputs!$B$54+1)'
     survivor_note = (f'IF(AND({ok},{first_single}<=Inputs!$B$53),"From age "&{first_single}'
                      '&", the plan uses single-filer tax rules and "&TEXT(Inputs!$B$56,"0%")&" of the couple’s living costs.","")')

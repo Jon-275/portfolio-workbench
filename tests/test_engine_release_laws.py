@@ -108,7 +108,7 @@ class SurvivorShare(EngineBuild):
                     'D8': 66, 'D9': 66, 'D10': 67, 'D53': 68, 'D54': 66, 'D43': MEDICAL_COST, 'D44': combined, 'D45': 67,
                     'D55': SURVIVOR_BENEFIT_SHARE, 'D57': share, 'D101': 0, 'B132': 0}, {'B29': 1})
                 benefit = SURVIVOR_BENEFIT_SHARE * combined
-                self.hold('Annual survivor benefit in dollars', inputs.values[55], benefit)
+                self.hold('Survivor share of Social Security', inputs.values[55], SURVIVOR_BENEFIT_SHARE)
                 self.hold('Survivor healthcare share', inputs.values[57], share)
                 spec = path(inputs, RESERVE_STRESS)
                 self.assertEqual((spec.inflation, spec.end_age, spec.medical_floor, spec.flexible),

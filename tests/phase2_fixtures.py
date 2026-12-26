@@ -92,7 +92,7 @@ PUBLISHED=[
          checks=(*by_age(65, BA=15750, BC=4250), survives('YES'))),
     case('survivor_benefit_tracks_combined_social_security',
          {'D8': 61, 'D10': 62, 'D53': 62, 'D44': 40000, 'D45': 62, 'D54': 61, 'D55': .60},
-         checks=(*by_age(62, N=24000), out('Inputs!B55', 24000))),
+         checks=(*by_age(62, N=24000), out('Inputs!B55', .60))),
     case('one_time_expense_instruction_row_requires_review', {'B83': 2031, 'C83': 5000},
          checks=(out('Inputs!B70', 0), out('Summary!B3', 'CHECK PLAN'),
                  out('Summary!C3', 'Move one-time expenses to Inputs rows 75–82'),

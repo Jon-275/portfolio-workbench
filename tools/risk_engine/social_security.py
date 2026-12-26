@@ -1,6 +1,7 @@
 """Social Security for one person and one year: claim factors, the gross benefit and the earnings test.
 
-Pure functions, and no plan calls them yet: tasks cp5-h1-2, cp5-h1-3 and cp5-h1-4 wire them into the facts of a year.
+Pure functions. The facts of a year take the gross benefit of each person and of a survivor from here (task cp5-h1-2).
+Tasks cp5-h1-3 and cp5-h1-4 wire the claim factors and the earnings test.
 ``EngineSocialSecurity.bas`` has the same functions with the same order of arithmetic.
 
 Every law figure is an argument. The caller takes it from the source blocks of ``Tax_Tables``. The table of full

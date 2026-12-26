@@ -30,9 +30,8 @@ States, invariants and the cells that hold them (design K-6, sections 2.1, 2.3 a
   chunks.
 - **Status precedence.** ``invalid`` > ``none`` > ``stale`` > ``review`` > ``current``; the
   first test that holds wins, and an error anywhere lands in ``invalid``.
-- **The input cap** has one check cell, itself a segment: ``NA()`` when a money entry, the
-  resolved survivor amount or an expense cell is above ``MONEY_CAP``, or a year's expenses
-  above ``EXPENSE_TOTAL_CAP``. The rows come from ``risk_engine.money_cap``.
+- **The input cap** has one check cell, itself a segment: ``NA()`` when a money entry or
+  an expense cell is above ``MONEY_CAP``, or a year's expenses above ``EXPENSE_TOTAL_CAP``. The rows come from ``risk_engine.money_cap``.
 
 The ``Mix`` block is a range of references to entry cells: a plain reference, or a ``CHOOSE``
 that selects one of the allocation profiles by the plan's profile number. Both give the
@@ -53,7 +52,7 @@ from lxml import etree
 
 import workbook_protection
 from irmaa_history import HISTORY, error_message, error_row
-from risk_engine.money_cap import EXPENSE_ROWS, EXPENSE_TOTAL_CAP, MONEY_CAP, MONEY_ROWS, SURVIVOR_BENEFIT_ROW
+from risk_engine.money_cap import EXPENSE_ROWS, EXPENSE_TOTAL_CAP, MONEY_CAP, MONEY_ROWS
 from risk_engine.scenario import (
     ASSET_ROWS, CORRELATION_ROWS, ONE_TIME_EXPENSE_ROWS, SCENARIO_INPUT_ROWS,
     TAX_TABLE_LAST_ROW, asset_profile_start,
@@ -319,12 +318,11 @@ def banner_formula() -> str:
 def cap_cells() -> list[tuple[str, str]]:
     """Each input cap test, by label and formula (without ``=``): ``TRUE`` when that cell is above its cap.
 
-    The money rows and the resolved survivor amount are read from the selected column through
-    ``Inputs!B``; the expense cells from ``Inputs!C75:C82``. A year's total is tested once for
+    The money rows are read from the selected column through ``Inputs!B``; the expense cells from ``Inputs!C75:C82``. A year's total is tested once for
     each expense row, summing the cells of that row's year.
     """
     tests: list[tuple[str, str]] = []
-    for row in sorted({*MONEY_ROWS, SURVIVOR_BENEFIT_ROW}):
+    for row in MONEY_ROWS:
         cell = f'{PLAN_SHEET}!$B${row}'
         tests.append((f'{PLAN_SHEET}!B{row}', f'IF(ISNUMBER({cell}),ABS({cell})>{MONEY_CAP:.0E},FALSE)'))
     years, amounts = (f'{PLAN_SHEET}!${column}${EXPENSE_ROWS[0]}:${column}${EXPENSE_ROWS[-1]}' for column in 'BC')

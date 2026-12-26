@@ -177,10 +177,8 @@ def _entered(book: Any, *, california_loss_applies: bool) -> dict[int, Cell]:
             value = 0
         elif value not in (None, '') or row not in input_order.OPTIONAL_BLANKS:
             reader._number(value, place)
-        if row == 55 and not isinstance(value, str) and value is not None:
-            if not 0 <= value <= 1:
-                reader._invalid(place, 'expected a share from zero to one')
-            value *= reader._number(values[44], f'Inputs!{column}44')
+        if row == input_order.SURVIVOR_SHARE_ROW and not 0 <= reader._number(value, place) <= 1:
+            reader._invalid(place, 'expected a share from zero to one')
         values[row] = None if value == '' else value
     values[130] = reader._integer(reader._cell(sheet['B130'], 'Inputs!B130'), 'Inputs!B130', reader._OPENING_YEAR, 9874)
     fee = values[131] = reader._number(reader._cell(sheet['B131'], 'Inputs!B131'), 'Inputs!B131')
