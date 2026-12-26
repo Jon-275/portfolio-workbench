@@ -268,7 +268,7 @@ class Entries(unittest.TestCase):
     def test_the_rows_say_what_they_do(self) -> None:
         """The two rows are in use and say what 0% means; the rows no rule uses yet still say so."""
         literals = chain.now('literals')[input_order.SHEET]
-        for row, status in ((143, '"Not used yet"'), (BEFORE, None), (WITH_MEDICARE, None), (146, '"Not used yet"')):
+        for row, status in ((143, None), (BEFORE, None), (WITH_MEDICARE, None), (146, '"Not used yet"')):
             with self.subTest(row=row):
                 self.assertEqual(literals.get(f'H{input_order.ROWS[row]}', {}).get(''), status)
         for row in (BEFORE, WITH_MEDICARE):
