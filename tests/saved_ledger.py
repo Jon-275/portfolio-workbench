@@ -21,7 +21,7 @@ from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, TypeVar
 
 from openpyxl import load_workbook
 
@@ -41,6 +41,7 @@ from roth_contributions import annual_limits
 from shared_state_baseline import zero_returns
 
 Record = Mapping[str, Any]
+Plan = TypeVar('Plan', PlanInputs, Scenario)
 # Validation results the v1.7.0 loader required to read OK; they have no value to compute.
 GATE_ROWS = (71, 99, 125, 129)
 # Simple-budget healthcare cells that hold the year's Medicare surcharge: a result, not a fact.
@@ -154,8 +155,8 @@ def as_v170(values: Mapping[int, Cell]) -> Mapping[int, Cell]:
     return values if values[DETAILED_ROW] == 1 else MappingProxyType({**values, **V170_HSA_SHARES})
 
 
-def no_limits(inputs: PlanInputs) -> PlanInputs:
-    """Return a plan whose yearly limit on 401(k) saving never binds, as v1.7.0 had none."""
+def no_limits(inputs: Plan) -> Plan:
+    """Return a plan, or the scenario of its workbook, whose yearly limit on 401(k) saving never binds, as v1.7.0 had none."""
     return replace(inputs, sources=MappingProxyType({**inputs.sources, 'C413': NO_LIMIT}))
 
 
