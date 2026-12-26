@@ -324,7 +324,7 @@ Private Function StateArea() As Range
 End Function
 
 ' The review year and rule, the row count and the first and last age of a base result.
-' Funding Detail starts with decision one. Projection starts with opening balances.
+' Funding_Detail starts with decision one. Projection starts with opening balances.
 ' Rule: a normal result clears the year and rule; a review records the next decision.
 ' Source: record:product-base-transaction
 Private Function ReportMetadata(ByRef ledgers() As Variant) As Variant
