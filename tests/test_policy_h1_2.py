@@ -557,7 +557,11 @@ class Movement(chain.ChainTests):
             'EngineLedger': ('EngineLedger_PathInputs', 'PostedAmounts'),
             'EngineLedgerFields': ('EngineLedgerFields_BlankStaged',),
             'EnginePlan': ('IsMoneyRow',),
-            'EngineSheetRead': ('ReadPlanEntries',), 'EngineSocialSecurity': ('(declarations)',)}}
+            'EngineSheetRead': ('ReadPlanEntries',),
+            # The pure functions join the engine whole. This unit runs Gross and SurvivorGross. The others wait for cp5-h1-3 to cp5-h1-5.
+            'EngineSocialSecurity': ('(declarations)', '(end)', '(order)', *(f'EngineSocialSecurity_{name}' for name in (
+                'ClaimAmount', 'ClaimNumerator', 'FullRetirementMonths', 'Gross', 'MonthlyExempt', 'Received', 'SurvivorGross', 'Tested',
+                'Withheld')), 'ExcessEarnings', 'Fault', 'SmallerOf')}}
     UNUSED = tuple(name for name in h45.Movement.UNUSED if name not in ('spouse_benefit_amount', 'spouse_claim_age'))
 
     def test_chain_is_the_engine_now(self) -> None:
