@@ -85,6 +85,18 @@ FOUR_LINES = (22,)
 WIDTHS = [39, 16, 13, 15, 15, 16, 60, 90, 3, 31]
 
 
+# The sentences, on this page and others, that send a person to a sheet, a button or a guide. Each names what they can see.
+SENT = {
+    'Path_Ledger': {'A4': ('These results are stale. Refresh the plan and market results, then choose View path.',
+                           'Choose View path after calculating market results.')},
+    'Planning Metrics': {'A2': ('Check Plan Inputs',), 'C30': ('Uses the tax rate you enter on Plan Inputs.',)},
+    'Income_Targeting': {'B7': ('Check Plan Inputs',)},
+    PLAN: {**dict.fromkeys(('G100', 'G101'), ('0 None, 1 Marketplace, 2 Other, 3 COBRA. See the Input reference for 4.',)),
+           **dict.fromkeys(('G106', 'G107'), ('Enter yearly basic Medicare premiums. See the Input reference.',)),
+           **dict.fromkeys(('G114', 'G115'), ('Use 1 if eligible or 0 otherwise. See the Input reference.',))},
+}
+
+
 class Page(NamedTuple):
     """What the tests read of the authored workbook."""
 
@@ -202,6 +214,20 @@ class Status(TestCase):
         self.assertTrue(reads_status("1+'Plan Inputs'!$H$12", 'Summary') and reads_status('SUM(G8:J9)', PLAN))
         self.assertEqual(page().readers, ())
         self.assertEqual([name for name, text in sources(ENGINE).items() if re.search(r"Plan Inputs'?!\$?H\$?\d", text)], [])
+
+
+class Sentences(TestCase):
+    """Where a text sends a person."""
+
+    def test_each_names_what_a_person_can_see(self) -> None:
+        with FormulaView(gate.authored()) as view:
+            for sheet, own in SENT.items():
+                for address, texts in own.items():
+                    cell = view.sheet(sheet)[address]
+                    said = re.findall('"([^"]*)"', cell.formula) if cell.formula is not None else [cell.value]
+                    with self.subTest(sheet=sheet, address=address):
+                        self.assertLessEqual(set(texts), set(said))
+                        self.assertNotRegex(' '.join(map(str, said)), r'(?<!Plan )\bInputs\b|ViewPath|Model guide')
 
 
 class Layout(TestCase):
