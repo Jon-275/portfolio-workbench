@@ -12,12 +12,16 @@ It never changes or removes a registered step and never raises ``WAITING_MOST``.
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import re
 import sys
+from tempfile import TemporaryDirectory
 from textwrap import fill
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -249,6 +253,14 @@ class HeaderFindingTests(unittest.TestCase):
                     self.assertEqual(list(found), ['Sample.Total'])
                     self.assertIn(said, ' '.join(found['Sample.Total']))
 
+    def test_a_comment_that_hides_its_next_line_is_found(self) -> None:
+        # VBA reads the line after a comment that ends in a space and an underscore as more comment.
+        for text in (GOOD.replace('plain sum.', 'plain sum _'), GOOD.replace('amounts.', 'amounts _'),
+                     GOOD.replace('a total is the plain sum.', '_'), GOOD.replace('surcharge\n', 'surcharge _\n'),
+                     GOOD.replace("' Rule", "' Another line _ \n' Rule")):
+            with self.subTest(text=text):
+                self.assertIn('Sample', self.findings(text))
+
     def test_a_registered_step_with_no_procedure_is_found(self) -> None:
         found = self.findings(GOOD, {'Sample.Gone': 'risk_engine.facts:plan_facts'})
         self.assertEqual(list(found), ['Sample.Gone'])
@@ -273,6 +285,46 @@ class HeaderFindingTests(unittest.TestCase):
             self.assertFalse(resolves(item), item)
 
 
+class WriteTests(unittest.TestCase):
+    """The command on a fictional module, with every file it writes in a temporary folder."""
+
+    def run_write(self, record: str) -> tuple[dict[str, str], str]:
+        """Run the command where one listed procedure is finished and one new one has no header."""
+        bare = "\n' {0}.\nPrivate Sub {0}()\nEnd Sub\n"
+        source = (GOOD.replace('Total', 'Done') + bare.format('Old') + bare.format('Fresh')
+                  + GOOD.replace('Total', 'Ported').replace('Public', "' Python: risk_engine.facts:plan_facts\nPublic"))
+        with TemporaryDirectory() as folder:
+            files = {name: Path(folder) / name for name in ('lists', 'register', 'record')}
+            texts = ('WAITING_MOST = 2\nFIELD_FIRST_MOST = 0\nWAITING = """\nSample: Done Old\n"""\n', '{}\n', record)
+            for path, text in zip(files.values(), texts, strict=True):
+                path.write_text(text, encoding='utf-8')
+            printed = StringIO()
+            with (patch.multiple(sys.modules[__name__], LISTS=files['lists'], RECORD=files['record'],
+                                 REGISTER=files['register'], WAITING='Sample: Done Old', FIELD_FIRST_MOST=0,
+                                 tree_sources=lambda: {'Sample': source}, source_resolver=lambda: lambda item: True),
+                  patch('test_engine_step_names.REGISTER', files['register']), redirect_stdout(printed)):
+                try:
+                    write()
+                except ValueError as error:
+                    print(error)
+            return {name: path.read_text(encoding='utf-8') for name, path in files.items()}, printed.getvalue()
+
+    def test_the_command_only_takes_names_off_the_list(self) -> None:
+        files, printed = self.run_write('- Counts: none.\n')
+        self.assertEqual(files['lists'], 'WAITING_MOST = 1\nFIELD_FIRST_MOST = 0\nWAITING = """\nSample: Old\n"""\n')
+        self.assertIn('needs a header: Sample.Fresh\n', printed)
+        self.assertEqual(json.loads(files['register']), {'Sample.Ported': 'risk_engine.facts:plan_facts'})
+        self.assertIn('new step: Sample.Ported = risk_engine.facts:plan_facts\n', printed)
+        self.assertIn('4 procedures', files['record'])
+
+    def test_the_command_writes_nothing_when_the_record_has_no_count_line(self) -> None:
+        for record in ('No line.\n', '- Counts: one.\n- Counts: two.\n'):
+            files, printed = self.run_write(record)
+            self.assertIn('one "- Counts:" line', printed)
+            self.assertEqual((files['register'], files['record']), ('{}\n', record))
+            self.assertIn('Sample: Done Old', files['lists'])
+
+
 class RepositoryHeaderTests(unittest.TestCase):
     """The headers of the engine and harness modules."""
 
@@ -282,7 +334,11 @@ class RepositoryHeaderTests(unittest.TestCase):
         self.assertEqual({name: said for name, said in findings.items() if name not in listed}, {},
                          'these need a full header')
         self.assertEqual(sorted(listed - set(findings)), [], 'these pass or are gone: take them out of WAITING')
-        self.assertLessEqual(len(listed), WAITING_MOST, 'WAITING can only shrink')
+        self.assertEqual(len(listed), WAITING_MOST, 'WAITING can only shrink, and its number with it')
+
+    def test_fewer_headers_start_with_a_field(self) -> None:
+        self.assertEqual(len(field_first(tree_sources())), FIELD_FIRST_MOST,
+                         'each header starts with what the procedure does; lower the number when one is mended')
 
     def test_the_record_counts_the_headers(self) -> None:
         self.assertEqual(COUNTS.findall(RECORD.read_text(encoding='utf-8')), [counts(registered_steps())])

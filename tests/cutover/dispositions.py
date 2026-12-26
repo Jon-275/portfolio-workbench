@@ -1890,7 +1890,7 @@ CP5_M1 = TaskCount('cp5-m1', added=58, gone=3, modules=('test_policy_m1', 'test_
          'test_audit_record_figures.QuotedDraws.test_no_figure_after_the_senior_deduction_fix_is_quoted')),
 ))
 
-CP6_D2 = TaskCount('cp6-d2', added=12, gone=2, modules=('test_vba_declarations', 'test_engine_step_names'), tests=(
+CP6_D2 = TaskCount('cp6-d2', added=16, gone=2, modules=('test_vba_declarations', 'test_engine_step_names'), tests=(
     'test_vba_lint.RepositorySourceTests.test_the_record_says_what_the_lint_checks_of_rule_21',), retired=(
     RetiredTests(
         'The lint test held that nothing reads the header fields of rule 21 yet. Two tests read them now, and one of them counts the headers.',
