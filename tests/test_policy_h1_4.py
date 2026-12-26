@@ -753,16 +753,16 @@ class Movement(chain.ChainTests):
     MOVED = {'households': {'audit-claim-employed62': 2027}, 'price_paths': {'audit-claim-employed62': None}, 'checks': {'claim/employed62': None}}
     CAUSES = (
         chain.Cause('households', 'audit-claim-employed62', 'The first year is tested', 2027,
-                    {WITHHELD[0]: 34_720, RECEIVED[0]: 5_280, h12.BENEFIT: 5_280, h12.TOTAL: 40_000, 'projection.current_year_tax': 19_018.1975}),
-        chain.Cause('households', 'audit-claim-employed62', 'The last year of wages', 2031, {WITHHELD[0]: 34_720, h12.BENEFIT: 5_280}),
-        chain.Cause('households', 'audit-claim-employed62', 'No wages, so nothing is withheld', 2032, {WITHHELD[0]: 0, h12.BENEFIT: 40_000}))
+                    {WITHHELD[0]: 34_720, RECEIVED[0]: 5_280, h12.TOTAL: 40_000, 'projection.current_year_tax': 19_018.1975}),
+        chain.Cause('households', 'audit-claim-employed62', 'The last year of wages', 2031, {WITHHELD[0]: 34_720, RECEIVED[0]: 5_280}),
+        chain.Cause('households', 'audit-claim-employed62', 'No wages, so nothing is withheld', 2032, {WITHHELD[0]: 0, RECEIVED[0]: 40_000}))
     FACTS = frozenset(('social_security', 'cash_income', 'benefit_by_owner', 'earnings_test_exempt'))
     # Less of the benefit is income, so the incomes that later surcharges test move in that plan.
     FILLED = FILLED | {h5b.TESTED, h5b.TIERS[0]}
     EDITS: Mapping[str, Mapping[str, tuple[str, ...]]] = {
         'formulas': {
-            'Annual Detail': ('B4',), 'Inputs': ('B159', 'D159', 'E159', 'I148', 'I149', 'I150', 'I151'), 'Plan Inputs': ('A3', 'H22'),
-            'Report_Data': ('Q10', 'Q9'), 'Risk Results': ('B5',), 'Summary': ('B14', 'B36')},
+            'Inputs': ('B159', 'C160', 'D159', 'D160', 'E159', 'E160', 'F160', 'I148', 'I149', 'I150', 'I151'), 'Plan Inputs': ('H22',),
+            'Report_Data': ('Q10', 'Q9'), 'Summary': ('B36',)},
         'literals': {
             'Inputs': ('A159', 'G146', 'G150', 'G151'), 'Plan Inputs': ('G13', 'G15', 'G21', 'G23', 'H13', 'H15'),
             'Projection': ('CU3', 'CV3', 'CW3', 'CX3', 'CZ3', 'DA3', 'DB3'), 'Report_Data': ('P10', 'P9'), 'Tax_Tables': ('A501', 'B496'),
@@ -780,11 +780,14 @@ class Movement(chain.ChainTests):
     UNUSED = tuple(name for name in h13.Movement.UNUSED if name not in ('primary_birth_month', 'spouse_birth_month', 'earnings_test_exempt'))
 
     def reference(self, plan: chain.Recorded, year: int) -> Mapping[str, float]:
-        """Return the benefits and exempt amounts of a year by the reference, on that plan's own prices and wages."""
+        """Return the benefits and exempt amounts of a year by the reference, on that plan's own prices and wages.
+
+        The chain records no ``Projection!N``. ``Rule`` holds the household's cash to what its people receive.
+        """
         wanted = reference(plan.inputs)[year - plan.opening - 1]
         return {**dict(zip(h12.GROSS, wanted.gross, strict=True)), **dict(zip(WITHHELD, wanted.withheld, strict=True)),
                 **dict(zip(RECEIVED, wanted.received, strict=True)), **dict(zip(EXEMPT, wanted.exempt, strict=True)), TOTAL: sum(wanted.withheld),
-                h12.TOTAL: sum(wanted.gross), h12.BENEFIT: sum(wanted.received), BASE_YEAR: 2027}
+                h12.TOTAL: sum(wanted.gross), BASE_YEAR: 2027}
 
     def test_chain_is_the_engine_now(self) -> None:
         """(a, b) The base and every unit's moves are, by hex, what this tree gives in every population."""
