@@ -707,6 +707,10 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h1_3.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h1_4.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_policy_h1_5.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_policy_m1.py'",
+         # Milestone L06: the recorded plans with the deduction for people of 65 or over, and six households where the rules meet.
+         "release_workbook: python -m unittest discover -s tests -p 'test_m1_end_state.py'",
+         "release_workbook: python -m unittest discover -s tests -p 'test_combined_households.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
          "release_workbook: python -m unittest discover -s tests -p 'test_social_security.py'")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
@@ -1860,14 +1864,31 @@ CP5_H1_3 = TaskCount('cp5-h1-3', added=36, modules=('test_policy_h1_3',))
 CP5_H1_4 = TaskCount('cp5-h1-4', added=45, modules=('test_policy_h1_4',))
 CP5_H1_5 = TaskCount('cp5-h1-5', added=20, modules=('test_policy_h1_5',), tests=('test_social_security.Rule.test_h1_5_split',))
 
-# The deduction for people aged 65 or over inside the quote, which no plan gives yet.
+# The deduction for people aged 65 or over inside the quote. The next record puts it in the plans.
 CP5_M1_QUOTE = TaskCount('cp5-m1-quote', added=25, modules=('test_risk_senior_deduction',))
+CP5_M1 = TaskCount('cp5-m1', added=56, gone=3, modules=('test_policy_m1', 'test_m1_end_state', 'test_combined_households'), tests=(
+    'test_risk_missouri_editable_tax.MissouriPlanTaxTests.test_the_senior_deduction_comes_from_the_year_once',
+    'test_audit_cases.Record.test_the_oregon_draws_and_taxes_are_those_with_the_senior_deduction',
+    'test_audit_record_figures.QuotedDraws.test_the_figures_after_the_senior_deduction_fix'), retired=(
+    RetiredTests(
+        'It held the private copy of the deduction in the Missouri quote, which no plan used. The copy is deleted, so the deduction cannot '
+        'be counted twice. One assertion of test_rejects_incomplete_or_stale_facts went with the copy that the owner handoff kept.',
+        ('test_policy_m1.Rule.test_sunset', 'test_policy_m1.Rule.test_couple_one_and_two',
+         'test_m1_end_state.EndState.test_one_place_works_it_out'),
+        ('test_risk_missouri_editable_tax.MissouriPlanTaxTests.test_enhanced_senior_deduction_is_temporary_and_per_eligible_owner',)),
+    RetiredTests(
+        'They held that the audit record has no draw or tax with the deduction. It has them now, each worked by hand.',
+        ('test_audit_cases.Record.test_the_oregon_draws_and_taxes_are_those_with_the_senior_deduction',
+         'test_audit_record_figures.QuotedDraws.test_the_figures_after_the_senior_deduction_fix'),
+        ('test_audit_cases.Record.test_no_oregon_draw_or_tax_is_recorded_before_the_senior_deduction_fix',
+         'test_audit_record_figures.QuotedDraws.test_no_figure_after_the_senior_deduction_fix_is_quoted')),
+))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
                                        CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4,
-                                       CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE)
+                                       CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1)
 
 
 def tests_now() -> int:
