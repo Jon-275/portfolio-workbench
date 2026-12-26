@@ -13,8 +13,8 @@ alive, self-only for a Single plan and for a survivor.
 
 ``Rule`` holds that in the Python engine against ``reference/contributions.py`` and the hand figures of
 ``reference/worked_cases.json``. ``Together`` holds it beside the rules it meets, ``Table`` the figures on ``Tax_Tables`` and what
-is refused, ``Notice`` the words a person sees, ``Written`` the ledger fields the unit fills, ``InCalc`` the VBA engine and the
-formulas, and ``Movement`` what moves.
+is refused, ``Notice`` the words a person sees, ``Written`` the ledger fields the unit fills, ``SavedPlan`` the reader of a saved
+workbook, ``InCalc`` the VBA engine and the formulas, and ``Movement`` what moves.
 """
 from __future__ import annotations
 
@@ -553,8 +553,9 @@ class Notice(unittest.TestCase):
         self.assertEqual(beside[f'H{input_order.ROWS[COVERAGE]}'][''], 'Inputs!B156')
         for sheet, cell in (('Summary', 'B14'), ('Annual Detail', 'B4'), ('Risk Results', 'B5')):
             self.assertIn('Inputs!$B$160', build[sheet][cell][''])
-        self.assertEqual(build['Inputs']['F160'][''], 'TRIM(B155&" "&B156&" "&B157)')
-        self.assertIn('SUM(Inputs!C155,Inputs!C156,Inputs!C157', beside['A3'][''])
+        self.assertEqual(build['Inputs']['F160'][''], 'TRIM(B155&" "&B156&" "&B157&" "&B158)')
+        self.assertIn('Inputs!C160', beside['A3'][''])
+        self.assertIn(',C156', build['Inputs']['C160'][''])
         for place, text in plan_notices.cells().items():
             if text.startswith('='):
                 self.assertEqual(build['Inputs'][place][''], text[1:])
@@ -592,6 +593,24 @@ def cases() -> dict[str, PlanInputs]:
         **{name: python_baseline_model.inputs(baseline.read(name))
            for name in ('audit-other-health', 'audit-age-excess', 'x-fl-joint-hsa-limit-aca', 'texas-example')},
     }
+
+
+class SavedPlan(unittest.TestCase):
+    """The Python reader of a saved workbook."""
+
+    def test_a_year_with_a_limited_hsa_is_read(self) -> None:
+        """A saved engine run is read with its limit and with the year of Medicare age. A saved request, or a dollar off, is refused."""
+        column = ledger.BY_NAME[SAVED].column
+        working = {8: 1990, 10: 65, REQUEST: 6_000}
+        for entries, saved in ((working, [4_500, 4_600, 4_700]), ({**working, COVERAGE: FAMILY, REQUEST: 12_000}, [9_000, 9_200, 9_450]),
+                               ({**working, 8: 1963, 10: 70}, [5_500, 0, 0])):
+            with self.subTest(entries=entries):
+                found, read = h41.read_back(entries)
+                self.assertEqual([year.projection[column] for year in read.years], [found.ledger(SAVED, year) for year in c1.years(found)])
+                self.assertEqual([year.projection[column] for year in read.years[:3]], saved)
+        for row, figure in ((6, 6_150), (6, 4_501)):
+            with self.subTest(figure=figure), self.assertRaisesRegex(ScenarioError, f'^Projection!{column}{row}: saved calculation differs'):
+                h41.read_back(working, {'Projection': {f'{column}{row}': figure}})
 
 
 class InCalc(written_rows.LedgerInCalc):

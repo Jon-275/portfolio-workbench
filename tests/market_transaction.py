@@ -28,6 +28,7 @@ from risk_engine import market_batch as native
 from package_macro import verify_engine_candidate
 from risk_engine.facts import plan_facts
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
+from shared_state_baseline import zero_returns
 from xlsx_values import write_values
 
 Cells = dict[tuple[str, str], str | float]
@@ -162,7 +163,8 @@ def identical(tag: str, expected: Cells, actual: Cells) -> None:
 
 def plan_copy(candidate: Path, plan: Path) -> PlanInputs:
     """Change only ordered example entries and batch settings, retaining verified VBA."""
-    entries = input_order.fixture_entries({'D8': 124, 'D10': 124, 'D53': 125})
+    entries = input_order.fixture_entries({
+        'D8': 124, 'D10': 124, 'D53': 125, **zero_returns('D', joint=False, opening=2026)})
     write_values(candidate, plan, {'Plan Inputs': entries, 'Risk_Settings': {'B29': 1, 'B30': ORIGINAL, 'B32': 0}})
     verify_engine_candidate(plan)
     inputs = load_plan_inputs(plan)

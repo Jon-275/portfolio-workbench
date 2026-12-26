@@ -31,7 +31,8 @@ class StagedInput:
     ``carry`` is what an earlier workbook, which has no such cell, stands for; blank is ''. A Single plan stands for
     it too in a ``joint_only`` row, whatever the cell holds. ``style`` names the number format of its cells. The row
     accepts a number from ``low`` to ``high``, whole unless its style is a share or an amount, and a blank where the
-    carry value is blank. ``ask`` says so to the person.
+    carry value is blank. A row with ``needed_with`` accepts a blank too, while each of those amounts is 0: a blank then
+    stands for the carry value. ``ask`` says so to the person.
     """
 
     key: str
@@ -46,6 +47,7 @@ class StagedInput:
     style: str = 'input'
     joint_only: bool = False
     used: bool = False
+    needed_with: tuple[int, ...] = ()
 
     @property
     def whole(self) -> bool:
@@ -73,7 +75,7 @@ _AMOUNT = (0, 10 ** 12, 'Enter an amount from 0 to 1 trillion')
 STAGED = (
     StagedInput('hsa_coverage', 143, 'Health plan coverage for HSA savings', '1 or 2',
                 '1 = self-only. 2 = family. It sets how much you can save to an HSA each year. Blank uses family for Joint, '
-                'self-only for Single and after a death.', '', *_CHOICE, used=True),
+                'self-only for Single and, if you own the HSA, after a death.', '', *_CHOICE, used=True),
     StagedInput('hsa_share_before_medicare', 144, 'HSA-qualified share of healthcare cost, pre-Medicare', '%',
                 'Share of this yearly budget your HSA can cover. 0% means the HSA pays none of this budget.', 0, *_SHARE,
                 'percent', used=True),
@@ -104,6 +106,16 @@ STAGED = (
                 'Spouse opening-year Social Security wages from this employer (W-2 box 3)', '$',
                 'Joint only. For the catch-up test from age 50. Use the employer that sponsors the 401(k) plan. Enter 0 for no '
                 "wages. Blank uses this year's salary.", '', *_AMOUNT, 'money', joint_only=True, used=True),
+)
+# Two older rows that move the money of an HSA in both healthcare modes, so each has the same kind of check. The owner of a
+# Single plan has a check of its own.
+HSA_CHECKS = (
+    StagedInput('hsa_owner', 121, 'HSA account owner', '',
+                '1 = you own it, 2 = your spouse does. Used in both healthcare modes.', 1, *_CHOICE, joint_only=True,
+                used=True, needed_with=(31, 34)),
+    StagedInput('hsa_share_of_care', 124, 'HSA-qualified share of long-term care', '',
+                'Share of long-term care costs your HSA can cover. 0% means the HSA pays none of this care.', 0, *_SHARE,
+                'percent', used=True),
 )
 # Inputs column I holds the check of each of these rows and row 154 their status. Rows 155 to 159 are for
 # notices (plan_notices.ROWS) and row 160 for what the report pages show of them.

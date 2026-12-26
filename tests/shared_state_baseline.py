@@ -19,6 +19,7 @@ from pathlib import Path
 from shutil import which
 from subprocess import run
 from sys import executable
+from typing import Any
 
 import input_order
 from irmaa_history import HISTORY
@@ -48,6 +49,11 @@ def zero_returns(column: str, *, joint: bool, opening: int) -> dict[str, object]
     status = 'MFJ' if joint else 'Single'
     return {f'{column}{row}': value for entry in HISTORY
             for row, value in ((entry.magi, 0), (entry.status, status), (entry.year, opening + entry.year_offset))}
+
+
+def zero_return_rows(*, joint: bool, opening: int) -> dict[int, Any]:
+    """Return ``zero_returns`` by row of the active scenario, for a plan already read."""
+    return {int(address[1:]): value for address, value in zero_returns('B', joint=joint, opening=opening).items()}
 
 
 @dataclass(frozen=True)

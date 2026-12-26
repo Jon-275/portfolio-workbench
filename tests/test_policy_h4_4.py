@@ -9,7 +9,8 @@ an estimate that the plan discloses beside the entry, on the report pages and in
 
 ``Rule`` holds that in the Python engine against ``reference/contributions.py`` and the hand figures of
 ``reference/worked_cases.json``. ``Table`` holds the figures on ``Tax_Tables`` and what is refused, ``Notice`` the words a person
-sees, ``Written`` the ledger field the unit fills, ``InCalc`` the VBA engine and the formulas, and ``Movement`` what moves.
+sees, ``Written`` the ledger field the unit fills, ``SavedPlan`` the reader of a saved workbook, ``InCalc`` the VBA engine and
+the formulas, and ``Movement`` what moves.
 """
 from __future__ import annotations
 
@@ -43,6 +44,7 @@ import test_written_rows as written_rows
 from contribution_policy import published_limits
 from risk_engine import facts, ledger
 from risk_engine.plan_inputs import PlanInputs
+from risk_engine.scenario import ScenarioError
 from workbook_recalc import recalculate
 
 PRIMARY_PRIOR, SPOUSE_PRIOR = 152, 153
@@ -338,7 +340,7 @@ PAGES: Mapping[str, tuple[str, str, str, str]] = {
 
 
 # The row of Plan Inputs that each note stands beside, by its row of Inputs, and which notes are estimates.
-SEEN_ON = {67: 92, 143: 37, PRIMARY_PRIOR: 38, SPOUSE_PRIOR: 39}
+SEEN_ON = {67: 92, 143: 37, 144: 45, PRIMARY_PRIOR: 38, SPOUSE_PRIOR: 39}
 ESTIMATES = frozenset((143, PRIMARY_PRIOR, SPOUSE_PRIOR))
 
 
@@ -347,7 +349,8 @@ def longest_notes() -> dict[int, str]:
     ages = (plan_notices.StartAge(2, 1959, 73, used, plan_notices.HYPOTHETICAL, True, 2026, 2099) for used in range(72, 121) if used != 73)
     coverage = [plan_notices.coverage_text(plan_notices.Coverage(2026, 30, 30, 70, 90, 90, True, owns, 126, 1e12, 0, 1, None)) for owns in (False, True)]
     yours, theirs = plan_notices.wages_sentences(pay_of({**PAY, 12: 1e12, 126: 0.5}))
-    return {67: max(map(plan_notices.text, ages), key=len), 143: max(coverage, key=len), PRIMARY_PRIOR: yours, SPOUSE_PRIOR: theirs}
+    return {67: max(map(plan_notices.text, ages), key=len), 143: max(coverage, key=len), PRIMARY_PRIOR: yours, SPOUSE_PRIOR: theirs,
+            144: plan_notices.HSA_TEXT}
 
 
 def combinations() -> Iterator[tuple[dict[int, str], int, str]]:
@@ -407,7 +410,8 @@ class Notice(unittest.TestCase):
         for sheet, cell in (('Summary', 'B14'), ('Annual Detail', 'B4'), ('Risk Results', 'B5')):
             self.assertIn('Inputs!$B$160', build[sheet][cell][''])
         self.assertIn('&" "&B157', build['Inputs']['F160'][''])
-        self.assertRegex(beside['A3'][''], r'SUM\(Inputs!C155,[^)]*Inputs!C157')
+        self.assertIn('Inputs!C160', beside['A3'][''])
+        self.assertIn(',C157', build['Inputs']['C160'][''])
         for place, text in plan_notices.cells().items():
             if text.startswith('='):
                 self.assertEqual(build['Inputs'][place][''], text[1:])
@@ -420,7 +424,7 @@ class Notice(unittest.TestCase):
         for notes, used, expected in combinations():
             self.assertEqual(plan_notices.report_text(notes, used), expected)
             shown.append(expected)
-        self.assertEqual((len(shown), sum(text.endswith('.') and 'notes apply' in text for text in shown)), (16, 11))
+        self.assertEqual((len(shown), sum(text.endswith('.') and 'notes apply' in text for text in shown)), (32, 26))
         # Two ordinary notes are both shown.
         pair_of = {143: 'HSA coverage type is not entered. This plan assumes self-only coverage for your HSA, 2027-2035.', PRIMARY_PRIOR: YOURS.format('80,000')}
         shown.append(plan_notices.report_text(pair_of, 2))
@@ -472,6 +476,24 @@ def cases() -> dict[str, PlanInputs]:
         'h44-sells': saver(None, salary=160_000, r14=0.025, r36=140_000, r25=800_000, r51=200_000),
         **{name: python_baseline_model.inputs(baseline.read(name)) for name in ('audit-claim-employed62', 'x-fl-joint-hsa-limit-aca', 'texas-example')},
     }
+
+
+class SavedPlan(unittest.TestCase):
+    """The Python reader of a saved workbook."""
+
+    def test_a_year_whose_catch_up_must_be_roth_is_read(self) -> None:
+        """A saved engine run without that catch-up is read, by an entry, by the plan's own wages and by the estimate for a blank."""
+        column = h41.SAVED_COLUMN
+        saver = {8: 1972, 10: 65, h41.REQUEST: 60_000}
+        # At 55 in 2027. Wages of 160,000 before stop the first catch-up only: 120,000 a year is below every threshold.
+        entered = {**saver, h41.SALARY: 120_000, PRIMARY_PRIOR: 160_000}
+        for entries, saved in ((entered, [25_500, 34_500, 35_000]), ({**saver, h41.SALARY: 200_000}, [25_500, 26_000, 26_500])):
+            with self.subTest(entries=entries):
+                found, read = h41.read_back(entries)
+                self.assertEqual([year.projection[column] for year in read.years], [found.ledger(h41.SAVED, year) for year in c1.years(found)])
+                self.assertEqual([year.projection[column] for year in read.years[:3]], saved)
+        with self.assertRaisesRegex(ScenarioError, f'^Projection!{column}6: saved calculation differs'):
+            h41.read_back(entered, {'Projection': {f'{column}6': 33_500}})
 
 
 class InCalc(written_rows.LedgerInCalc):

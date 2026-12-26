@@ -5,9 +5,9 @@ A value and a condition are each given twice, as an Excel expression over the ce
 a Python function of the same facts. The workbook formula (``formula``) and the Python text (``text``) are both made from
 that one list, so a sentence is written once. A task that adds an estimate adds its notice here and a line to ``NOTES``.
 
-``Inputs`` holds each notice on its own row: the text in column B and, in column C, how many estimates of it the plan uses. The
-row's facts are in columns D to G. ``REPORT_ROW`` holds what the report pages show of them all. A notice needs no calculation,
-so a person sees it as soon as they enter the value.
+``Inputs`` holds each notice on its own row: the text in column B and, in column C, how many estimates of it the plan uses. Column C
+stays blank for a notice that names no estimate. The row's facts, if it needs any, are in columns D to G. ``REPORT_ROW`` holds what
+the report pages show of them all. A notice needs no calculation, so a person sees it as soon as they enter the value.
 
 A change to a text that states an assumption of the plan, after a release, needs a new version.
 """
@@ -22,12 +22,13 @@ import law_sources
 from input_order import START_AGE_ROW
 from input_validation import OLDEST_START_AGE as OLDEST, YOUNGEST_START_AGE as YOUNGEST
 
-START_AGE_NOTICE = 155
-COVERAGE_NOTICE = 156
-WAGES_NOTICE = 157
+START_AGE_NOTICE, COVERAGE_NOTICE, WAGES_NOTICE, HSA_NOTICE = 155, 156, 157, 158
+# With yearly budgets the account pays by the shares of these rows of Inputs.
+_SHARES = (144, 145, 124)
 # Each note a person can be shown, in the order a report page gives them: the input it stands beside on Plan Inputs, as a row of
 # Inputs, and the column and row of Inputs that hold its text.
-NOTES = ((START_AGE_ROW, 'B', START_AGE_NOTICE), (143, 'B', COVERAGE_NOTICE), (152, 'F', WAGES_NOTICE), (153, 'G', WAGES_NOTICE))
+NOTES = ((START_AGE_ROW, 'B', START_AGE_NOTICE), (143, 'B', COVERAGE_NOTICE), (152, 'F', WAGES_NOTICE), (153, 'G', WAGES_NOTICE),
+         (_SHARES[0], 'B', HSA_NOTICE))
 # The rows of Inputs that hold a notice, in the same order. Column B has the notes of a row in one text.
 ROWS = tuple(dict.fromkeys(row for _, _, row in NOTES))
 # The longest text of all notes together that the cell of each report page has room for.
@@ -140,11 +141,21 @@ class Pay:
 
 
 @dataclass(frozen=True)
-class Part:
+class Hsa:
+    """The facts of the notice of unused HSA money: the healthcare mode, the money and the three shares the account can pay."""
+
+    detailed: int
+    balance: float
+    contribution: float
+    shares: tuple[float, float, float]
+
+
+@dataclass(frozen=True)
+class Part[Facts]:
     """A value or a condition, as an Excel expression and as a Python function of the facts."""
 
     excel: str
-    python: Callable[[StartAge], object]
+    python: Callable[[Facts], object]
 
 
 _ROW = START_AGE_NOTICE
@@ -155,7 +166,7 @@ _TO = f'MIN({_LAST},{_BIRTH}+MAX({_LAW},{_USED})-1)'
 _FIRST = f'({_BIRTH}+{_USED})'
 # The law's own age is an estimate: the owner was born in the years final IRS rules do not cover, and the status says so.
 _UNSETTLED = f'AND({_BIRTH}>Tax_Tables!$C${_COHORTS + 1},{_BIRTH}<=Tax_Tables!$C${_COHORTS + 2},{_STATUS}=1)'
-VALUES: Mapping[str, Part] = {
+VALUES: Mapping[str, Part[StartAge]] = {
     'whose': Part('IF(B97=1,"Your","Your spouse\'s")', lambda plan: 'Your' if plan.owner == 1 else "Your spouse's"),
     'who': Part('IF(B97=1,"you","your spouse")', lambda plan: 'you' if plan.owner == 1 else 'your spouse'),
     'birth': Part(_BIRTH, lambda plan: plan.birth),
@@ -166,7 +177,7 @@ VALUES: Mapping[str, Part] = {
     'to': Part(_TO, lambda plan: plan.between[1]),
     'early': Part(f'({_LAW}-{_USED})', lambda plan: plan.law - plan.used),
 }
-CONDITIONS: Mapping[str, Part] = {
+CONDITIONS: Mapping[str, Part[StartAge]] = {
     'provisional': Part(f'AND({_BASIS}="{PROVISIONAL}",{_FIRST}<={_LAST})', lambda plan: plan.estimated),
     'hypothetical': Part(f'{_BASIS}="{HYPOTHETICAL}"', lambda plan: plan.basis == HYPOTHETICAL),
     'replaces an estimate': Part(f'AND({_BASIS}="{HYPOTHETICAL}",{_UNSETTLED})',
@@ -202,6 +213,18 @@ COUPLE_COVERAGE = 'family coverage while you are both living and self-only after
 # Saving to an account of the spouse ends with their death.
 SPOUSE_COVERAGE = 'family coverage while you are both living,'
 SELF_COVERAGE = 'self-only coverage'
+# COUNT and COUNTIF pass over an entry that is not a number.
+HSA_UNUSED = Part[Hsa](
+    f'IF(COUNT(B101,{",".join(f"B{row}" for row in _SHARES)})=4,'
+    f'AND(B101=0,{",".join(f"B{row}=0" for row in _SHARES)},COUNTIF(B31,">0")+COUNTIF(B34,">0")>0),FALSE)',
+    lambda plan: plan.detailed == 0 and not any(plan.shares) and max(plan.balance, plan.contribution) > 0)
+HSA_TEXT = ('Your HSA pays none of your healthcare budgets or long-term care, because its shares on '
+            '{} rows {}, {} and {} are 0%.').format(input_order.SHEET, *(input_order.ROWS[row] for row in _SHARES))
+
+
+def hsa_text(plan: Hsa) -> str:
+    """Return the notice of a plan whose HSA holds money that its shares never let it use. It is empty for any other plan."""
+    return HSA_TEXT if HSA_UNUSED.python(plan) else ''
 
 
 def text(plan: StartAge) -> str:
@@ -336,6 +359,8 @@ def cells() -> dict[str, str]:
         f'C{row}': f'=IF({_BASIS}="{PROVISIONAL}",IF({_FIRST}<={_LAST},1,0),0)',
         **_coverage_cells(),
         **_wages_cells(),
+        f'A{HSA_NOTICE}': 'Notice: HSA money the plan does not use',
+        f'B{HSA_NOTICE}': f'=IF({HSA_UNUSED.excel},"{HSA_TEXT}","")',
         **_report_cells(),
     }
 
@@ -384,7 +409,7 @@ def appended() -> str:
 
 def ready() -> str:
     """Return the Excel expression that says a valid plan is ready, or how many estimates it uses."""
-    count = f'SUM({",".join(f"Inputs!C{row}" for row in ROWS)})'
+    count = f'Inputs!C{REPORT_ROW}'
     return (f'IF({count}=0,"Ready to review",IF({count}=1,"1 estimate is in use. See the note beside the input.",'
             f'{count}&" estimates are in use. See the notes beside the inputs."))')
 

@@ -92,8 +92,12 @@ BEFORE_FORMULAS, MODEL_FORMULAS = 291712, 263638
 # Task cp4-l2b added a context segment and an error check of each of the 98 law figures.
 # Task cp5-h7-a added 21: the notice of the start age and its parts (B155:G155 of Inputs), the VARIES mark of the 11
 # rows of cp4-l1a1, and the cells that show the notice, one on Plan Inputs and three on Summary.
+# Task cp5-c1 added 4: the checks of the HSA's owner and its share of care (I121 and I124 of Inputs), and the notice of HSA money
+# the plan does not use (B158), with the cell of Plan Inputs that shows it.
 # Task cp5-h4-4 added 8: the notice of last year's wages and its parts (B157:G157), and the two cells of Plan Inputs that show it.
-STAGED_FORMULAS = 67 + 33 + 11 + 98 + 98 + 21 + 8
+# Task cp5-h4-5 added 10: the notice of the HSA coverage and its parts (B156:E156), what the report pages show of all notices
+# (B160:F160), and the cell of Plan Inputs that shows the first.
+STAGED_FORMULAS = 67 + 33 + 11 + 98 + 98 + 21 + 4 + 8 + 10
 FIXTURE_SHEET = 'Engine_Inputs'
 # The fewest Python files the import census must read under tools/ and tests/.
 SCANNED = 680

@@ -498,7 +498,7 @@ class Build(TestCase):
     """The staged rows, and the pairing of each visible label with the input its row feeds."""
 
     def test_rows_are_placed(self) -> None:
-        """Each staged row has its label, unit, note, links and active cell; rows 155 to 157 are notices, 158 and 159 are empty and 160 is what reports show."""
+        """Each staged row has its label, unit, note, links and active cell. Rows 155 to 158 are notices, 159 is empty and 160 is what reports show."""
         build = cp4_gate.found_build()
         texts, formulas = build['literals'], build['sheets']
         for staged in input_order.STAGED:
@@ -515,7 +515,10 @@ class Build(TestCase):
         self.assertEqual([text_of(texts['Inputs'], f'G{row}') for row in (150, 151)], [month, f'Joint only. {month}'])
         # Rows 8 and 9 hold the age reached in the opening year, which the birth year gives.
         self.assertEqual([text for cell, text in texts['Inputs'].items() if 'start of the opening year' in text], [])
-        for cells, notice in ((texts['Inputs'], {'A155', 'A156', 'A157', 'A160'}), (formulas['Inputs'], {*(f'{column}{row}' for row in (155, 157) for column in 'BCDEFG'), *(f'{column}156' for column in 'BCDE'), *(f'{column}160' for column in 'BCDEF')})):
+        notices = ({'A155', 'A156', 'A157', 'A158', 'A160'},
+                   {'B158', *(f'{column}{row}' for row in (155, 157) for column in 'BCDEFG'), *(f'{column}156' for column in 'BCDE'),
+                    *(f'{column}160' for column in 'BCDEF')})
+        for cells, notice in zip((texts['Inputs'], formulas['Inputs']), notices, strict=True):
             self.assertEqual({address for address in cells if re.fullmatch(r'[A-Z]+(15[5-9]|160)', address)}, notice)
 
     def test_each_label_is_on_the_row_that_feeds_its_input(self) -> None:
@@ -554,7 +557,7 @@ class Build(TestCase):
             root = etree.fromstring(archive.read(sheet_parts(archive)[input_order.SHEET]))
         heights = {int(row.get('r')): float(row.get('ht')) for row in root.iter(X + 'row')}
         tall = {row for row in input_order.ROWS.values() if len(text_of(texts, f'G{row}') or '') > 100}
-        self.assertEqual(tall, {25, 26, 32, 33, 37, 38, 39, *range(47, 53), 120})
+        self.assertEqual(tall, {19, 25, 26, 32, 33, 37, 38, 39, *range(47, 53), 120})
         self.assertEqual({row: heights[row] for row in input_order.ROWS.values()},
                          {row: 44. if row in tall else 31. for row in input_order.ROWS.values()})
 
@@ -641,7 +644,7 @@ class Chain(TestCase):
         build = cp4_gate.found_build()
         whole = cp4_gate.whole_formulas(build['sheets'], 'Inputs')
         chain = '"OK"'
-        for row in reversed(STAGED_ROWS):
+        for row in reversed((121, 124, *STAGED_ROWS)):
             chain = f'IF(I{row}<>"OK",I{row},{chain})'
         self.assertEqual(whole['B154'], chain)
         self.assertEqual(whole['B70'], 'IF(AND(B71="OK",B84="OK",B99="OK",B125="OK",B129="OK",B133="OK",B154="OK"),B53-B8+1,0)')
@@ -650,7 +653,7 @@ class Chain(TestCase):
         self.assertEqual(named, ['71', '129', '133', '84', '99', '125'])
         self.assertTrue(shown.startswith(f'IF(Inputs!B70>0,{plan_notices.ready()},'))
         self.assertTrue(shown.endswith('IF(Inputs!B125<>"OK",Inputs!B125,Inputs!B154)' + ')' * 6))
-        for text in (whole['B154'], shown, *(whole[f'I{row}'] for row in STAGED_ROWS)):
+        for text in (whole['B154'], shown, *(whole[f'I{row}'] for row in (121, 124, *STAGED_ROWS))):
             self.assertLessEqual(len(text), 500)
             self.assertNotIn('IFERROR', text)
         # The policy chain holds that only a named cell changes. These checks are cut into helper cells and may not be one.
@@ -676,7 +679,7 @@ class Status(TestCase):
         self.assertEqual({cell: text for cell, text in texts.items() if re.fullmatch(r'[H-Z]\d+', cell)},
                          {'H6': 'Status', 'J7': 'Find a section', **index,
                           **{f'H{input_order.ROWS[row]}': 'Not used yet' for row in STAGED_ROWS if row not in USED_ROWS}})
-        self.assertEqual([cell for cell in build['sheets'][input_order.SHEET] if cell[0] > 'G'], ['H37', 'H38', 'H39', 'H92'])
+        self.assertEqual([cell for cell in build['sheets'][input_order.SHEET] if cell[0] > 'G'], ['H37', 'H38', 'H39', 'H45', 'H92'])
         self.assertEqual(links['B5'], 'J8')
         self.assertEqual({cell for cell in links if cell[0] > 'G'}, set(index))
         for cell, title in index.items():

@@ -80,6 +80,8 @@ SPELLED_OUT = (
     (' as % of ', ' to '), (' / ', ' to '),
     # Declared as "HSA contribution excess" in CP4. The heading says it in plain words and the name stays.
     ('amount not saved', 'contribution excess'),
+    # Declared as "Employer unmade" in CP4. The heading says it in plain words and the name stays.
+    ('Match not made', 'employer unmade'),
 )
 Rows = dict[str, dict[str, str]]
 Cells = Mapping[str, object]

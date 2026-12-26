@@ -221,19 +221,27 @@ class ReleasePdfTieTests(unittest.TestCase):
         compare.assert_not_called()
 
     def test_release_run_can_undo_h2(self) -> None:
-        """The independent run with H2 undone prices the whole reference on the engine rule before H2."""
+        """The independent run with H2 undone prices the whole reference on the rules before H2 and before the 2027 surcharge."""
         import h2_undone
         import release_example_run
+        import v170_surcharge
         from risk_engine import quote
+        from risk_engine.annual import AnnualModel
 
-        seen = []
+        seen, set_up = [], AnnualModel._set_up
         with TemporaryDirectory() as directory, \
                 patch.object(release_example_run, 'refresh',
-                             side_effect=lambda *_, **__: seen.append(quote.pooled_sale is h2_undone.whole_income_sale)):
+                             side_effect=lambda *_, **__: seen.append((quote.pooled_sale is h2_undone.whole_income_sale,
+                                                                        AnnualModel._set_up is not set_up))):
             release_example_run.run_release_example(Path('release.xlsm'), Path(directory) / 'h2.xlsx')
             release_example_run.run_release_example(Path('release.xlsm'), Path(directory) / 'undone.xlsx',
                                                     h2_rule_undone=True)
-        self.assertEqual(seen, [False, True])
+        self.assertEqual(seen, [(False, False), (True, True)])
+        self.assertIs(AnnualModel._set_up, set_up)
+        # This release corrected the 2026 tier 4 amount by 1.20 a year; the rule before it has the older amount in both tables.
+        yearly = {'E89': 0.0, 'E90': 1148.4, 'E91': 2886.0, 'E92': 4620.0, 'E93': 6356.4, 'E94': 6936.0}
+        for tier_4 in (6356.4, 6355.200000000001):
+            self.assertEqual(v170_surcharge.yearly_amounts({**yearly, 'E93': tier_4}), tuple(yearly.values()))
         self.assertIsNot(quote.pooled_sale, h2_undone.whole_income_sale)
 
     def test_volatile_dates_are_masked_only_when_asked(self) -> None:
