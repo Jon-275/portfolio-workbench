@@ -45,6 +45,10 @@ class Mutant:
 # The standing of a difference where Extreme takes it in place; Standing holds the same first line.
 EXTREME_AT = ('    at = v + s * t + (q * t) * t\n    If at = 0 Then at = CDbl(mSide) * (s + (2 * q) * t)\n'
               '    If at = 0 Then at = q\n    If at = 0 Then\n')
+# The two other copies of the standing: the procedure, and where a schedule finds its piece.
+STANDING_AT = ('    at = v + s * t + (q * t) * t\n    If at = 0 Then at = CDbl(mSide) * (s + (2 * q) * t)\n'
+               '    If at = 0 Then at = q\n    If at > 0 Then\n        Standing = 1')
+PIECE_AT = '        at = mV(num) - knot * mV(den) + s * t + (q * t) * t'
 SEEDED: tuple[Mutant, ...] = (
     Mutant('cliff exclusive at 4 x FPL', 'EngineQuote', 'If magi < fpl Or magi > 4 * fpl Then Exit Function',
            'If magi < fpl Or magi >= 4 * fpl Then Exit Function'),
@@ -143,6 +147,22 @@ SEEDED: tuple[Mutant, ...] = (
     Mutant('Missouri spouse aged from 63', 'EngineState',
            'If primaryExempt <> (EngineQuote.mF(QF_STATE_SPOUSE_AGE) >= 62) Then',
            'If primaryExempt <> (EngineQuote.mF(QF_STATE_SPOUSE_AGE) > 62) Then'),
+    Mutant('curvature term regrouped in Standing', 'EngineSchedule', STANDING_AT, STANDING_AT.replace('(q * t) * t', 'q * (t * t)', 1)),
+    Mutant('curvature term regrouped where a schedule finds its piece', 'EngineSchedule', PIECE_AT,
+           PIECE_AT.replace('(q * t) * t', 'q * (t * t)')),
+    Mutant('tie in Standing counts as above', 'EngineSchedule', STANDING_AT, STANDING_AT.replace('at > 0', 'at >= 0')),
+    Mutant('in-place max takes the second on a tie', 'EngineQuote', '    If x > fedCap Then fedCap = x',
+           '    If x >= fedCap Then fedCap = x'),
+    Mutant('in-place max takes the smaller', 'EngineQuote', '    If x > fedCap Then fedCap = x',
+           '    If x < fedCap Then fedCap = x'),
+    Mutant('in-place min takes the larger', 'EngineQuote', '        If mRequested < conversion Then conversion = mRequested',
+           '        If mRequested > conversion Then conversion = mRequested'),
+    Mutant('a schedule filled with its amounts as slopes', 'EngineSchedule', '        mPieceB(first + k) = values(slopeAt + k)',
+           '        mPieceB(first + k) = values(pieceAt + k)'),
+    Mutant('a run of constants gives its last slot', 'EngineSchedule', '    LConstRun = mUsed + 1', '    LConstRun = mUsed + count'),
+    Mutant('a slot plus a number loses its slope', 'EngineSchedule', '        mS(mUsed) = mS(a) + 0#', '        mS(mUsed) = 0#'),
+    Mutant('a slot less a number loses its slope', 'EngineSchedule', '        mS(mUsed) = mS(a) - 0#', '        mS(mUsed) = 0#'),
+    Mutant('a number less a slot keeps the slope', 'EngineSchedule', '        mS(mUsed) = 0# - mS(a)', '        mS(mUsed) = mS(a)'),
     Mutant('a local quote writes a fact', 'EngineQuote', '    mLocChanges = 0\n    If mF(QF_MISSOURI_AT_PAR)',
            '    mLocChanges = 0\n    mF(QF_JUMP) = mF(QF_JUMP) * 2\n    If mF(QF_MISSOURI_AT_PAR)'),
 )
@@ -165,6 +185,11 @@ EXPECTED: Mapping[str, tuple[str, str]] = {
                                                         'min(nii, 0), +0 either way'),
     'interpolation reordered': ('survived', 'a gap: the two orders round apart only in the last bit, and no premium '
                                             'credit of the fixtures falls where they do'),
+    'curvature term regrouped in Standing': ('survived', 'as the mutant of Extreme: the two groupings round apart only in the '
+                                                         'last bit'),
+    'curvature term regrouped where a schedule finds its piece': ('survived', 'as the mutant of Extreme'),
+    'tie in Standing counts as above': ('equivalent', 'its one caller asks whether the standing is at or above zero'),
+    'in-place max takes the second on a tie': ('equivalent', 'equal amounts, apart from the sign of a zero'),
     'curvature term regrouped': ('survived', 'a gap: the two groupings round apart only in the last bit, and no '
                                              'standing of the fixtures falls where they do'),
     'the sign of a zero slope guessed': ('survived', 'a gap: no request reaches a root with a zero slope and a '

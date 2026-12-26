@@ -604,7 +604,7 @@ End Sub
 ' Source: record:the-year-opening-in-vba
 Public Sub EngineSettle_CopyYear(ByVal k As Long, ByRef entries() As Double, ByRef present() As Boolean)
     Dim j As Long
-    If k < 1 Or k <> mAvailableYear Or k <> EngineYear.mState(YS_HISTORY) Then
+    If k < 1 Or k <> mAvailableYear Or k <> EngineYear_State(YS_HISTORY) Then
         Err.Raise SETTLE_FAULT, "EngineSettle", "No checked annual result."
     End If
     For j = 1 To ANNUAL_TOTAL
@@ -619,7 +619,7 @@ End Sub
 ' Rule: a missing payroll or state amount is absent, even when its numerical default would be zero.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineSettle_Read(ByVal k As Long, ByVal place As Long, ByRef value As Double) As Boolean
-    If k < 1 Or k <> mAvailableYear Or k <> EngineYear.mState(YS_HISTORY) Then
+    If k < 1 Or k <> mAvailableYear Or k <> EngineYear_State(YS_HISTORY) Then
         Err.Raise SETTLE_FAULT, "EngineSettle", "No checked annual result."
     End If
     If place < 1 Or place > ANNUAL_TOTAL Then Err.Raise SETTLE_FAULT, "EngineSettle", "Invalid field."
