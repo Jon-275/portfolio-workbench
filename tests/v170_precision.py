@@ -207,9 +207,9 @@ def reapplied() -> Iterator[None]:
         """Round the opening row."""
         return _saved(opening_cells(inputs, first))
 
-    def saved_year_cells(inputs: PlanInputs, row: Any, limits: Any) -> Cells:
+    def saved_year_cells(inputs: PlanInputs, row: Any, limits: Any, prior: Any) -> Cells:
         """Round one year's cells when the calendar being built is on the entered rate."""
-        cells: Cells = year_cells(inputs, row, limits)
+        cells: Cells = year_cells(inputs, row, limits, prior)
         return _saved(cells) if entered_rate[0] else cells
 
     def saved_set_up(model: AnnualModel, scenario: Any, inputs: PlanInputs, plan: Any, confirmed_payroll: Any) -> None:

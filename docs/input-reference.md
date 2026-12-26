@@ -14,7 +14,7 @@ Choose the scenario before entering figures. Check the active values as you work
 | --- | --- |
 | Household and plan dates | Set the opening year, your birth year, retirement age and **Plan through age**. Enter a spouse's birth year for **Joint**. The plan uses the age each person reaches in the opening year, so the ages change when you change that year. The birth month rows are [not used yet](#rows-not-used-yet). In each scenario, use the **State tax jurisdiction** and **Household filing profile** dropdowns. [Available states](model-guide.md#state-choices). |
 | Pay and retirement income | Enter wages before taxes and deductions. Set the number of earners for a Joint plan. Enter estimated Social Security at the selected claim age. For a plan that starts in retirement, leave pay blank. Use one earner for a Single plan and enter spouse information for Joint. The spouse benefit and benefit basis rows are [not used yet](#rows-not-used-yet). |
-| Savings and contributions | Enter account balances at the start of the plan. Enter annual contributions and any employer match separately. Choose the health savings account (HSA) owner here. The HSA coverage and employer wage rows are [not used yet](#rows-not-used-yet). |
+| Savings and contributions | Enter account balances at the start of the plan. Enter annual contributions and any employer match separately. Choose the health savings account (HSA) owner here. Enter last year's wages from your employer if you save in a 401(k) and are 50 or over. The HSA coverage row is [not used yet](#rows-not-used-yet). |
 | Spending and healthcare | Include healthcare in working-year spending. Enter retirement living costs and retirement healthcare budgets separately. Use **0** for a period you model with no spending. Enter past-return information here when someone has Medicare in the first two plan years. Then enter the share of each healthcare budget your HSA can cover, before Medicare and at age 65 or older. At **0%** the HSA pays none of that budget. [How the HSA pays](model-methods.md#what-an-hsa-pays). |
 | Review your plan | Resolve any input messages and open **Summary** for the base result. |
 | Investment and cost assumptions | Review working-year and retirement investment profiles, growth, inflation, fees and the withdrawal rate used for the spending benchmark. |
@@ -26,7 +26,7 @@ Choose the scenario before entering figures. Check the active values as you work
 
 ### Rows not used yet
 
-These 9 rows are in place for the next rules. No calculation uses them, so a value the row accepts changes no result. If you change one, the results show as out of date until you calculate again, and they come out the same. The **Status** column shows **Not used yet** beside each one. Leave them as they are for now.
+These 7 rows are in place for the next rules. No calculation uses them, so a value the row accepts changes no result. If you change one, the results show as out of date until you calculate again, and they come out the same. The **Status** column shows **Not used yet** beside each one. Leave them as they are for now.
 
 An entry in the selected scenario must still be a value the row accepts. If it is not, the message at the top of the sheet names the row, and that scenario has no result until you correct it. You can leave a row blank where its note says what a blank means. The rows for a spouse are checked only in a **Joint** plan.
 
@@ -34,7 +34,7 @@ An entry in the selected scenario must still be a value the row accepts. If it i
 | --- | --- |
 | Household and plan dates | Birth month for each person. |
 | Pay and retirement income | Spouse Social Security benefit and claim age. Social Security benefit basis for each person. |
-| Savings and contributions | Health plan coverage for HSA savings. Opening-year Social Security wages from this employer for each person. |
+| Savings and contributions | Health plan coverage for HSA savings. |
 
 ### Account access, withdrawals and taxes
 
@@ -75,6 +75,8 @@ Enter opening account balances and annual savings. Include each owner's first Ro
 Choose one type for the opening Roth balance: **1 = Roth IRA**, **2 = workplace Roth**. Use a separate estimate for a mix of both types or inherited accounts. Rows 90–98 set ownership and access details.
 
 Enter 401(k) contributions before tax for the whole household, in row 32. They rise with inflation. Each person saves at most the yearly limit, $25,500 in 2027 and more from age 50. What you asked for above it stays in pay and is taxed. With two wage earners, **Primary share of combined wages** splits the pay, the contributions and the employer match. Enter the match for the whole household in row 33. Each person's saving and match together stay within a second limit, $75,000 in 2027 or pay if that is less. What is above it is not added. [Yearly 401(k) limits](model-methods.md#yearly-401k-limits)
+
+Enter each person's opening-year Social Security wages from this employer in rows 38 and 39. They decide whether a catch-up from age 50 is possible in the first plan year. Wages above $155,000 end it. Enter **0** if there were none. If you leave a row blank, the plan uses that person's current salary and says so beside the row and in the reports. Later years use the plan's own wages. [Catch-ups that must be Roth](model-methods.md#catch-ups-that-must-be-roth)
 
 Enter the annual Roth IRA savings target for the people in the plan. It rises with inflation, but available cash, wages, contribution limits and income rules can reduce the amount saved. The model assumes these are the only IRA contributions. Estimate backdoor Roth contributions and tax separately.
 

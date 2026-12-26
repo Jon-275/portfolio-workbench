@@ -430,8 +430,8 @@ class InCalc(written_rows.LedgerInCalc):
                   for cell, figure, said in UNUSABLE if not isinstance(figure, str)]
         probes += [reader.Probe(f'text-{cell}', 'Tax_Tables', {cell: '155000'}, '', f'Expected a number at Tax_Tables!{cell}') for cell in (FIGURE, STEP)]
         probes += [reader.Probe(f'first-of-{number}', 'Tax_Tables', dict(figures), said, said) for number, (figures, said) in enumerate(FIRST_OF)]
-        probes += [reader.plan(f'wages-{value}', {f'D{PRIMARY_PRIOR}': value}, '', f'{ASKED[PRIMARY_PRIOR]}.') for value in ('much', -1, 1e13)]
-        probes.append(reader.plan('spouse-wages', {**h41_couple(), f'D{SPOUSE_PRIOR}': -1}, '', f'{ASKED[SPOUSE_PRIOR]}.'))
+        probes += [reader.plan(f'wages-{value}', {f'D{PRIMARY_PRIOR}': value}, '', ASKED[PRIMARY_PRIOR]) for value in ('much', -1, 1e13)]
+        probes.append(reader.plan('spouse-wages', {**h41_couple(), f'D{SPOUSE_PRIOR}': -1}, '', ASKED[SPOUSE_PRIOR]))
         live.exercise(engine_candidate_workbook.candidate(), self.folder.parent / 'refused', cases=probes)
 
     def test_the_formulas_agree_with_python(self) -> None:
@@ -478,7 +478,22 @@ class Movement(chain.ChainTests):
     TASK = 'cp5-h4-4'
     FACTS = frozenset(('contribution_limits',))
     FILLED = FILLED | set(h41.STATUS)
-    EDITS: Mapping[str, Mapping[str, tuple[str, ...]]] = {}
+    EDITS = {
+        'formulas': {
+            'Annual Detail': ('B4',), 'Risk Results': ('B5',), 'Summary': ('B14',), 'Plan Inputs': ('A3', 'H38', 'H39'),
+            'Inputs': tuple(f'{column}157' for column in 'BCDEFG')},
+        'literals': {
+            'Inputs': ('A157', 'G152', 'G153'), 'Plan Inputs': ('G38', 'G39', 'H38', 'H39'), 'Tax_Tables': ('A426',), 'Year_Policy': ('ET3',)},
+        'looks': dict.fromkeys(('Annual Detail', 'Risk Results', 'Summary', 'Year_Policy'), ('sheetData',)),
+        'modules': {
+            'EngineFactFields': ('(end)',),
+            'EngineFacts': ('(declarations)', '(order)', 'ContributionLimits', 'FirstYearPriorWages', 'OwnerSaving', 'OwnerSavings',
+                            'PriorWages', 'SavingStatus'),
+            'EngineKernel': ('EngineKernel_Policy',),
+            'EngineLedger': ('DecisionRows', 'EngineLedger_PolicyRow'),
+            'EngineSheetRead': ('ReadBaseArea',),
+            'EngineWriter': ('ReportText',)},
+    }
     UNUSED = tuple(name for name in h41.Movement.UNUSED if name not in ('primary_prior_sponsor_wages', 'spouse_prior_sponsor_wages'))
     # Someone of 50 or over saves in the first plan year with no wages entered. None asks for more than the limit without a catch-up.
     ESTIMATES: Mapping[str, tuple[str, ...]] = {

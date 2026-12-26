@@ -32,7 +32,8 @@ HEALTH = {label: number for number, label in enumerate((
     'OK', 'Legacy budget', 'Missing ACA quote', 'Missing IRMAA MAGI',
     'Missing Medicare cost', "HSA treated as the surviving spouse's", 'Opening balances'), 1)}
 BASIS = {'Law': 1, 'Provisional': 2, 'Hypothetical': 3}
-SAVING = {'Not saving': 1, 'Within limits': 2, 'Above the limit': 3}
+SAVING = {'Not saving': 1, 'Within limits': 2, 'Above the limit': 3, 'Catch-up must be Roth': 4, 'Within limits (wages estimated)': 5,
+          'Above the limit (wages estimated)': 6, 'Catch-up must be Roth (wages estimated)': 7}
 TESTED = {'Entered return': 1, 'Plan year': 2, 'Not covered': 3, 'Opening balances': 4}
 LABELS = {
     ('Projection', 'E'): CODES['phase'], ('Projection', 'F'): CODES['filing_status'],

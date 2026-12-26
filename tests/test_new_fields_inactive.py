@@ -80,7 +80,7 @@ ENGINE = ROOT / 'tools' / 'vba' / 'engine'
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 CP3_WIDTHS = {'Projection': 86, 'Cash_Flow': 49, 'Healthcare': 32, 'Roth_Access': 42, 'Checks': 13,
               'Year_Policy': 145, 'Funding_Detail': 47}
-STAGED_WIDTHS = {'Projection': 15, 'Year_Policy': 12}
+STAGED_WIDTHS = {'Projection': 15, 'Year_Policy': 11}
 # The fields that were staged at CP4 and that a task has written since, in the registry's order.
 WRITTEN = {
     'cp5-h7-a': (
@@ -103,6 +103,7 @@ WRITTEN = {
     ),
     'cp5-h4-2': 'year_policy.catch_up_limit year_policy.catch_up_60_63_limit',
     'cp5-h4-3': 'projection.employer_unmade_primary projection.employer_unmade_spouse year_policy.annual_additions_limit',
+    'cp5-h4-4': 'year_policy.roth_catch_up_wage_threshold',
 }
 WRITTEN_NAMES = frozenset(name for names in WRITTEN.values() for name in names.split())
 # The last column the grey rule for old results covers: the last one that is written.
@@ -121,7 +122,6 @@ WRITTEN_BY_TASK = {
         'projection.benefit_timing_status_spouse year_policy.earnings_test_exempt_below_fra '
         'year_policy.earnings_test_exempt_fra_year year_policy.earnings_test_base_year'
     ),
-    'cp5-h4-4': 'year_policy.roth_catch_up_wage_threshold',
     'cp5-h4-5': (
         'projection.hsa_contribution_excess projection.hsa_contribution_status year_policy.hsa_self_only_limit '
         'year_policy.hsa_family_limit year_policy.hsa_catch_up_limit'
@@ -272,12 +272,12 @@ class Registry(TestCase):
     """The registry's staged map and the fields that were there before it."""
 
     def test_schema_and_staged_map(self) -> None:
-        """F1: 27 staged fields after the last CP3 column of two sheets, each with a task that will write it."""
+        """F1: 26 staged fields after the last CP3 column of two sheets, each with a task that will write it."""
         record, staged = json.loads(ledger_fields.REGISTRY.read_text(encoding='ascii')), ledger_fields.staged()
         self.assertEqual((record['schema'], ledger_fields.SCHEMA), (4, 4))
         self.assertEqual(record['staged'], staged)
         fields = staged_fields()
-        self.assertEqual((len(staged), dict(Counter(field.sheet for field in fields))), (27, STAGED_WIDTHS))
+        self.assertEqual((len(staged), dict(Counter(field.sheet for field in fields))), (26, STAGED_WIDTHS))
         written = [field for field in ledger_fields.load() if field.name in WRITTEN_NAMES]
         self.assertEqual(sorted(field.name for field in written), sorted(WRITTEN_NAMES))
         for sheet in dict.fromkeys(field.sheet for field in (*fields, *written)):
@@ -342,9 +342,9 @@ class View(TestCase):
     """The Python view of the staged fields."""
 
     def test_staged_fields_are_blank_everywhere(self) -> None:
-        """F3 in Python: 27 fields blank in 126 rows of the 55 recorded plans and of the example's four readings."""
+        """F3 in Python: 26 fields blank in 126 rows of the 55 recorded plans and of the example's four readings."""
         places = [(field.sheet, field.column) for field in staged_fields()]
-        self.assertEqual(len(places), 27)
+        self.assertEqual(len(places), 26)
         plans = [*gate.plan_views(), *((f'example {name}', gate.example(name).view) for name in gate.READINGS)]
         self.assertEqual(len(plans), 59)
         for plan, view in plans:
@@ -382,7 +382,7 @@ class Vba(TestCase):
         # Beside that loop, which the generated procedure follows, no line of the engine sets a staged place's kind.
         held, ledger_rows = constants(source), (ENGINE / 'EngineLedger.bas').read_text(encoding='ascii')
         every = [place for place, name in enumerate(ledger.BY_NAME, 1) if name in ledger.STAGED]
-        self.assertEqual(len(every), 27)
+        self.assertEqual(len(every), 26)
         self.assertEqual(ledger_rows.count(numbers), 1)
         written = written_kinds(ledger_rows.replace(numbers, ''), held)
         self.assertGreater(len(written), 145 + 16 + 47)
@@ -654,7 +654,7 @@ class Tables(TestCase):
             'engine_context.py': ['law_sources', 'LoadSources'], 'plan_notices.py': ['rmd_start_age', 'law_sources'],
             'risk_engine/annual.py': ['contribution_limits'], 'risk_engine/fact_fields.py': ['contribution_limits'],
             'risk_engine/ledger_view.py': ['contribution_limits'],
-            'risk_engine/facts.py': ['contribution_limits', '.sources', 'B525', 'B535', 'B465', 'C413', 'B421', 'C414', 'C415', 'C416', 'B422'], 'law_sources.py': [*law_sources.BLOCKS, '.sources', 'B454'],
+            'risk_engine/facts.py': ['contribution_limits', '.sources', 'B525', 'B535', 'B465', 'C413', 'B421', 'C414', 'C415', 'C416', 'B422', 'C417', 'B423'], 'law_sources.py': [*law_sources.BLOCKS, '.sources', 'B454'],
             'package_macro.py': ['.sources'], 'tax_policy.py': ['law_sources'], 'workbook_protection.py': ['law_sources'],
             'risk_engine/ledger.py': ['senior_deduction'], 'risk_engine/plan_inputs.py': ['source_entries'],
             'risk_engine/scenario.py': ['law_sources', 'source_entries']})

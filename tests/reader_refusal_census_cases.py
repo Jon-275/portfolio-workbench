@@ -26,6 +26,7 @@ REFERENCE = ('Enter a positive legacy Marketplace income reference on '
 START_AGE = (f'Enter a whole age from 72 to 120 on Plan Inputs row {input_order.ROWS[input_order.START_AGE_ROW]}, '
              'or leave it blank.')
 STAGED = input_order.STAGED[0].refusal
+REFUSALS = tuple(staged.refusal for staged in input_order.STAGED)
 # What both engines and the workbook say of a past return: its status, its income and its year, by the row a person sees.
 NO_STATUS, NO_INCOME, NO_YEAR = (
     f'{irmaa_history.error_message(entry, kind, f" on Plan Inputs row {input_order.ROWS[irmaa_history.error_row(entry, kind)]}")}.'
@@ -64,7 +65,7 @@ class Probe:
 
     @property
     def mapping(self) -> str:
-        return 'invalid' if self.vba in (INVALID, SELECTOR, RATE, REFERENCE, START_AGE, STAGED, NO_STATUS, NO_INCOME, NO_YEAR) else 'vba'
+        return 'invalid' if self.vba in (INVALID, SELECTOR, RATE, REFERENCE, START_AGE, NO_STATUS, NO_INCOME, NO_YEAR, *REFUSALS) else 'vba'
 
 
 def plan(name: str, edits: dict[str, Any], python: str, vba: str = INVALID) -> Probe:

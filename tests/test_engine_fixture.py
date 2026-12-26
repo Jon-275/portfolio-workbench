@@ -367,7 +367,7 @@ def sample_year(**changes: object) -> object:
         qualified_medical=8000.0, long_term_care=0.0, medicare_count=1, surcharge_qualifies=True,
         legacy_irmaa_count=0, irmaa_single=True, aca=(0.0, -0.0, 15000.0), roth_target=0,
         savings_capacity=(8000.0, 0), roth_phaseout=(150000.0, 165000.0), savings_share=1, rmd_divisor=27.4,
-        sepp_window=False, dating_rate=0.025, deferral_by_owner=(LARGEST, -0.0), contribution_limits=SavingLimits(26000.0, 8500.0, -0.0, 76000.0),
+        sepp_window=False, dating_rate=0.025, deferral_by_owner=(LARGEST, -0.0), contribution_limits=SavingLimits(26000.0, 8500.0, -0.0, 76000.0, 155000.0),
         primary_hsa_contribution=4500.5)
     return replace(year, **changes)
 
@@ -565,7 +565,7 @@ class FactsValues(TestCase):
         year = sample_year()
         numbers = fixture.group_values('year', year)
         names = fixture.fact_fields.VALUES['year']
-        self.assertEqual((len(numbers), len(names), {type(number) for number in numbers}), (58, 58, {float}))
+        self.assertEqual((len(numbers), len(names), {type(number) for number in numbers}), (59, 59, {float}))
         held = dict(zip(names, numbers, strict=True))
         self.assertEqual((held['household'], held['filing_status'], held['working'], held['survivor'], held['step']),
                          (3.0, 1.0, 0.0, 1.0, 3.0))
@@ -578,7 +578,7 @@ class FactsValues(TestCase):
             fixture.write_ledger(path, {(0, 0, 2031, place): number for place, number in enumerate(numbers, start=1)})
             rows, repeated = fixture.read_ledger(path, parity_fields.FACT_FIELDS)
         self.assertEqual(repeated, [])
-        back = fixture.group_record('year', [rows[(0, 0, 2031, place)] for place in range(1, 59)])
+        back = fixture.group_record('year', [rows[(0, 0, 2031, place)] for place in range(1, 60)])
         self.assertEqual(back, year)
         self.assertEqual([fixture.bits(number) for number in fixture.group_values('year', back)],
                          [fixture.bits(number) for number in numbers])
@@ -604,5 +604,5 @@ class FactsValues(TestCase):
                               ('text in a tuple', {'savings_capacity': (1.0, 'none')})):
             with self.subTest(label), self.assertRaises(fixture.TransportError):
                 fixture.group_values('year', sample_year(**change))
-        with self.assertRaisesRegex(fixture.TransportError, 'has 58 values, not 50'):
+        with self.assertRaisesRegex(fixture.TransportError, 'has 59 values, not 50'):
             fixture.group_record('year', [0.0] * 50)
