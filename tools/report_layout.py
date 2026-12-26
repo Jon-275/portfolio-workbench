@@ -427,7 +427,7 @@ def prepare_summary(root):
 
 def summary_merges():
     """Keep printable sections and side controls within their own columns."""
-    single=(2,3,5,6,8,9,14,29,30,31,33,34,36,38,39,55,56,57,58,59,60,
+    single=(2,3,4,5,6,8,9,14,29,30,31,33,34,36,38,39,55,56,57,58,59,60,
             65,66,68,69,74,75,76,77,78,79,80,81,82,84,86,87,92,94,
             97,98,100,102,110,111,115,117,118,120,124)
     return ([f'B{row}:I{row}' for row in single]
@@ -480,7 +480,8 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
                             **dict.fromkeys((*range(input_record.FIRST_HEADERS+1,input_record.FIRST_HEADERS+13),
                                              *range(input_record.SECOND_HEADERS+1,input_record.SECOND_HEADERS+13)),23),
                             **dict.fromkeys(range(input_record.FIRST_ROW+25,input_record.FIRST_ROW+28),28),
-                            input_record.START_AGE_LINE:28})
+                            input_record.START_AGE_LINE:28,
+                            input_record.READING_ROW-1:6, input_record.LAST_ROW-1:28, input_record.LAST_ROW:40})
         policy_merge = ['B7:I7'] if with_state_policy else []
         _merges(root, summary_merges() + policy_merge)
         for row in range(71, 74):

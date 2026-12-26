@@ -38,12 +38,19 @@ from vba_modules import HARNESS, sources
 TEXT_SHEETS = ('Start Here', 'Appendix')
 # The cells L07 may change on any other sheet: addresses and ranges by sheet, and defined names under 'names'.
 DISPLAY: dict[str, tuple[str, ...]] = {
+    # cp6-u2: the result line, how to read the results, the print area that takes them in, and two texts of state.
+    'Summary': ('B4', 'B189:I192'),
+    # AL4 is read whole here. The build keeps its middle, with the text about the plan's length, in BF57.
+    'Engine_State': ('B3', 'AL4'),
+    'names': ('Summary!_xlnm.Print_Area',),
 }
 # The parts of a sheet's look that may change on every sheet (the tab colour), and those of one sheet by its name.
 TAB = 'sheetPr'
 LOOKS: dict[str, tuple[str, ...]] = {
+    # cp6-u2: the new cells, their merges and row heights, and the last row. test_summary_assumptions holds the rest of the look.
+    'Summary': ('dimension', 'sheetData', 'mergeCells'),
 }
-# The digest of each module's code at the close of L06 (``--code``).
+# The digest of each module's code at the close of L06 (``--code``), but for a line that names the task of L07 that changed it.
 CODE: dict[str, str] = {
     'EngineTypes': '5d080eb3cbaa6394cfec9a06ea5bea09dcd10f305fa6f04d0a11bcd443052f6b',
     'EngineFactFields': 'b756ce33a1b75292c8f1b5781bacbe1026ce6f143f8a37ef6bbf58bda9400340',
@@ -72,10 +79,10 @@ CODE: dict[str, str] = {
     'EngineSocialSecurity': '3af8f67fc8ff9a4cabee9546939337008346a5e0fc9872569ad0ca7f10ffc63b',
     'EngineMarketRows': '8ffd611009e76cf3ee4d3dc933d3ff4ea6de3e65c8f2411b18955e53833b10ed',
     'EngineMarketNotice': '1612f326624c18894f2725e5a2646dfcaa01d2b986419ac867ed6f38f099b2d4',
-    'EngineSheetRead': '0a881a68ec99f6c186e00c893e0b293d4b96ca0ac0c9bccb00acbdd5b50c26d8',
+    'EngineSheetRead': '02f7a5218fafe823ea13004caa398631a1c5c57935dc679c36f2bb4d41c13237',  # cp6-u2: message text
     'EngineCompare': 'f5b7efc0d882da12ab96f31f43899c64d43aa361ada0575ee36c7da6be2443e8',
     'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
-    'EngineRunner': '7219e995ec005b9dcd54920c8e09793d87d29f5c1d425e428b272f3a15a827e6',
+    'EngineRunner': '925c161d84c67e54ab5a6463e5de2370bf3893fdbeaccedbaf2f706aa6890b9e',  # cp6-u2: message text
     'EngineWriter': 'eda5a5539199e1a9db796d63fce2887dad0031adb1d31ab97735ac409278a908',
     'ParityCodec': '759431207a25b52a5f1a6e944c5d0014baa4e114c586c7b5ae22deee490f458c',
     'ParityHarness': '094f0bd25343a0707391a5b9b237f0234118fb81c981945770ca6b3b6e953453',

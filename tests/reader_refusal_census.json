@@ -60,6 +60,12 @@
    "case": "survivor",
    "reason": "Plan Inputs!D10,D123 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
+  "plan_inputs:_entered:_integer:{}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "medicare-age",
+   "reason": "Plan Inputs!D99,D102 triggers Inputs!B125, B70 = 0 and Engine_State!B2 invalid"
+  },
   "plan_inputs:_entered:_integer:Inputs!B130": {
    "count": 1,
    "mapping": "unreachable",

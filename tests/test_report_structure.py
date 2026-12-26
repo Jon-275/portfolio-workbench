@@ -52,7 +52,7 @@ class ReportStructureTests(unittest.TestCase):
         self.assertEqual(summary['B130'],'Input decisions')
         self.assertEqual(summary['B162'],'Spending and account decisions')
         self.assertEqual(plan_report.REPORT_PAGE_BREAKS,(32,64,96,128,160))
-        self.assertEqual(input_record.LAST_ROW,189)
+        self.assertEqual(input_record.LAST_ROW,192)
         self.assertIn('D10:F10',summary['E139'])
         self.assertIn('D36:F36',summary['E169'])
         self.assertIn('Access unconfirmed',summary['E156'])

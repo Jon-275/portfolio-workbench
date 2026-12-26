@@ -11,6 +11,12 @@ BATCH_HISTORY_ADDRESS = 'AL6'
 BATCH_HISTORY_HORIZON = f'MAX(Inputs!$B$53,{MAX_STRESS_END_AGE})'
 
 
+# What the market check says while the plan has no year after the opening one, and what the published v1.7.0 workbook says.
+LONGER_PLAN = ('Market risk needs a plan with at least one year after the opening year. '
+               'Check Plan through age and any message on Plan Inputs.')
+V1_LONGER_PLAN = 'Extend or correct the plan'
+
+
 def validation_formula(*, with_state_policy: bool = False) -> str:
     """Build the shared annual assumptions gate with optional state validation."""
     def number(row: int, condition: str) -> str:
@@ -33,7 +39,7 @@ def validation_formula(*, with_state_policy: bool = False) -> str:
     ]
     retirement_in_tests = f'MAX(Inputs!B53,{MAX_STRESS_END_AGE})>=MAX(Inputs!B10,Inputs!B8+1)'
     missing_budget = 'COUNT(INDEX(Inputs!D37:F37,1,Inputs!B4))<>1'
-    validation = ('IF(Inputs!B70<2,"Extend or correct the plan",'
+    validation = (f'IF(Inputs!B70<2,"{LONGER_PLAN}",'
                   f'IFERROR(IF(AND({retirement_in_tests},{missing_budget}),'
                   '"Enter retirement spending on Inputs for the longer market tests.",'
                   f'IF(AND({",".join(checks)}),"OK","Review risk assumptions")),"Review risk assumptions"))')

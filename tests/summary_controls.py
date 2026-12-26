@@ -9,6 +9,7 @@ from lxml import etree
 import check_workbook_commit as audit
 import engine_candidate
 import formula_split
+import input_record
 from vba_modules import ENGINE, sources
 
 EXPECTED = [('Calculate plan', '[0]!CalculatePlan'), ('Cancel', '[0]!CancelCalculate'),
@@ -98,7 +99,7 @@ def check_candidate(test: TestCase, path: Path) -> None:
         workbook = etree.fromstring(archive.read('xl/workbook.xml'))
         print_ranges = [n.text for n in workbook.iterfind('.//{*}definedName[@name="_xlnm.Print_Area"]')
                         if 'Summary!' in (n.text or '')]
-        test.assertEqual(print_ranges, ['Summary!$B$2:$I$189'])
+        test.assertEqual(print_ranges, ['Summary!$B$2:$I$192'])
 
 
 def exercise(test: TestCase, tracked: Path) -> None:
@@ -106,6 +107,10 @@ def exercise(test: TestCase, tracked: Path) -> None:
     with ZipFile(tracked) as archive:
         parts = audit.sheet_parts(archive)
         summary = etree.fromstring(archive.read(parts['Summary']))
+        # The builder takes a sheet that ends where today's report ends. The v1.7.0 report ends sooner, and is refused as it stands.
+        with test.assertRaisesRegex(ValueError, 'action area must be empty'):
+            engine_candidate._action_panel(summary)
+        summary.find('{*}dimension').set('ref', f'A1:K{input_record.LAST_ROW}')
         settings = etree.fromstring(archive.read(parts['Risk_Settings']))
         data = archive.read('xl/drawings/drawing1.xml')
         sheet_part = PurePosixPath(parts['Summary'])

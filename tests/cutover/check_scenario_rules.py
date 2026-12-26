@@ -31,6 +31,8 @@ class ScenarioGates(TestCase):
         rows.extend(generator.filing_inspection_formula(
             with_state_policy=p, with_irmaa_history=h, with_state_filing=f, with_state_catalog=c,
             with_state_table=t) for p, h, f, c, t in product((False, True), repeat=5))
-        # The exact expression text authored at 01c782af, before the move.
-        self.assertEqual(sha256('\n'.join(rows).encode()).hexdigest(),
+        # The exact expression text authored at 01c782af, before the move. Task cp6-u2 changed one text in it, put back here.
+        self.assertEqual(sum(rules.LONGER_PLAN in row for row in rows), len(rows))
+        authored = '\n'.join(rows).replace(rules.LONGER_PLAN, rules.V1_LONGER_PLAN)
+        self.assertEqual(sha256(authored.encode()).hexdigest(),
                          '517ae16c5afed8987f98fda2a80c9e566dd77e5685f4a2845532f8c12fa41ecb')
