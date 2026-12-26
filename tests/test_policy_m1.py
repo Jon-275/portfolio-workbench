@@ -241,8 +241,8 @@ class Rule(unittest.TestCase):
                 self.assertGreater(found.ledger(DEDUCTION, 2027), 0)
                 for field in ('healthcare.irmaa_lookback_magi', 'healthcare.medicare_income_surcharge', 'healthcare.applicable_poverty_guideline'):
                     self.assertEqual(found.ledger(field, 2027), plain.ledger(field, 2027), field)
-        household = pair(60_000, (65, 60), r101=1, r102=4, r103=4, r107=12_000, r108=2_400, r117=1, r120=14_000, r138='MFJ', r139='MFJ', r140=2025,
-                         r141=2026)
+        household = pair(60_000, (65, 60), r101=1, r102=4, r103=4, r107=12_000, r108=2_400, r117=1, r120=14_000, r122=80_000, r123=80_000, r138='MFJ', r139='MFJ',
+                         r140=2025, r141=2026)
         found, plain = view(household), view(without(household))
         self.assertGreater(found.ledger('healthcare.marketplace_tax_credit', 2027), 0)
         for field in ('healthcare.marketplace_tax_credit', 'healthcare.marketplace_household_magi'):
