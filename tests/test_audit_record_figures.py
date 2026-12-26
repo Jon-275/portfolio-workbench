@@ -9,7 +9,8 @@ record, or a changed fixture or equation, fails here.
 - ``lro``: v1.7.0's basis, the Legislative Revenue Office figures.
 - ``dor``: the Department of Revenue figures the owner chose on 2026-12-15.
 
-None of these figures is a v1.8.0 value: all are before the senior-deduction fix (M1).
+The draws on both bases are before the senior-deduction fix (M1). The v1.8.0 figures, with
+the deduction of 2027, close each text and are the ``correct`` values of the checks.
 A figure with more than four decimals is quoted cut to four, not rounded (732.4909...).
 """
 from __future__ import annotations
@@ -231,16 +232,25 @@ class QuotedDraws(unittest.TestCase):
                 BEFORE_M1):
             self.assertIn(sentence, taxed)
 
-    def test_no_figure_after_the_senior_deduction_fix_is_quoted(self) -> None:
-        """Nothing in the record prices these cells after M1, so no such figure may appear, confirmed or not."""
+    def test_the_figures_after_the_senior_deduction_fix(self) -> None:
+        """With the deduction of 2027 each case pays with no draw, and its tax there is the correct value of its check."""
+        federal, oregon = CASH.h3_taxes_in(LAW, Fraction(0), 'dor', 2027)
+        before = CASH.h3_taxes(LAW, Fraction(0), 'dor')[0]
+        each = CASH.senior_deduction(LAW, 'mfj', Fraction(199_250), 1, 2027)
         for case in ('edge/oregon', 'other/oregon', 'control/smaller'):
             for cell in ('W6', 'AV6'):
                 with self.subTest(case, cell=cell):
-                    decision = text(case, cell, 'decision')
-                    self.assertTrue(decision.endswith('No value after M1 is recorded.'), decision[-120:])
+                    decision, correct = text(case, cell, 'decision'), Decimal(text(case, cell, 'correct'))
+                    left = CASH.h3_margin(LAW, Decimal(0), spending(case), 2027, basis='dor')
+                    self.assertGreaterEqual(left, ALLOWANCE)
+                    self.assertIn(f'each has 6,000 - 6% x 49,250 = {plain(each)} and the federal tax falls by 22% x {plain(2 * each)} = '
+                                  f'{plain(before - federal, 2)}.', decision)
+                    self.assertIn(f'With it the year pays with no draw (margin +{plain(left, 2)} at spending {plain(spending(case))};', decision)
+                    self.assertEqual(correct, 0 if cell == 'W6' else Decimal(plain(federal + oregon, 2).replace(',', '')))
+                    if cell == 'AV6':
+                        self.assertTrue(decision.endswith(f'the tax at no draw is {plain(federal + oregon, 2)}: federal {plain(federal, 2)} '
+                                                          f'and Oregon {plain(oregon, 2)}.'), decision[-120:])
                     self.assertNotIn('nconfirmed', decision)
-                    self.assertNotIn('38,346', decision)
-                    self.assertNotIn('after M1.', decision)
 
 
 if __name__ == '__main__':

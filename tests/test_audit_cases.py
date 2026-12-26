@@ -42,10 +42,12 @@ SETTLED: dict[tuple[str, str], audit.Value] = {
     ('control/nonqualified', audit.SUMMARY): 'First shortfall at age 36 (2027).',
     ('control/nonqualified', 'P6'): 0, ('control/nonqualified', 'Z6'): 50000,
     ('control/nonqualified', 'Healthcare!Q6'): 0, ('control/medicare', 'AZ6'): 1189.2,
-    ('edge/oregon', 'W6'): None, ('edge/oregon', 'AV6'): None, ('other/oregon', 'W6'): None,
-    ('other/oregon', 'AV6'): None, ('control/smaller', 'W6'): None, ('control/smaller', 'AV6'): None,
+    ('edge/oregon', 'W6'): 0, ('edge/oregon', 'AV6'): 38354.45, ('other/oregon', 'W6'): 0,
+    ('other/oregon', 'AV6'): 38354.45, ('control/smaller', 'W6'): 0, ('control/smaller', 'AV6'): 38354.45,
     ('claim/claim45', audit.SUMMARY): None, ('claim/claim45', 'N15'): None, ('claim/employed62', 'N6'): None,
 }
+# The cases of those checks whose value this release shows.
+FIXED_CASES = ('control/nonqualified', 'control/medicare', 'edge/oregon', 'other/oregon', 'control/smaller')
 KIT: dict[str, dict[int, object]] = {
     'age/base': {}, 'age/45': {10: 45}, 'age/65': {10: 65}, 'age/67': {10: 67}, 'age/all': LIQUIDATE,
     'age/excess': {32: 50000, 34: 15000}, 'age/rmd': {67: 73},
@@ -148,7 +150,7 @@ class Record(TestCase):
         self.assertEqual(len(checks), 190)
         self.assertEqual(RECORD['schema'], 2)
         self.assertEqual(Counter(item['correct_basis'] for item in checks),
-                         {'none': 160, 'decided_rule': 9, 'decided': 7, 'recorded': 8, 'derived': 6})
+                         {'none': 156, 'decided_rule': 3, 'decided': 13, 'recorded': 8, 'derived': 10})
         fixed = len(audit.listed_fixes())
         self.assertEqual(+Counter(item['status'] for item in checks), +Counter(open=190 - fixed, fixed=fixed))
         self.assertEqual({entry['id']: len(entry['checks']) for entry in RECORD['cases']}, {
@@ -168,7 +170,7 @@ class Record(TestCase):
             with self.subTest(name):
                 item = waited[name]
                 self.assertEqual((item['correct'], item['correct_basis'], item['status']),
-                                 (value, 'decided_rule' if value is None else 'decided', 'fixed' if name[0] in ('control/nonqualified', 'control/medicare') else 'open'))
+                                 (value, 'decided_rule' if value is None else 'decided', 'fixed' if name[0] in FIXED_CASES else 'open'))
                 self.assertEqual(item['decided'], DECIDED_ON)
                 self.assertIn('Owner decision', item['decision'])
                 self.assertNotIn('open owner decision', item['decision'])
@@ -179,22 +181,21 @@ class Record(TestCase):
                     self.assertRegex(item['source'], 'plan D')
         self.assertEqual({unit for item in waited.values() for unit in audit.named_units(item.get('computed_by', ''))},
                          set(audit.PLAN_UNITS))
-        self.assertEqual(audit.PLAN_UNITS, ('H1-1', 'H1-4', 'H3-2', 'M1'))
+        self.assertEqual(audit.PLAN_UNITS, ('H1-1', 'H1-4'))
         others = [item for entry in RECORD['cases'] for item in entry['checks']
                   if item['correct_basis'] not in ('decided', 'decided_rule')]
         self.assertEqual(len(others), 174)
         self.assertFalse([item for item in others if 'decided' in item or 'computed_by' in item])
 
-    def test_no_oregon_draw_or_tax_is_recorded_before_the_senior_deduction_fix(self) -> None:
-        """The draws of 53 and 722 dollars are on v1.7.0's rules; M1 moves the same cells."""
+    def test_the_oregon_draws_and_taxes_are_those_with_the_senior_deduction(self) -> None:
+        """The draws of 53 and 722 dollars are on v1.7.0's rules. With M1 neither year needs one, and both pay the same tax."""
         for name in ('edge/oregon', 'other/oregon', 'control/smaller'):
             for cell in ('W6', 'AV6'):
                 with self.subTest(name, cell=cell):
                     item = find(RECORD, name, cell)
-                    self.assertEqual((item['correct'], item['correct_basis']), (None, 'decided_rule'))
+                    self.assertEqual((item['correct'], item['correct_basis']), (0 if cell == 'W6' else 38354.45, 'decided'))
                     self.assertIn('whole dollar', item['decision'])
-                    self.assertIn('No value after M1 is recorded', item['decision'])
-                    self.assertTrue('H3-2' in item['computed_by'] and 'M1' in item['computed_by'], item['computed_by'])
+                    self.assertIn('With it the year pays with no draw', item['decision'])
 
     def test_the_oregon_cases_quote_their_own_smallest_paying_draw(self) -> None:
         """On v1.7.0's rules edge/oregon pays from $53 ($52.71 in cents) and other/oregon from $722 ($721.30)."""
@@ -216,7 +217,7 @@ class Record(TestCase):
                     self.assertEqual(find(RECORD, name, cell)['findings'], ['H3', 'M1'])
         self.assertEqual(find(RECORD, 'control/smaller', audit.SUMMARY)['findings'], ['M1'])
         self.assertIn('before M1', find(RECORD, 'control/smaller', 'W6')['decision'])
-        self.assertIn('no fixture', find(RECORD, 'edge/senior', 'AV6')['source'])
+        self.assertIn('fed.senior_deduction', find(RECORD, 'edge/senior', 'AV6')['source'])
 
     def test_the_cohort_default_is_corrected_to_the_full_precision_cohort_values(self) -> None:
         for cell, cents in (('S6', '37,735.85'), ('S7', '39,951.76'), ('S8', '42,125.84')):
@@ -431,7 +432,7 @@ class Schema(TestCase):
         self.broken('needs a number and a source', **decided, correct=None)
         self.broken('needs a number and a source', **decided, source=None)
         self.broken('must differ from v1.7.0', **decided, correct=30750)
-        self.broken('computed_by belongs', **decided, computed_by='the Python engine, plan unit H3-2')
+        self.broken('computed_by belongs', **decided, computed_by='the Python engine, plan unit H1-4')
 
     def test_decided_and_computed_by_are_absent_not_null_on_other_bases(self) -> None:
         """A null is not the same as no key: only the bases that use these two fields may carry them."""
@@ -456,20 +457,20 @@ class Schema(TestCase):
                 'decision': 'Owner decision: synthetic.'}
         self.assertEqual(audit.named_units('Plan unit H1-1 first (plan unit M1, CP5), then plan D.7 and H1-3.'),
                          ['H1-1', 'M1'])
-        for text in ('Plan unit H1-1 defines it.', 'the funding walk (plan unit H3-2, CP2) after plan unit M1'):
+        for text in ('Plan unit H1-1 defines it.', 'the benefits received (plan unit H1-4, CP5) after plan unit H1-1'):
             with self.subTest(text):
                 record = with_an_open_check()
                 pay_check(record).update(rule, computed_by=text)
                 self.assertEqual(audit.problems(record, OTHER_FIXES), [])
-        for text in ('Plan D', 'the Python engine', 'unit H3-2', 'plan unit H4-2', 'plan unit H3-2 and plan unit Z9',
-                     'plan unit H3', 'plan unit h3-2'):
+        for text in ('Plan D', 'the Python engine', 'unit H1-4', 'plan unit H4-2', 'plan unit H1-4 and plan unit Z9',
+                     'plan unit H3', 'plan unit h1-4'):
             with self.subTest(text):
                 self.broken('computed_by must name a plan unit', **rule, computed_by=text)
 
     def test_a_decided_rule_has_no_number_and_says_what_will_compute_it(self) -> None:
         """A rule without its number cannot carry a value, and so cannot be fixed."""
         rule = {'correct_basis': 'decided_rule', 'correct': None, 'source': None, 'decided': DECIDED_ON,
-                'decision': 'Owner decision: synthetic.', 'computed_by': 'the Python engine, plan unit H3-2'}
+                'decision': 'Owner decision: synthetic.', 'computed_by': 'the Python engine, plan unit H1-4'}
         record = with_an_open_check()
         pay_check(record).update(rule)
         self.assertEqual(audit.problems(record, OTHER_FIXES), [])
@@ -766,24 +767,24 @@ class BaseCase(TestCase):
     def test_an_invalid_record_is_refused_before_any_workbook_is_read(self) -> None:
         """run validates first: nothing is hashed, copied or calculated for a record that breaks its schema."""
         record = deepcopy(RECORD)
-        find(record, 'edge/oregon', 'W6')['computed_by'] = 'Plan D'
+        find(record, 'claim/employed62', 'N6')['computed_by'] = 'Plan D'
         untouched = AssertionError('the workbook was touched before the record was validated')
         for options in ({}, {'current': True}):
             with self.subTest(options), patch.object(audit, 'identify', side_effect=untouched), \
                     patch.object(audit, 'prepare_trial_copy', side_effect=untouched), \
                     patch.object(audit, 'run_case', side_effect=untouched), \
-                    self.assertRaisesRegex(ValueError, 'not valid:\n  edge/oregon:Projection!W6: computed_by must name'):
+                    self.assertRaisesRegex(ValueError, 'not valid:\n  claim/employed62:Projection!N6: computed_by must name'):
                 audit.run(record, ['age/base'], **options)
 
     def test_the_command_refuses_an_invalid_record_before_it_reads_a_workbook(self) -> None:
         """main validates first, so a missing workbook cannot mask the record's errors."""
         record = deepcopy(RECORD)
-        find(record, 'edge/oregon', 'W6')['computed_by'] = 'Plan D'
+        find(record, 'claim/employed62', 'N6')['computed_by'] = 'Plan D'
         untouched = AssertionError('the workbook was touched before the record was validated')
         for arguments in ([], ['--current', 'missing.xlsm']):
             with self.subTest(arguments), patch.object(audit, 'load', return_value=record), \
                     patch.object(audit, 'identify', side_effect=untouched), patch('builtins.print'), \
-                    self.assertRaisesRegex(ValueError, 'not valid:\n  edge/oregon:Projection!W6: computed_by must name'):
+                    self.assertRaisesRegex(ValueError, 'not valid:\n  claim/employed62:Projection!N6: computed_by must name'):
                 audit.main(arguments)
 
     def test_a_changed_record_fails_against_the_published_example(self) -> None:

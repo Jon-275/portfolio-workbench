@@ -78,8 +78,8 @@ UNIT_RULES = EXACT_UNITS | DOLLAR_UNITS | RELATIVE_UNITS | TEXT_UNITS
 RELEASE_SHEETS = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')
 SOURCE_KINDS = frozenset({
     'audit', 'audit or facts', 'audit or ledger.tax', 'facts', 'ledger.tax', 'ledger.status', 'ledger.seasoned',
-    'ledger.funding', 'walk', 'review', 'YearResult', 'YearTax', 'TaxTables.base_year', 'surcharge', 'formula', 'not sourced',
-    'staged'})
+    'ledger.funding', 'walk', 'review', 'YearResult', 'YearTax', 'TaxTables.base_year', 'surcharge', 'senior law', 'formula',
+    'not sourced', 'staged'})
 # The differences the design decides, each named: M2's first-year blank, and the field with no source.
 M2_FIRST_YEAR = ('projection.implied_portfolio_return', ledger.FIRST_ROW + 1)
 NOT_SOURCED = frozenset(ledger_view.NOT_SOURCED)
@@ -160,7 +160,7 @@ class FieldSourceTests(unittest.TestCase):
         rows = [(f.name, f.sheet, f.column, f.v170_column, f.index, f.unit, f.type, f.written_by,
                  ledger_view.field_source(f.name)) for f in ledger.BY_NAME.values()]
         self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
-                         '03370049863be61ee3019fa6a28ed47009d07ca505a4e735fda508a5b77576db')
+                         'e6477e0e8183818e9fc056985499b16028bd750a36feacda5bb41aed0c4e22d1')
 
     def test_every_field_has_one_known_source(self) -> None:
         """Every one of the 478 registered fields names one source kind; the not-sourced and staged ones are named."""
@@ -838,7 +838,8 @@ class FormulaBranchTests(unittest.TestCase):
         first = next(place for place, period in enumerate(model.periods) if period.survivor)
         years = list(model.run(model.baseline_returns, audit=True).years[:first + 2])
         owned = types.SimpleNamespace(inputs={**model.inputs, 121: 2}, scenario=model.scenario,
-                                      plan_inputs=model.plan_inputs, periods=model.periods, tables=model.tables)
+                                      plan_inputs=model.plan_inputs, periods=model.periods, tables=model.tables,
+                                      senior_law=model.senior_law)
         for position, balance in ((first - 1, 5000.0), (first, 0.0), (first + 1, 0.0)):
             audit = {sheet: dict(values) for sheet, values in years[position].audit.items()}
             audit['Projection']['BG'] = balance

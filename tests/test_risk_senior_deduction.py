@@ -1,11 +1,11 @@
 """The deduction for people aged 65 or over, inside the tax quote of both engines (task cp5-m1, the quote part).
 
-The law figures arrive as arguments, from the ``senior_deduction`` block of ``Tax_Tables``. No plan gives them to
-the quote yet, so no plan figure moves. Here:
+The law figures arrive as arguments, from the ``senior_deduction`` block of ``Tax_Tables``. ``test_policy_m1`` holds what the
+plans give the quote and what moves. Here:
 
 - ``Rule`` prices the worked cases of cp5-m1 that one quote can hold, against ``tests/reference``.
 - ``Knots`` walks the draw through the two points where the deduction starts to fall and is gone.
-- ``NothingMoves`` shows that a quote without the deduction gives the recorded populations' answers, bit for bit.
+- ``NothingMoves`` shows that without the deduction, as v1.7.0 is replayed, the recorded populations' answers are the same bits.
 - ``Reversal`` runs the registered mistakes.
 - ``Offline`` runs the VBA quote in an interpreter on a part of the grid, and ``InCalc`` in LibreOffice on all of it.
 
@@ -84,9 +84,9 @@ def year_tax(filing: str, ages: tuple[int, int], year: int = 2027, *, policy: St
 
 
 def household(**given: Any) -> SharedHousehold:
-    """Return the amounts a state asks about a household: none but those given."""
-    held = {'wages': 0., 'primary_wages': 0., 'deferral': 0., 'hsa_contribution': 0., 'other_income': 0., 'account_owner': 1,
-            'marketplace': (0., 0., 0.)}
+    """Return the amounts a state asks about a household: equal benefits, and nothing else but what is given."""
+    held = {'primary_benefit_share': .5, 'primary_wages': 0., 'primary_deferral': 0., 'primary_hsa': 0., 'other_income': 0.,
+            'account_owner': 1, 'marketplace': (0., 0., 0.)}
     return SharedHousehold(**{**held, **given})
 
 
@@ -327,8 +327,8 @@ class Knots(unittest.TestCase):
 class NothingMoves(unittest.TestCase):
     """Without the deduction every quote is what it was."""
 
-    def test_no_plan_gives_the_deduction_yet(self) -> None:
-        """The recorded plans quote with a deduction of 0, and the vector holds four zeros for it."""
+    def test_the_replay_of_v170_has_no_deduction(self) -> None:
+        """The recorded years, replayed with the rules of v1.7.0, quote with a deduction of 0: four zeros in the vector."""
         self.assertEqual(fixture.QUOTE_FACT_FIELDS[-4:], PLACES)
         cases = fixture.capture()
         self.assertTrue(all(case.facts.tax.senior is NO_SENIOR_DEDUCTION for case in cases))
@@ -486,8 +486,9 @@ class Reversal(unittest.TestCase):
     """Each registered mistake turns a named test of this module red, in a copy of the tree."""
 
     def test_each_mutant_is_seen(self) -> None:
-        """Every entry of cp5-m1 is ready, and none survives."""
-        entries = [item for item in mutation_cp5.load() if item['task'] == 'cp5-m1']
+        """Every entry of the quote part of cp5-m1 is ready, and none survives. ``test_policy_m1`` has those of the wiring."""
+        entries = [item for item in mutation_cp5.load()
+                   if item['task'] == 'cp5-m1' and not item['test'].startswith('test_policy_m1.')]
         self.assertEqual([item['id'] for item in entries if item['status'] != 'ready'], [])
         self.assertGreaterEqual(len(entries), 11)
         for item in entries:

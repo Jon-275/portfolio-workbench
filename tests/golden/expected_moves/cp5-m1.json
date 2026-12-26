@@ -1,0 +1,23 @@
+{
+  "unit": "cp5-m1",
+  "base": "v1.7.0",
+  "reviewer": "council review of the L06 pull request",
+  "reason": "People aged 65 or over have the federal deduction of 2025 to 2028: up to 6,000 each, less 6% of income above 75,000 (Single) or 150,000 (Joint). The two Oregon audit plans and their smaller control pay 2027 with no draw, and the federal tax of three other cases falls. Every other figure the unit moves is in golden/policy_moves/cp5-m1.json.gz.",
+  "moves": [],
+  "counts": {},
+  "audit_checks": [
+    "edge/oregon:Projection!W6",
+    "edge/oregon:Projection!Z6",
+    "edge/oregon:Projection!AV6",
+    "edge/senior:Projection!AV6",
+    "other/oregon:Projection!W6",
+    "other/oregon:Projection!Z6",
+    "other/oregon:Projection!AV6",
+    "cohort/default75:Projection!AV6",
+    "cohort/cohort73:Projection!AV6",
+    "control/smaller:Summary!B8",
+    "control/smaller:Projection!W6",
+    "control/smaller:Projection!AV6",
+    "control/medicare:Projection!AV6"
+  ]
+}

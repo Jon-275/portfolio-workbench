@@ -22,7 +22,7 @@ from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, TypeVar
 from unittest.mock import patch
 
 from openpyxl import load_workbook
@@ -62,6 +62,9 @@ NO_LIMIT = 1e12
 NO_LIMITS = SavingLimits(NO_LIMIT, 0, 0, NO_LIMIT, NO_LIMIT)
 # Its wages withheld no Social Security: the exempt amounts are ones no wages reach.
 NO_TEST = EarningsExempt(12 * NO_LIMIT, 12 * NO_LIMIT)
+# Its returns had no deduction for people aged 65 or over beyond the standard one: the last tax year is the law's first, 2025.
+SENIOR_ENDED: Mapping[str, Cell] = MappingProxyType({'B512': 2025})
+Plan = TypeVar('Plan', PlanInputs, Scenario)
 # With household budgets v1.7.0 let the HSA pay every healthcare cost, which this release says as three shares of 100%.
 V170_HSA_SHARES: Mapping[int, Cell] = MappingProxyType({124: 1, 144: 1, 145: 1})
 
@@ -230,13 +233,21 @@ def as_v170(values: Mapping[int, Cell]) -> Mapping[int, Cell]:
 
 
 def no_limits(inputs: PlanInputs) -> PlanInputs:
-    """Return a plan whose yearly limit on 401(k) saving never binds and whose wages withhold no benefit. v1.7.0 had neither rule."""
-    return without_earnings_test(replace(inputs, sources=MappingProxyType({**inputs.sources, 'C413': NO_LIMIT, 'C416': NO_LIMIT})))
+    """Return a plan whose yearly limit on 401(k) saving never binds, whose wages withhold no benefit and whose return has no
+    deduction for people aged 65 or over. v1.7.0 had none of the three rules."""
+    return without_senior_deduction(without_earnings_test(
+        replace(inputs, sources=MappingProxyType({**inputs.sources, 'C413': NO_LIMIT, 'C416': NO_LIMIT}))))
 
 
 def without_earnings_test(inputs: PlanInputs) -> PlanInputs:
     """Return a plan with exempt amounts that no wages reach, so that each benefit is received whole (task cp5-h1-4)."""
     return replace(inputs, sources=MappingProxyType({**inputs.sources, **dict.fromkeys(EXEMPT_CELLS, NO_LIMIT)}))
+
+
+def without_senior_deduction(plan: Plan) -> Plan:
+    """Return a plan, or the scenario of its workbook, with a deduction for people aged 65 or over that ended before the first
+    plan year (task cp5-m1)."""
+    return replace(plan, sources=MappingProxyType({**plan.sources, **SENIOR_ENDED}))
 
 
 def with_law_figures(older: Scenario) -> Scenario:

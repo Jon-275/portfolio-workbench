@@ -155,7 +155,7 @@ class RegistryTests(TestCase):
         cls.tracked = tracked_cells()
 
     def test_the_registry_holds_every_field_of_the_seven_sheets(self) -> None:
-        """Invariant 1: 252 release fields, 222 of them v1.7.0's and 27 new and written, and 226 engine fields, in sheet and column order."""
+        """Invariant 1: 252 release fields, 222 of them v1.7.0's and 28 new and written, and 226 engine fields, in sheet and column order."""
         self.assertEqual(dict(Counter(field.sheet for field in self.every)), COUNTS)
         self.assertEqual((len(self.fields), len(self.every)), (222, 478))
         self.assertEqual(ledger_fields.problems(self.every), [])
@@ -164,7 +164,7 @@ class RegistryTests(TestCase):
         self.assertEqual({field.name for field in self.every if field.sheet in ledger_fields.RELEASE_SHEETS} -
                          {field.name for field in self.fields},
                          {name for name in ledger_fields.staged() if not name.startswith('year_policy.')}
-                         | {f'projection.rmd_start_age_{name}' for name in ('statutory', 'used', 'basis')}
+                         | {'projection.senior_deduction'} | {f'projection.rmd_start_age_{name}' for name in ('statutory', 'used', 'basis')}
                          | {f'healthcare.hsa_qualified_{name}_portion' for name in ('budget', 'ltc')}
                          | {f'projection.surcharge_tier_{name}' for name in ('primary', 'spouse')}
                          | {'projection.surcharge_magi_used', 'projection.surcharge_lookback_status'}

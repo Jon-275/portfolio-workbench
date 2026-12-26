@@ -248,11 +248,11 @@ class ReportContract(unittest.TestCase):
         self.assertEqual(len(LABELS) + len(ledger.CODES), 23)
 
     def test_numeric_and_code_keys(self) -> None:
-        """Only 249 opening values: the 3 staged fields of the release sheets are blank. Opening search width is zero, later width is absent."""
+        """Only 250 opening values: the 2 staged fields of the release sheets are blank. Opening search width is zero, later width is absent."""
         name = 'tx-single'
         rows = expected(name, opening.opening_households()[name], (None,))
         self.assertEqual(len(FIELDS), 478)
-        self.assertEqual(sum(r == 5 and j <= 252 for _, _, r, j in rows), 249)
+        self.assertEqual(sum(r == 5 and j <= 252 for _, _, r, j in rows), 250)
         self.assertFalse([key for key in rows if FIELDS[key[3] - 1].name in ledger.STAGED])
         self.assertEqual(rows[1, 1, 5, 140], 0.)
         self.assertNotIn((1, 1, 6, 140), rows)

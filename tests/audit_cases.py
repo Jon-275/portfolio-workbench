@@ -122,7 +122,7 @@ LOG_COUNTS = {'age': 9, 'edge': 4, 'other': 3, 'claim': 2, 'cohort': 2, 'control
 NUMBERED = ('recorded', 'derived', 'decided')  # bases that carry a correct value
 DECIDED = ('decided', 'decided_rule')          # bases settled by a dated owner decision
 BASES = (*NUMBERED, 'decided_rule', 'needs_decision', 'none')
-PLAN_UNITS = ('H1-1', 'H1-4', 'H3-2', 'M1')    # the plan units computed_by may name; the record names each one
+PLAN_UNITS = ('H1-1', 'H1-4')                  # the plan units computed_by may name; the record names each one
 RETURNS_ASKED, CLAIM_AGES = 'cp5-h5b', 'cp5-h1-1'
 REFUSED_IN = (RETURNS_ASKED, CLAIM_AGES)        # the tasks whose rule refuses a recorded plan
 SUMMARY = 'Summary!B8'
@@ -544,10 +544,12 @@ def _engine_receipt(file: Path, cells: Iterable[str]) -> dict[str, Any]:
     """Compute ``engine_receipt``; the caller holds ``ENGINE_LOCK``.
 
     A v1.7.0 workbook has no law source blocks, so ``saved_ledger.live`` supplies their figures. Its cells stay as they are.
+    Its returns had no deduction for people aged 65 or over (task cp5-m1), so its replay has none.
     """
     import saved_ledger  # here, not at the top: it imports python_baseline, which imports this module
 
-    model = NativeAnnualModel(saved_ledger.live(file))
+    scenario = saved_ledger.live(file)
+    model = NativeAnnualModel(saved_ledger.without_senior_deduction(scenario) if priced_before_or1(file) else scenario)
     plan = model.run(model.baseline_returns, audit=True)
     rows = {source.row: position for position, source in enumerate(model.scenario.years)}
     shown: dict[str, Value] = {}
