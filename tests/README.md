@@ -120,6 +120,19 @@ of every year, state taxable income, tax, AGI and credit included.
 PYTHONPATH=tools:tests python3 -m unittest test_docs_and_glossary test_workbook_ci_scope
 ```
 
+The worked year in `docs/model-methods.md` has its own tests. `tests/worked_year.json` holds each figure of it, and
+the tests compare them with the Python engine and with the guide. They take about a second and need no Calc:
+
+```sh
+PYTHONPATH=tools:tests python3 -m unittest test_docs_worked_year test_docs_figures
+```
+
+After a rule change, print what the engine now gives beside the printed texts, then correct the fixture and the guide:
+
+```sh
+PYTHONPATH=tools:tests python3 tests/test_docs_worked_year.py --print
+```
+
 ## Check the shared editor before desktop qualification
 
 ```sh

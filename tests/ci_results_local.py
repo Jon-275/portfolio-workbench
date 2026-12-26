@@ -59,8 +59,8 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (STRUCTURE, 'Test workbook fixture and standalone script portability'): (
         'bc17d71f6bf2094482dcca6edbb5703da0412893ba613cfebca124f27c0214ef', (15, 22, 12, 10, 12), {}),
     (STRUCTURE, 'Run financial, report and runner tests'): (
-        '0d5999fbfeac378d919a8284a7aa870b02d4759ae76b36e81b99afa77f8a3e5e',
-        (9, 152, 14, 10, 21, 12, 9, 41, 6, 6, 26, 7, 7, 171, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
+        '2a6f821aed8aea4eba99571b2ce836b54beefa2d0d1b709a43dfc5c871d4f6b0',
+        (9, 152, 14, 10, 21, 12, 9, 41, 6, 6, 26, 7, 7, 171, 15, 10, 1, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
         'e9061a356ea65d450d09aeb68acefe7c49da83fa4aba1fc912a7eb1c1e86a459',
         (39, 9, 27, 12, 33, 55, 34, 11, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6,

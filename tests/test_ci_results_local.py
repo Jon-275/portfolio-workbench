@@ -422,10 +422,10 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
-        self.assertEqual(sum(len(r['commands']) for r in records), 183)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2729, 2662, 67])
+        self.assertEqual(sum(len(r['commands']) for r in records), 185)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2740, 2673, 67])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [100, 1646, 67], 'release_workbook': [37, 735, 0],
+        self.assertEqual(totals, {'structure_and_reports': [102, 1657, 67], 'release_workbook': [37, 735, 0],
                                   'published_workbook_calc': [9, 125, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -464,7 +464,7 @@ class Results(unittest.TestCase):
         expected = {
             'release_workbook': '0773b86225af76248bfcd8a2457b7549c9e9e9c989e1979378c36d36dd8633b6',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
-            'structure_and_reports': '4100f39620ff6c19904e9ee545606f97efdeeef56b86316211f6371772b181a2',
+            'structure_and_reports': 'e0b6ccc5985aaa8a6058e9143b94bcbc2f4a264ddf59c89c187284315e2d932c',
             'engine_base_calc': '7a88aa8ca68b699ff8d9e49252e293657925b8d89e140289ff9ecf7c34ea97d9',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}
