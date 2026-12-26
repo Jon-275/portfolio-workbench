@@ -557,15 +557,17 @@ class Build(TestCase):
         self.assertEqual(paired, 355 - 1 - 24)
 
     def test_a_long_note_has_a_taller_row(self) -> None:
-        """A note that needs a third line has room for it, and no other entry row changes height."""
+        """A note that needs more than two lines has room for them, and no other entry row changes height."""
         texts = cp4_gate.found_build()['literals'][input_order.SHEET]
         with ZipFile(cp4_gate.authored()) as archive:
             root = etree.fromstring(archive.read(sheet_parts(archive)[input_order.SHEET]))
         heights = {int(row.get('r')): float(row.get('ht')) for row in root.iter(X + 'row')}
         tall = {row for row in input_order.ROWS.values() if len(text_of(texts, f'G{row}') or '') > 100}
         self.assertEqual(tall, {22, 24, 25, 26, 32, 33, 38, 39, *range(47, 53), 120})
+        # Four lines, or five.
+        taller = {**dict.fromkeys((24, 47, 48, 50, 51), 58.), **dict.fromkeys((22, 49, 52), 72.)}
         self.assertEqual({row: heights[row] for row in input_order.ROWS.values()},
-                         {row: 44. if row in tall else 31. for row in input_order.ROWS.values()})
+                         {row: taller.get(row, 44. if row in tall else 31.) for row in input_order.ROWS.values()})
 
     def test_messages_name_current_rows(self) -> None:
         """Every visible row a message names is where the layout map puts that entry."""

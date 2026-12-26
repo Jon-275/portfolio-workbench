@@ -39,7 +39,7 @@ METHODS = {
     'controls': ('subnormal_ledger_value_is_refused input_changes_during_run written_result_must_show_current '
                  'ledger_negative_zero_written_as_zero input_cell_error_is_named input_negative_zero_context '
                  'formula_in_a_result_range_is_refused entry_literal_replaced_by_equal_formula '
-                 'over_long_text_makes_context_invalid derived_17_digit_cell_calculates input_above_cap_is_refused '
+                 'over_long_text_makes_context_invalid derived_share_cell_calculates input_above_cap_is_refused '
                  'calculate_count_per_run review_year review_state_withholds_later_years '
                  'stale_state_shows_no_ungreyed_ledger_figure review_seam_absent_from_product '
                  'packager_refuses_both_runners candidate_never_reaches_release shown_verdict_and_age_from_engine').split(),

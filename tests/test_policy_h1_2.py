@@ -13,6 +13,7 @@ engine, its sheet reader and the formulas, and ``Movement`` what moves.
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
@@ -306,6 +307,8 @@ class Entries(unittest.TestCase):
         literals = chain.now('literals')[input_order.SHEET]
         self.assertIn('your own yearly benefit', literals['G21'][''])
         self.assertIn('None: 0.', literals['G23'][''])
+        # The primary's own age counts even with no benefit of their own.
+        self.assertIn('In a Joint plan it still sets when a survivor’s benefit starts.', literals['G22'][''])
         unused = {row: literals.get(f'H{input_order.ROWS[row]}', {}).get('', '') for row in (THEIRS, THEIR_CLAIM, 148, 149, 150, 151)}
         self.assertEqual({row for row, text in unused.items() if 'Not used yet' in text}, {148, 149, 150, 151})
         self.assertEqual([entry.row for entry in input_order.STAGED if entry.used], [144, 145, 146, 147, 152, 153])
@@ -350,35 +353,72 @@ class Written(unittest.TestCase):
 
 
 # What the report says of a plan retired at 65 that opens at 62 and ends at 90: the changes, the line of page 1 and that of the timing.
+# After a first death a benefit already in payment can stop until the primary's own claim age, or for good.
 FROM = 'Social Security is included from age {} in this projection.'
+RESTARTS = 'Social Security is included from age {}, stops after the first death and starts again at age {}.'
+STOPS = 'Social Security is included from age {}, stops after the first death and is not paid again.'
 WAITS = 'Cash income and accessible savings must cover retirement costs until Social Security starts at age {}.'
 INCLUDED = 'Social Security is included from the first projected retirement year.'
-AFTER = 'Social Security starts after the selected end age.'
+NEVER_PAID = 'No Social Security benefit is paid by the selected end age.'
+AGAIN = 'Social Security stops after the first death. Cash income and accessible savings must cover costs until it starts again at age {}.'
+NO_MORE = ('Social Security stops after the first death and is not paid again in this plan. '
+           'Cash income and accessible savings must cover costs.')
 SAID: tuple[tuple[Mapping[str, Any], str, str], ...] = (
     ({'joint': False}, FROM.format(67), WAITS.format(67)),
     ({'joint': False, 'claims': (64, 70)}, FROM.format(64), INCLUDED),
     ({'joint': False, 'amounts': (0, 5_000)}, '', 'No Social Security benefit is entered.'),
-    ({'joint': False, 'last': 66}, '', AFTER),
+    ({'joint': False, 'last': 66}, '', NEVER_PAID),
     ({'amounts': (30_000, 0)}, FROM.format(67), WAITS.format(67)),
     ({'amounts': (0, 0)}, '', 'No Social Security benefit is entered for the couple.'),
     # The spouse is two years younger, so 70 is reached when the primary is 72, and 62 when the primary is 64.
     ({}, FROM.format(67), WAITS.format(67) + ' You claim at 67 and your spouse at 70.'),
     ({'claims': (70, 62)}, FROM.format(64), INCLUDED + ' You claim at 70 and your spouse at 62.'),
     ({'amounts': (0, 10_000)}, FROM.format(72), WAITS.format(72) + ' Your spouse claims at 70.'),
-    ({'amounts': (0, 10_000), 'last': 71}, '', AFTER + ' Your spouse claims at 70.'),
-    # The spouse has died before 70, and the survivor's share starts with the primary's claim.
-    ({'amounts': (0, 10_000), 'alive': 66}, FROM.format(67), WAITS.format(67) + ' Your spouse claims at 70.'),
+    ({'amounts': (0, 10_000), 'last': 71}, '', NEVER_PAID + ' Your spouse claims at 70.'),
+    # The spouse dies before 70, so no claim is named, and the survivor's share starts with the primary's claim.
+    ({'amounts': (0, 10_000), 'alive': 66}, FROM.format(67), WAITS.format(67)),
+    ({'alive': 71}, FROM.format(67), WAITS.format(67)),
+    ({'alive': 72}, FROM.format(67), WAITS.format(67) + ' You claim at 67 and your spouse at 70.'),
+    # The spouse is paid from the primary's 64 and dies, before retirement or after it. The primary claims at 70.
+    ({'claims': (70, 62), 'alive': 64}, RESTARTS.format(64, 70), AGAIN.format(70) + ' You claim at 70 and your spouse at 62.'),
+    ({'claims': (70, 62), 'alive': 66}, RESTARTS.format(64, 70), AGAIN.format(70) + ' You claim at 70 and your spouse at 62.'),
+    ({'claims': (70, 62), 'amounts': (0, 10_000), 'alive': 66}, RESTARTS.format(64, 70), AGAIN.format(70) + ' Your spouse claims at 62.'),
+    ({'claims': (70, 62), 'alive': 69}, FROM.format(64), INCLUDED + ' You claim at 70 and your spouse at 62.'),
+    ({'claims': (70, 62), 'alive': 66, 'retires': 70}, RESTARTS.format(64, 70), INCLUDED + ' You claim at 70 and your spouse at 62.'),
+    ({'claims': (70, 62), 'alive': 66, 'retires': 69}, RESTARTS.format(64, 70), AGAIN.format(70) + ' You claim at 70 and your spouse at 62.'),
+    # The plan ends before the primary claims, or the survivor's share is 0.
+    ({'claims': (70, 62), 'alive': 66, 'last': 69}, STOPS.format(64), NO_MORE + ' You claim at 70 and your spouse at 62.'),
+    ({'claims': (70, 62), 'alive': 66, 'last': 70}, RESTARTS.format(64, 70), AGAIN.format(70) + ' You claim at 70 and your spouse at 62.'),
+    ({'alive': 75, 'share': 0}, STOPS.format(67), NO_MORE + ' You claim at 67 and your spouse at 70.'),
+    ({'alive': 66, 'share': 0}, '', NEVER_PAID),
 )
 
 
-def told(joint: bool = True, last: int = 90, **changes: Any) -> PlanInputs:
+def told(joint: bool = True, last: int = 90, retires: int = 65, **changes: Any) -> PlanInputs:
     """Return a plan of ``SAID``."""
-    return couple(r10=65, r53=last, **changes) if joint else h5b.changed(
-        couple(r10=65, r53=last, **changes), {137: 'Single', 11: 1})
+    held = couple(r10=retires, r53=last, **changes)
+    return held if joint else h5b.changed(held, {137: 'Single', 11: 1})
 
 
 class Shown(unittest.TestCase):
     """What the workbook shows of the two benefits."""
+
+    def test_the_ages_said_are_those_paid(self) -> None:
+        """Each age in the lines of the report is the first paid age or the first after the last unpaid year, on the engine's own years."""
+        for changes, page, timing in SAID:
+            with self.subTest(changes=changes):
+                paid = {year.age: year.social_security > 0 for year in years(told(**changes))}
+                first = next((age for age, own in paid.items() if own), None)
+                lasting = max((age for age, own in paid.items() if not own), default=min(paid) - 1) + 1
+                self.assertEqual([int(age) for age in re.findall(r'age ([0-9]+)', page)],
+                                 [] if first is None else [first] if first == lasting or lasting > max(paid) else [first, lasting])
+                self.assertEqual([int(age) for age in re.findall(r'at age ([0-9]+)', timing)],
+                                 [] if first is None or lasting > max(paid) or lasting <= changes.get('retires', 65) else [lasting])
+
+    def test_the_longest_lines_have_room(self) -> None:
+        """The sentence of page 1 fits one line of the sheet, and the timing fits two."""
+        self.assertLessEqual(max(len(page) for _, page, _ in SAID), 100)
+        self.assertLessEqual(max(len(timing) for _, _, timing in SAID), 190)
 
     def test_the_active_cell_is_the_share(self) -> None:
         """The active cell of row 55 holds the share as a percentage, so no cell holds one household amount."""
@@ -457,20 +497,23 @@ class InCalc(written_rows.LedgerInCalc):
     def test_the_formulas_agree_with_python(self) -> None:
         """The two lines of the report say when the first benefit is paid and who claims when, on the engine's own years."""
         assert parity.SOFFICE is not None
-        build, book = chain.now('formulas')['Summary'], Workbook()
+        build, book = chain.now('formulas'), Workbook()
         for number, (changes, *_) in enumerate(SAID):
             held = told(**changes)
             entered, paid, sheet = (book.create_sheet(f'{name}{number}') for name in ('Entries', 'Paid', 'Said'))
-            for row in (8, 10, AMOUNT, CLAIM, 53, THEIRS, THEIR_CLAIM, 137):
+            for row in (8, 9, 10, AMOUNT, CLAIM, 53, 54, THEIRS, THEIR_CLAIM, 137):
                 entered[f'B{row}'] = held.values[row]
             if held.values[137] == 'Single':
-                entered[f'B{THEIRS}'] = '=NA()'  # A Single plan evaluates no cell of a spouse.
+                for row in (9, 54, THEIRS, THEIR_CLAIM):
+                    entered[f'B{row}'] = '=NA()'  # A Single plan evaluates no cell of a spouse.
+            paid['C5'], paid['N5'] = held.values[8], 0
             for row, year in enumerate(years(held), 6):
                 paid[f'C{row}'], paid[f'N{row}'] = year.age, year.social_security
-            for cell in ('B36', 'B58'):
-                formula = build[cell]['']
+            for page_, cell in (('Report_Data', 'Q7'), ('Report_Data', 'Q8'), ('Summary', 'B36'), ('Summary', 'B58')):
+                formula = build[page_][cell]['']
                 for old, new in (('Inputs!', f'Entries{number}!'), ('Projection!', f'Paid{number}!'), ('Engine_BaseStatus', '"current"'),
-                                 ('Report_Data!$Q$2', '1'), ('Report_Data!$Q$4', '1'), ('Engine_LastAge', f'Entries{number}!$B$53'),
+                                 ('Report_Data!$Q$2', '1'), ('Report_Data!$Q$4', '1'),
+                                 ('Report_Data!$Q$7', 'Q7'), ('Report_Data!$Q$8', 'Q8'), ('Q2>0', 'TRUE()'), ('Engine_LastAge', f'Entries{number}!$B$53'),
                                  ('Engine_FirstAge', f'Entries{number}!$B$8')):
                     formula = formula.replace(old, new)
                 sheet[cell] = f'={formula}'
@@ -493,13 +536,13 @@ class Movement(chain.ChainTests):
         'formulas': {
             # One checked amount less: no entry is worked out from two others any more, and the checks after it move up a row.
             'Engine_State': ('B11', *(f'B{row}' for row in range(64, 100)), *(f'M{row}' for row in range(763, 799)), 'N43'),
-            'Inputs': ('B55', 'B71'), 'Summary': ('B181', 'B36', 'B58', 'E181')},
+            'Inputs': ('B55', 'B71'), 'Report_Data': ('Q7', 'Q8'), 'Summary': ('B181', 'B36', 'B58', 'E181')},
         'literals': {
             'Engine_State': tuple(f'A{row}' for row in range(64, 100)),
             'Inputs': ('A44', 'C55', 'G146', 'G44', 'G45', 'G55'),
-            'Plan Inputs': ('A21', 'C123', 'G123', 'G21', 'G23', 'H23', 'H24'),
-            'Projection': ('CQ3', 'CR3', 'CS3', 'CT3', 'CY3'), 'Summary': ('B145', 'B146')},
-        'looks': {'Projection': ('sheetData',), 'Summary': ('sheetData',)},
+            'Plan Inputs': ('A21', 'C123', 'G123', 'G21', 'G22', 'G23', 'H23', 'H24'),
+            'Projection': ('CG3', 'CQ3', 'CR3', 'CS3', 'CT3', 'CY3'), 'Report_Data': ('P7', 'P8'), 'Summary': ('B145', 'B146')},
+        'looks': {'Projection': ('sheetData',), 'Report_Data': ('conditionalFormatting', 'sheetData'), 'Summary': ('sheetData',)},
         'names': {'names': ('Engine_InputErrors',)},
         'modules': {
             'EngineFactFields': ('(end)',),
@@ -507,7 +550,7 @@ class Movement(chain.ChainTests):
             'EngineLedger': ('EngineLedger_PathInputs', 'PostedAmounts'),
             'EngineLedgerFields': ('EngineLedgerFields_BlankStaged',),
             'EnginePlan': ('IsMoneyRow',),
-            'EngineSocialSecurity': ('(declarations)',)}}
+            'EngineSheetRead': ('ReadPlanEntries',), 'EngineSocialSecurity': ('(declarations)',)}}
     UNUSED = tuple(name for name in h44.Movement.UNUSED if name not in ('spouse_benefit_amount', 'spouse_claim_age'))
 
     def test_chain_is_the_engine_now(self) -> None:
