@@ -173,8 +173,8 @@ def worksheet(style: dict[str, int], *, split_checks: bool = False) -> bytes:
     status = status_formula(split_checks=split_checks)
     cell('H3', '=' + status, 'marker')
     row = etree.SubElement(data, X + 'row', r='4', ht='20', customHeight='1')
-    cell('A4', '=IF($H$3="stale","These results are stale. Refresh the plan and market results, then run ViewPath.",'
-               'IF($H$3="none","Run ViewPath after calculating market results.",'
+    cell('A4', '=IF($H$3="stale","These results are stale. Refresh the plan and market results, then choose View path.",'
+               'IF($H$3="none","Choose View path after calculating market results.",'
                '"The table shows the displayed code. Changing B3 only selects the next path."))')
     cell('K4', '=IFERROR(Risk_Data!$Z$10,0)')
     if split_checks:

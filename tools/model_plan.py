@@ -442,7 +442,7 @@ def guidance(start_sheet):
             'A27': 'Largest amount unpaid in one year',
             'C27': 'Includes unpaid required spending and taxes.',
             'A30': 'Estimated tax on traditional savings today',
-            'C30': 'Uses the tax rate you enter on Inputs.',
+            'C30': 'Uses the tax rate you enter on Plan Inputs.',
             'C34': 'This is the gap in planned savings. Required costs are checked above.',
             'C42': 'Total moved from traditional savings to Roth, in the dollars of each year.',
         },
@@ -566,6 +566,9 @@ def main() -> None:
     put('Summary', f'B{input_record.SECOND_ROW + 5}',
         'Input amounts use opening-year prices. See Plan Inputs for detailed healthcare settings.')
     put('Asset_Allocation', 'A2', 'Review the assumptions and choose both investment profiles on Plan Inputs.')
+    put('Tax_Tables', 'D68', 'Filing profile on Plan Inputs sets household size. See rows 213–215. Alaska and Hawaii are higher.')
+    put('Tax_Tables', 'D76', 'Qualified dividends, including reinvested amounts, count for NIIT. '
+        'Change their yields on Asset_Allocation, column E.')
     order = workbook_layout.sheet_order(
         [s for s in wb.sheetnames if s not in risk_cleanup.LEGACY_SHEETS] + MODULES + [input_order.SHEET],
     )

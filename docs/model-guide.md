@@ -67,7 +67,7 @@ Scenario 1 holds the fictional example plan. Enter your own figures in any scena
 3. Read the message at the top of the sheet. **Ready to review** means that the sheet found nothing missing. If it says that an estimate is in use, read the note beside the input. Review advanced assumptions if they apply. Enter **One-time expenses** in the final section.
 4. Open **Summary** and choose **Calculate plan**. Confirm the state, starting filing status and ages.
 
-Where a note says **See the Model guide**, read [detailed healthcare](input-reference.md#detailed-healthcare). It has the coverage codes and says what each cost includes.
+Where a note says **See the Input reference**, read [detailed healthcare](input-reference.md#detailed-healthcare). It has the coverage codes and says what each cost includes.
 
 Choose **Single** for one filer or **Joint** for Married Filing Jointly. For a joint plan, include both people and review the survivor settings. [Plan Inputs reference](input-reference.md#plan-inputs)
 

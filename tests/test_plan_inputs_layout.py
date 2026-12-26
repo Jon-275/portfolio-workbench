@@ -35,7 +35,8 @@ UNITS: dict[str, tuple[int, ...]] = {
     'years': (128,),
     'age': (16, 17, 22, 24, 66, 67, 85, 86, 91, 92, 102, 103, 120, 122, 126),
     'year': (8, 12, 14, 48, 51, 71, 76, 82, 83, 84),
-    'month': (13, 15, 72),
+    'month': (13, 15),
+    'months': (72,),
     '1 or 2': (19, 25, 26, 36, 37, 75, 79, 88),
     '0 or 1': (87, 93, 99, 114, 115),
     'code': (56, 57, 100, 101),
@@ -46,8 +47,8 @@ SHARED_ROWS = (8, 60, 61)
 LIMIT_CELLS = ('H32', 'H34')
 AGE_CELLS = ('H12', 'H14')
 SAVINGS = ('2027 limit for each person: $25,500, plus $8,500 from age 50 or $11,750 at ages 60 to 63. '
-           'This plan makes no catch-up if 2026 wages were above $155,000.')
-HSA = '2027 limit: $4,500 for self-only coverage or $9,000 for family, plus $1,000 from age 55.'
+           'This plan makes no catch-up for a person whose 2026 wages from this employer were above $155,000.')
+HSA = '2027 limit: $4,500 for self-only coverage or $9,000 for family, plus $1,000 from age 55. None from the year Medicare starts.'
 # Example amounts of the first plan year by the heading of their column on Year_Policy. The formulas read them from there.
 FIRST_YEAR = {'Year': 2027, 'Deferral limit': 25500, 'Catch-up limit': 8500, 'Catch-up 60-63 limit': 11750,
               'Roth catch-up wage threshold': 155000, 'HSA self-only limit': 4500, 'HSA family limit': 9000, 'HSA catch-up limit': 1000}
@@ -82,6 +83,27 @@ ENTERED = {'B4': 1, 'B8': 2026, 'B10': 'Joint', 'D12': 1991, 'E12': 1961, 'F12':
 THREE_LINES = (13, 15, 19, 21, 23, 24, 25, 26, 33, 37, 39, *range(47, 53))
 FOUR_LINES = (22,)
 WIDTHS = [39, 16, 13, 15, 15, 16, 60, 90, 3, 31]
+
+
+# The sentences, on this page and others, that send a person to a sheet, a button or a guide. Each names what they can see.
+SENT = {
+    'Path_Ledger': {'A4': ('These results are stale. Refresh the plan and market results, then choose View path.',
+                           'Choose View path after calculating market results.')},
+    'Planning Metrics': {'A2': ('Check Plan Inputs',), 'C30': ('Uses the tax rate you enter on Plan Inputs.',)},
+    'Income_Targeting': {'B7': ('Check Plan Inputs',)},
+    'Annual Detail': {'B3': ('Review tax and filing on Plan Inputs.',)},
+    'Tax_Tables': {'D68': ('Filing profile on Plan Inputs sets household size. See rows 213–215. Alaska and Hawaii are higher.',),
+                   'D76': ('Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.',)},
+    PLAN: {**dict.fromkeys(('G100', 'G101'), ('0 None, 1 Marketplace, 2 Other, 3 COBRA. See the Input reference for 4.',)),
+           **dict.fromkeys(('G106', 'G107'), ('Enter yearly basic Medicare premiums. See the Input reference.',)),
+           **dict.fromkeys(('G114', 'G115'), ('Use 1 if eligible or 0 otherwise. See the Input reference.',))},
+}
+
+# "Inputs" alone is the hidden sheet: not after "Plan", and not a reference to one of its cells.
+HIDDEN_SHEET = re.compile(r'(?<!Plan )(?<![\w!])Inputs\b(?!!)')
+# The one text that means the entries themselves and sends nobody anywhere.
+MEANS_ENTRIES = {'Planning Metrics!A50': 'Inputs that differ across scenarios'}
+SEEN_ATTRIBUTES = ('error', 'errorTitle', 'prompt', 'promptTitle', 'tooltip', 'display', 'descr', 'title')
 
 
 class Page(NamedTuple):
@@ -176,6 +198,8 @@ class Status(TestCase):
 
     def test_the_limits_of_the_first_plan_year(self) -> None:
         self.assertEqual(limits('current'), (SAVINGS, HSA))
+        # Two lines of the status column, which every entry row has room for, hold 200 characters.
+        self.assertLessEqual(max(map(len, limits('current'))), 200)
         for status in ('stale', 'none', 'invalid', 'review', ''):
             with self.subTest(status=status):
                 self.assertEqual(limits(status), ('', ''))
@@ -199,6 +223,55 @@ class Status(TestCase):
         self.assertTrue(reads_status("1+'Plan Inputs'!$H$12", 'Summary') and reads_status('SUM(G8:J9)', PLAN))
         self.assertEqual(page().readers, ())
         self.assertEqual([name for name, text in sources(ENGINE).items() if re.search(r"Plan Inputs'?!\$?H\$?\d", text)], [])
+
+
+def seen_texts(view: FormulaView) -> dict[str, str]:
+    """Return every text a person can meet on a sheet that is not hidden, by its place.
+
+    These are cells, the texts in formulas, entry messages, links, headers and footers, and drawings.
+    """
+    texts: dict[str, str] = {}
+    book = etree.fromstring(view.archive.read('xl/workbook.xml'))
+    hidden = {node.get('name') for node in book.iter(X + 'sheet') if node.get('state', 'visible') != 'visible'}
+    for sheet in (name for name in view.sheetnames if name not in hidden):
+        for address, cell in view.sheet(sheet).items():
+            said = re.findall('"((?:[^"]|"")*)"', cell.formula) if cell.formula is not None else [cell.value]
+            texts[f'{sheet}!{address}'] = ' | '.join(text for text in said if isinstance(text, str))
+        for number, node in enumerate(etree.fromstring(view.archive.read(view.parts[sheet])).iter(etree.Element)):
+            said = [node.get(name, '') for name in SEEN_ATTRIBUTES]
+            said += [node.text or ''] if node.tag in (X + 'oddHeader', X + 'oddFooter') else []
+            texts[f'{sheet} part {number}'] = ' | '.join(filter(None, said))
+    for part in view.archive.namelist():
+        if part.endswith('.xml') and part.startswith(('xl/drawings/', 'xl/charts/', 'xl/comments')):
+            for number, node in enumerate(etree.fromstring(view.archive.read(part)).iter(etree.Element)):
+                said = [node.text or '', *(node.get(name, '') for name in SEEN_ATTRIBUTES)] if not node.tag.endswith('}f') else []
+                texts[f'{part} {number}'] = ' | '.join(filter(None, said))
+    return {place: text for place, text in texts.items() if text.strip()}
+
+
+class Sentences(TestCase):
+    """Where a text sends a person."""
+
+    def test_no_visible_text_sends_to_the_hidden_sheet(self) -> None:
+        with FormulaView(gate.authored()) as view:
+            texts = seen_texts(view)
+        self.assertEqual({place: text for place, text in texts.items() if HIDDEN_SHEET.search(text)}, MEANS_ENTRIES)
+        # The reader meets each kind of text, and the pattern tells the two sheets apart.
+        self.assertIn('Plan Inputs!G8', texts)
+        self.assertTrue(any(place.startswith('xl/drawings/') for place in texts))
+        self.assertTrue(any(place.startswith('Plan Inputs part ') for place in texts))
+        for text, sent in (('Change it on Inputs.', True), ('Inputs row 44', True), ('Check Plan Inputs', False), ('Inputs!B4 fed by', False)):
+            self.assertIs(bool(HIDDEN_SHEET.search(text)), sent, text)
+
+    def test_each_names_what_a_person_can_see(self) -> None:
+        with FormulaView(gate.authored()) as view:
+            for sheet, own in SENT.items():
+                for address, texts in own.items():
+                    cell = view.sheet(sheet)[address]
+                    said = re.findall('"([^"]*)"', cell.formula) if cell.formula is not None else [cell.value]
+                    with self.subTest(sheet=sheet, address=address):
+                        self.assertLessEqual(set(texts), set(said))
+                        self.assertNotRegex(' '.join(map(str, said)), r'(?<!Plan )\bInputs\b|ViewPath|Model guide')
 
 
 class Layout(TestCase):
