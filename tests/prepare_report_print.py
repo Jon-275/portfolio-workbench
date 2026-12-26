@@ -214,7 +214,7 @@ def project(source: Path, output: Path, title: str, paper: str,
                     replacements[part] = sheet
             if calc_export:
                 chart = etree.fromstring(original.read(PORTFOLIO_CHART), reader)
-                sparse_age_labels(chart, numeric_age=numeric_age, horizontal_ages=numeric_age)
+                sparse_age_labels(chart, numeric_age=numeric_age, horizontal_ages=single_reference is not None)
                 replacements[PORTFOLIO_CHART] = chart
             for part in original.infolist():
                 if part.filename == 'xl/vbaProject.bin':
