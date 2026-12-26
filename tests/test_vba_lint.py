@@ -145,6 +145,9 @@ CASES: tuple[tuple[str, Kind, str, str, int], ...] = (
      in_sub('Dim a As Double, b As Double, c As Double, ok As Boolean\nIf a <= b <= c Then ok = True\n'
             'ok = a < b = c\nok = Check(a < b > c, 1)\nDo While a = b <> c\nLoop\nIf ok Then ok = a = b = c\n'
             'Select Case a = b < c\nEnd Select\nok = a Is b = c\nok = a Like b = c\nCheck a = b = c'), 9),
+    # Rule 26: Excel stops at a line-end `_` with no space before it; the offline interpreter and LibreOffice read on.
+    ('26', 'kernel', in_sub('Dim years As Long\nyears = Later( _\n    years) + _\n    1 \' a note_'),
+     in_sub('Dim years As Long\nyears = Later(_\n    years) +_\n    1'), 2),
 )
 
 
@@ -159,9 +162,10 @@ class RuleTests(unittest.TestCase):
     def test_every_token_and_text_rule_has_a_failing_snippet(self) -> None:
         covered = {rule for rule, _, _, bad, _ in CASES if bad}
         self.assertEqual(covered, {'1', '2', '3', '4', '5', '6', '7', '9', '10', '11', '15', '16', '18', '20', '21',
-                                   '22', '24'})
+                                   '22', '24', '26'})
         self.assertEqual(covered & set(REVIEW_RULES), {'2', '3', '5', '9', '10', '16'})
-        self.assertEqual(covered | set(REVIEW_RULES), {str(number) for number in range(1, 25)})
+        # Rule 25 needs every module at once: StorageRuleTests has its snippets.
+        self.assertEqual(covered | set(REVIEW_RULES) | {'25'}, {str(number) for number in range(1, 27)})
 
     def test_kernel_rules_follow_the_module_kind(self) -> None:
         sheet = in_sub('Dim block As Variant\nblock = Range("A1:B2").Value2\nDebug.Print CStr(block(1, 1))')
@@ -359,6 +363,58 @@ class ProjectTests(unittest.TestCase):
         found = lint_project({'EngineRunner': runner, 'EngineWriter': writer, 'EngineSheetRead': other})
         self.assertEqual([(finding.module, finding.line, finding.rule) for finding in found],
                          [('EngineSheetRead', 6, 'fault-seam')])
+
+
+class StorageRuleTests(unittest.TestCase):
+    """Rule 25: a Public variable is written by its own module only, and read elsewhere with the module in front."""
+
+    OWNER = at_top("Public mFact() As Double\nPublic mTotal As Long\n' Fill.\nPublic Sub FillFacts(ByVal years As Long)\n"
+                   'mTotal = years\nReDim mFact(1 To years)\nmFact(1) = 2\nErase mFact\nEnd Sub')
+    READER = ("{head}{top}' Change.\nPrivate Sub Change(ByRef x As Double, ByVal y As Double, z As Long)\nEnd Sub\n"
+              "' Sum.\nPrivate Function SumOf(ByRef x() As Double) As Double\nEnd Function\n"
+              "' Use.\nPublic Sub UseFacts()\nDim a(1 To 9) As Double, k As Long, x As Double\n{body}\nEnd Sub\n")
+
+    def found(self, body: str, top: str = '') -> list[str]:
+        """The rule 25 messages for one body in a module that does not own the storage; no other rule may speak."""
+        findings = lint_project({'Owner': self.OWNER, 'Reader': self.READER.format(head=HEAD, top=top, body=body)})
+        self.assertEqual({(finding.module, finding.rule) for finding in findings} - {('Reader', '25')}, set())
+        return [finding.message for finding in findings]
+
+    def test_the_owner_writes_and_the_others_read_with_the_module_in_front(self) -> None:
+        for body in ('x = Owner.mFact(k) + Owner.mTotal', 'a(Owner.mTotal) = Owner.mFact(1)',
+                     'If Owner.mFact(k) = 1 Then x = 2', 'For k = 1 To Owner.mTotal\nNext k',
+                     'Change x, Owner.mFact(k), k', 'Change (Owner.mFact(k)), 1, k', 'x = Abs(Owner.mFact(k))',
+                     'Change Owner.mFact(k) + 1, 1, k', 'ReDim a(1 To Owner.mTotal)', 'x = Other.mTotal'):
+            with self.subTest(body=body):
+                self.assertEqual(self.found(body), [])
+
+    def test_a_write_from_another_module_is_a_finding(self) -> None:
+        for body in ('Owner.mFact(k) = 1', 'Let Owner.mTotal = 1', 'If k = 1 Then Owner.mTotal = 2',
+                     'If k = 1 Then x = 1 Else Owner.mTotal = 2', 'x = 1: Owner.mFact(1) = 2',
+                     'For Owner.mTotal = 1 To 2\nNext', 'ReDim Owner.mFact(1 To 2)', 'ReDim Preserve Owner.mFact(1 To 2)',
+                     'Erase Owner.mFact', 'Erase a, Owner.mFact'):
+            with self.subTest(body=body):
+                self.assertEqual(len(self.found(body)), 1)
+                self.assertIn('is written here, and only Owner may write it', self.found(body)[0])
+
+    def test_storage_given_to_a_parameter_that_can_change_it_is_a_finding(self) -> None:
+        for body in ('Change Owner.mFact(k), 1, k', 'Call Change(Owner.mFact(k), 1, k)', 'Change x, 1, Owner.mTotal',
+                     'Change y:=1, z:=k, x:=Owner.mFact(k)', 'x = SumOf(Owner.mFact)', 'If SumOf(Owner.mFact) > 1 Then x = 1'):
+            with self.subTest(body=body):
+                self.assertEqual(len(self.found(body)), 1)
+                self.assertIn('can be changed through', self.found(body)[0])
+
+    def test_a_bare_name_outside_the_owner_is_a_finding_unless_the_module_has_its_own(self) -> None:
+        self.assertIn('needs its module in front', self.found('x = mTotal')[0])
+        self.assertEqual(len(self.found('mTotal = 1')), 1)
+        self.assertEqual(self.found('x = mTotal\nmTotal = 2', top='Private mTotal As Long\n'), [])
+        self.assertEqual(self.found('Dim mTotal As Long\nmTotal = 2'), [])
+        # A name that starts with its module's is clear without it, and is still written by its owner only.
+        with_name = self.OWNER.replace('mTotal', 'Owner_Total')
+        with patch.object(self, 'OWNER', with_name):
+            self.assertEqual(self.found('x = Owner_Total'), [])
+            self.assertIn('only Owner may write it', self.found('Owner_Total = 1')[0])
+            self.assertIn('can be changed through', self.found('Change x, 1, Owner_Total')[0])
 
 
 class UndeclaredNameTests(unittest.TestCase):
