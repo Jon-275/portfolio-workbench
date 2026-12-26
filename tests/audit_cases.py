@@ -546,7 +546,8 @@ def _engine_receipt(file: Path, cells: Iterable[str]) -> dict[str, Any]:
 
     A v1.7.0 workbook has no law source blocks, so ``saved_ledger.live`` supplies their figures. Its cells stay as they are.
     Its Medicare surcharge follows the rule before task cp5-h5a, so the model gets that rule's table (``v170_surcharge``).
-    It had no yearly limit on 401(k) or HSA saving (tasks cp5-h4-1 and cp5-h4-5), so none binds here (``saved_ledger.no_limits``).
+    It had no yearly limit on 401(k) or HSA saving (tasks cp5-h4-1 and cp5-h4-5) and no Social Security earnings test (task
+    cp5-h1-4), so none applies here (``saved_ledger.no_limits``).
     """
     import saved_ledger  # here, not at the top: it imports python_baseline, which imports this module
 
