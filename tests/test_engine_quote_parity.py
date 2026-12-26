@@ -485,7 +485,7 @@ class Checker(unittest.TestCase):
         vm.add_module(source.replace(anchor, sentinel + anchor), name='EngineDecimal')
 
         def check(x: float, y: float, fast: bool) -> None:
-            """The sentinel is outside the range of a valid share."""
+            """The sentinel is outside the range of a valid share. A short route answers before it."""
             expected = _primary_income_percent((x, y)) if fast else -1
             self.assertEqual(vm.run('EngineDecimal_OwnerPercent', [x, y]), expected, (x, y))
 
@@ -493,10 +493,12 @@ class Checker(unittest.TestCase):
             check(x, y, True)
         for k in range(100):
             x, y = 2. * k + 1, 199. - 2 * k
-            check(x, y, False)
+            # Near a half the digits decide where both amounts are 8 or more, and the exact decimals below that.
+            digits = min(x, y) >= 8
+            check(x, y, digits)
             for direction in (0., math.inf):
-                check(math.nextafter(x, direction), y, False)
-                check(x, math.nextafter(y, direction), False)
+                check(math.nextafter(x, direction), y, digits)
+                check(x, math.nextafter(y, direction), digits)
         # The 2e-9 guard is in percentage points, with room for binary rounding.
         for sign in (-1., 1.):
             for power in (28, 29, 30):
