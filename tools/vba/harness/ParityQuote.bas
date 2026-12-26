@@ -68,6 +68,8 @@ Private mFile As Integer
 Private mChained As Boolean
 
 ' Write the answer to one request to the open file; check is the local quote's self-check (I3).
+' Rule: every compared field is written and must be equal bit for bit.
+' Source: record:parity-contract
 Private Sub WriteAnswer(ByVal f As Integer, ByVal op As Long, ByVal status As Long, ByVal check As Long)
     Dim k As Long
     Dim changes As Long
@@ -104,7 +106,10 @@ Private Sub WriteAnswer(ByVal f As Integer, ByVal op As Long, ByVal status As Lo
     Next k
 End Sub
 
-' Answer one request and write the answer to the open file f. Python: engine_quote_fixture.expected_answer.
+' Answer one request and write the answer to the open file f.
+' Rule: both engines answer the same request and every field must be equal.
+' Source: record:parity-contract
+' Python: engine_quote_fixture:expected_answer
 Private Sub Answer(ByVal f As Integer, ByVal op As Long, ByVal convert As Boolean, ByVal side As Long, ByVal draw As Double)
     Dim status As Long
     Dim check As Long
@@ -121,7 +126,9 @@ End Sub
 ' Answer every case of cases.txt into actual.txt. Returns the number of requests answered.
 ' Every AGAIN_EVERY-th request is answered a second time into again.txt, and after each case's
 ' requests purity.txt gets "case 1" when its facts and schedules are as the load left them, else
-' "case 0" (invariant I6). Python: engine_quote_fixture.write_fixture wrote the cases and expected.txt.
+' "case 0" (invariant I6). In Python: engine_quote_fixture.write_fixture wrote the cases and expected.txt.
+' Rule: the engine must answer every request that the fixture holds, or the comparison fails.
+' Source: record:harness-results
 Private Function RunCases(ByVal folderName As String) As Long
     Dim lines() As String
     Dim tokens() As String
@@ -218,7 +225,9 @@ End Function
 ' bracket charts and the state schedules from the policy (EngineYear_PolicyPlaces, unit K-5e). The other places (the
 ' walk's balances and cash, which EngineYear_Open builds, and the transport's constants) stay as Python wrote them.
 ' Returns the vector's length.
-' Python: engine_chained_fixture.chained_vector (which is engine_quote_fixture.flatten on every recorded year).
+' Rule: the chained leg builds the quote facts from the engine's own year facts and policies.
+' Source: record:confirmed-payroll-results-k-3p
+' Python: engine_chained_fixture:chained_vector
 Private Function ChainVector(ByRef py() As Double, ByVal calendarYear As Long, ByRef v() As Double) As Long
     Dim k As Long
     Dim y As Long
@@ -239,7 +248,9 @@ Private Function ChainVector(ByRef py() As Double, ByVal calendarYear As Long, B
 End Function
 
 ' Build one household's facts and policy on the entered rate and answer its cases (the chained leg).
-' Python: engine_chained_fixture.write_fixture wrote the folder.
+' In Python: engine_chained_fixture.write_fixture wrote the folder.
+' Rule: the chained leg loads the entered inputs and builds its own facts and policies.
+' Source: record:confirmed-payroll-results-k-3p
 Private Function RunChainedHousehold(ByVal folderName As String, ByVal householdName As String) As Long
     Dim lines() As String
     Dim code As Long
@@ -258,6 +269,8 @@ Private Function RunChainedHousehold(ByVal folderName As String, ByVal household
 End Function
 
 ' The chained leg: set the state law, then answer every listed household's cases in list order. Returns the requests.
+' Rule: the chained leg loads the entered inputs and builds its own facts and policies.
+' Source: record:confirmed-payroll-results-k-3p
 Private Function RunChained(ByVal folderName As String) As Long
     Dim law() As Double
     Dim total As Long
@@ -280,6 +293,8 @@ Private Function RunChained(ByVal folderName As String) As Long
 End Function
 
 ' How many items the manifest counts under one name (count_percents, count_digits); none when it has no such line.
+' Rule: a comparison of no values is never a pass, so the counts travel with the files.
+' Source: record:harness-results
 Private Function ManifestCount(ByVal folderName As String, ByVal countName As String) As Long
     Dim lines() As String
     Dim total As Long
@@ -294,7 +309,9 @@ Private Function ManifestCount(ByVal folderName As String, ByVal countName As St
 End Function
 
 ' Answer every pair of owner amounts of percents.txt into percents_actual.txt.
-' Python: engine_quote_fixture.write_percents wrote the pairs and compare_percents reads the answers.
+' In Python: engine_quote_fixture.write_percents wrote the pairs and compare_percents reads the answers.
+' Rule: both engines answer the same request and every answer must be equal.
+' Source: record:parity-contract
 Private Sub RunPercents(ByVal folderName As String, ByVal expected As Long)
     Dim lines() As String
     Dim tokens() As String
@@ -316,6 +333,8 @@ Private Sub RunPercents(ByVal folderName As String, ByVal expected As Long)
 End Sub
 
 ' The digits of one shortest decimal as text: the limbs from the highest, each but the first padded to 7 digits.
+' Rule: the digits are compared as whole limbs, never as a printed number.
+' Source: record:vba-port-rules
 Private Function DigitText(ByVal limbs As Long) As String
     Dim k As Long
     Dim text As String
@@ -329,7 +348,9 @@ Private Function DigitText(ByVal limbs As Long) As String
 End Function
 
 ' Answer every value of digits.txt with its shortest decimal into digits_actual.txt.
-' Python: engine_quote_fixture.write_digits wrote the values and compare_digits reads the answers.
+' In Python: engine_quote_fixture.write_digits wrote the values and compare_digits reads the answers.
+' Rule: both engines answer the same request and every answer must be equal.
+' Source: record:parity-contract
 Private Sub RunDigits(ByVal folderName As String, ByVal expected As Long)
     Dim lines() As String
     Dim tokens() As String
@@ -353,7 +374,9 @@ Private Sub RunDigits(ByVal folderName As String, ByVal expected As Long)
 End Sub
 
 ' Write one path of the plan now loaded: each year's status, federal and state policy values and schedules.
-' Python: engine_policy_fixture.expected_path.
+' Rule: every compared field is written and must be equal bit for bit.
+' Source: record:parity-contract
+' Python: engine_policy_fixture:expected_path
 Private Sub WritePolicyPath(ByVal f As Integer, ByVal pathIndex As Long)
     Dim k As Long
     Dim place As Long
@@ -390,7 +413,9 @@ Private Sub WritePolicyPath(ByVal f As Integer, ByVal pathIndex As Long)
 End Sub
 
 ' Price the policy of one household folder into its actual.txt and say in admitted.txt whether a workbook can
-' name its state policy. Python: engine_policy_fixture.export_household.
+' name its state policy. In Python: engine_policy_fixture.export_household.
+' Rule: both engines build the policy from the same entered inputs.
+' Source: record:parity-contract
 Private Sub RunPolicyHousehold(ByVal folderName As String, ByVal householdName As String, ByVal fAdmitted As Integer)
     Dim lines() As String
     Dim code As Long
@@ -416,6 +441,8 @@ Private Sub RunPolicyHousehold(ByVal folderName As String, ByVal householdName A
 End Sub
 
 ' Mode policy: set the state law, then price every listed household in list order. Returns how many.
+' Rule: both engines build the policy from the same entered inputs.
+' Source: record:parity-contract
 Private Function RunPolicy(ByVal folderName As String) As Long
     Dim law() As Double
     Dim total As Long
@@ -438,6 +465,8 @@ Private Function RunPolicy(ByVal folderName As String) As Long
 End Function
 
 ' Run the quote or the policy mode in the given folder. Always leaves done.txt; error.txt names a failure.
+' Rule: an entry point traps its errors, writes a result file and a done file, and shows no dialog.
+' Source: record:vba-port-rules
 Public Sub ParityQuote_RunIn(ByVal folderName As String)
     Dim message As String
     Dim modeName As String
@@ -501,7 +530,9 @@ Cleanup:
 End Sub
 
 ' Headless entry point: the folder comes from the environment.
-' Python: engine_quote_fixture.run_quote starts it.
+' In Python: engine_quote_fixture.run_quote starts it.
+' Rule: the harness installs the modules in a throwaway profile and starts them by a macro URL.
+' Source: record:how-it-runs
 Public Sub ParityQuote_Run()
     ParityQuote_RunIn Environ("ENGINE_PARITY_DIR")
 End Sub

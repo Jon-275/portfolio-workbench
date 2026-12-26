@@ -10,6 +10,7 @@ Private Const AUDIT_WIDTH As Long = 4791
 Private Const YEAR_WIDTH As Long = 38
 Private Const DATE_COLUMN As Long = 28
 
+' The text that says how large the batch was.
 ' Rule: match the release text, including the comma at capacity and singular at one pair.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
@@ -23,6 +24,7 @@ Private Function BatchCaption(ByVal pairs As Long) As String
     BatchCaption = "Updated " & quantity & " paired " & noun & " and 33 stress cases."
 End Function
 
+' Return an amount, or refuse one that a cell cannot hold.
 ' Rule: preserve all bits for transport, including signed zero. Refuse an unrepresentable financial amount.
 ' Source: record:parity-contract
 ' Python: cell_numbers:refuse_subnormal
@@ -35,6 +37,7 @@ Private Function MarketAmount(ByVal amount As Double, ByVal smallest As Double, 
     MarketAmount = amount
 End Function
 
+' Build the cells of the trial sheet.
 ' Rule: write fixed, flexible and stress trials by storage position. All unoccupied slots remain Empty.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:_trial_row
@@ -71,6 +74,7 @@ Private Sub TrialBlocks(ByVal pairs As Long, ByVal liveContext As String, ByVal 
     blocks(2) = ids
 End Sub
 
+' Build the cells of the three ranked ledgers.
 ' Rule: each fixed rank has its own ID and ledger, starting with the opening year, even for repeated IDs.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:_funding_row
@@ -107,6 +111,7 @@ Private Sub FundingBlocks(ByVal pairs As Long, ByVal years As Long, ByVal liveCo
     blocks(6) = ids
 End Sub
 
+' Build the cells that describe the batch.
 ' Rule: preserve the exact batch timestamp and seed. Z8 is never part of an ordinary write block.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
@@ -126,6 +131,7 @@ Private Sub MarketMetadata(ByVal pairs As Long, ByVal seed As Double, ByVal stam
     blocks(4) = details
 End Sub
 
+' Build every cell block of a finished batch.
 ' Rule: only the matching finished batch and current base may supply arrays. A failure retires every output.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
@@ -164,6 +170,7 @@ Failed:
     Err.Raise failure, "EngineMarketRows", reason
 End Sub
 
+' The first 15 digits of an amount, with their scale.
 ' Rule: round the shortest decimal half away at 15 significant digits. Drop one or two digits
 ' from the low limb before joining it to the high part, keeping all integers below 2^53.
 ' Source: record:parity-contract
@@ -202,6 +209,7 @@ Private Function ViewDigits(ByVal amount As Double, ByRef decimalScale As Long, 
     ViewDigits = digits
 End Function
 
+' Whether a saved cell still stands for this amount.
 ' Rule: a worksheet may retain either the raw double or its exact 15-digit save. Never round both sides.
 ' Source: record:parity-contract
 Private Function SameSavedAmount(ByVal actual As Double, ByVal saved As Double) As Boolean
@@ -221,6 +229,7 @@ Private Function SameSavedAmount(ByVal actual As Double, ByVal saved As Double) 
     SameSavedAmount = Not shortened And digits = held And rawScale = savedScale
 End Function
 
+' Read a saved cell as a number.
 ' Rule: reject coercion of blanks, booleans and numeric text at the saved cell boundary.
 ' Source: record:parity-contract
 Private Function ViewNumber(ByVal value As Variant) As Double
@@ -228,6 +237,7 @@ Private Function ViewNumber(ByVal value As Variant) As Double
     ViewNumber = value
 End Function
 
+' Refuse a saved text that is not the expected one.
 ' Rule: the two trial signatures and the separately committed context must match by binary comparison.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub CheckText(ByVal held As Variant, ByVal expected As String)
@@ -235,6 +245,7 @@ Private Sub CheckText(ByVal held As Variant, ByVal expected As String)
     If StrComp(held, expected, 0) <> 0 Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Market record changed."
 End Sub
 
+' Check that the requested path belongs to the saved batch, and read its code.
 ' Rule: read the complete Z6:Z14 stamp and the selected A:JZ row, even immediately after a successful batch.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
@@ -273,6 +284,7 @@ Private Sub ViewIdentity(ByVal requested As Variant, ByVal at As Long, ByVal liv
     End If
 End Sub
 
+' Compare a path run again with its saved trial.
 ' Rule: compare the entire trial, including first shortfall, both balance series and every absent slot.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:_trial_row
@@ -299,9 +311,9 @@ Private Sub CheckTrial(ByVal original As Variant, ByVal at As Long, ByRef fields
     Next j
 End Sub
 
+' Build the rows and the key of one path view.
 ' Rule: return fresh annual postings with a separate key. Failure exposes neither a prefix nor a key.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
-' Python: risk_engine.market:path_model
 Public Sub EngineMarketRows_View(ByVal requested As Variant, ByVal at As Long, ByVal baseStatus As String, _
         ByVal marketStatus As String, ByVal liveContext As String, ByVal metadata As Variant, ByVal original As Variant, _
         ByRef viewRows As Variant, ByRef key As Variant)
@@ -365,6 +377,7 @@ Failed:
     Err.Raise failure, "EngineMarketRows", reason
 End Sub
 
+' Check a path view against its saved trial before it is written.
 ' Rule: bind a proposed display to its retained trial, including annual balances, the last age and blank tail.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:_trial_row

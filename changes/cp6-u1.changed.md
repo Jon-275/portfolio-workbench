@@ -2,4 +2,4 @@
 
 No entry moved and no figure changes.
 
-For maintainers: the limits come from the first row of `Year_Policy`. `test_plan_inputs_layout` holds the units, the texts and the row heights.
+For maintainers: the limits come from the first row of `Year_Policy`. `test_plan_inputs_layout` holds the units, the texts and the row heights. The final record of figures also keeps the notes of `Tax_Tables`, so `test_cp6_scope` leaves out the new texts of `D68` and `D76`. It is red if a number, another cell or another text there differs, or if one of the two does not.

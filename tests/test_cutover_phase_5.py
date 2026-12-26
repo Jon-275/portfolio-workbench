@@ -54,6 +54,7 @@ import example_values
 import fresh_risk_fixture
 import package_macro
 from risk_engine.market_layout import funding_paths, trial
+from test_cp6_scope import code_digest
 from test_cutover_phase_3 import known_tests
 from test_cutover_phase_4 import digest, imports, python_files
 from vba_modules import ENGINE
@@ -81,7 +82,8 @@ MODEL_ROWS = {**{sheet: (candidate_layout.FIRST_ROW, candidate_layout.LAST_ROW) 
 # L05 may edit a module where it declares it; the procedure is held in the tree.
 OTHER_MODULES = (30, '72488f23102ed7870eadd4ad4f6cd37c77253ecabbbf81803b23fb438aa55881')
 REFRESH_MODULE = ('EngineSheetRead', 'de0ad64178bca87a4314fdc0fc6aff69af610c985e6c2425e8d9c826c942a746')
-REFRESH_PART = ('RefreshReports', 'bd92245241cb8a7dece4586bfd51f56ded1f3def08566c086a4c8fc5881e5eca')
+# The procedure without its comments, since cp6-d2b wrote its header (with them the digest was bd922452...).
+REFRESH_PART = ('RefreshReports', '27c2cb914fbcc83f7646ca91291a3804f8c4de0629ff1224a5321c1428d6da5e')
 REFRESH_LINE = '    RefreshSheet "Targeting_Calc", refresh\n'
 # The build of before: formula cells in all, and on the sheet this unit removes.
 BEFORE_FORMULAS, MODEL_FORMULAS = 291712, 263638
@@ -153,7 +155,7 @@ class Sources(unittest.TestCase):
         now = sources[REFRESH_MODULE[0]]
         self.assertEqual(now.count(after), 1)
         edited = dict(cp4_gate.module_parts(now))[REFRESH_PART[0]]
-        self.assertEqual(cp4_gate.text_digest(edited.replace(after, REFRESH_LINE + after)), REFRESH_PART[1])
+        self.assertEqual(code_digest(edited.replace(after, REFRESH_LINE + after)), REFRESH_PART[1])
         # The whole module of before can be made only from the CP3 text, so not once a task declares an edit of it.
         if cp4_gate.text_digest(now) == recorded[REFRESH_MODULE[0]]:
             self.assertEqual(cp4_gate.text_digest(now.replace(after, REFRESH_LINE + after)), REFRESH_MODULE[1])

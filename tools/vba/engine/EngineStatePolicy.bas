@@ -167,16 +167,22 @@ Private mRows() As Double
 Private mRowTotal As Long
 
 ' Stop with an internal fault: a use out of order. Never a refusal of a year.
+' Rule: a use out of order is a fault of the program, so it stops the run and changes no result.
+' Source: record:run-states-and-invariants
 Private Sub Fault(ByVal reason As String)
     Err.Raise POLICY_FAULT, "EngineStatePolicy", reason
 End Sub
 
 ' Whether a number is finite: infinity and not-a-number fail x - x = 0.
+' Rule: a number is tested before it is used, because no step may produce infinity.
+' Source: record:vba-port-rules
 Private Function IsFiniteNumber(ByVal x As Double) As Boolean
     IsFiniteNumber = (x - x = 0)
 End Function
 
 ' Python's max(a, b): b only when it is larger, so a tie returns the first argument.
+' Rule: on a tie the first argument is kept, as Python's max does.
+' Source: record:vba-port-rules
 Private Function MaxOf(ByVal a As Double, ByVal b As Double) As Double
     If b > a Then
         MaxOf = b
@@ -186,6 +192,8 @@ Private Function MaxOf(ByVal a As Double, ByVal b As Double) As Double
 End Function
 
 ' Python's min(a, b): b only when it is smaller, so a tie returns the first argument.
+' Rule: on a tie the first argument is kept, as Python's min does.
+' Source: record:vba-port-rules
 Private Function MinOf(ByVal a As Double, ByVal b As Double) As Double
     If b < a Then
         MinOf = b
@@ -195,28 +203,39 @@ Private Function MinOf(ByVal a As Double, ByVal b As Double) As Double
 End Function
 
 ' Port of tax._whole_dollars: floor(amount + 0.5), halves up; never Round.
+' Rule: a half dollar rounds up, by Int, which rounds toward minus infinity as math.floor does.
+' Source: record:vba-port-rules
+' Python: risk_engine.tax:_whole_dollars
 Private Function WholeDollars(ByVal amount As Double) As Double
     WholeDollars = Int(amount + 0.5)
 End Function
 
 ' Port of oregon_shared_quote._floor: floor((value + INDEX_GUARD) / multiple) * multiple.
+' Rule: an indexed amount rounds down to its multiple after a guard of 1e-9 dollars is added.
+' Source: record:oregon-indexing-basis-unit-or-1
 Private Function FloorMultiple(ByVal value As Double, ByVal multiple As Double) As Double
     FloorMultiple = Int((value + mLaw(SL_OR_INDEX_GUARD)) / multiple) * multiple
 End Function
 
 ' Port of oregon_shared_quote._nearest: floor(value + INDEX_GUARD + 0.5), a half up.
+' Rule: the credit rounds to the nearest dollar, a half up, after a guard of 1e-9 dollars.
+' Source: record:oregon-indexing-basis-unit-or-1
 Private Function NearestDollar(ByVal value As Double) As Double
     NearestDollar = Int(value + mLaw(SL_OR_INDEX_GUARD) + 0.5)
 End Function
 
 ' One of Oregon's Single bracket floors for a year (oregon_shared_quote.amounts): the 2026 floor times the
 ' index, never below the 2026 floor, rounded down to 50 and stopped at the unindexed top floor.
+' Rule: a floor never falls below 2026, rounds down to 50 dollars and stops at 125,000 a filer.
+' Source: record:oregon-indexing-basis-unit-or-1, law:or.chart.upper_bounds.mfj
 Private Function OregonFloor(ByVal index As Double, ByVal which As Long) As Double
     OregonFloor = MinOf(FloorMultiple(mLaw(SL_OR_SINGLE_FLOOR_1 + which - 1) * MaxOf(1, index), _
         mLaw(SL_OR_BRACKET_MULTIPLE)), mLaw(SL_OR_SINGLE_TOP))
 End Function
 
 ' Port of math.isclose(a, b, rel_tol) with no absolute tolerance, in CPython's order.
+' Rule: a comparison that Python makes is made the same way, in the same order.
+' Source: record:parity-contract
 Private Function IsClose(ByVal a As Double, ByVal b As Double) As Boolean
     Dim diff As Double
     If a = b Then
@@ -232,7 +251,9 @@ Private Function IsClose(ByVal a As Double, ByVal b As Double) As Boolean
 End Function
 
 ' Port of state_policy._resolve_policy over every policy for_year prices: the code of a
-' jurisdiction and version, or a refusal. Python: tests/engine_policy_fixture.POLICIES.
+' jurisdiction and version, or a refusal. In Python: tests/engine_policy_fixture.POLICIES.
+' Rule: a state and version that no policy has is refused, never priced as another state.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineStatePolicy_Resolve(ByVal jurisdiction As String, ByVal version As String) As Long
     Dim code As Long
     code = SP_NONE
@@ -252,12 +273,16 @@ End Function
 ' Whether a workbook can name this policy: the catalog state_policy.resolve_table_state_policy reads.
 ' The Kansas candidate and the Kansas nominal planning policy are priced here for policy parity, but
 ' no workbook input reaches them (the K-4a reachability proof).
+' Rule: a workbook run accepts only the catalog of six states.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineStatePolicy_Admitted(ByVal code As Long) As Boolean
     EngineStatePolicy_Admitted = (code >= SP_FLORIDA And code <= SP_ADMITTED_LAST)
 End Function
 
 ' Select the plan's state policy before its federal policy is priced: the Kansas candidate sets
 ' the federal factor of its confirmed years to 1 (EnginePolicy_SelectKansas).
+' Rule: another policy retires the facts and every price built on them.
+' Source: record:written-rows-close-the-display-boundary
 Public Sub EngineStatePolicy_Select(ByVal code As Long)
     EngineMarket_InputsChanged
     EngineFacts_Reset
@@ -273,6 +298,8 @@ Public Sub EngineStatePolicy_Select(ByVal code As Long)
 End Sub
 
 ' Set the state law constants from the exact transport, in STATE_LAW order.
+' Rule: all 90 policy values are set before the facts are built.
+' Source: record:written-rows-close-the-display-boundary
 Public Sub EngineStatePolicy_SetLaw(ByRef values() As Double, ByVal total As Long)
     Dim k As Long
     EngineMarket_InputsChanged
@@ -287,12 +314,16 @@ Public Sub EngineStatePolicy_SetLaw(ByRef values() As Double, ByVal total As Lon
 End Sub
 
 ' Keep the first reason a year is refused.
+' Rule: the first reason stands, because Python stops at the first.
+' Source: record:parity-contract
 Private Sub Refuse(ByVal k As Long, ByVal code As Long)
     If mStatus(k) = PS_PRICED Then mStatus(k) = code
 End Sub
 
 ' One law cell for year k: the number, or zero with the year refused when the cell holds none.
-' Python: the num helper of TaxTables.for_year ("Tax_Tables!cell needs a finite numeric value").
+' In Python: the num helper of TaxTables.for_year ("Tax_Tables!cell needs a finite numeric value").
+' Rule: law is data in Tax_Tables; a blank cell refuses the year and is not a figure of 0.
+' Source: record:engine-modules
 Private Function LawCell(ByVal k As Long, ByVal r As Long, ByVal c As Long) As Double
     If EnginePlan_LawHas(r, c) Then
         LawCell = EnginePlan_Law(r, c)
@@ -304,6 +335,8 @@ End Function
 
 ' Port of _Brackets.from_slopes: the rates and bases of a chart from its floors and the rate steps of
 ' column D, starting at row firstRow, read first as for_year reads them. The floors must start at zero and ascend.
+' Rule: a band's base is the tax of the bands below it, so a band is read from its floor.
+' Source: record:s3-one-state-form
 Private Sub FromSlopes(ByVal k As Long, ByVal floorPlace As Long, ByVal length As Long, ByVal firstRow As Long, _
                        ByVal ratePlace As Long, ByVal basePlace As Long, ByVal fromPolicy As Boolean)
     Dim j As Long
@@ -336,6 +369,8 @@ Private Sub FromSlopes(ByVal k As Long, ByVal floorPlace As Long, ByVal length A
 End Sub
 
 ' Pick the single filer's row or the joint row.
+' Rule: each filing status has its own row of the state's one table on Tax_Tables.
+' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits
 Private Function RowFor(ByVal singleFiler As Boolean, ByVal singleRow As Long, ByVal jointRow As Long) As Long
     If singleFiler Then
         RowFor = singleRow
@@ -345,6 +380,8 @@ Private Function RowFor(ByVal singleFiler As Boolean, ByVal singleRow As Long, B
 End Function
 
 ' The Kansas candidate's checks of for_year, in its order. Returns False when the year is refused.
+' Rule: 2026 and 2027 are confirmed schedules; from 2028 the 2027 amounts are held as a forecast.
+' Source: doc:docs/development/model-contracts.md#kansas-funding-estimates
 Private Function KansasYear(ByVal k As Long, ByVal calendarYear As Double, ByVal published As Boolean, _
                             ByVal inflation As Double, ByVal taxIndex As Double, ByVal age As Double, _
                             ByVal spouseAge As Double, ByVal singleFiler As Boolean) As Boolean
@@ -395,7 +432,9 @@ Private Function KansasYear(ByVal k As Long, ByVal calendarYear As Double, ByVal
 End Function
 
 ' One amount of the California table: the published row from the income year, else the older row,
-' times the factor. Python: the ca helper of TaxTables.for_year.
+' times the factor. In Python: the ca helper of TaxTables.for_year.
+' Rule: the published row of the year is used once it exists, and an older row is an estimate.
+' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits
 Private Function CaAmount(ByVal k As Long, ByVal oldRow As Long, ByVal newRow As Long, ByVal caPublished As Boolean, _
                           ByVal factor As Double) As Double
     If caPublished Then
@@ -406,6 +445,8 @@ Private Function CaAmount(ByVal k As Long, ByVal oldRow As Long, ByVal newRow As
 End Function
 
 ' Port of the CaliforniaQuote that for_year builds, and of california_schedules' NeedsReview test.
+' Rule: the exemption thresholds carry the announced 3.4% index, rounded to the nearest dollar.
+' Source: doc:docs/development/model-contracts.md#california-exemption-credit-steps
 Private Sub CaliforniaPolicy(ByVal k As Long, ByVal calendarYear As Double, ByVal published As Boolean, _
                        ByVal taxIndex As Double, ByVal singleFiler As Boolean)
     Dim caPublished As Boolean
@@ -467,8 +508,12 @@ Private Sub CaliforniaPolicy(ByVal k As Long, ByVal calendarYear As Double, ByVa
     End If
 End Sub
 
+' Set the state facts of one year for Kansas, Oregon or Missouri. The tax index scales Oregon's deduction here, and
+' Missouri's chart when it is read.
 ' Port of the SharedStateQuote that for_year builds, with the facts the quote reads beside it, and of
 ' state_schedules._oregon_deduction.
+' Rule: Kansas amounts and Missouri's pension and federal tax deduction limits stay fixed in dollars.
+' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits, law:or.standard_deduction.mfj, law:or.age_or_blind_increase.mfj
 Private Sub SharedState(ByVal k As Long, ByVal calendarYear As Double, ByVal inflation As Double, ByVal taxIndex As Double, _
                    ByVal age As Double, ByVal spouseAge As Double, ByVal singleFiler As Boolean)
     Dim amounts As Long
@@ -523,6 +568,8 @@ Private Sub SharedState(ByVal k As Long, ByVal calendarYear As Double, ByVal inf
 End Sub
 
 ' Port of TaxTables.for_year, the state part and the bracket rates and bases, for plan year k.
+' Rule: the state selected for the plan decides the state tax of every year.
+' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits
 Private Sub YearState(ByVal k As Long)
     Dim singleFiler As Boolean
     Dim published As Boolean
@@ -561,6 +608,8 @@ Private Sub YearState(ByVal k As Long)
 End Sub
 
 ' How many schedules the year's state tax reads (state_schedules.year_schedules).
+' Rule: every state is priced through its schedules, so the quote must know how many to load.
+' Source: record:s3-one-state-form
 Private Function ScheduleTotal(ByVal k As Long) As Long
     Select Case mValue(k, SPV_STATE_KIND)
         Case SK_CALIFORNIA
@@ -581,7 +630,9 @@ Private Function ScheduleTotal(ByVal k As Long) As Long
 End Function
 
 ' Price every plan year of the facts EngineFacts_Build last computed, after EnginePolicy_Build.
-' Python: TaxTables.for_year for every year of facts.plan_facts.
+' In Python: TaxTables.for_year for every year of facts.plan_facts.
+' Rule: every year of tax policy is bound before any year is funded.
+' Source: record:written-rows-close-the-display-boundary
 Public Sub EngineStatePolicy_Build()
     Dim k As Long
     EngineStatePolicy_Reset
@@ -601,18 +652,24 @@ Public Sub EngineStatePolicy_Build()
 End Sub
 
 ' The status of plan year k: PS_PRICED or the first reason for_year refuses it.
+' Rule: a year refused here wins over a later review, because policy is bound first.
+' Source: record:written-rows-close-the-display-boundary
 Public Function EngineStatePolicy_Status(ByVal k As Long) As Long
     If k < 1 Or k > mYearTotal Then Fault "No such plan year."
     EngineStatePolicy_Status = mStatus(k)
 End Function
 
 ' One state policy value of plan year k by its place, SPV_ORDINARY_RATE_1 to SPV_SCHEDULE_COUNT.
+' Rule: a year outside the build has no value, and asking for one is a fault.
+' Source: record:run-states-and-invariants
 Public Function EngineStatePolicy_Value(ByVal k As Long, ByVal place As Long) As Double
     If k < 1 Or k > mYearTotal Then Fault "No such plan year."
     EngineStatePolicy_Value = mValue(k, place)
 End Function
 
 ' Append one number to the rows of the schedule being written.
+' Rule: a schedule travels as numbers in one fixed order, so nothing is parsed from text.
+' Source: record:parity-contract
 Private Sub AddRow(ByVal x As Double)
     mRowTotal = mRowTotal + 1
     If mRowTotal > UBound(mRows) Then Fault "A schedule holds more numbers than its rows."
@@ -620,6 +677,8 @@ Private Sub AddRow(ByVal x As Double)
 End Sub
 
 ' Begin a schedule's rows: its rule code and its knot count.
+' Rule: a schedule has a rule, its knots, one piece more than knots, and an owner for each knot.
+' Source: record:schedule-format
 Private Sub BeginRows(ByVal rule As Long, ByVal knots As Long)
     ' Rule and count, knots, intercepts, slopes, owners, anchor flag and optional anchors.
     ReDim mRows(1 To 5 * knots + 6)
@@ -631,6 +690,9 @@ End Sub
 ' Port of state_schedules._chart, written as engine_quote_fixture._schedule_rows writes a schedule:
 ' the floors above the first as knots, each band's base and rate, every knot owned as ``owner`` says (the
 ' band above unless a chart's rounded bases jump there), and the floors as anchors.
+' Rule: a band is read from its floor, as base + rate * (amount - floor).
+' Source: record:s3-one-state-form
+' Python: risk_engine.state_schedules:_chart
 Private Sub ChartRows(ByVal rule As Long, ByVal length As Long, ByRef floorValues() As Double, ByRef rates() As Double, _
                       ByRef bases() As Double, ByVal owner As Long)
     Dim j As Long
@@ -654,7 +716,9 @@ Private Sub ChartRows(ByVal rule As Long, ByVal length As Long, ByRef floorValue
 End Sub
 
 ' The California chart and, for ca-individual-v2 with whole-dollar steps, its credit staircase.
-' Python: state_schedules.california_schedules.
+' Rule: the credit falls in steps, each starting 0.50 dollars after a whole interval.
+' Source: record:jump-sources
+' Python: risk_engine.state_schedules:california_schedules
 Private Sub CaliforniaRows(ByVal k As Long, ByVal s As Long)
     Dim floorValues(1 To 9) As Double
     Dim rates(1 To 9) As Double
@@ -712,7 +776,9 @@ Private Sub CaliforniaRows(ByVal k As Long, ByVal s As Long)
 End Sub
 
 ' The Kansas chart on Kansas AGI: zero to the deduction and exemption, then two rates.
-' Python: state_schedules.kansas_schedules.
+' Rule: Kansas has no jump: the chart is one continuous line with two rates.
+' Source: record:jump-sources
+' Python: risk_engine.state_schedules:kansas_schedules
 Private Sub KansasRows(ByVal k As Long)
     Dim amounts As Long
     Dim aged As Double
@@ -745,7 +811,9 @@ End Sub
 ' Oregon's subtraction cap by AGI tier, its chart and its exemption credit by AGI, from the year's indexed
 ' amounts (oregon_shared_quote.amounts). With the chart rounded (CHART_ROUNDED) its bases are the whole
 ' dollars the return prints (oregon_shared_quote.chart_bases) and the band below owns each floor.
-' Python: state_schedules.oregon_schedules.
+' Rule: the caps, the credit and the lower chart floors follow the tax index; the income limits and top floor stay fixed.
+' Source: record:oregon-chart-bases-unit-or-2, record:oregon-indexing-basis-unit-or-1, law:or.chart.upper_bounds.mfj, law:or.chart.base_tax.mfj, law:or.chart.rates, law:or.exemption_credit, law:or.federal_tax_subtraction.cap.first_tier
+' Python: risk_engine.state_schedules:oregon_schedules
 Private Sub OregonRows(ByVal k As Long, ByVal s As Long)
     Dim index As Double
     Dim filers As Double
@@ -811,7 +879,9 @@ Private Sub OregonRows(ByVal k As Long, ByVal s As Long)
 End Sub
 
 ' Missouri's deduction rate by AGI tier, the owner share and each owner's chart.
-' Python: state_schedules.missouri_schedules.
+' Rule: the federal tax deduction tiers, the whole-percent owner share and the chart each jump.
+' Source: record:jump-sources
+' Python: risk_engine.state_schedules:missouri_schedules
 Private Sub MissouriRows(ByVal s As Long)
     Dim j As Long
     Dim rule As Long
@@ -871,6 +941,8 @@ End Sub
 
 ' Write schedule s (1 to the year's schedule count) of plan year k as the quote facts carry it; return
 ' how many numbers it holds (EngineStatePolicy_Row reads them).
+' Rule: each rule that depends on the draw is declared once, as a schedule.
+' Source: record:schedule-format
 Public Function EngineStatePolicy_Schedule(ByVal k As Long, ByVal s As Long) As Long
     ' Reject access to the preceding schedule if validation stops before the new rows are built.
     mRowTotal = 0
@@ -890,11 +962,14 @@ Public Function EngineStatePolicy_Schedule(ByVal k As Long, ByVal s As Long) As 
 End Function
 
 ' One number of the schedule EngineStatePolicy_Schedule last wrote, 1 to its count.
+' Rule: only the numbers of the last written schedule can be read.
+' Source: record:schedule-format
 Public Function EngineStatePolicy_Row(ByVal place As Long) As Double
     If place < 1 Or place > mRowTotal Then Fault "No such number in the schedule."
     EngineStatePolicy_Row = mRows(place)
 End Function
 
+' The source year of the California figures that plan year k uses.
 ' Rule: the California source year applies only to California income policy.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.tax:TaxTables.base_year
@@ -904,6 +979,7 @@ Public Function EngineStatePolicy_CaBase(ByVal k As Long) As Long
     EngineStatePolicy_CaBase = mCaBase(k)
 End Function
 
+' Drop the state policy and everything the kernel built on it.
 ' Rule: an input edit or failed rebuild also retires all dependent pricing and saved rows.
 ' Source: record:the-year-opening-in-vba
 Public Sub EngineStatePolicy_Reset()
@@ -911,6 +987,7 @@ Public Sub EngineStatePolicy_Reset()
     EngineKernel_Invalidate
 End Sub
 
+' Whether the state policy of every plan year is built.
 ' Rule: only a complete build on current inputs can feed the next stage, including an empty horizon.
 ' Source: record:the-year-opening-in-vba
 Public Function EngineStatePolicy_Ready() As Boolean

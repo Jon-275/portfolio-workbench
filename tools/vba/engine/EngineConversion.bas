@@ -30,6 +30,7 @@ Private Const CV_CUSTOM As Long = 53
 Private Const CV_SETUP As Long = 54
 Private Const CV_SUMMARY As Long = 55
 
+' The plan year that the entered age asks for, or 0.
 ' Rule: a numeric zero selects the first retirement year. A truth value, text or blank never does.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.conversion:opening_of
@@ -44,6 +45,7 @@ Private Function SelectPeriod(ByVal kind As Long, ByVal age As Double) As Long
     If EnginePlan_Whole(age) = age Then SelectPeriod = EnginePlan_Count(age - startAge)
 End Function
 
+' Say whether an entered amount is admitted, refused or above the cap.
 ' Rule: reject nonnumbers and negative values before the separate money cap.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.conversion:_amount
@@ -55,6 +57,7 @@ Private Function AmountCode(ByVal kind As Long, ByVal amount As Double) As Long
     If amount <= CV_CAP Then AmountCode = CV_ADMITTED
 End Function
 
+' The largest conversion that the year could make.
 ' Rule: SEPP prevents conversion. Only account order two constrains the bound by remaining headroom.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.conversion:upper_bound
@@ -68,6 +71,7 @@ Private Function UpperBound(ByRef question() As Double, ByRef active() As Double
     UpperBound = PyMax(0, PyMin(amount - question(QF_MANDATORY), ceiling))
 End Function
 
+' The conversion amounts that the comparison tries.
 ' Rule: truncate the smaller limit once. Multiply each step before dividing by fifty.
 ' Source: record:vba-port-rules
 ' Python: risk_engine.conversion:grid_requests
@@ -104,6 +108,7 @@ Public Sub EngineConversion_Grid(ByVal bound As Double, ByVal displayLimit As Do
     If requests(last) <> largest Then Err.Raise ENGINE_ERROR, "EngineConversion", "Wrong final grid request."
 End Sub
 
+' Settle the kept year once with a given conversion amount.
 ' Rule: preserve the opening. Change exactly the amount and its allowance, without indexing the request.
 ' Source: record:the-walk-in-vba
 ' Python: risk_engine.conversion:candidate_inputs
@@ -148,6 +153,7 @@ Private Function PriceOne(ByRef question() As Double, ByRef active() As Double, 
     PriceOne = ended
 End Function
 
+' Price one conversion amount and fill its row.
 ' Rule: keep a best failed transaction, withhold costs on a reduced payment and all amounts on review.
 ' Source: record:the-walk-in-vba
 ' Python: risk_engine.conversion:candidate
@@ -220,6 +226,7 @@ Public Sub EngineConversion_SolveOne(ByRef question() As Double, ByRef active() 
     EngineFunding_ClearDetail
 End Sub
 
+' Fill the differences between one row and the rows before it.
 ' Rule: compare funded costs to zero and rates to the immediate predecessor only when modeled amounts rise.
 ' Source: record:the-walk-in-vba
 ' Python: risk_engine.conversion:_derived
@@ -236,6 +243,7 @@ Private Sub Derive(ByVal r As Long, ByRef cvRows() As Double, ByRef flags() As B
     End If
 End Sub
 
+' Fill the summary of the plan's own conversion and the custom one.
 ' Rule: active health is floored before addition. Custom adds tax first, even when not fully funded.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.conversion:_summary
@@ -270,6 +278,7 @@ Private Sub ConversionSummary(ByRef active() As Double, ByRef cvRows() As Double
     Next j
 End Sub
 
+' Set up a comparison and price the custom amount.
 ' Rule: prepare the selected year and independent custom price. Return only the number of grid rows.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.conversion:compare
@@ -311,6 +320,7 @@ Public Function EngineConversion_Prepare(ByVal ageKind As Long, ByVal age As Dou
     End If
 End Function
 
+' Price one row of the grid.
 ' Rule: only compare a grid row to a completed predecessor. The custom price is outside this loop.
 ' Source: record:the-walk-in-vba
 ' Python: risk_engine.conversion:_derived
@@ -325,6 +335,7 @@ Public Sub EngineConversion_PriceRow(ByVal r As Long, ByRef question() As Double
     Derive r, cvRows, flags
 End Sub
 
+' Refuse to go on when the plan under the comparison has changed.
 ' Rule: after yielding, require the same complete baseline and selected year's unmodified facts.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.conversion:opening_of
@@ -347,6 +358,7 @@ Changed:
     Err.Raise ENGINE_ERROR, "EngineConversion", "The base opening changed."
 End Sub
 
+' Fill the summary once every row is priced.
 ' Rule: only summarize a selected year with every requested grid row accounted for.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.conversion:_summary
@@ -364,6 +376,7 @@ Public Sub EngineConversion_Finish(ByRef requests() As Double, ByRef active() As
     ConversionSummary active, cvRows, flags
 End Sub
 
+' Run a whole comparison and hand over its rows.
 ' Rule: reject the grid and custom independently. Publish copies only after the complete calculation.
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.conversion:compare

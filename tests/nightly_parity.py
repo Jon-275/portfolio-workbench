@@ -527,11 +527,11 @@ def quote_population(shard: int, of: int, limit: float) -> Measured:
     return nightly_quote.run(shard, of, limit)
 
 
-LEDGER_PINS = {'plans': 71, 'years': 3070, 'compared': 1_257_544, 'Year_Policy': 434_438,
-               'Projection': 269_619, 'Cash_Flow': 150_839, 'Funding_Detail': 132_010,
-               'Roth_Access': 131_922, 'Healthcare': 97_883, 'Checks': 40_833,
-               'negative_zeros': 61, 'subnormals': 129, 'mandatory': 738, 'retry': 1,
-               'funded': 2424, 'unfunded': 646, 'controls': 7,
+LEDGER_PINS = {'plans': 71, 'years': 3070, 'compared': 1_456_189, 'Year_Policy': 538_818,
+               'Projection': 357_602, 'Cash_Flow': 150_839, 'Funding_Detail': 132_010,
+               'Roth_Access': 131_922, 'Healthcare': 104_165, 'Checks': 40_833,
+               'negative_zeros': 61, 'subnormals': 129, 'mandatory': 740, 'retry': 1,
+               'funded': 2387, 'unfunded': 683, 'controls': 7,
                'facts': 71, 'taxed': 21, 'matrix': 13, 'older': 3, 'audit': 22}
 LEDGER_CONTROLS = ('test_audit_path_inputs', 'test_review_prefix_and_restart', 'test_one_cent_spending_steps',
                    'test_closed_window_table', 'test_injected_report_reasons', 'test_raw_expenses',

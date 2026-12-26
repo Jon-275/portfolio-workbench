@@ -35,8 +35,8 @@ STOP = (2029, 'StepBudget', 13, True, 7)
 BANNER = 'The plan needs review from 2029 (StepBudget). Later years are not shown.'
 AREAS = ('?Engine_State!B2:B3', 'Engine_State!B6:B10', '?Engine_State!B101:B102')
 # The FI target at Planning Metrics!B8 is withheld along with ledger-dependent reports.
-GATE_DIGEST = 'a08e1402027a7c8dc657df9993fa899143bcc59acf5adfbcb69bab64603e1311'
-COUNTS = {'blank': 3793, 'zero': 1, 'chart': 630, 'banner': 13, 'line': 1}
+GATE_DIGEST = 'cf5697abaf4ecff755f269cf612598ea7e141ddb48b73e45b2265a35c6d6ecdf'
+COUNTS = {'blank': 3797, 'zero': 1, 'chart': 630, 'banner': 13, 'line': 1}
 # The cells that show the banner: the first row of each sheet that has one, and the two market texts of a plan that is not current.
 BANNERS = {*(f'{name}!B1' for name in engine_candidate.SHOWN_BANNERS), 'Risk Results!B3', 'Risk_Settings!A43'}
 # What the first page of Summary says of the plan, by the reading: the changed entry, then the review.

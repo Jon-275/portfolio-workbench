@@ -950,6 +950,7 @@ Private Function RunYears(ByVal folderName As String, ByVal expected As Long) As
     RunYears = expected
 End Function
 
+' Check that the walk changed no input of the quote.
 ' Rule: S10 compares the entire input vector and the sealed account split and schedules, then
 ' checks every output of a fresh plain quote at the posted request, including signed zero.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
@@ -977,6 +978,7 @@ Private Sub CheckPurity(ByRef beforeWalk() As Double)
     Next j
 End Sub
 
+' Write every figure of one posted year.
 ' Rule: one checked posting per ordinal. Keep conditional keys sparse and use the calendar year.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub WriteAnnual(ByVal h As Long, ByVal k As Long, ByVal ordinal As Long)
@@ -1187,6 +1189,7 @@ Private Function RunOpening(ByVal folderName As String, ByVal expectedHouseholds
     RunOpening = answered
 End Function
 
+' Delete the answers of an earlier run.
 ' Rule: only missing scratch files may be ignored. Keep Resume Next out of the caller in Calc.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub ClearResults(ByVal folderName As String)
@@ -1277,6 +1280,7 @@ Public Sub ParityFunding_Run()
     ParityFunding_RunIn Environ("ENGINE_PARITY_DIR")
 End Sub
 
+' Load the state law and the constants that every household shares.
 ' Rule: all continuous modes read the same exact constants.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub SetupProjection(ByVal folderName As String)
@@ -1295,6 +1299,7 @@ Private Sub SetupProjection(ByVal folderName As String)
     EngineWalk_UseTable False
 End Sub
 
+' Load one household and build its facts and policies.
 ' Rule: rebuild all pricing inputs when the household changes.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub LoadProjection(ByVal folderName As String, ByVal householdName As String, ByVal baseOnly As Boolean)
@@ -1316,6 +1321,7 @@ Private Sub LoadProjection(ByVal folderName As String, ByVal householdName As St
     EngineStatePolicy_Build
 End Sub
 
+' Run every listed household from its own opening year.
 ' Rule: exercise the production loop without accepting opening balances or expected answers.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, ByVal report As Boolean, _
@@ -1454,6 +1460,7 @@ Private Function RunSupplied(ByVal folderName As String, ByVal years As Long, By
     RunSupplied = answeredRows
 End Function
 
+' Write every filled cell of the base plan's ledger.
 ' Rule: carry every nonblank amount and code at its actual workbook row, including numeric zero.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub ExportRows(ByVal f As Integer, ByVal h As Long)
@@ -1469,6 +1476,7 @@ Private Sub ExportRows(ByVal f As Integer, ByVal h As Long)
     Next r
 End Sub
 
+' Write the 40 audit figures of each year of one path.
 ' Rule: compare posted funding amounts by path, year and native field position.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub ExportAudit(ByVal f As Integer, ByVal h As Long, ByVal n As Long)
@@ -1487,6 +1495,7 @@ Private Sub ExportAudit(ByVal f As Integer, ByVal h As Long, ByVal n As Long)
     Next k
 End Sub
 
+' Load the household that another harness module runs.
 ' Rule: one fixed fixture directory, without nesting harness entry points or codec sessions.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Public Sub ParityFunding_LoadRecord(ByVal folderName As String)
@@ -1494,6 +1503,7 @@ Public Sub ParityFunding_LoadRecord(ByVal folderName As String)
     LoadProjection folderName, "record", False
 End Sub
 
+' Write the audit figures of a path that another harness module ran.
 ' Rule: compare the same forty amounts as the independent path audit.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Public Sub ParityFunding_RecordAudit(ByVal f As Integer, ByVal h As Long, ByVal years As Long)

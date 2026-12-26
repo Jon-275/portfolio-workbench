@@ -306,11 +306,12 @@ class YearExport(TestCase):
         self.assertLess(body.index('mCode = code'), body.index('Err.Raise'))
 
     def test_the_named_edits_of_other_modules_carry_full_headers(self) -> None:
-        # Design 6.3: each new procedure has Rule: and Source: lines and a Python: line as module:qualname.
-        from test_vba_lint import QUALNAME
+        # Design 6.3: each new procedure has Rule: and Source: lines. A step has a Python: line as module:qualname.
+        # EngineQuote_Conversion reads a field, so it is no step (rule 21) and names the field in words.
+        from vba_declarations import QUALNAME
         for module, procedure, python in (
-                ('EngineQuote', 'EngineQuote_Conversion', 'risk_engine.quote:QuoteFacts.conversion'),
-                ('EngineWalk', 'EngineWalk_CountAllowance', 'risk_engine.funding:_settle')):
+                ('EngineQuote', 'EngineQuote_Conversion', 'In Python: risk_engine.quote:QuoteFacts.conversion'),
+                ('EngineWalk', 'EngineWalk_CountAllowance', 'Python: risk_engine.funding:_settle')):
             with self.subTest(procedure=procedure):
                 source = (ROOT / 'tools' / 'vba' / 'engine' / f'{module}.bas').read_text(encoding='ascii')
                 lines = source.splitlines()
@@ -322,8 +323,8 @@ class YearExport(TestCase):
                     header.insert(0, line[1:].strip())
                 self.assertTrue(any(line.startswith('Rule: ') for line in header), header)
                 self.assertTrue(any(line.startswith('Source: ') for line in header), header)
-                self.assertIn(f'Python: {python}', header)
-                self.assertRegex(python, QUALNAME)
+                self.assertIn(python, header)
+                self.assertRegex(python.rpartition(' ')[2], QUALNAME)
 
     def test_the_hand_priced_controls_are_python_s_answers(self) -> None:
         # Design 5, test 9: each hand-written answer of k5_controls.json is what Python gives.

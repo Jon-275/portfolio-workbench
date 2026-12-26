@@ -228,16 +228,16 @@ To build a Florida v4 candidate, follow the [state-policy build and comparison](
 
 Seven records freeze what v1.7.0 does, so a later change can show exactly what it moved.
 
-- `tests/audit/v170_cases.json` holds the 23 audit cases: inputs, the v1.7.0 value of each
-  checked cell, and the correct value where the audit records one or arithmetic gives one. A check marked `open` must still
-  show the v1.7.0 value. A check marked `fixed` must show the correct value and be listed in a
-  move file. An owner decision that settles a value is recorded as `decided` with its date. A
-  decision that settles the rule but not the value is `decided_rule`: no number, and
-  `computed_by` names the plan unit that will compute it, and must name a known one.
+- `tests/audit/v170_cases.json` holds the 23 audit cases: inputs, the v1.7.0 value of each checked cell, and what became of
+  each of the 190 checks. `fixed`: v1.7.0 was wrong, `correct` has the value with its basis, and a move file names the check.
+  `control`: the v1.7.0 value stands. `refused`: this release refuses the plan (a claim age of 45). None is open.
+  `tests/test_audit_closure.py` holds every value, and every year of every case to its end and to age 125, to
+  `tests/reference/annual.py`, a price worked out without the engine: 25 amounts a year of the 478 registered fields.
+  To age 125, `other/oregon` and `control/smaller` first fall short at 73, beyond their plan end of 70.
   `tests/test_audit_record_figures.py` prices each Oregon figure the record quotes and finds it in
-  the record's text. The replay reads the v1.7.0 workbook,
-  where every check must show its v1.7.0 value, or a later workbook named with `--current`,
-  where a fixed check must show its correct value. It prints which one it read. The engine
+  the record's text. The replay reads the published v1.7.0 workbook, where every check must show its v1.7.0 value, and
+  refuses any other file. A v1.8.0 workbook cannot be replayed this way: a recalculation in LibreOffice does not start the
+  VBA engine, which writes the yearly amounts. The engine
   leg reconciles each case only up to its first brokerage sale with a yield (see
   reconcile-to-first-sale below): `audit_cases.H2_PREFIX` pins each case's sale year and the
   years compared and not compared, and `test_audit_cases` derives the pins from the v1.7.0
@@ -246,11 +246,11 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   all 101 of theirs (printed by `EngineLegTests`). Each case also runs with H2 undone
   (`tests/h2_undone.py`) and must reconcile in every year with 0 values beyond a cent, so its
   later years differ by H2 alone. VBA parity does not hold those years: it compares VBA with
-  Python. The six H2 checks with a correct value stay
-  open in the workbook and must show that value in the engine. Each case's output names the
+  Python. `tests/test_audit_closure.py` does. The six H2 checks with a correct value still show the old value in the
+  v1.7.0 workbook and must show the correct one in the engine. Each case's output names the
   years its engine leg compared.
-  `PYTHONPATH=tools python tests/audit_cases.py [--current workbook.xlsm]` replays the cases in LibreOffice
-  Calc (about 15 minutes) and prints `reproduced / fixed / failed / skipped`. Each Calc process
+  `PYTHONPATH=tools python tests/audit_cases.py` replays the cases in LibreOffice
+  Calc (about 15 minutes) and prints `reproduced / failed / skipped`. Each Calc process
   needs about 5 GB of memory, so CI runs two at a time.
 - `tests/golden/shared_state_v170/` holds twelve state cases and `confirmation.json`, the
   receipt that they match the v1.7.0 tag. `tests/golden/texas_example_v170.json` records the
@@ -557,7 +557,7 @@ Three checks keep the engine on entered inputs and named fields.
   the sheet areas of `EngineWriter.bas`.
 - Its `staged` map names the fields no rule writes yet, each with the task that will write it. Both
   engines leave a staged field blank in every row, and the build shows "Not used yet" above its
-  header. `tests/test_new_fields_inactive.py` holds this. The task that writes a field takes it out
+  header. The map is empty since task cp5-m1. `tests/test_new_fields_inactive.py` holds this. The task that writes a field takes it out
   of the map in the same change and writes the files again; the column, its header and its format
   stay as they are. A field on a release sheet that v1.7.0 did not have is authored by
   `tools/engine_candidate.py`, not by the sheet's own author.
@@ -905,12 +905,12 @@ but the test entry, or a listed module with no file that is not marked as not wr
 cannot suppress a finding. What it leaves out is counted and named:
 
 - **Left to review: 13 rules** (2, 3, 5, 8, 9, 10, 12, 13, 14, 16, 17, 19, 23). `--review-sites`
-  lists each place a reviewer must read: 694 sites in the 40 modules today (609 in the thirty-two engine
+  lists each place a reviewer must read: 701 sites in the 40 modules today (616 in the thirty-two engine
   modules, 85 in the eight harness modules).
 - **Not in that list: the header fields of rule 21.** The lint checks only that a comment line
-  with text comes directly before each procedure. The `Rule:`, `Source:` and `Python:` fields are
-  checked by review until plan unit D-2a adds their check (see the record's
-  [rule 21 headers](../docs/decisions/engine-architecture.md#rule-21-headers)).
+  with text comes directly before each procedure. `test_vba_declarations` checks the `Rule:` and
+  `Source:` lines, and `test_engine_step_names` the `Python:` lines against the step register,
+  `contracts/engine_steps.json` (see the record's [rule 21 headers](../docs/decisions/engine-architecture.md#rule-21-headers)).
 - **Not written yet: 0 modules.** All thirty-two engine modules and all eight harness modules have a file.
 - **Excluded: no module.** The old market runner was the one excluded module. It was deleted with the
   trial model in cutover unit K9-4.
@@ -960,8 +960,9 @@ cases run in headless LibreOffice on every pull request and in Excel for Mac whe
 | `test_risk_senior_deduction` | The deduction for people aged 65 or over inside the quote of both engines (cp5-m1); `test_policy_m1` holds it in a plan: the worked cases and 2,088 incomes against `tests/reference`, the two points where the deduction starts to fall and is gone, the recorded populations by hex without it, the `cp5-m1` mistakes of `mutants_cp5.json`, and VBA against Python by hex on 25 years: a part in an interpreter, all 8,278 quotes in LibreOffice |
 | `test_m1_end_state` | Every recorded and added plan, and the example, with the deduction for people aged 65 or over (cp5-m1): each year is the reference's, only a plan with a taxed person of 65 or over moves, the 13 audit checks of the task show their correct values, and one place in each engine works it out | Python |
 | `test_combined_households` | Six households where the policy rules meet (CX1 to CX6): the first year against the figures worked by hand, the identities of every year, the points of the quote, and VBA against Python | Python; the VBA comparison in Calc |
+| `test_audit_closure` | The July 2026 audit is closed (audit-close): the result of each of the 190 checks and 23 cases, 25 amounts of every year to the plan's end and to age 125 against `tests/reference/annual.py`, each first gap before and after, no mutant that waits, and `golden/policy_final` as the v1.7.0 base with every unit's moves | Python |
 | `test_sheet_layers` | Every tab has the color of its group, and Appendix names the colors. Appendix links every detail sheet, no link is dead, and the order, names and properties of the sheets are those of before (cp6-u3). Start Here shows each text of its list and names only buttons and sheets that exist | Python |
-| `test_cp6_scope` | What L07 may change (cp6-u3): no figure moved from `golden/policy_final`, only the cells and looks named in `DISPLAY` and `LOOKS` changed, no formula is on Start Here or Appendix, and the code of each engine and harness module is the code of the L06 close but for the rows of `CODE`. A comment is not code, and one continued on the next line hides none. A task that changes a display cell or a module adds or changes its own row | Python; `golden/policy_final` |
+| `test_cp6_scope` | What L07 may change (cp6-u3): no figure moved from `golden/policy_final` (two notes of `Tax_Tables` have a new text there, and only their texts are left out), only the cells and looks named in `DISPLAY` and `LOOKS` changed, no formula is on Start Here or Appendix, and the code of each engine and harness module is the code of the L06 close but for the rows of `CODE`. A comment is not code, and one continued on the next line hides none. A task that changes a display cell or a module adds or changes its own row | Python; `golden/policy_final` |
 | `test_summary_assumptions` | Summary says on page 1 what state the result is in, and page 6 ends with how to read the results (cp6-u2). The dialog has a sentence for each stop code, names an entry by its cell on Plan Inputs and quotes what the page asks for; the message a run keeps does not change. Both readers refuse a Medicare start age outside 0 to 126 when healthcare is priced by person | Python; one live test needs LibreOffice and `RISK_FRESH_WORKBOOK` |
 | `test_plan_inputs_layout` | Each number on Plan Inputs has a unit from one short list. The age beside a birth year is that of the scenario in use, and the savings limits are those of the first plan year and show only for a current result (cp6-u1). No row is taller than 58 points, nothing on the page is hidden and nothing in the build reads its status column. | Python |
 | `test_public_freshness` | No old number looks current (cp6-freshness). One packaged workbook goes through 14 steps, from not calculated to a cancelled market run, a refused market setting, an altered trial, a review year and a saved copy that is out of date. At each one the same short list of cells must show the state, and a figure only where it is current. A test of the findings themselves needs no spreadsheet program | Python; the walk needs LibreOffice |
@@ -987,6 +988,8 @@ cases run in headless LibreOffice on every pull request and in Excel for Mac whe
 | `test_excel_digits_mac` | The two hosts of the measurement. Behind a fake launcher, the Excel host sends its steps in order, each under its limit, and closes the workbook after a failure; a second Excel process, an open workbook, an evidence folder that exists or lies in the repository, and a changed Excel process, also at the last close, are refused; a run started while Excel is already open verifies; a timeout in any phase writes `timeout.json`, closes and removes nothing, and blocks the next run until `--clear-stale`; `tests/ExcelDigits.bas` passes the port-rule lint and the script never quits Excel; the workbook code name LibreOffice's save drops is written back with no cell changed (14 tests that need no Calc). With `EXCEL_DIGITS_CALC=1`, the workbook's own module runs in headless LibreOffice: the whole route on 2,001 doubles with the figures of LibreOffice 26.8.3 pinned, and the macro's refusal of precision as displayed (2 tests, skipped by name otherwise). Excel is not started. | Python; Calc for 2, opt-in |
 | `test_excel_digits_record` | `docs/development/excel-digits.md` equals its evidence figure for figure, names or counts every moved value and states one consequence for each measured channel; the figures of the run in Excel for Mac 16.118 are pinned, the line-end gate and its named limit are stated, the record is stale by test once a file the host ran or the scoring changes; it says plainly that the run failed the designed M6 gate and that the gate was narrowed after it, names the design amendment and the two cell rules, cites the kept receipt with its SHA-256 and pins the evidence's; `--verify` runs on the kept receipt when this machine has it (in `private/`, or the main checkout's `private/` from a worktree) and the record must say whether it verifies here (9 tests; 4 are skipped by name for a record that says "not measured", and the receipt test is skipped by name where the kept receipt is absent). | Python |
 | `test_cell_numbers` | The two cell rules of the lead ruling of 2026-12-17 (Excel holds -0 and every subnormal number as 0): the workbook writers (`xlsx_values.write_values`, the risk snapshot, `cache_model.py`) write -0 as 0 and count and name each such cell, and refuse a subnormal value by cell before any file is written; only the Excel measurement writes them as they are; the engine comparison counts, names and fails a subnormal value on either side, and only the transport's stub and K-3's constructed edge household `constructed-signed-zero` (counted and named) may compare them (12 tests). | Python |
+| `test_vba_declarations` | Every VBA procedure has one `Rule:` line and one `Source:` line, and each source exists (port rule 21). After the modules change, `PYTHONPATH=tools:tests python tests/test_vba_declarations.py --write` writes the counts in the engine record and the new steps, and prints each new procedure that needs a header (11 tests). | Python |
+| `test_engine_step_names` | Each step of `contracts/engine_steps.json` is a VBA procedure whose `Python:` line gives the same name, and that Python function can be imported (4 tests). | Python |
 
 ```sh
 python3 tools/vba_lint.py
@@ -1577,7 +1580,7 @@ every figure and every part of the build that a unit does not name. It took the 
 no-movement gate at task `cp5-h7-a`. It starts no spreadsheet program and needs no built workbook.
 
 ```sh
-PYTHONPATH=tools:tests python3 -m unittest test_policy_h7_a test_policy_h7_b test_policy_c1 test_policy_h5a test_policy_h5b test_policy_h4_1 test_policy_h4_2 test_policy_h4_3 test_policy_h4_4 test_policy_h4_5 test_policy_h1_1 test_policy_h1_2 test_policy_h1_3 test_policy_h1_4 test_policy_h1_5 test_policy_m1
+PYTHONPATH=tools:tests python3 -m unittest test_policy_h7_a test_policy_h7_b test_policy_c1 test_policy_h5a test_policy_h5b test_policy_h4_1 test_policy_h4_2 test_policy_h4_3 test_policy_h4_4 test_policy_h4_5 test_policy_h1_1 test_policy_h1_2 test_policy_h1_3 test_policy_h1_4 test_policy_h1_5 test_policy_m1 test_audit_closure
 ```
 
 L06 is closed. The live tree is now held in three places: `test_audit_closure` holds the plan and market
@@ -1585,7 +1588,7 @@ figures to `tests/golden/policy_final`, `test_cp6_scope` holds the build to the 
 cells and looks it names, and the VBA code to the code of the close, and the newest unit here holds the
 facts of each plan. The units' files are the history of L06. Each is still compared with the chain before it.
 
-`tests/policy_moves.py` says what the chain recorded:
+The command takes about nine minutes. `tests/policy_moves.py` says what the chain recorded:
 
 - the 55 recorded base plans and seven more households near the ages at which withdrawals start;
 - the facts of each plan, the 312 price paths and the example's market run;

@@ -45,9 +45,9 @@ binary value rounds half-even to another cent or another dollar.
 
 ## Result
 
-Measured in Excel for Mac 16.118.26121439 on macOS 27.3.1 (Darwin Kernel Version 27.3.0: Sat Nov 14 16:59:30 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T6050) (arm64), user locale `en_US`, at commit `8b4db115f3e8972dd0027ab4c54121d0f008ba44`. The figures hold for this build. The probe of the edge doubles: opened. Set precision as displayed: PrecisionAsDisplayed 0. Block writes Excel refused and that were then written cell by cell: 0. The receipt was verified at commit `8b4db115f3e8972dd0027ab4c54121d0f008ba44`, where of the files the receipt pins only the scoring may differ from the run's (`tests/excel_digits.py` 1fe2e9157613): every figure here is recomputed by it from the files the run saved.
+Measured in Excel for Mac 16.118.26121439 on macOS 27.3.1 (Darwin Kernel Version 27.3.0: Sat Nov 14 16:59:30 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T6050) (arm64), user locale `en_US`, at commit `b7223182737cd9d4104433b96027c27588466367`. The figures hold for this build. The probe of the edge doubles: opened. Set precision as displayed: PrecisionAsDisplayed 0. Block writes Excel refused and that were then written cell by cell: 0. The receipt was verified at commit `b7223182737cd9d4104433b96027c27588466367`, where of the files the receipt pins only the scoring may differ from the run's (`tests/excel_digits.py` 1fe2e9157613): every figure here is recomputed by it from the files the run saved.
 
-The receipt is kept at `private/v18-evidence/excel-digits-mac-20261223-215608/receipt.json` (in the main checkout; `private/` is not tracked), SHA-256 `d2f411944fc9ed9fb6229ea9e9faf6bf270e6a5b5a953092258aa8497e3ef9e6`. It verifies at this commit.
+The receipt is kept at `private/v18-evidence/excel-digits-mac-20261226-061130/receipt.json` (in the main checkout; `private/` is not tracked), SHA-256 `2bdc5b56c131f82110c80b5dbf5f265495c520a71e7d0c1462a1d92d643f7952`. It verifies at this commit.
 
 | Channel | Class | Values | Exact | Moved | Refused | Cent flips | Dollar flips | Largest move (ulp) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -220,7 +220,7 @@ Gated: `ReadLines` returned the eight lines of 3 of the 3 files whose lines end 
 
 Here `Line Input` ended a piece at LF and did not end one at a CR alone. The files the harness reads are written by Python with LF line ends (CRLF from a text-mode write on Windows), never with CR alone, and the modules of the product read no text file, so no route reads a file that ends a line with CR alone.
 
-The first run failed the designed M6 gate (all five files) at its own commit, `51981fa4`: `ReadLines` did not return the eight lines of `ends-cr.txt` and `ends-mixed.txt` (2 of 5 files), and the run ended with exit 1. The gate was narrowed afterwards, at `db54ab19`, to the three files whose lines end with LF or CRLF and to `Print #`. The lead ruling of 2026-12-17 23:30 accepted the narrowing as a named limit, because no product module reads a text file and Python never writes a line ended by CR alone. That run's receipt (`excel-digits-mac-20261217-222445`, SHA-256 `8b52868ad670e26a213767eacad9724a1f19236d732f4ff7bd37f2666efa9bff`, kept beside this run's) verified only under the narrowed gate, at `db54ab19`, `0ced6e2b`, `f58d306c`, `f6beb9eb` and `6ad0b0d1`, and stopped verifying after the K-3 follow-up corrected the comment above `ParityCodec_ReadLines`. The second run, at `e983caa0` (2026-12-19), was made under the narrowed gate: it passed it and ended with exit 0. `ReadLines` again did not return the eight lines of the same two files. Every count came out as in the first run; only the phase times, the commit and the digests of the files differ. That run's receipt (`excel-digits-mac-20261219-061845`, SHA-256 `5816cb6edf281d5aa30c9caeb6c5c1167dfb1a45b8a3a9a5f950b912839b4e11`, kept beside this run's) verified at `e983caa0` and stopped verifying when `e8a8d02f` changed the driver the host ran, `tests/excel_digits_mac.py`, to import the Excel session from `excel_session` in place of `mac_funding_proof_driver`. The figures above are those of the third run, at `8b4db115` (2026-12-23), in the same Excel build as the second run (16.118.26121439) and on macOS 27.3.1, where the second ran on macOS 26.7.3: it passed the narrowed gate and ended with exit 0, and `ReadLines` again did not return the eight lines of the same two files. Every count came out as in the first two runs; against the second run only the phase times, the commit, the macOS build and the digests of the files differ.
+The first run failed the designed M6 gate (all five files) at its own commit, `51981fa4`: `ReadLines` did not return the eight lines of `ends-cr.txt` and `ends-mixed.txt` (2 of 5 files), and the run ended with exit 1. The gate was narrowed afterwards, at `db54ab19`, to the three files whose lines end with LF or CRLF and to `Print #`. The lead ruling of 2026-12-17 23:30 accepted the narrowing as a named limit, because no product module reads a text file and Python never writes a line ended by CR alone. That run's receipt (`excel-digits-mac-20261217-222445`, SHA-256 `8b52868ad670e26a213767eacad9724a1f19236d732f4ff7bd37f2666efa9bff`, kept beside this run's) verified only under the narrowed gate, at `db54ab19`, `0ced6e2b`, `f58d306c`, `f6beb9eb` and `6ad0b0d1`, and stopped verifying after the K-3 follow-up corrected the comment above `ParityCodec_ReadLines`. The second run, at `e983caa0` (2026-12-19), was made under the narrowed gate: it passed it and ended with exit 0. `ReadLines` again did not return the eight lines of the same two files. Every count came out as in the first run; only the phase times, the commit and the digests of the files differ. That run's receipt (`excel-digits-mac-20261219-061845`, SHA-256 `5816cb6edf281d5aa30c9caeb6c5c1167dfb1a45b8a3a9a5f950b912839b4e11`, kept beside this run's) verified at `e983caa0` and stopped verifying when `e8a8d02f` changed the driver the host ran, `tests/excel_digits_mac.py`, to import the Excel session from `excel_session` in place of `mac_funding_proof_driver`. The third run was at `8b4db115` (2026-12-23), in the same Excel build as the second run (16.118.26121439) and on macOS 27.3.1, where the second ran on macOS 26.7.3: it passed the narrowed gate and ended with exit 0, and `ReadLines` again did not return the eight lines of the same two files. Every count came out as in the first two runs; against the second run only the phase times, the commit, the macOS build and the digests of the files differ. That run's receipt (`excel-digits-mac-20261223-215608`, SHA-256 `d2f411944fc9ed9fb6229ea9e9faf6bf270e6a5b5a953092258aa8497e3ef9e6`, kept beside this run's) verified at `8b4db115` and stopped verifying when `03d79ba8` added comments to `ParityCodec.bas`. The figures above are those of the fourth run, at `b7223182` (2026-12-26), on the same Excel and macOS builds as the third: it passed the narrowed gate and ended with exit 0. Every count came out as in the third run; only the phase times, the commit and the digests of the files differ.
 
 `Print #` ends a line with LF, and Python's ledger reader returned the line unchanged. The raw pieces differ for lf, cr, crlf, mixed, nofinal from the ones the design expected, which took `Line Input` to end a piece at CR only (R-lines): the harness relies on `ReadLines` only, so no figure changes. The comment in `ParityCodec.bas` and the decision record stated that expectation; both were corrected after the first run (the K-3 follow-up), before this run, so the module this run's workbook holds has the corrected comment.
 
@@ -228,17 +228,17 @@ The first run failed the designed M6 gate (all five files) at its own commit, `5
 
 | Phase | Seconds | Budget |
 | --- | ---: | ---: |
-| probe | 0.8 | 30.0 |
+| probe | 1.3 | 30.0 |
 | open-1 | 0.7 | 30.0 |
 | measure | 5.6 | 60.0 |
-| save-1 | 0.4 | 30.0 |
-| close-1 | 0.2 | 30.0 |
+| save-1 | 0.5 | 30.0 |
+| close-1 | 0.3 | 30.0 |
 | open-2 | 0.8 | 30.0 |
 | readback | 2.5 | 30.0 |
 | save-2 | 0.5 | 30.0 |
 | close-2 | 0.2 | 30.0 |
-| scoring | 4.2 | 30.0 |
-| whole | 17.8 | 300.0 |
+| scoring | 4.1 | 30.0 |
+| whole | 18.2 | 300.0 |
 
 ### Moved and refused values
 
@@ -275,7 +275,7 @@ Design amendment. The design gives a cell channel two outcomes: R-cells-exact, o
 
 Subnormal numbers and the largest double: see their rows under "Each edge"; the input cap does not bound a rate, a product of rates or a grown amount.
 
-Sources at the run: `tests/ExcelDigits.bas` 8b13af42b60b, `tests/excel_digits.py` 1fe2e9157613, `tests/excel_digits_mac.py` cf71ef2272c8, `tests/excel_digits_mac.applescript` 77438ac67e9b, `tools/xlsx_values.py` 02aac6befd0e, `tools/vba/harness/ParityCodec.bas` 0894f25d00d0. `tools/xlsx_values.py` is shown, not compared: it wrote the workbook, whose cells `--verify` checks. `tools/vba/harness/ParityCodec.bas` is compared, through the workbook: `--verify` requires the module the run's workbook holds to be the one this commit writes, comments included.
+Sources at the run: `tests/ExcelDigits.bas` 8b13af42b60b, `tests/excel_digits.py` 1fe2e9157613, `tests/excel_digits_mac.py` cf71ef2272c8, `tests/excel_digits_mac.applescript` 77438ac67e9b, `tools/xlsx_values.py` 0d193e530931, `tools/vba/harness/ParityCodec.bas` 21984929818f. `tools/xlsx_values.py` is shown, not compared: it wrote the workbook, whose cells `--verify` checks. `tools/vba/harness/ParityCodec.bas` is compared, through the workbook: `--verify` requires the module the run's workbook holds to be the one this commit writes, comments included.
 
 ## How to run it again
 

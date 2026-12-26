@@ -38,11 +38,15 @@ Private mLimb(1 To 16, 0 To 199) As Double
 Private mLength(1 To 16) As Long
 
 ' Stop with an internal fault: a whole number outgrew its register.
+' Rule: a register that is too small is a fault of the program, so it stops the run.
+' Source: record:run-states-and-invariants
 Private Sub Fault(ByVal reason As String)
     Err.Raise DECIMAL_FAULT, "EngineDecimal", reason
 End Sub
 
 ' Two to the power n, for n from 0 to 1100, by doubling: exact.
+' Rule: a power is a repeated multiplication, and every power of two here is exact.
+' Source: record:vba-port-rules
 Private Function Pow2(ByVal n As Long) As Double
     Dim k As Long
     Dim x As Double
@@ -54,11 +58,15 @@ Private Function Pow2(ByVal n As Long) As Double
 End Function
 
 ' Set a register to zero.
+' Rule: the number zero has no limbs, so nothing of the last value is left.
+' Source: record:vba-port-rules
 Private Sub BZero(ByVal r As Long)
     mLength(r) = 0
 End Sub
 
 ' Set a register to a whole number from 0 to 2^53.
+' Rule: a limb stays below 10^7, so no product of two parts reaches 2^53.
+' Source: record:vba-port-rules
 Private Sub BWhole(ByVal r As Long, ByVal x As Double)
     Dim q As Double
     Dim rest As Double
@@ -81,6 +89,8 @@ Private Sub BWhole(ByVal r As Long, ByVal x As Double)
 End Sub
 
 ' Copy register a into register r.
+' Rule: a comparison works on a copy, because the amount is needed again.
+' Source: record:vba-port-rules
 Private Sub BCopy(ByVal r As Long, ByVal a As Long)
     Dim k As Long
     For k = 0 To mLength(a) - 1
@@ -90,6 +100,8 @@ Private Sub BCopy(ByVal r As Long, ByVal a As Long)
 End Sub
 
 ' Multiply a register in place by a whole number from 0 to 2^20.
+' Rule: a limb times a factor, with its carry, stays below 2^53, so it is exact.
+' Source: record:vba-port-rules
 Private Sub BMulSmall(ByVal r As Long, ByVal factor As Double)
     Dim k As Long
     Dim carry As Double
@@ -123,6 +135,8 @@ Private Sub BMulSmall(ByVal r As Long, ByVal factor As Double)
 End Sub
 
 ' Multiply a register in place by two to the power n.
+' Rule: a power is a repeated multiplication, in steps small enough to stay exact.
+' Source: record:vba-port-rules
 Private Sub BMulPow2(ByVal r As Long, ByVal n As Long)
     Do While n >= 20
         BMulSmall r, 1048576
@@ -132,6 +146,8 @@ Private Sub BMulPow2(ByVal r As Long, ByVal n As Long)
 End Sub
 
 ' Multiply a register in place by ten to the power n.
+' Rule: a power is a repeated multiplication, in steps small enough to stay exact.
+' Source: record:vba-port-rules
 Private Sub BMulPow10(ByVal r As Long, ByVal n As Long)
     Do While n >= 6
         BMulSmall r, 1000000
@@ -144,6 +160,8 @@ Private Sub BMulPow10(ByVal r As Long, ByVal n As Long)
 End Sub
 
 ' Add register b to register r in place.
+' Rule: the carry moves whole limbs, so the sum is exact.
+' Source: record:vba-port-rules
 Private Sub BAddTo(ByVal r As Long, ByVal b As Long)
     Dim k As Long
     Dim carry As Double
@@ -175,6 +193,8 @@ Private Sub BAddTo(ByVal r As Long, ByVal b As Long)
 End Sub
 
 ' Subtract register b from register r in place; r is at least b.
+' Rule: the borrow moves whole limbs, so the difference is exact.
+' Source: record:vba-port-rules
 Private Sub BSubFrom(ByVal r As Long, ByVal b As Long)
     Dim k As Long
     Dim borrow As Double
@@ -199,6 +219,8 @@ Private Sub BSubFrom(ByVal r As Long, ByVal b As Long)
 End Sub
 
 ' Compare two registers: -1, 0 or 1.
+' Rule: two amounts are compared exactly, never through a rounded Double.
+' Source: record:s3-one-state-form
 Private Function BCmp(ByVal a As Long, ByVal b As Long) As Long
     Dim k As Long
     Dim la As Long
@@ -227,6 +249,8 @@ Private Function BCmp(ByVal a As Long, ByVal b As Long) As Long
 End Function
 
 ' Whether a register is zero.
+' Rule: a zero amount is known exactly, never by closeness.
+' Source: record:s3-one-state-form
 Private Function BIsZero(ByVal r As Long) As Boolean
     Dim k As Long
     For k = 0 To mLength(r) - 1
@@ -236,6 +260,8 @@ Private Function BIsZero(ByVal r As Long) As Boolean
 End Function
 
 ' Whether R + M+ reaches S, inclusively when the boundary reads back (an even mantissa).
+' Rule: the shortest decimal is the first one that still reads back as the same number.
+' Source: record:s3-one-state-form
 Private Function HighReached(ByVal inclusive As Boolean) As Boolean
     Dim c As Long
     BCopy R_T, R_R
@@ -245,7 +271,9 @@ Private Function HighReached(ByVal inclusive As Boolean) As Boolean
 End Function
 
 ' The shortest decimal that reads back to x > 0, as its digits (into register target) and the
-' power of ten of its last digit. Python: repr(x).
+' power of ten of its last digit. In Python: repr(x).
+' Rule: the kernel makes no text, so it finds the digits of the shortest decimal by exact arithmetic.
+' Source: record:vba-port-rules, record:s3-one-state-form
 Private Function Shortest(ByVal x As Double, ByVal target As Long) As Long
     Dim m As Double
     Dim e As Long
@@ -355,7 +383,9 @@ End Function
 
 ' The shortest decimal of x > 0, as Python's repr gives it: its digits as one whole number, held in
 ' base 10^7 limbs that EngineDecimal_DigitLimb reads (their count goes to limbs), and the power of
-' ten of the last digit, returned. Python: repr(x).
+' ten of the last digit, returned. In Python: repr(x).
+' Rule: the Missouri share reads an amount as its shortest decimal text does.
+' Source: record:s3-one-state-form
 Public Function EngineDecimal_Shortest(ByVal x As Double, ByRef limbs As Long) As Long
     EngineDecimal_Shortest = Shortest(x, R_DIGITS)
     limbs = mLength(R_DIGITS)
@@ -363,12 +393,16 @@ End Function
 
 ' Limb k of the digits the last EngineDecimal_Shortest found, the lowest first (k from 0): a whole
 ' number below 10^7.
+' Rule: the digits leave this module as whole numbers, never as text.
+' Source: record:vba-port-rules
 Public Function EngineDecimal_DigitLimb(ByVal k As Long) As Double
     EngineDecimal_DigitLimb = mLimb(R_DIGITS, k)
 End Function
 
 ' Read an amount as the exact value of its shortest decimal: digits into register target, the
 ' power of ten returned, and the sign (-1, 0 or 1) in sign.
+' Rule: the Missouri share reads an amount as its shortest decimal text does.
+' Source: record:s3-one-state-form
 Private Function ReadAmount(ByVal x As Double, ByVal target As Long, ByRef sign As Long) As Long
     If x = 0 Then
         BZero target
@@ -386,6 +420,8 @@ Private Function ReadAmount(ByVal x As Double, ByVal target As Long, ByRef sign 
 End Function
 
 ' Add two signed whole numbers: (a, sa) + (b, sb) into register r; return the sign of the sum.
+' Rule: the owners' amounts can have either sign, and their sum is exact.
+' Source: record:s3-one-state-form
 Private Function SignedAdd(ByVal r As Long, ByVal a As Long, ByVal sa As Long, ByVal b As Long, ByVal sb As Long) As Long
     Dim c As Long
     If sa = 0 Then
@@ -420,13 +456,18 @@ Private Function SignedAdd(ByVal r As Long, ByVal a As Long, ByVal sa As Long, B
 End Function
 
 ' Whether k times register d exceeds register n.
+' Rule: the percent is found by an exact comparison, so a half percent is never missed.
+' Source: record:s3-one-state-form
 Private Function TimesAbove(ByVal k As Long, ByVal d As Long, ByVal n As Long) As Boolean
     BCopy R_W, d
     BMulSmall R_W, CDbl(k)
     TimesAbove = (BCmp(R_W, n) > 0)
 End Function
 
-' The primary owner's whole percent of a joint Missouri return. Python: missouri_tax._primary_income_percent.
+' The primary owner's whole percent of a joint Missouri return.
+' Rule: the owner share is a whole percent, a half up, read from the shortest decimals.
+' Source: record:s3-one-state-form
+' Python: risk_engine.missouri_tax:_primary_income_percent
 Public Function EngineDecimal_OwnerPercent(ByVal owner As Double, ByVal spouse As Double) As Long
     Dim ownerSign As Long
     Dim spouseSign As Long
@@ -516,6 +557,7 @@ Public Function EngineDecimal_OwnerPercent(ByVal owner As Double, ByVal spouse A
     EngineDecimal_OwnerPercent = p
 End Function
 
+' The first 15 digits of an amount, and the power of ten of the last one.
 ' Rule: produce 15 decimal digits of a nonnegative binary amount, with exact half-even rounding.
 ' Source: record:vba-port-rules
 ' Python: risk_engine.conversion:excel_round
@@ -569,6 +611,7 @@ Public Function EngineDecimal_Digits15(ByVal x As Double, ByRef exponent As Long
     EngineDecimal_Digits15 = digits
 End Function
 
+' Round an amount to the cent from its first 15 digits.
 ' Rule: apply half-up or truncation to the rounded decimal, retaining the sign of a zero input.
 ' Source: record:vba-port-rules
 ' Python: risk_engine.conversion:excel_round

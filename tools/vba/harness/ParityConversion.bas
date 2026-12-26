@@ -6,12 +6,16 @@ Private mExample As Long
 Private mComparable As Long
 Private mMatrix As Boolean
 
-' Stop the run on a malformed or incomplete fixture.
+' Stop the run when a fixture file or an answer of the engine is wrong.
+' Rule: an entry point traps the error and writes it to a result file.
+' Source: record:vba-port-rules
 Private Sub Refuse(ByVal reason As String)
     Err.Raise 20701, "ParityConversion", reason
 End Sub
 
 ' Compare significant digits, exponent, both rounding rules and all requested amounts.
+' Rule: both engines answer the same values and every answer must be equal.
+' Source: record:parity-contract
 Private Sub DecimalProbe(ByVal folderName As String, ByVal f As Integer, ByVal counted As Long)
     Dim v() As Double
     Dim k As Long
@@ -34,7 +38,10 @@ Private Sub DecimalProbe(ByVal folderName As String, ByVal f As Integer, ByVal c
     Next mExample
 End Sub
 
+' Refuse when the comparison of the plan's own conversion differs from the posted year.
 ' The active request must reproduce the one-pass transaction when its allowance agrees.
+' Rule: the comparison keeps its requested policy, so it must give the plan's own year again.
+' Source: record:conversion-passes
 Private Sub CheckActive(ByRef active() As Double, ByRef question() As Double, ByRef cvRows() As Double)
     Dim j As Long
     Dim allowed As Double
@@ -50,7 +57,10 @@ Private Sub CheckActive(ByRef active() As Double, ByRef question() As Double, By
     mComparable = mComparable + 1
 End Sub
 
+' Price the comparison's rows again and write them.
 ' A second pass from last to first, without the two columns derived in forward order.
+' Rule: the order of the requests changes no amount, so every compared field stays equal.
+' Source: record:parity-contract
 Private Sub Replay(ByVal f As Integer, ByVal groupCode As Long, ByRef question() As Double, ByRef active() As Double, _
         ByRef cvRows() As Double, ByRef flags() As Boolean, ByRef stats() As Double)
     Dim r As Long
@@ -68,6 +78,8 @@ Private Sub Replay(ByVal f As Integer, ByVal groupCode As Long, ByRef question()
 End Sub
 
 ' Export the entire typed result, every presence bit by membership and a fresh copy of the opening.
+' Rule: every compared field is written and must be equal bit for bit.
+' Source: record:parity-contract
 Private Sub Example(ByVal f As Integer, ByVal folderName As String, ByRef v() As Double, ByVal p As Long)
     Dim question() As Double
     Dim active() As Double
@@ -133,7 +145,10 @@ Private Sub Example(ByVal f As Integer, ByVal folderName As String, ByRef v() As
     End If
 End Sub
 
+' Check that no opening of an earlier plan can still be read.
 ' A changed input or a supplied path must retire every previously captured year.
+' Rule: a result never stands for inputs that have changed since.
+' Source: record:run-states-and-invariants
 Private Sub ExpectRetired()
     Dim question() As Double
     Dim active() As Double
@@ -146,6 +161,8 @@ Private Sub ExpectRetired()
 End Sub
 
 ' Load the actual household blocks and build one complete base path for all its requests.
+' Rule: both engines start from the same input blocks.
+' Source: record:parity-contract
 Private Sub Household(ByVal f As Integer, ByVal folderName As String, ByVal first As Boolean)
     Dim rates() As Double
     Dim v() As Double
@@ -171,8 +188,11 @@ Private Sub Household(ByVal f As Integer, ByVal folderName As String, ByVal firs
     ExpectRetired
 End Sub
 
+' Run one household of the full matrix.
 ' Preserve the canonical example numbers from the full matrix, including both shorter
 ' Kansas and longer Oregon plans. Run every selector for one household together.
+' Rule: the examples keep their numbers, so each value is compared with its own expected one.
+' Source: record:parity-contract
 Private Sub MatrixSlice(ByVal f As Integer, ByVal folderName As String, ByVal ordinal As Long)
     Dim i As Long
     Dim last As Long
@@ -196,7 +216,10 @@ Private Sub MatrixSlice(ByVal f As Integer, ByVal folderName As String, ByVal or
     If mComparable <> comparable Then Refuse "Wrong household active population."
 End Sub
 
+' Run the conversion mode in the folder that the environment names.
 ' Trap every error. A partial ledger is never a receipt.
+' Rule: an entry point traps its errors, writes a result file and a done file, and shows no dialog.
+' Source: record:vba-port-rules
 Public Sub ParityConversion_Run()
     Dim folderName As String
     Dim lines() As String
