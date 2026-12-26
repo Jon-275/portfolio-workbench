@@ -702,7 +702,7 @@ class Movement(chain.ChainTests):
         return {DEDUCTION: due, PEOPLE: people if within else 0, **{name: figure if within else 0 for name, figure in FIGURES.items()}}
 
     def test_chain_is_the_engine_now(self) -> None:
-        """(a, b) The base and every unit's moves are, by hex, what this tree gives in every population."""
+        """(a, b) The base and every unit's moves are, by hex, the facts of this tree. The figures and the build are held elsewhere."""
         self.hold_the_engine()
 
     def test_only_the_named_plans_move(self) -> None:

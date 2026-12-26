@@ -1557,7 +1557,12 @@ no-movement gate at task `cp5-h7-a`. It starts no spreadsheet program and needs 
 PYTHONPATH=tools:tests python3 -m unittest test_policy_h7_a test_policy_h7_b test_policy_c1 test_policy_h5a test_policy_h5b test_policy_h4_1 test_policy_h4_2 test_policy_h4_3 test_policy_h4_4 test_policy_h4_5 test_policy_h1_1 test_policy_h1_2 test_policy_h1_3 test_policy_h1_4 test_policy_h1_5 test_policy_m1
 ```
 
-It takes about seven minutes. `tests/policy_moves.py` says what it holds:
+L06 is closed. The live tree is now held in three places: `test_audit_closure` holds the plan and market
+figures to `tests/golden/policy_final`, `test_cp6_scope` holds the build to the end of this chain but for the
+cells and looks it names, and the VBA code to the code of the close, and the newest unit here holds the
+facts of each plan. The units' files are the history of L06. Each is still compared with the chain before it.
+
+`tests/policy_moves.py` says what the chain recorded:
 
 - the 55 recorded base plans and seven more households near the ages at which withdrawals start;
 - the facts of each plan, the 312 price paths and the example's market run;
@@ -1568,9 +1573,9 @@ It takes about seven minutes. `tests/policy_moves.py` says what it holds:
 
 The base (`tests/golden/policy_moves/base.json.gz`) is of the last tree of milestone L05. A unit that
 lands adds one file, `tests/golden/policy_moves/<task>.json.gz`, with each cell it moves, its old value
-and its new one. The engine of this tree must give the base with every file applied, by hex. On a
+and its new one. When a unit landed, the engine had to give the base with every file applied, by hex. On a
 machine other than the one that recorded the market, market amounts are compared to the cent and
-digests are not compared, and the closing line says so.
+digests are not compared.
 
 A file alone proves nothing, since the engine writes it. So the unit's test module also has, typed
 by hand:
