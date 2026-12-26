@@ -33,6 +33,10 @@
   "tests/test_six_state_release_matrix.py": 1
  },
  "raised": {
+  "tests/golden/expected_moves/audit-close.json": {
+   "count": 22,
+   "reason": "New in v1.8.0 (task audit-close). The record names the audit checks that moved with earlier units and are now fixed by their v1.7.0 cells, as the audit cases do. The Summary cells are no ledger coordinates."
+  },
   "tests/golden/expected_moves/cp5-m1.json": {
    "count": 12,
    "reason": "New in v1.8.0 (task cp5-m1). The record names the audit checks of seven cases that are now fixed by their v1.7.0 cells, as the audit cases do."

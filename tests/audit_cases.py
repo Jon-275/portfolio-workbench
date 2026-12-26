@@ -8,23 +8,21 @@ The record (``tests/audit/v170_cases.json``)
 
 - It holds 23 cases and 190 checks. Each check keeps the v1.7.0 value of one cell in ``v170``.
 - ``workbook_sha256`` is the baseline: the workbook published as v1.7.0.
-- ``status`` is ``open`` or ``fixed``. The fixed checks are exactly the checks that the
-  files in ``tests/golden/expected_moves`` name.
+- ``status`` says what became of the check. None is open: ``test_audit_closure`` holds each one to a price that is not the engine's.
+
+  - ``fixed``: v1.7.0 was wrong. ``correct`` has the value, and a file in ``tests/golden/expected_moves`` names the check.
+  - ``control``: the v1.7.0 value stands. ``correct`` is null.
+  - ``refused``: this release refuses the plan and shows no figure. ``correct`` is null.
+
 - ``correct_basis`` says where the correct value comes from:
 
   - ``recorded`` or ``derived``: ``correct`` and ``source`` are set. No decision was needed.
-  - ``decided``: an owner decision settles the value. ``correct``, ``source``, ``decision``
-    and the date ``decided`` are set.
-  - ``decided_rule``: an owner decision settles the rule but not the value. ``correct`` is
-    null. ``decision``, ``decided`` and ``computed_by`` (what will compute the value, and in
-    which plan unit) are set. ``computed_by`` names each unit as ``plan unit <id>``, and every
-    id it names is one of ``PLAN_UNITS``. A unit that computes the value moves the check to
-    ``decided``.
-  - ``needs_decision``: ``decision`` states the open question. ``correct`` is null.
-  - ``none``: no correct value is recorded.
+  - ``decided``: an owner decision settles the value. ``correct``, ``source``, ``decision`` and the date ``decided`` are set.
+  - ``decided_rule``, on refused checks: an owner decision settles that there is no value. ``decision`` and ``decided`` are set.
+  - ``none``, on controls: no correct value is needed.
 
-- ``decided`` and ``computed_by`` are absent, not null, on every basis that does not use them.
-- A correct value differs from ``v170`` by more than a cent. A fixed check has a correct value.
+- ``decided`` is absent, not null, on a basis that does not use it.
+- A correct value differs from ``v170`` by more than a cent.
 - A run validates the record before it reads or copies any workbook.
 - ``refused``, on a case only when this release refuses its plan as recorded: ``unit``, the task that began to refuse it,
   and ``says``, the reader's words. A plan refused for want of a past return also has ``confirmed``, the returns entered
@@ -53,8 +51,8 @@ The engine leg (owner ruling of 2026-12-16, reconcile to the first sale)
   engine's receipt against the pin, and that compared and uncompared values add up to the
   recorded ``values_compared``. ``test_audit_cases`` derives the pins from the v1.7.0 records.
 - An H2 check with a correct value (its source names H2: other/large Z6, AC6, AF6 and AV6,
-  edge/liquidate AC6 and AF6) stays open in the workbook, and the engine must show its correct
-  value (engine-side status ``engine_fixed``).
+  edge/liquidate AC6 and AF6) still shows ``v170`` in the workbook, and the engine must show its
+  correct value.
 - ``H2_ENGINE_AGE`` holds an engine first shortfall age that H2 moved, as the stage S2 section
   of ``golden/precision_moves`` names it: other/large, 36 to 37.
 - The engine runs again with the rule before H2 put back (``h2_undone``) and must reconcile
@@ -116,13 +114,13 @@ FINDINGS = ('C1', 'H1', 'H2', 'H3', 'H4', 'H5', 'H7', 'M1')
 LOG_COUNTS = {'age': 9, 'edge': 4, 'other': 3, 'claim': 2, 'cohort': 2, 'control': 3}
 NUMBERED = ('recorded', 'derived', 'decided')  # bases that carry a correct value
 DECIDED = ('decided', 'decided_rule')          # bases settled by a dated owner decision
-BASES = (*NUMBERED, 'decided_rule', 'needs_decision', 'none')
-PLAN_UNITS = ('H1-1', 'H1-4')                  # the plan units computed_by may name; the record names each one
+# What became of a check, with the bases it may have.
+BASES = {'fixed': NUMBERED, 'control': ('none',), 'refused': ('decided_rule',)}
 RETURNS_ASKED, CLAIM_AGES = 'cp5-h5b', 'cp5-h1-1'
 REFUSED_IN = (RETURNS_ASKED, CLAIM_AGES)        # the tasks whose rule refuses a recorded plan
 SUMMARY = 'Summary!B8'
-OPEN_TOLERANCE = 1e-6    # an open check still shows the v1.7.0 value
-FIXED_TOLERANCE = 0.005  # a fixed check shows the corrected value to the cent
+OPEN_TOLERANCE = 1e-6    # the v1.7.0 workbook shows the v1.7.0 value
+FIXED_TOLERANCE = 0.005  # the engine shows a corrected value to the cent
 DISTINCT = 0.01          # a corrected value must differ from v1.7.0 by more than this
 RECONCILED = 0.01        # largest allowed gap between the workbook and the Python model
 OUTCOMES = ('reproduced', 'failed', 'skipped')
@@ -194,11 +192,6 @@ def _is_date(value: object) -> bool:
     return True
 
 
-def named_units(text: object) -> list[str]:
-    """List the plan unit ids a text names, each written as ``plan unit <id>``."""
-    return re.findall(r'[Pp]lan unit ([\w-]+)', str(text))
-
-
 def listed_fixes(directory: Path = EXPECTED_MOVES) -> set[str]:
     """Collect the audit checks that expected-moves files name, as ``case:Sheet!Cell``."""
     names: set[str] = set()
@@ -241,10 +234,10 @@ def _check_problems(where: str, check: Check) -> list[str]:
     """Name every rule one recorded check breaks."""
     found: list[str] = []
     status, basis, old, new = (check.get(key) for key in ('status', 'correct_basis', 'v170', 'correct'))
-    if status not in ('open', 'fixed'):
-        found.append(f'{where}: status must be open or fixed')
-    if basis not in BASES:
-        found.append(f'{where}: unknown correct_basis {basis!r}')
+    if status not in BASES:
+        found.append(f'{where}: status must be one of {", ".join(BASES)}')
+    elif basis not in BASES[status]:
+        found.append(f'{where}: a {status} check cannot have the basis {basis!r}')
     if not (_number(old) or isinstance(old, str)):
         found.append(f'{where}: v170 must be a number or text')
     if not set(check.get('findings', ('?',))) <= set(FINDINGS):
@@ -254,23 +247,13 @@ def _check_problems(where: str, check: Check) -> list[str]:
             found.append(f'{where}: a {basis} value needs a number and a source')
         elif _number(new) != _number(old) or _same(old, new, DISTINCT):
             found.append(f'{where}: the correct value must differ from v1.7.0 by more than {DISTINCT}')
-    else:
-        if new is not None:
-            found.append(f'{where}: correct must be null when the basis is {basis}')
-        if status == 'fixed':
-            found.append(f'{where}: a fixed check needs a recorded, derived or decided correct value')
-    if (basis == 'needs_decision' or basis in DECIDED) != bool(check.get('decision')):
-        found.append(f'{where}: decision text belongs to needs_decision, decided and decided_rule checks, '
-                     'and only to them')
+    elif new is not None:
+        found.append(f'{where}: correct must be null when the basis is {basis}')
+    if (basis in DECIDED) != bool(check.get('decision')):
+        found.append(f'{where}: decision text belongs to decided and decided_rule checks, and only to them')
     if _is_date(check.get('decided')) is not (basis in DECIDED) or (basis not in DECIDED and 'decided' in check):
         found.append(f'{where}: decided must be a date (YYYY-MM-DD) on decided and decided_rule checks, '
                      'and only on them')
-    rule = basis == 'decided_rule'
-    if rule != bool(check.get('computed_by')) or (not rule and 'computed_by' in check):
-        found.append(f'{where}: computed_by belongs to decided_rule checks, and only to them')
-    elif rule and (not named_units(check['computed_by']) or set(named_units(check['computed_by'])) - set(PLAN_UNITS)):
-        found.append(f'{where}: computed_by must name a plan unit, each as "plan unit <id>" '
-                     f'with an id from {", ".join(PLAN_UNITS)}')
     return found
 
 
@@ -319,6 +302,8 @@ def problems(record: Mapping[str, Any], listed: Iterable[str]) -> list[str]:
             found.extend(_check_problems(where, check))
             if check.get('status') == 'fixed':
                 fixed.add(where)
+            if (check.get('status') == 'refused') is not (case.get('refused', {}).get('unit') == CLAIM_AGES):
+                found.append(f'{where}: a check is refused exactly when its plan is, for its claim age')
     listed = set(listed)
     found.extend(f'{where}: fixed but not named in an expected-moves file' for where in sorted(fixed - listed))
     found.extend(f'{where}: named in an expected-moves file but not fixed' for where in sorted(listed - fixed))
@@ -333,7 +318,7 @@ def outcome(check: Check, actual: Value) -> tuple[str, str]:
 
 
 def engine_checks(case: Case) -> list[Check]:
-    """Return a case's H2 checks with a correct value: the engine must show it while the workbook check stays open."""
+    """Return a case's H2 checks with a correct value: the engine must show it while the v1.7.0 workbook does not."""
     return [check for check in case['checks'] if check.get('correct_basis') in NUMBERED
             and 'H2' in str(check.get('source'))]
 

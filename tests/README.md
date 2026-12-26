@@ -208,12 +208,11 @@ To build a Florida v4 candidate, follow the [state-policy build and comparison](
 
 Seven records freeze what v1.7.0 does, so a later change can show exactly what it moved.
 
-- `tests/audit/v170_cases.json` holds the 23 audit cases: inputs, the v1.7.0 value of each
-  checked cell, and the correct value where the audit records one or arithmetic gives one. A check marked `open` must still
-  show the v1.7.0 value. A check marked `fixed` must show the correct value and be listed in a
-  move file. An owner decision that settles a value is recorded as `decided` with its date. A
-  decision that settles the rule but not the value is `decided_rule`: no number, and
-  `computed_by` names the plan unit that will compute it, and must name a known one.
+- `tests/audit/v170_cases.json` holds the 23 audit cases: inputs, the v1.7.0 value of each checked cell, and what became of
+  each of the 190 checks. `fixed`: v1.7.0 was wrong, `correct` has the value with its basis, and a move file names the check.
+  `control`: the v1.7.0 value stands. `refused`: this release refuses the plan (a claim age of 45). None is open.
+  `tests/test_audit_closure.py` holds every value, and every year of every case to its end and to age 125, to
+  `tests/reference/annual.py`, a price worked out without the engine.
   `tests/test_audit_record_figures.py` prices each Oregon figure the record quotes and finds it in
   the record's text. The replay reads the published v1.7.0 workbook, where every check must show its v1.7.0 value, and
   refuses any other file. A v1.8.0 workbook cannot be replayed in LibreOffice, which does not run the VBA engine that
@@ -226,8 +225,8 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   all 101 of theirs (printed by `EngineLegTests`). Each case also runs with H2 undone
   (`tests/h2_undone.py`) and must reconcile in every year with 0 values beyond a cent, so its
   later years differ by H2 alone. VBA parity does not hold those years: it compares VBA with
-  Python. The six H2 checks with a correct value stay
-  open in the workbook and must show that value in the engine. Each case's output names the
+  Python. `tests/test_audit_closure.py` does. The six H2 checks with a correct value still show the old value in the
+  v1.7.0 workbook and must show the correct one in the engine. Each case's output names the
   years its engine leg compared.
   `PYTHONPATH=tools python tests/audit_cases.py` replays the cases in LibreOffice
   Calc (about 15 minutes) and prints `reproduced / failed / skipped`. Each Calc process

@@ -1,0 +1,5 @@
+**The July 2026 audit of v1.7.0 is closed.** Its 23 plans and 190 checked figures all have a result. v1.7.0 was wrong in 50 figures, which are now corrected, and right in 128. The other 12 belong to a plan that claims Social Security at 45. The planner refuses that plan and shows no figure for it.
+
+Of the 23 plans, 19 are corrected, three are unchanged and one is refused. Five plans that ran short in v1.7.0 now pay every year: two because pay above the 401(k) and HSA limits is no longer saved, and three couples in Oregon, who now have the federal deduction for people of 65 or over. In two of those the withdrawal also stops before a state credit is lost. One plan runs short a year later, at 37. A plan whose care an HSA may not pay runs short at 36, not 65.
+
+For maintainers: `test_audit_closure` prices every year of the 23 plans, to the plan's end and to age 125, with `tests/reference/annual.py`, which uses no engine code. `audit_cases.py --current` is gone, because LibreOffice cannot refresh values that the VBA engine writes. `golden/policy_final` holds the figures of this release.
