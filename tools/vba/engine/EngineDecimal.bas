@@ -485,6 +485,7 @@ Public Function EngineDecimal_OwnerPercent(ByVal owner As Double, ByVal spouse A
     Dim boundLow As Double
     Dim boundHigh As Double
     Dim boundGuard As Double
+    Dim boundRest As Double
     ' Nonnegative normal amounts or zero, with no cancellation. Even after shortest-decimal
     ' conversion the error in percentage points is below 7E-14 (see engine-architecture.md).
     ' Keep a 2E-9 margin to the nearer half. Else read both original amounts exactly below.
@@ -493,6 +494,14 @@ Public Function EngineDecimal_OwnerPercent(ByVal owner As Double, ByVal spouse A
     boundHigh = boundUnit * 1000000000
     boundHigh = boundHigh * 1000000
     boundGuard = boundUnit / 500000000
+    ' An amount below a billionth of the other one, of either sign, moves the share by less than 2E-7 points from 100
+    ' or from 0, so the whole percent is that one (a return whose other owner holds only a rounding remainder).
+    boundRest = boundUnit / 1000000000
+    If owner >= boundUnit And owner <= boundHigh And Abs(spouse) < owner * boundRest Then
+        EngineDecimal_OwnerPercent = 100
+        Exit Function
+    End If
+    If spouse >= boundUnit And spouse <= boundHigh And Abs(owner) < spouse * boundRest Then Exit Function
     If owner = 0 Or (owner >= boundLow And owner <= boundHigh) Then
         If spouse = 0 Or (spouse >= boundLow And spouse <= boundHigh) Then
             If owner + spouse > 0 Then
