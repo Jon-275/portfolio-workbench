@@ -1470,8 +1470,8 @@ active workbook and manual calculation.
 
 ### Record the Excel for Mac receipt
 
-Excel for Mac is the authority for the Runner and the Writer. The receipts on record are stale: they were
-taken before unit K9-5 deleted one line of `EngineSheetRead`, and they are retaken at the Mac walkthrough.
+Use the frozen build commit for the Excel for Mac run-state check. Keep the
+receipt and private saves together outside the release package.
 Close every workbook in Excel, set calculation to Automatic, and name a folder that does not exist yet:
 
 ```sh
@@ -1496,13 +1496,10 @@ current commit and prints the table for the pull request. The receipt holds:
 
 `--verify` exits 0 only for a receipt of this commit and these files in which every case passed
 with cells compared and no failure listed, the settings and the protection of all 13 fixture sheets
-were compared and restored, Excel's save changed no module but the old runner, and the parity counts
-are the stub's. A commit after the run makes the receipt fail to verify, so run the driver on the
-commit the pull request holds.
-
-The latest receipt:
-
-On commit `2df728a7` (the commit after it changes only this paragraph), Excel for Mac 16.115.26112915 on macOS 26.7.3 (arm64), started cold, passed 18 of 18 run-state cases: 16,568 cells compared with 0 differing; 6 settings and the protection of 13 sheets were the same after every run as before it; the cursor was not checked; Excel's own save changed 1 module, the old runner `MarketRiskRunner`, and no engine or harness module; the receipt verified against that commit. No parity run is in the receipt, because the kernel is a stub.
+were compared and restored, and Excel’s save changed no packaged module.
+This fixture checks state transitions. Its financial parity counters must stay
+at zero. Record the verified receipt’s SHA-256 in the Mac qualification notes
+before moving to the artifact commit. Later commits have different identities.
 
 ### Record the Excel for Mac facts receipt
 
@@ -1525,7 +1522,7 @@ PYTHONPATH=tools:tests python3 tests/engine_market_mac.py --mode hostmath scratc
 PYTHONPATH=tools:tests python3 tests/engine_market_mac.py --verify scratch/engine-market-mac/receipt.json
 ```
 
-The first command packages a test workbook (the fixture workbook with every engine module and the
+The facts driver packages a test workbook (the fixture workbook with every engine module and the
 four harness modules), exports the facts fixture of all 71 households (about 22 MB) into a new
 folder inside Excel's container, opens the workbook in Excel, calls `ParityFacts_RunIn` on that
 folder, closes the workbook without saving, compares every value with Python's and writes
@@ -1542,6 +1539,14 @@ this commit and these files, with the run done, no household error, 71 household
 values compared, none differing, missing, extra or repeated, and the 86 refusal cases answered as
 Python answers them. With `--calc` in place of Excel
 the same route runs in headless LibreOffice; its receipt is refused only for its host.
+
+Use a separate folder to check the funding year in Excel. The verifier
+checks the year counts and compares the saved values with the Python ledger.
+
+```sh
+PYTHONPATH=tools:tests python3 tests/engine_funding_mac.py scratch/engine-funding-mac
+PYTHONPATH=tools:tests python3 tests/engine_funding_mac.py --verify scratch/engine-funding-mac/receipt.json
+```
 
 ### Record the Excel for Mac 17-digit measurement
 
@@ -1928,3 +1933,30 @@ workbook commit. This avoids a circular reference to the manifest itself.
 Use `PYTHONPATH=tools:tests python3 -m unittest test_release_workbook` for the
 fictional release history. The historical path classification in
 `cutover.check_release_replay` requires the full local Git history.
+
+Keep the SHA-256 printed by `mac_release_rows.py write` with the reviewed
+base receipt digest. The release auditor uses that earlier row digest when
+constructing `MacRelease`. The two commits have different checks.
+
+- **Artifact commit.** Check all eleven paths against the build. Review all
+  six PDF pages, the three previews and the release text. The manifest still
+  describes the previous release, so wait to build the site.
+- **Manifest commit.** Set both `source_commit` and `guides_revision` to the
+  full artifact commit ID. Keep `site/activation.json` unchanged. Check the
+  thirteen native rows against the manifest and require
+  `release_workbook.validate_release` to return the approved workbook digest.
+  A fixture result from before the artifact commit cannot qualify the release.
+
+Build locally from the manifest commit. Confirm that the builder reports
+the deployment hold. Inspect the generated site, including the guide links
+and previews, and check the three downloads against the checksum file.
+
+```sh
+(
+  set -e
+  output=$(mktemp -d)
+  python3 tools/build_site.py --output "$output"
+  (cd "$output/downloads" && shasum -a 256 -c SHA256SUMS.txt)
+  printf 'Local site at %s\n' "$output"
+)
+```
