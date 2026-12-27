@@ -33,7 +33,6 @@ Private mEventsEnabled As Boolean
 Private mScreenUpdating As Boolean
 Private mCancelKey As Long
 Private mStatusVisible As Boolean
-Private mStatusText As Variant
 Private mCursor As Long
 
 ' Stop with the engine's error number and a plain reason.
@@ -227,7 +226,6 @@ Private Sub SaveExcelState()
     mScreenUpdating = Application.ScreenUpdating
     mCancelKey = Application.EnableCancelKey
     mStatusVisible = Application.DisplayStatusBar
-    mStatusText = Application.StatusBar
     mCursor = Application.Cursor
 End Sub
 
@@ -247,12 +245,9 @@ Private Function RestoreExcelState() As Long
         lost = lost + 1
         Err.Clear
     End If
-    If VarType(mStatusText) = vbBoolean Then
-        ' False gives the status bar back to Excel after it showed progress.
-        Application.StatusBar = False
-    Else
-        Application.StatusBar = mStatusText
-    End If
+    ' False gives the status bar back to Excel. Excel for Mac reports its own bar as the text "FALSE",
+    ' so a text that was read is never written back: the bar would show that word.
+    Application.StatusBar = False
     If Err.Number <> 0 Then
         lost = lost + 1
         Err.Clear

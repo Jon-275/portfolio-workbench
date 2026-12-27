@@ -11,7 +11,7 @@ Four buttons on the right of **Summary** do the calculating. They need desktop E
 
 Choose **Calculate plan** after any change to your entries. The market results are then out of date too, so choose **Run market risk** if you use them. [Market risk guide](risk-analysis.md)
 
-A run shows its progress in the status bar at the bottom of the window. The page does not redraw until the run ends. If a plan run ends with nothing to report, no message appears and the line under the title of **Summary** says **Up to date with the inputs.**
+A run shows its progress in the status bar at the bottom of the window. The page does not redraw until the run ends. After **View path**, Excel can show the word **Calculate** there: the results are already calculated, and nothing is left for you to do. If a plan run ends with nothing to report, no message appears and the line under the title of **Summary** says **Up to date with the inputs.**
 
 ## What Cancel keeps
 
