@@ -7,14 +7,18 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from lxml import etree
 from pypdf import PdfWriter
 
+import input_record
 from prepare_example_pdf import attach, data_table, element, kids, verify_age_axis
+import prepare_report_print
 from prepare_report_print import CHART, DRAWING, sparse_age_labels, verify_report_source
 
 
+MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 AGES = ('35', '50', '65', '80', '95')
 
 
@@ -78,6 +82,68 @@ class ExamplePdfTests(unittest.TestCase):
                     values = series.findall(f'.//{CHART}numLit/{CHART}pt/{CHART}v')
                     self.assertEqual([int(value.text) for value in values], list(range(500, 534)))
 
+    def excel_chart(self, *, run: bool = True) -> etree._Element:
+        """Read the chart part Excel for Mac wrote for an engine workbook, cut to six ages with fictional balances."""
+        names = ('RiskFloor', 'RiskBand', 'PortfolioBalance', 'RiskMedian')
+        ages, balances = (''.join(f'<c:pt idx="{index}"><c:v>{start + index}</c:v></c:pt>' for index in range(6))
+                          for start in (90, 500))
+        series = [
+            f'<c:ser><c:idx val="{index}"/><c:order val="{index}"/><c:cat><c:numRef><c:f>Report_Data!RMChartPortfolioAge'
+            f'</c:f><c:numCache><c:formatCode>0</c:formatCode><c:ptCount val="6"/>{ages}</c:numCache></c:numRef></c:cat>'
+            f'<c:val><c:numRef><c:f>Report_Data!RMChart{name}</c:f><c:numCache><c:formatCode>General</c:formatCode>'
+            f'<c:ptCount val="6"/>{balances if run or name == "PortfolioBalance" else ""}</c:numCache></c:numRef></c:val>'
+            '</c:ser>' for index, name in enumerate(names)]
+        return etree.fromstring(
+            f'<c:chartSpace xmlns:c="{CHART[1:-1]}" xmlns:a="{DRAWING[1:-1]}"><c:chart><c:plotArea><c:areaChart>'
+            f'{series[0]}{series[1]}</c:areaChart><c:lineChart>{series[2]}{series[3]}</c:lineChart><c:catAx>'
+            '<c:txPr><a:bodyPr rot="0" anchorCtr="1"/></c:txPr><c:tickLblSkip val="15"/></c:catAx></c:plotArea>'
+            '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend></c:chart></c:chartSpace>')
+
+    def test_the_chart_of_an_engine_save_prints_its_numeric_ages(self) -> None:
+        """The engine route turns the numeric axis on. Without it the same chart is refused."""
+        with TemporaryDirectory() as folder:
+            source, reference = Path(folder) / 'save.xlsm', Path(folder) / 'run.xlsx'
+            for engine in (True, False):
+                printed = Path(folder) / f'print-{engine}.xlsx'
+                with ZipFile(source, 'w') as saved:
+                    for name, text in {
+                        'xl/workbook.xml': f'<workbook xmlns="{MAIN}"><sheets><sheet name="Summary"/></sheets></workbook>',
+                        'xl/_rels/workbook.xml.rels': '<Relationships/>', '[Content_Types].xml': '<Types/>',
+                        'xl/worksheets/sheet1.xml': f'<worksheet xmlns="{MAIN}"><pageSetup/></worksheet>',
+                        '_rels/.rels': '<Relationships/>', 'docProps/app.xml': '<Properties/>',
+                        'docProps/core.xml': '<core><by>someone@example.com</by></core>', 'xl/calcChain.xml': '<calcChain/>',
+                        prepare_report_print.PORTFOLIO_CHART: etree.tostring(self.excel_chart()),
+                    }.items():
+                        saved.writestr(name, text)
+                with (patch.object(prepare_report_print, 'verify_report_source', return_value='Texas scope'),
+                      patch.object(prepare_report_print, 'engine_parts', return_value=['Engine_State'] * engine),
+                      patch.object(prepare_report_print, 'sheet_parts',
+                                   return_value={'Summary': 'xl/worksheets/sheet1.xml'})):
+                    options = dict(calc_export=True, state_catalog_desktop=reference)
+                    arguments = source, printed, 'Summary', 'letter', None, False
+                    if not engine:
+                        with self.assertRaisesRegex(ValueError, 'unexpected age category references'):
+                            prepare_report_print.project(*arguments, **options)
+                        continue
+                    prepare_report_print.project(*arguments, **options)
+                with ZipFile(printed) as copy:
+                    # The print is made from the cleaned copy, not from the save.
+                    self.assertNotIn('xl/calcChain.xml', copy.namelist())
+                    self.assertNotIn(b'someone', copy.read('docProps/core.xml'))
+                    chart = etree.fromstring(copy.read(prepare_report_print.PORTFOLIO_CHART))
+                # Calc splits the digits of each age on a level axis with this many years.
+                self.assertEqual(chart.find(f'.//{CHART}catAx/{CHART}txPr/{DRAWING}bodyPr').get('rot'), '-2700000')
+                for series in chart.iter(CHART + 'ser'):
+                    labels = [node.text for node in series.findall(f'.//{CHART}strLit/{CHART}pt/{CHART}v')]
+                    self.assertEqual((labels[0], labels[-1], ''.join(labels[1:-1]).strip()), ('90', '95', ''))
+                    values = [node.text for node in series.findall(f'.//{CHART}numLit/{CHART}pt/{CHART}v')]
+                    self.assertEqual(values, [str(value) for value in range(500, 506)])
+
+    def test_a_save_without_a_market_run_has_no_chart_to_print(self) -> None:
+        """Excel leaves three of the four series empty until the market has run."""
+        with self.assertRaisesRegex(ValueError, 'saved chart values are incomplete'):
+            sparse_age_labels(self.excel_chart(run=False), numeric_age=True, horizontal_ages=True)
+
     def test_single_report_rejects_unqualified_bytes(self) -> None:
         """Keep the Single option bound to the audited workbook and reference."""
         with TemporaryDirectory() as folder:
@@ -122,7 +188,7 @@ class ReleasePdfTieTests(unittest.TestCase):
 
     def book(self, folder: Path, name: str, *, status: str, run: bool, plan: object = 1_234_567,
              prepared: str = 'Prepared Dec 12, 2026', note: str = '', seed: int = 2026, record: str = RECORD,
-             chart: float = 43_000) -> Path:
+             chart: float = 43_000, last: str = '') -> Path:
         """Write a small workbook with the cells the tie reads."""
         from openpyxl import Workbook
 
@@ -132,6 +198,7 @@ class ReleasePdfTieTests(unittest.TestCase):
         summary['B6'] = f'Retire at age 60 • {prepared}'
         summary['B8'] = plan
         summary['B31'] = note
+        summary[f'D{input_record.LAST_ROW}'] = last
         book.create_sheet('Report_Data')['AE2'] = chart
         results = book.create_sheet('Risk_Data')
         results['Z1'] = status
@@ -158,6 +225,7 @@ class ReleasePdfTieTests(unittest.TestCase):
             self.assertGreater(check_run_of_release(release, run), 0)
             for name, options, error in (
                 ('moved-plan', {'plan': 1_234_568}, 'Summary!B8 differs'),
+                ('moved-last-row', {'last': 'Not included'}, 'Summary!D192 differs'),
                 ('other-seed', {'seed': 7}, 'pair count or seed'),
                 ('other-inputs', {'record': 'native-risk-v6|n1|tOR|'}, 'different assumptions'),
                 ('not-run', {'status': 'stale'}, 'not complete'),

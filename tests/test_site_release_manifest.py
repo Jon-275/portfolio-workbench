@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -243,6 +244,41 @@ class SiteReleaseManifestTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                 build_site.build(self.output)
         self.assertFalse((self.output / "downloads/SHA256SUMS.txt").exists())
+
+    def activation_output(self, content: str | None) -> str:
+        """Build the fictional site with this activation file and return what the deployment job is told."""
+        activation = self.root / "site/activation.json"
+        activation.unlink(missing_ok=True)
+        if content is not None:
+            activation.write_text(content, encoding="utf-8")
+        told = self.root / "step-output.txt"
+        told.write_text("", encoding="utf-8")
+        with patch.dict(os.environ, {"GITHUB_OUTPUT": str(told)}):
+            build_site.main(["--output", str(self.output)])
+        self.assertTrue((self.output / "index.html").is_file())
+        return told.read_text(encoding="utf-8")
+
+    def test_only_the_activated_version_and_source_deploys(self) -> None:
+        """The site is always built and checked. It goes live only when the activation file names this exact release."""
+        active = {"version": "v1.7.0", "source_commit": "1" * 40}
+        self.assertEqual(self.activation_output(json.dumps(active)), "active=true\n")
+        for content in (json.dumps(active | {"version": "v1.6.0"}), json.dumps(active | {"source_commit": "3" * 40}),
+                        json.dumps({"version": "v1.7.0"}), json.dumps(active | {"note": "extra"}),
+                        json.dumps([active]), "null", "not JSON", "", None):
+            with self.subTest(content=content):
+                self.assertEqual(self.activation_output(content), "active=false\n")
+        (self.root / "site/activation.json").write_bytes(b"\xff\xfe")
+        self.assertFalse(build_site.is_active(self.manifest_path.read_bytes()))
+
+    def test_the_deployment_job_waits_for_the_activation(self) -> None:
+        """The workflow passes the answer of the build on, and the deployment asks for it."""
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/pages.yml").read_text(encoding="utf-8")
+        build, deploy = workflow.split("\n  build:\n", 1)[1].split("\n  deploy:\n", 1)
+        self.assertIn("    outputs:\n      active: ${{ steps.site.outputs.active }}\n", build)
+        self.assertIn("        id: site\n        run: python tools/build_site.py\n", build)
+        condition = next(line for line in deploy.splitlines() if line.startswith("    if: "))
+        self.assertEqual(condition, "    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
+                                    " && needs.build.outputs.active == 'true'")
 
     def test_public_smoke_checks_versioned_release_then_optional_pages(self) -> None:
         """Compare release assets and each public site file with the staged build."""

@@ -17,6 +17,7 @@ from openpyxl.formula.tokenizer import Tokenizer
 from openpyxl.formula.translate import Translator
 
 from check_workbook_commit import ENGINE_ACTIONS, summary_actions
+from engine_candidate import GATE
 import engine_context
 from example_values import verify_empty_comparison, verify_empty_results
 from package_macro import verify_engine_candidate
@@ -40,6 +41,8 @@ CASES = tuple(f'{state.lower()}-{filing.lower()}' for state in STATES for filing
 SCHEMA = 'SixStateReleaseEvidence/v1'
 SHARED_FIXTURE_MODE = 'shared-state-v1'
 SHARED_BASE_YEARS = 43
+# The age and the four balance series of the Summary chart, rows 2 to 127.
+CHART_SOURCES = tuple(f'{column}{row}' for row in range(2, 128) for column in ('A', 'AE', 'AF', 'AG', 'AH'))
 SHARED_MARKET_TAPES = ('return_tape_sha256', 'inflation_tape_sha256')
 SHARED_ASSETS = (
     (.06, .16, 0, .015), (.055, .18, 0, .018), (.04, .07, .025, 0),
@@ -417,6 +420,23 @@ def check_ranks(book: Workbook, ranked: tuple[int, ...]) -> None:
                 raise ValueError(f'{sheet}!{address} does not match its fixed-path rank.')
 
 
+def chart_gaps(book: Workbook) -> frozenset[str]:
+    """Name the chart sources of a stale save, once each one holds the engine's own #N/A.
+
+    The engine withholds a chart source as ``NA()`` until the plan is current, so the chart draws nothing.
+    LibreOffice only ever calculated current plans here, so these gaps first show in an Excel save.
+    """
+    base_context(book, 'stale')
+    sheet = book['Report_Data']
+    for address in CHART_SOURCES:
+        cell = sheet[address]
+        formula = cell.formula or ''
+        if (cell.data_type, cell.value) != ('e', '#N/A') or not (
+                formula.startswith(f'IF({GATE},') and formula.endswith(',NA())')):
+            raise ValueError(f'Report_Data!{address} does not withhold its value while the plan is out of date.')
+    return frozenset(f'Report_Data!{address}' for address in CHART_SOURCES)
+
+
 def verify_stale_transition(fixture: Path, slot: int, first: Path, stale: Path, saved: Path) -> None:
     """Require the edited run, the withheld result after the restore and a rerun for the restored inputs."""
     with Workbook(fixture) as book:
@@ -437,7 +457,7 @@ def verify_stale_transition(fixture: Path, slot: int, first: Path, stale: Path, 
     verify_workbook_contents(fixture, stale)
     for path in (first, stale):
         with Workbook(path) as book:
-            scan_errors(book)
+            scan_errors(book, chart_gaps(book) if path == stale else frozenset())
 
 
 def observations(before: str, reopened: str, name: str, slot: int, seed: int, ranked: tuple[int, ...]) -> None:

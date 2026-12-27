@@ -101,8 +101,9 @@ class SharedStateMacTests(TestCase):
 
         with patch.object(mac, 'perf_counter', side_effect=clock):
             receipt = mac.run_case(self.bundle, 'or-joint', self.excel)
-        self.assertEqual(timed, ['plan', 'run'])
-        self.assertEqual(receipt['seconds'], 1.0)
+        self.assertEqual(timed, ['plan', 'run', 'plan', 'run'])
+        self.assertEqual((receipt['first_seconds'], receipt['seconds']), (1.0, 1.0))
+        self.assertEqual((self.bundle / 'run-times.txt').read_text(), 'first_seconds 1.0\nseconds 1.0\n')
         self.assertEqual([call.args[0] for call in self.excel.call.call_args_list],
                          ['open', 'edit', 'plan', 'run', 'save', 'edit', 'save', 'plan', 'run',
                           'inspect', 'save', 'close', 'open', 'inspect', 'close'])

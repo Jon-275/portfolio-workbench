@@ -263,14 +263,14 @@ TRACKED_FILES = (
     'tests/test_engine_chart_cache.py', 'tests/test_engine_fixture.py', 'tests/test_engine_kernel_parity.py',
     'tests/test_engine_skeleton.py', 'tests/test_engine_written_view.py',
     'tests/test_first_shortfall_year.py', 'tests/test_native_capture_from_inputs.py',
-    'tests/test_reference_tables.py', 'tests/test_retired_sheet_readers.py',
+    'tests/test_native_release_receipts.py', 'tests/test_reference_tables.py', 'tests/test_retired_sheet_readers.py',
     'tests/test_risk_ledger_fields.py', 'tests/test_risk_market.py', 'tests/test_risk_reconcile_first_sale.py',
     'tests/test_risk_reconcile_shown_run.py', 'tests/test_risk_shared_state_editable_layout.py',
     'tests/test_six_state_release_matrix.py', 'tests/test_workbook_budget.py', 'tests/test_workbook_privacy.py')
 # Six commands run the fixture's modules, 16 others run the other files: 22 commands without a row. Unit K9-5
 # retired one of the 18, the comparison of report values with the formula draft, and RETIRED has its row. Task
 # cp4-l1b took another out: test_reader_refusal_parity copies the build, which has the inputs no rule uses yet.
-INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 20, 'tracked_commands': 16, 'commands': 22}
+INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 21, 'tracked_commands': 16, 'commands': 22}
 # Figures test_engine_release_laws reads from the Python engine's output and holds to the retired script's
 # expectation, by law. A figure the test only implies by arithmetic is not counted.
 HELD = {'survivor': 20, 'marketplace': 149}
@@ -1976,13 +1976,32 @@ CP6_GATE = TaskCount('cp6-gate', added=1, tests=(
 CP6_STATUS_BAR = TaskCount('cp6-status-bar', added=1, tests=(
     'test_engine_skeleton.Sources.test_a_run_returns_the_status_bar_to_excel_or_restores_custom_text',))
 
+# Milestone L08 (checkpoint CP7) prepares the release build and its checks.
+CP7_MAC = TaskCount('cp7-mac', added=29, modules=('test_native_release_receipts',), tests=(
+    'test_engine_packaging.EnginePackagingTests.test_what_excel_adds_to_a_project_is_refused_in_a_build',
+    'test_native_catalog_report_admission.CatalogReportAdmissionTests.test_an_engine_report_is_the_mac_save_held_to_the_independent_run',
+    'test_native_catalog_report_admission.CatalogReportAdmissionTests.test_an_engine_report_refuses_a_second_save_a_failed_audit_and_a_short_batch',
+    'test_native_catalog_report_admission.CatalogReportAdmissionTests.test_the_print_copy_drops_what_excel_adds_about_its_user',
+    'test_prepare_example_pdf.ExamplePdfTests.test_a_save_without_a_market_run_has_no_chart_to_print',
+    'test_prepare_example_pdf.ExamplePdfTests.test_the_chart_of_an_engine_save_prints_its_numeric_ages',
+    'test_six_state_release_matrix.WithheldChartTests.test_every_other_error_is_refused',
+    'test_six_state_release_matrix.WithheldChartTests.test_exactly_the_withheld_chart_sources_are_accepted',
+    'test_six_state_release_matrix.WithheldChartTests.test_only_the_stale_save_may_hold_them',
+    'test_workbook_privacy.EngineReleaseCommitTests.test_an_approved_engine_release_is_audited_and_admitted',
+    'test_workbook_privacy.EngineReleaseCommitTests.test_an_engine_file_without_an_engine_receipt_is_refused',
+    'test_workbook_privacy.EngineReleaseCommitTests.test_an_engine_template_is_refused_even_with_an_engine_receipt',
+    'test_workbook_privacy.WorkbookNameTests.test_templates_and_add_ins_are_workbooks_too'))
+CP7_R1 = TaskCount('cp7-r1', added=10, modules=('test_rc_identity',), tests=(
+    'test_site_release_manifest.SiteReleaseManifestTests.test_only_the_activated_version_and_source_deploys',
+    'test_site_release_manifest.SiteReleaseManifestTests.test_the_deployment_job_waits_for_the_activation'))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
                                        CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5,
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE, CP6_U3,
                                        CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_LOOK_FIXES,
-                                       CP6_SPEED, CP6_STATUS_BAR, CP6_GATE)
+                                       CP6_SPEED, CP6_STATUS_BAR, CP6_GATE, CP7_MAC, CP7_R1)
 
 
 def tests_now() -> int:
