@@ -487,6 +487,7 @@ GAPS: dict[str, str] = {
 # Mutants that stop a household with a run-time error instead of moving a value.
 REFUSED: dict[str, str] = {
     'law254_present_ignored': 'the constructed law has no direct Roth contribution table, so its cell is refused',
+    'rule_index_off_by_one': 'the dated-history rule reads as on for older plans, which hold no history for Medicare in the first year',
     'payroll_wage_from_double': 'a wage on a half-cent bound no longer matches its receipt',
     'payroll_spouse_columns_as_primary': "the spouse's age is read from the primary's cell",
     'payroll_blank_state_wages_read': "a spouse's blank California wages are read as a number",
