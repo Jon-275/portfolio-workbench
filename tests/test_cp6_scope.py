@@ -79,6 +79,8 @@ LOOKS: dict[str, tuple[str, ...]] = {
     # cp6-look-fixes: each row height is marked as set, and the longest note has a taller row. test_sheet_layers holds both.
     'Tax_Tables': ('sheetData',),
     'Risk_Settings': ('conditionalFormatting',),
+    # cp6-shown-sheet: the row that keeps the run's record has a set height. test_engine_cutover holds it.
+    'Risk_Data': ('sheetData',),
 }
 # The digest of each module's code at the close of L06 (``--code``), but for a line that names the task of L07 that changed it.
 CODE: dict[str, str] = {
@@ -113,7 +115,7 @@ CODE: dict[str, str] = {
     'EngineCompare': 'f5b7efc0d882da12ab96f31f43899c64d43aa361ada0575ee36c7da6be2443e8',
     'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
     'EngineRunner': '3888adb24fff5e2d9a67a053707da0cf37b79ca4131363448a2233c1957b1fed',  # cp6-u2, cp6-speed: message text; cp6-status-bar
-    'EngineWriter': 'b7bd510821f376f133b94f87f3cba1531d85fa5a973590e5efbfb02db840449b',  # cp6-speed: message text
+    'EngineWriter': 'd336b797321121a848424f3650be0df031af1338e301494f3836c42d4b56cde1',  # cp6-speed: message text; cp6-shown-sheet
     'ParityCodec': '759431207a25b52a5f1a6e944c5d0014baa4e114c586c7b5ae22deee490f458c',
     'ParityHarness': '094f0bd25343a0707391a5b9b237f0234118fb81c981945770ca6b3b6e953453',
     'ParityLoader': '4dcadf62b92f521f759da35b34140990b2a8122eeb22484ba541d8153c68bda5',
