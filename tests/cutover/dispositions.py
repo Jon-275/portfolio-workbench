@@ -736,7 +736,16 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          # Task cp6-freshness: no old number looks current, walked in Calc.
          "release_workbook: python -m unittest discover -s tests -p 'test_public_freshness.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
-         "release_workbook: python -m unittest discover -s tests -p 'test_social_security.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_social_security.py'",
+         # Milestone L08: the release identity check, and the published test record for the jobs that read it.
+         "structure_and_reports: python tests/prepare_history.py",
+         "structure_and_reports: python -m unittest discover -s tests -p 'test_rc_identity.py'",
+         "risk_tests: python tests/prepare_history.py",
+         "published_workbook_calc: python tests/prepare_history.py",
+         "engine_facts_calc: python tests/prepare_history.py",
+         "engine_funding: python tests/prepare_history.py",
+         "engine_base_calc: python tests/prepare_history.py",
+         "release_workbook: python tests/prepare_history.py")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 # Unit K9-4 closed the ordered build. Unit K9-5 closed the last, the draft built for the ordered inputs check:
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.

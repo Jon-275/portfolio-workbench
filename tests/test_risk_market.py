@@ -11,8 +11,6 @@ keeps its first shortfall age and cut years, and its ending is the v1.7.0 pin ca
 the precision stages, by hex: the engine at stage S1b (``precision_moves.ENGINE``) moved
 by the stage S1c file is the engine. No test starts LibreOffice.
 
-from fresh_risk_fixture import published_workbook
-
 Stresses 2203, 2204 and 2205 run to ages 100 and 105. The v1.7.0 route priced them on a
 second workbook recalculated to age 105, so their recorded values are those the v1.7.0
 release run of the seed commit stored; here they run from the entered inputs.
@@ -40,6 +38,7 @@ import v170_precision
 import python_baseline_model
 import saved_ledger
 from baseline_diff import TEXAS_FILE
+from fresh_risk_fixture import published_workbook
 from risk_engine.market_batch import MarketTapeReceipt
 from risk_engine import market
 from risk_engine.annual import PathResult
