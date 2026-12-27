@@ -60,7 +60,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
         'bc17d71f6bf2094482dcca6edbb5703da0412893ba613cfebca124f27c0214ef', (15, 22, 12, 10, 12), {}),
     (STRUCTURE, 'Run financial, report and runner tests'): (
         '0484ee941def5400286f30623b4c8255115073d6bc0c7f1de1f6a4f29eb1e369',
-        (9, 152, 14, 10, 21, 12, 9, 41, 6, 6, 26, 7, 7, 171, 15, 10, 2, 14, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
+        (9, 152, 14, 10, 21, 12, 9, 41, 6, 6, 26, 7, 7, 171, 15, 10, 2, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
         'e016db2b38bbc30701531ded575e444412c949ca93a6d253dbdf42b6401e8a86',
         (39, 9, 30, 11, 4, 13, 6, 12, 33, 55, 34, 13, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6, 4, 8, 1, 6, 6, 3, 4,

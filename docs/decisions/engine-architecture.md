@@ -81,7 +81,7 @@ Code references are to the repository at the time of writing. Line numbers will 
 - Which base-plan fields are free of the host's math library has not been listed. Only those fields of the shipped values can be compared exactly on Linux.
 - How Excel writes and parses 17-digit text has not been measured. A value Excel saves on the owner's Mac may not match a LibreOffice-built file bit for bit.
 - Undo after a macro write was observed in Excel for Mac with the typed edit and the macro write on different sheets. The same-sheet case and Windows Excel were not tested.
-- No test holds the time budget. The jump-heavy plans of spike S8 have not been timed in VBA.
+- No test holds the time budget. All twelve test plans are timed in Excel for Mac, six states in all: see the [market run times](#market-run-times-in-excel-for-mac). The jump-heavy plans of spike S8 have not been timed in VBA.
 - The saved v1.7.0 workbook's Oregon table still prices the Legislative Revenue Office figures. Since unit OR-1 the table the source writes and the Python engine price the Department of Revenue figures; the two table differences close when the release rebuilds the workbook. A third is open as well: the saved workbook prices the joint chart's second base tax at 432.25, and the chart prints 432. Since unit OR-2 the source table and the Python engine price 432 (row 407); the difference closes with the same rebuild.
 - Much of the engine was not ported in the spikes: state tax, Marketplace credit, stresses, policy indexing and path construction. [The full list is below](#not-yet-proven).
 
@@ -659,7 +659,7 @@ What spike S7 reported, in a small spike workbook holding the Texas Example, in 
 - A `Worksheet_Change` handler that ran the same calculation took the same time (reported by the run; output not kept). The engine will not use such a handler. [Packaging forbids sheet code](#packaging-and-hosts).
 - A handler that only set a stale cell took under 0.1 ms (reported by the run; output not kept).
 - This run used the S2 kernel, which still selects by bisection.
-- The workbook was small. The write into the full workbook, with its real dependent formulas, was not timed.
+- The workbook was small. The write into the full workbook, with its real dependent formulas, was not timed here. The later whole runs include it: see the [market run times](#market-run-times-in-excel-for-mac).
 
 **Undo after Calculate was observed in Excel for Mac 16.115.3.** The plan says that any VBA write clears Excel's undo history. On that Excel it did not. The test was done by hand on December 15, 2026, on a copy of the S7 spike workbook. It is recorded in the spike notes; no output file was kept.
 
@@ -2164,7 +2164,7 @@ What a quote costs, as measured:
 
 Limits of this evidence:
 
-- Every time above is for the Texas Example. The jump-heavy plans of S8 have not been timed in VBA, because S8 ran in Python only. For other states see the [market run times](#market-run-times-in-excel-for-mac).
+- Every time above is for the Texas Example. The jump-heavy plans of S8 have not been timed in VBA, because S8 ran in Python only. The twelve test plans, with six states and the stresses, were timed later: see the [market run times](#market-run-times-in-excel-for-mac).
 - Each quote time comes from one benchmark year.
 - No time was measured on the CI image or on a hosted runner.
 - The staircase method in the exception register would cut the California count. It has not been built.
@@ -2177,9 +2177,9 @@ Limits of this evidence:
 | Sheets | 34 | about 25 | None | Provisional |
 | Full quotes per draw year, median | about 52 | ≤ 8 in the plan. Proposed: no target, recorded only. | Selection quotes, plus 1 to settle: median 5 on the Texas Example (S6), 4 to 10 on simple plans and up to 69 on the California staircase (S8) | Evidence, not a gate. S6 in Python and VBA; S8 in Python only. |
 | Full quotes per draw year, maximum | up to 124 | recorded | Selection quotes, plus 1 to settle. Walked years: 9 on the Texas Example (S6), 15 on simple plans and up to 128 on the California staircase (S8). Forced tests: up to 70. | Evidence, not a gate |
-| Base plan calculation on the Mac | live formulas | ≤ 2 s | About 17 ms | Reported by the run; output not kept. S7, Excel for Mac, Texas Example, S2 kernel, small spike workbook. Provisional for the full workbook. |
-| Texas Single, 1,000 pairs + 33 stresses | 1,071 s | ≤ 120 s in the plan. Set by the owner: ≤ 30 s in Excel for Mac. | About 6 s for 2,033 paths, kernel only (S7) | Measured in the full workbook, the whole run: see the [market run times](#market-run-times-in-excel-for-mac). |
-| Slowest of the twelve cases | not re-measured | ≤ 180 s in the plan. Set by the owner: ≤ 120 s in Excel for Mac. | None | Judged by the whole run in the full workbook: see the [market run times](#market-run-times-in-excel-for-mac). |
+| Base plan calculation on the Mac | live formulas | ≤ 2 s | About 17 ms | Reported by the run; output not kept. S7, Excel for Mac, Texas Example, S2 kernel, small spike workbook. In the full workbook the plan took 0.5 to 0.7 s in each of the twelve cases on December 26, 2026. Met. |
+| Texas Single, 1,000 pairs + 33 stresses | 1,071 s | ≤ 120 s in the plan. Set by the owner: ≤ 30 s in Excel for Mac. | About 6 s for 2,033 paths, kernel only (S7) | Met, for the whole run in the full workbook: see the [market run times](#market-run-times-in-excel-for-mac). |
+| Slowest of the twelve cases | not re-measured | ≤ 180 s in the plan. Set by the owner: ≤ 120 s in Excel for Mac. | None | Met, for the whole run in the full workbook: see the [market run times](#market-run-times-in-excel-for-mac). |
 | CI fixture parity per pull request | not applicable | none set | About 30 s for the base plan plus a few dozen audited paths | Estimate from S2 timings in LibreOffice 26.8.3 on the Mac. Not measured on the CI image. |
 | CI full 1,000 pairs | not applicable | none set | 2,000 runs took 396 s with the bisection kernel and 171 s with the walk. Generating the draws is not included and adds about a minute. | Measured in LibreOffice 26.8.3 on the Mac. Not measured on the CI image. |
 | Nightly parity run | not applicable | Each shard within its own limit, 90 minutes at most; at most 10 shard jobs at once; a suite above 80% of its limit is listed as near its limit | The receipts record the seconds of each suite | Each suite's limit is in the registry of `tests/nightly_parity.py`. A suite over its limit is split into more shards. Pairs, seeds and stresses are never cut. |
@@ -2195,19 +2195,29 @@ Notes on reading the table:
 
 ### Market run times in Excel for Mac
 
-Each time is one whole market run of 1,000 pairs and 33 stresses in the full workbook. The limits are 30 s for Texas Single and 120 s for every other case.
+Each time is one whole market run of 1,000 pairs and 33 stresses in the full workbook, with the state tax, the path generation and the write. The limits are 30 s for Texas Single and 120 s for every other case. All twelve cases are within their limit.
 
-**To fill in from task cp6-speed: the final times of all twelve cases.** Until then the table holds a trial in Excel for Mac 16.118, made with the first six steps of cp6-speed. Texas Single ran four times and each other case once.
+The runs were made on December 26, 2026 on an Apple M5 Pro with 24 GB of memory, in Excel for Mac 16.118.1 (build 26121929).
 
-| Case | Before cp6-speed | Trial | Limit | Result |
+| Case | Before cp6-speed | Now | Limit | Result |
 | --- | ---: | ---: | ---: | --- |
-| Texas Single | 76.6 s | 26.9 to 28.3 s | 30 s | Met |
-| Kansas Joint | 86.6 s | 32.9 s | 120 s | Met |
-| California Single | 130.8 s | 42.2 s | 120 s | Met |
-| Oregon Joint | 117.7 s | 43.6 s | 120 s | Met |
-| Missouri Single | 138.0 s | 47.3 s | 120 s | Met |
-| Missouri Joint | 506.3 s | 112.2 s | 120 s | Met |
-| The other six cases | not timed | not timed | 120 s | Not known yet |
+| Texas Single | 76.6 s, earlier build | 26.2, 26.2, 26.3 and 26.6 s | 30 s | Met |
+| Texas Joint | 66.5 s | 26.8 s | 120 s | Met |
+| Florida Single | 64.9 s | 26.6 s | 120 s | Met |
+| Florida Joint | 66.3 s | 27.0 s | 120 s | Met |
+| Kansas Single | 79.7 s | 31.8, 31.9 and 32.0 s | 120 s | Met |
+| Kansas Joint | 86.6 s, earlier build | 33.9 s | 120 s | Met |
+| Oregon Single | 102.8 s | 40.5 s | 120 s | Met |
+| Oregon Joint | 117.7 s, earlier build | 41.7 s | 120 s | Met |
+| California Single | 130.8 s, earlier build | 40.3 s | 120 s | Met |
+| California Joint | 120.9 s | 40.7 s | 120 s | Met |
+| Missouri Single | 138.0 s, earlier build | 46.0 s | 120 s | Met |
+| Missouri Joint | 506.3 s, earlier build | 104.5 s | 120 s | Met |
+
+- "Earlier build" marks six times of a trial in Excel build 26121439. Four of the six were taken while the Mac was busier. The other six earlier times are from the build of the runs in "Now".
+- A busy Mac takes longer. Kansas Single took 43.6 s and Oregon Single 41.2 s in their first runs, while the Mac had other work. The table has the runs repeated on a quiet Mac.
+- In each case all 583,471 stored market values are equal by hex before and after cp6-speed.
+- The [guide](../risk-analysis.md#measured-runtime) gives these times in whole seconds.
 
 ## The CP4 gate record
 
@@ -2304,9 +2314,9 @@ Each item is a gap a spike or the review named. None may be assumed closed.
 | Bounded-bisection exception | Designed in the plan. Unused so far. | A rule that needs it, or a decision to remove it |
 | Owned brokerage and Missouri at-par | Walked in P-5 with the registered constant-tax shape, proved on every walk by repricing both ends | A recorded plan that reaches it; the same in VBA |
 | The oracle's independence | S8's oracle found jumps itself, but took exhaustion points from the walk's expression. Its sweep discarded windows within a cent of a paying legal request. | The reference enumerator now takes exhaustion points and jumps from its caller and its sweep discards nothing. Still missing: a caller that builds those lists from the rule definitions of a real quote, and a walk compared with it. |
-| Speed on jump-heavy plans, and the time budget | Quote counts from S8 in Python. Whole runs in Excel for Mac, with state tax, the stresses, path generation and the write: see the [market run times](#market-run-times-in-excel-for-mac). | A timed VBA run of the jump-heavy plans of S8. A test that holds the budget. |
+| Speed on jump-heavy plans, and the time budget | Quote counts from S8 in Python. Whole runs of the twelve test plans in Excel for Mac, with state tax, the stresses, path generation and the write: see the [market run times](#market-run-times-in-excel-for-mac). | A timed VBA run of the jump-heavy plans of S8. A test that holds the budget. |
 | Cent sweeps | Bounded in S8: 2 dollars below the answer to 0.50 above it when funded, 5 dollars either side when unfunded. The reference enumerator sweeps cents of the total draw, up to 1,000,000 points a call. | A wider sweep on real quotes. A window that holds no whole cent stays invisible. |
-| Stresses | Not ported | The 33 stresses in VBA, and their time |
+| Stresses | Ported since the spikes. Each timed run includes the 33 stresses: see the [market run times](#market-run-times-in-excel-for-mac). | The time of the stresses alone |
 | Rest of the engine in VBA | Federal slice only | State tax, Marketplace, detailed health, owned brokerage, variable prices, the conversion comparison. Confirmed payroll is ported as facts (K-3p); its use in funding is not (K-5d) |
 | Packaging several modules | Built and tested with two sample modules: `tools/package_macro.py` packages the listed engine modules when its caller asks, and the verifier compares each with its own source and with the port rules ([packaging and hosts](#packaging-and-hosts)). | The skeleton's six modules are packaged into a fixture workbook by the tests. Still missing: the real kernel, and the product workbook packaged with the engine (the cutover unit). |
 | Port-rule checks | `tools/vba_lint.py` holds the token lint and the raw-text scan and prints a counted review list for 13 rules. It runs on the ten engine modules and the four harness modules: 0 findings, 125 review sites. The facts modules are the first kernel modules with financial code. | A symbol-table check: rules 5, 8 and 14 and the operand types of rule 2 rest on review and the Mac fixture run. The lint on the funding kernel (K-5). |

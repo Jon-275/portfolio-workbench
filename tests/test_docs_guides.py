@@ -2,8 +2,8 @@
 
 - D1. A bold text of a guide is a text of the built workbook, a message of its macros, or a line of ``OTHER``.
 - D2. The guides give the states of a result, the four buttons, the tab colors and the sheets as the build has them.
-- D3. The list of what is not included names what page 6 of Summary names, no guide gives a time for a run, and no guide says
-  what is no longer true.
+- D3. The list of what is not included names what page 6 of Summary names, and no guide says what is no longer true. One section
+  alone gives times of a run, ``RUN_TIME`` of the risk guide, and each is the time in the table of the decision record.
 - D4. ``guide_figures.json`` holds each figure of the guides. ``words`` is where it stands, and ``value`` is what its source gives.
 
 The sources of a figure are those of ``test_docs_worked_year``, and: ``workbook`` (the value is a text of the workbook), ``hand``
@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import re
 import unittest
+from decimal import ROUND_HALF_UP, Decimal
 from functools import cache
 from statistics import median
 from typing import Any
@@ -59,10 +60,13 @@ MESSAGES = (
     'This is a fault in the workbook, not in your entries.', 'Calculation cancelled. The prior results are unchanged.', 'Comparison cancelled.',
     'No cells changed. Any previous batch remains in place.')
 # What the workbook no longer does, or what cannot be said of it.
+TIME = r'\b\d+(?:\.\d+)? (?:seconds?|minutes?|hours?)\b'
 GONE = (r'at least one cent', r'[Ee]ven one cent', r'Not used yet', r'Risk_Settings!?\.? ?A44', r'Fields marked', r'(?<!Plan )Inputs rows',
-        r'\b\d+(?:\.\d+)? (?:seconds?|minutes?|hours?)\b', r'fraction of a cent')
+        TIME, r'fraction of a cent')
 # The time a person needs for the second lesson. It is not the time of a run.
 LESSON_TIME = 'Allow 10 minutes.'
+# The one section that gives times of a run, and the section of the decision record they come from.
+RUN_TIME, RECORD, RECORD_TIMES = 'Measured runtime', 'docs/decisions/engine-architecture.md', 'Market run times in Excel for Mac'
 HAND = {
     'deposit': 1000, 'rate': .05, 'other_rate': .03, 'at_25': 1000 * 1.05 ** 40, 'at_35': 1000 * 1.05 ** 30, 'apart': 1000 * (1.05 ** 40 - 1.05 ** 30),
     'raised': 6000, 'above': 1 - .9, 'pay': 80_000, 'raised_pay': 80_000 * 1.05, 'outcomes_100': 2 * 100 + 33, 'outcomes_1000': 2 * 1000 + 33}
@@ -184,11 +188,16 @@ class Words(unittest.TestCase):
         self.assertEqual(sorted(other - used), [], 'OTHER lists a text no guide has')
 
     def test_no_guide_says_what_is_no_longer_true(self) -> None:
-        """The old rule of a cent, sheets and marks that are gone, and a time for a run."""
+        """The old rule of a cent, sheets and marks that are gone, and a time for a run outside the one section that has them."""
+        timed = section(RISK, RUN_TIME)
         for name in GUIDES:
             for gone in GONE:
                 with self.subTest(guide=name, gone=gone):
-                    text = guide(name).replace('**', '').replace(LESSON_TIME, '')
+                    text = guide(name)
+                    if name == RISK:
+                        self.assertEqual(text.count(timed), 1)
+                        text = text.replace(timed, re.sub(TIME, '', timed))
+                    text = text.replace('**', '').replace(LESSON_TIME, '')
                     self.assertIsNone(re.search(gone, text))
 
     def test_what_is_not_included_is_the_list_of_summary(self) -> None:
@@ -215,6 +224,29 @@ class Words(unittest.TestCase):
         for name in (START, 'docs/investing-early.md', MODEL, INPUTS, RISK):
             with self.subTest(name):
                 self.assertIn('choose **Calculate plan**', guide(name))
+
+
+class RunTimes(unittest.TestCase):
+    """D3: the times of a run are those of the decision record."""
+
+    def test_the_table_is_the_record_in_whole_seconds(self) -> None:
+        """Six states, single and joint. Where the record has several runs of a case, the guide gives the first."""
+        record = (ROOT / RECORD).read_text(encoding='utf-8').split(f'### {RECORD_TIMES}\n')[1].split('\n## ')[0]
+        measured: dict[str, dict[str, str]] = {}
+        for case, _, seconds, *_ in table(record, 'Case'):
+            state, filing = case.rsplit(' ', 1)
+            first = Decimal(re.match(r'[\d.]+', seconds)[0]).quantize(Decimal(1), ROUND_HALF_UP)
+            measured.setdefault(state, {})[filing] = f'{first} seconds'
+        self.assertEqual({state: set(times) for state, times in measured.items()},
+                         {state: {'Single', 'Joint'} for state in ('Texas', 'Florida', 'Kansas', 'California', 'Oregon', 'Missouri')})
+        part = section(RISK, RUN_TIME)
+        self.assertEqual({row[0]: row[1:] for row in table(part, 'State')},
+                         {state: [times['Single'], times['Joint']] for state, times in measured.items()})
+        words = plain('\n'.join(line for line in part.splitlines() if not line.startswith('|')))
+        self.assertIsNone(re.search(TIME, words), 'a time outside the table')
+        self.assertIn('Your Mac may differ', words)
+        mac = re.search(r'an (Apple .+?) with (\d+ GB) of memory, in (Excel for Mac [\d.]+)', plain(record))
+        self.assertEqual([text for text in mac.groups() if text not in words], [])
 
 
 class Tables(unittest.TestCase):
