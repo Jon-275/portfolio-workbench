@@ -170,9 +170,11 @@ BY_LABEL: Mapping[str, Mutant] = {mutant.label: mutant for mutant in SEEDED}
 # The outcome each seeded mutant has on the standing fixtures (``run_all``), and why when it is not ``caught``.
 # ``stopped`` is a run that raised an error; ``equivalent`` and ``survived`` both survive the comparison.
 # Measured with ``python tests/engine_quote_mutants.py OUT``: 34 caught, 2 stopped, 4 equivalent and 4 survived (gaps).
+# Task cp6-speed added 11 and ran those alone: 6 caught, 1 stopped, 2 equivalent and 2 survived.
 EXPECTED: Mapping[str, tuple[str, str]] = {
     'Missouri percent rounded in binary': ('stopped', "the division by the owners' total stops (error 11) on a "
                                                       'year whose total is zero; its guarded form is caught'),
+    'a run of constants gives its last slot': ('stopped', 'the figures of a wrong slot overflow (error 6)'),
     'an unguarded division': ('stopped', 'error 11 on a year with no taxable account: an internal fault stops the run '
                                          '(I5), never an answer'),
     'tie at standing zero takes the second': ('equivalent', 'both arguments are zero there, apart from the sign of '
