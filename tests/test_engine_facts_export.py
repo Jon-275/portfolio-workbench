@@ -1612,7 +1612,7 @@ class Mutants(TestCase):
 
 # The seeded mutants: all, named equivalent, named gaps, named to stop a household, the rest (caught by field),
 # and named to write values under other keys.
-MUTANT_COUNTS = (118, 11, 9, 4, 93, 1)
+MUTANT_COUNTS = (118, 11, 9, 5, 92, 1)
 
 
 class FactsInLibreOffice(TestCase):

@@ -1971,13 +1971,16 @@ CP6_SPEED = TaskCount('cp6-speed', added=26, modules=('test_engine_storage', 'te
     'test_california_schedule_capacity.CompactCalifornia.test_a_negative_zero_in_a_dense_vector_is_not_kept',
     'test_base_transaction.BaseTransaction.test_a_message_names_the_sheet_and_the_button_as_the_workbook_shows_them'))
 
+CP6_STATUS_BAR = TaskCount('cp6-status-bar', added=1, tests=(
+    'test_engine_skeleton.Sources.test_a_run_gives_the_status_bar_back_to_excel_and_never_a_text_it_read',))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
                                        CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5,
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE, CP6_U3,
                                        CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_LOOK_FIXES,
-                                       CP6_SPEED)
+                                       CP6_SPEED, CP6_STATUS_BAR)
 
 
 def tests_now() -> int:
