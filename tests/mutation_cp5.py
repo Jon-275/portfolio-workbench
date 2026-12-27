@@ -72,9 +72,11 @@ def run_test(tree: Path, test: str) -> tuple[bool, str]:
 
 
 def copy_tree(root: Path, tree: Path) -> None:
-    """Copy the files without the Git history, with the published v1.7.0 workbook that history would supply."""
+    """Copy the files without the Git history. A workbook becomes the published v1.7.0 one, which the history would supply."""
     shutil.copytree(root, tree, ignore=LEFT_OUT)
-    shutil.copyfile(published_workbook(), tree / 'workbook' / 'retirement-model.xlsm')
+    book = tree / 'workbook' / 'retirement-model.xlsm'
+    if book.exists():
+        shutil.copyfile(published_workbook(), book)
 
 
 def survives(item: Mutant, root: Path = ROOT) -> bool:
