@@ -51,6 +51,8 @@ from typing import Any
 from unittest import TestCase, main
 from unittest.mock import patch
 
+from fresh_risk_fixture import published_workbook
+
 import cp4_gate
 import ledger_fields
 import shared_state_baseline
@@ -61,7 +63,6 @@ from workbook_formulas import FormulaView
 from xlsx_read import Workbook
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
 RELEASE_COUNTS = {'Projection': 86, 'Cash_Flow': 49, 'Healthcare': 32, 'Roth_Access': 42, 'Checks': 13}
 COUNTS = RELEASE_COUNTS | {'Projection': 114, 'Healthcare': 34, 'Year_Policy': 179, 'Funding_Detail': 47}
 # The hand-written coordinates counted when the census began (integration/1.8.0 at 464c026b); the pins never exceed it.
@@ -115,7 +116,7 @@ def header_row(cells: Cells) -> dict[str, str]:
 
 def tracked_cells() -> dict[str, dict[str, object]]:
     """Read the saved cells of the five ledger sheets of the tracked workbook."""
-    with Workbook(WORKBOOK) as book:
+    with Workbook(published_workbook()) as book:
         return {sheet: {cell.coordinate: cell.value for row in book[sheet].iter_rows() for cell in row
                         if cell.value is not None}
                 for sheet in ledger_fields.RELEASE_SHEETS}

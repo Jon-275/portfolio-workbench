@@ -46,7 +46,7 @@ from cutover.audit_map import audit_inventory
 from cutover.check_audit_chain import AuditChain  # noqa: F401  the chain's controls run here
 from cutover.check_audit_map import AuditMap  # noqa: F401  the map's controls run here
 import example_pdf_acceptance
-from release_workbook import WORKBOOK
+from release_workbook import WORKBOOK, EngineReleaseReceipt, approved_workbook_receipt
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
@@ -81,7 +81,8 @@ RUN = re.compile(r'( +)(?:- )?run: (.*)$')
 # The fixture's name is written in two parts so that this file is not one of its readers.
 READS = {'fixture': re.compile('fresh_formula' + '_workbook'),
          'tracked': re.compile(r"'workbook' / 'retirement-model\.xlsm'|workbook/retirement-model\.xlsm"
-                               r'|FORMULA_PUBLICATION|from release_workbook import WORKBOOK')}
+                               r'|FORMULA_PUBLICATION|from release_workbook import WORKBOOK'
+                               r'|from fresh_risk_fixture import published_workbook')}
 TRACKED_CHECK = 'release_workbook: python tools/check_workbook_commit.py --tracked'
 SUMMARY = {'households': 23, 'years': 975, 'checks': 190, 'checks_by_status': {'fixed': 50, 'control': 128, 'refused': 12},
            'checks_outside_ledger': 23, 'fields': {'common': 96, 'state': 100}, 'expected': 93660, 'mapped': 93660,
@@ -189,10 +190,14 @@ class TrackedCheck(TestCase):
                              wraps=check_workbook_commit.check_protection) as protection, \
                 redirect_stdout(StringIO()) as printed:
             self.assertEqual(check_workbook_commit.main(tracked=True), 0)
-        self.assertEqual(printed.getvalue(), 'Verified 2 tracked workbook files.\n')
+        engine = isinstance(approved_workbook_receipt(ROOT / WORKBOOK), EngineReleaseReceipt)
+        output = 'Verified 2 tracked workbook files.\n'
+        if engine:
+            output = f'ENGINE_CANDIDATE_SHA256 {sha256((ROOT / WORKBOOK).read_bytes()).hexdigest()}\n' + output
+        self.assertEqual(printed.getvalue(), output)
         self.assertEqual((receipt.call_count, protection.call_count), (1, 1))
         self.assertEqual([call.kwargs for call in privacy.call_args_list], [{'template': True}, {}])
-        self.assertEqual(check_workbook_commit.check_protection(ROOT / WORKBOOK), 34)
+        self.assertEqual(check_workbook_commit.check_protection(ROOT / WORKBOOK), 27 if engine else 34)
 
     def test_tracked_check_refuses_changed_bytes(self) -> None:
         """One added part in either tracked file changes its hash, and the check refuses it by name."""
@@ -214,7 +219,9 @@ class TrackedCheck(TestCase):
                 return copy.getvalue()
             return read
 
-        for target, message in ((WORKBOOK, 'approved synthetic artifact'),
+        engine = isinstance(approved_workbook_receipt(ROOT / WORKBOOK), EngineReleaseReceipt)
+        refusal = 'Only the engine candidate may carry engine parts' if engine else 'approved synthetic artifact'
+        for target, message in ((WORKBOOK, refusal),
                                 (check_workbook_commit.TEMPLATE, 'approved checksum')):
             with self.subTest(file=target), patch.object(check_workbook_commit, 'git', changed(target)), \
                     redirect_stderr(StringIO()) as refused, redirect_stdout(StringIO()):

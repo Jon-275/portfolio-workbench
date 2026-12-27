@@ -21,6 +21,8 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from fresh_risk_fixture import published_workbook
+
 import candidate_layout
 import conversion_context
 import conversion_layout
@@ -74,7 +76,7 @@ class CandidateRulesTest(unittest.TestCase):
 
     def test_summary_controls(self) -> None:
         """The generated buttons stay off links, charts and editable fields."""
-        summary_controls.exercise(self, TRACKED)
+        summary_controls.exercise(self, published_workbook())
 
     def test_historical_and_final_layout(self) -> None:
         """Check the exact historical and final layout and the reviewed columns of schema 4."""
@@ -89,7 +91,7 @@ class CandidateRulesTest(unittest.TestCase):
 
     def test_draft_refuses_prebuilt_duplicate_or_renamed_sheets(self) -> None:
         """Reject malformed input before writing the first candidate part."""
-        with FormulaView(TRACKED) as source:
+        with FormulaView(published_workbook()) as source:
             for scopes in ((None, None), ('1', '1')):
                 with self.assertRaises(ValueError):
                     engine_candidate.check_draft(source.sheetnames, list(zip(scopes, ('Example', 'example'))))
@@ -103,7 +105,7 @@ class CandidateRulesTest(unittest.TestCase):
 
     def test_short_readers_and_dollar_amount(self) -> None:
         """The flag drives verdict and first year. Keep the maximum gap denominated in dollars."""
-        with FormulaView(TRACKED) as source:
+        with FormulaView(published_workbook()) as source:
             for cell, (before, after) in SHORT['metrics'].items():
                 self.assertEqual(source.cell('Planning Metrics', cell).formula, before)
                 formula = engine_candidate.short_reader('Planning Metrics', cell, before)
@@ -115,7 +117,7 @@ class CandidateRulesTest(unittest.TestCase):
 
     def test_first_short_year_uses_the_flag_row(self) -> None:
         """Projection has an opening row. Funding Detail starts immediately with plan year one."""
-        with FormulaView(TRACKED) as source:
+        with FormulaView(published_workbook()) as source:
             original = source.cell('Planning Metrics', 'B26').formula
             revised = engine_candidate.short_reader('Planning Metrics', 'B26', original)
         chosen = [area for area in references(revised, 'Planning Metrics') if area.size > 1]
@@ -175,12 +177,12 @@ class CandidateRulesTest(unittest.TestCase):
         self.assertEqual(check_workbook_commit.audit_engine_candidate(ROOT / 'workbook' / 'candidate.xlsm'), 1)
 
     def test_tracked_workbook_has_no_engine_parts(self) -> None:
-        """2.4: the tracked release carries no engine sheet or module, and one that did is refused."""
-        self.assertEqual(check_workbook_commit.engine_parts(TRACKED), [])
-        check_workbook_commit.refuse_engine_parts(TRACKED)
+        """2.4: the v1.7.0 publication carries no engine sheet or module, and one that did is refused."""
+        self.assertEqual(check_workbook_commit.engine_parts(published_workbook()), [])
+        check_workbook_commit.refuse_engine_parts(published_workbook())
         with TemporaryDirectory() as directory:
             mutant = Path(directory) / 'mutant.xlsm'
-            with ZipFile(TRACKED) as source, ZipFile(mutant, 'w', ZIP_DEFLATED) as output:
+            with ZipFile(published_workbook()) as source, ZipFile(mutant, 'w', ZIP_DEFLATED) as output:
                 for info in source.infolist():
                     data = source.read(info.filename)
                     if info.filename == 'xl/workbook.xml':
@@ -199,7 +201,7 @@ class CandidateRulesTest(unittest.TestCase):
     def test_release_is_not_an_engine_candidate(self) -> None:
         """One runner: the release (old runner, no Engine_State) fails the candidate's project check."""
         with self.assertRaisesRegex(ValueError, 'Engine_State'):
-            package_macro.verify_engine_candidate(TRACKED)
+            package_macro.verify_engine_candidate(published_workbook())
 
     def test_gate_and_repoint(self) -> None:
         """2.6: the gate is the identity under current; the shape cells read the stored copies."""

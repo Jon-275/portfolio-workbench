@@ -15,12 +15,13 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
 
+from fresh_risk_fixture import published_workbook
+
 import engine_fixture as fixture
 import parity_fields
 from engine_parity import sample_values
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
 TINY = math.ldexp(1.0, -1074)
 LARGEST = math.ldexp(float((1 << 53) - 1), 971)
 
@@ -158,9 +159,9 @@ class Cells(TestCase):
     def test_a_workbook_block_holds_the_saved_cells(self) -> None:
         from xlsx_read import Workbook
 
-        with Workbook(WORKBOOK) as book:
+        with Workbook(published_workbook()) as book:
             want = [[book['Risk_Settings'][f'{column}{row}'].value for column in 'AB'] for row in (29, 30)]
-        self.assertEqual(fixture.workbook_block(WORKBOOK, 'Risk_Settings', 'A29', 'B30'), want)
+        self.assertEqual(fixture.workbook_block(published_workbook(), 'Risk_Settings', 'A29', 'B30'), want)
 
 
 class Files(TestCase):
@@ -175,7 +176,7 @@ class Files(TestCase):
             lambda: fixture.write_blocks(inside / 'inputs.txt', {'a': [[1.0]]}),
             lambda: fixture.write_manifest(inside, fixture.Manifest('codec', 'x')),
             lambda: fixture.export_values(inside, [1.0], mode='codec', fields=('a',)),
-            lambda: fixture.export_fixture(WORKBOOK, inside, trials=()),
+            lambda: fixture.export_fixture(published_workbook(), inside, trials=()),
             lambda: fixture.fixture_folder(ROOT),
         )
         for number, writer in enumerate(writers):
@@ -297,11 +298,11 @@ class Export(TestCase):
         from risk_engine.native_annual import NativeAnnualModel
         import saved_ledger
 
-        plan = NativeAnnualModel(saved_ledger.live(WORKBOOK))
+        plan = NativeAnnualModel(saved_ledger.live(published_workbook()))
         base = plan.run(plan.baseline_returns, audit=True)
         with TemporaryDirectory() as scratch:
             out = Path(scratch) / 'fixture'
-            manifest = fixture.export_fixture(WORKBOOK, out, trials=())
+            manifest = fixture.export_fixture(published_workbook(), out, trials=())
             self.assertEqual(sorted(path.name for path in out.iterdir()), ['expected_base.txt', 'manifest.txt'])
             self.assertEqual(fixture.read_manifest(out, parity_fields.FIELDS), manifest)
             rows, repeated = fixture.read_ledger(out / 'expected_base.txt', parity_fields.FIELDS)
@@ -320,7 +321,7 @@ class Export(TestCase):
         with TemporaryDirectory() as scratch:
             out = Path(scratch) / 'fixture'
             with self.assertRaisesRegex(ValueError, 'P-7'):
-                fixture.export_fixture(WORKBOOK, out, trials=(1, 2))
+                fixture.export_fixture(published_workbook(), out, trials=(1, 2))
             self.assertFalse(out.exists())
 
 

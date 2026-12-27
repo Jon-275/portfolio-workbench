@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from check_workbook_commit import audit_candidate_file, audit_sample_workbook, check_sample_workbook
-from release_workbook import APPROVED_WORKBOOKS, ReleaseWorkbookReceipt
+from release_workbook import APPROVED_WORKBOOKS, EngineReleaseReceipt, ReleaseWorkbookReceipt
 from state_filing import BATCH_STATUS_FORMULA
 from xlsx_read import Cell, Sheet, address_parts, col_letter
 
@@ -237,12 +237,14 @@ class CaliforniaReleaseAuditTests(unittest.TestCase):
             ReleaseWorkbookReceipt(True, multi_state_preflight=True)
 
     def test_exact_texas_release_receipt(self) -> None:
-        """Approve only the tracked release workbook, with its catalog runner and no saved market run."""
+        """The engine release adds one receipt and preserves the published v1.7.0 entry."""
         release = sha256((ROOT / 'workbook/retirement-model.xlsm').read_bytes()).hexdigest()
-        self.assertEqual(release, '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495')
-        self.assertEqual(list(APPROVED_WORKBOOKS), [release])
-        receipt = APPROVED_WORKBOOKS[release]
-        self.assertTrue(receipt.state_catalog_preflight)
+        historical = '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495'
+        expected: dict[str, ReleaseWorkbookReceipt | EngineReleaseReceipt] = {
+            historical: ReleaseWorkbookReceipt(False, state_catalog_preflight=True)}
+        if release != historical:
+            expected[release] = EngineReleaseReceipt('v1.8.0')
+        self.assertEqual(APPROVED_WORKBOOKS, expected)
         # The earlier Texas workbooks, which shipped a saved run, and the v1.6.0 download are no longer approved.
         for old in ('7ea111a1111afe9533c5158f5706282971feb5187ef0a13a65e07fdc97641311',
                     '8607700f2d45a42551abcd093f69008b7b659dcb5ce807dd8a3ba83ca292740b',

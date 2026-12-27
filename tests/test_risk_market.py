@@ -11,6 +11,8 @@ keeps its first shortfall age and cut years, and its ending is the v1.7.0 pin ca
 the precision stages, by hex: the engine at stage S1b (``precision_moves.ENGINE``) moved
 by the stage S1c file is the engine. No test starts LibreOffice.
 
+from fresh_risk_fixture import published_workbook
+
 Stresses 2203, 2204 and 2205 run to ages 100 and 105. The v1.7.0 route priced them on a
 second workbook recalculated to age 105, so their recorded values are those the v1.7.0
 release run of the seed commit stored; here they run from the entered inputs.
@@ -37,7 +39,7 @@ import python_baseline
 import v170_precision
 import python_baseline_model
 import saved_ledger
-from baseline_diff import ROOT, TEXAS_FILE
+from baseline_diff import TEXAS_FILE
 from risk_engine.market_batch import MarketTapeReceipt
 from risk_engine import market
 from risk_engine.annual import PathResult
@@ -52,7 +54,6 @@ from risk_engine.scenario import Scenario
 from xlsx_read import Workbook
 
 
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
 PAIRS = 1000
 # Recorded from the v1.7.0 loader and the v1.7.0 route before market.py was written.
 SCENARIO_DIGEST = '1a22fd107bd2ba221b7d0f2fad61fb9625fba3329b3555cc5bf1d5a41ce7584f'
@@ -186,8 +187,8 @@ def assumptions(scenario: Scenario) -> Assumptions:
 @cache
 def example() -> tuple[Scenario, PlanInputs, Assumptions]:
     """Load the shipped example once, with its run settings from ``Risk_Settings``."""
-    scenario = saved_ledger.live(WORKBOOK)
-    with Workbook(WORKBOOK) as book:
+    scenario = saved_ledger.live(published_workbook())
+    with Workbook(published_workbook()) as book:
         pairs, seed, volatility, vary, deviation, persistence, lower, upper = (
             book['Risk_Settings'][f'B{row}'].value for row in range(29, 37))
     stand_in = plan_inputs(scenario)

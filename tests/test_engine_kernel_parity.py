@@ -31,6 +31,8 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase, TestResult, main
 from unittest.mock import patch
 
+from fresh_risk_fixture import published_workbook
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
@@ -41,7 +43,6 @@ import saved_ledger
 from engine_fixture import Manifest, bits, export_fixture, read_blocks, read_ledger, write_ledger, write_manifest
 from parity_fields import FIELDS, fields_digest
 
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
 BLOCKS = {
     'Mixed': [[62.0, 'Fictional example', None, True, False],
               [0.1, '', 'a b%c/"\'~&<>', -0.0, 5e-324]],
@@ -119,7 +120,7 @@ class KernelInLibreOffice(TestCase):
 
     def base_fixture(self) -> dict[str, int]:
         """Export the base-plan fixture of the published workbook and return its counts."""
-        manifest = export_fixture(WORKBOOK, self.folder, trials=())
+        manifest = export_fixture(published_workbook(), self.folder, trials=())
         counts = dict(manifest.counts)
         counts['households'] = 1
         self.assertEqual((counts['years'], counts['expected_base']), (60, 5880))
@@ -232,11 +233,11 @@ class RedTests(TestCase):
         scratch = TemporaryDirectory(prefix='engine-red-export-')
         cls.addClassCleanup(scratch.cleanup)
         cls.exported = Path(scratch.name).resolve() / 'fixture'
-        cls.manifest = export_fixture(WORKBOOK, cls.exported, trials=())
+        cls.manifest = export_fixture(published_workbook(), cls.exported, trials=())
 
     def export_again(self, workbook: Path, out: Path, *, trials: tuple[int, ...]) -> Manifest:
         """The base-plan fixture exported once for this class, copied where a red test asks for it."""
-        self.assertEqual((workbook, trials), (WORKBOOK, ()))
+        self.assertEqual((workbook, trials), (published_workbook(), ()))
         out.mkdir(parents=True, exist_ok=True)
         for name in ('manifest.txt', 'expected_base.txt'):
             copyfile(self.exported / name, out / name)

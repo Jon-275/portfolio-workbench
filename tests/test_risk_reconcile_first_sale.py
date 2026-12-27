@@ -43,6 +43,8 @@ from typing import Any
 from unittest import TestCase
 from unittest.mock import patch
 
+from fresh_risk_fixture import published_workbook
+
 import audit_cases
 import h2_undone
 import precision_moves
@@ -55,7 +57,6 @@ from risk_engine.scenario import load_scenario
 from workbook_cent_requests import cent_run
 
 ROOT = Path(__file__).resolve().parents[1]
-SHIPPED = ROOT / 'workbook' / 'retirement-model.xlsm'
 SHIPPED_LINE = ('No-shock reconciliation passed for 24 of 60 years and 2,304 values; from the first brokerage sale with a '
                 'yield in 2051, 36 years and 3,456 values are reported as known H2 differences, not held to the workbook '
                 '(551 differ by more than 0.01, the largest by 3718.90).')
@@ -270,7 +271,7 @@ class ShippedExampleTests(TestCase):
         to the results shown (the whole-dollar walk) the same 24 years reconcile and 614 later
         values differ.
         """
-        model = NativeAnnualModel(saved_ledger.with_law_figures(load_scenario(SHIPPED)))
+        model = NativeAnnualModel(saved_ledger.with_law_figures(load_scenario(published_workbook())))
         shown = reconcile(model, model.run(model.baseline_returns, audit=True))
         with cent_run():
             found = reconcile(model, model.run(model.baseline_returns, audit=True))
@@ -292,7 +293,7 @@ class ShippedExampleTests(TestCase):
         ``h2_undone`` is the whole engine of stage S1c, so it also puts back the state arithmetic
         before S3 and the funding search before S4: the run is then the cent run itself.
         """
-        model = NativeAnnualModel(saved_ledger.with_law_figures(load_scenario(SHIPPED)))
+        model = NativeAnnualModel(saved_ledger.with_law_figures(load_scenario(published_workbook())))
         with h2_undone.undone():
             found = reconcile(model, model.run(model.baseline_returns, audit=True))
         largest = max(found['max_difference'], found['known_h2_max_difference'])
@@ -304,7 +305,7 @@ class ShippedExampleTests(TestCase):
 
     def test_the_risk_report_states_the_engine_run(self) -> None:
         """One base plan identity, independent of the release comparisons, reaches JSON, CLI and Overview."""
-        scenario = saved_ledger.with_law_figures(load_scenario(SHIPPED))
+        scenario = saved_ledger.with_law_figures(load_scenario(published_workbook()))
         lines: list[str] = []
         report = run_analysis(scenario, trials=1, seed=1, volatility=1, source_sha256=scenario.workbook_sha256,
                               workbook_calculation='Test', progress=lines.append)

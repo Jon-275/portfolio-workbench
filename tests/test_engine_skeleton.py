@@ -48,6 +48,7 @@ from engine_fixture_workbook import (
 )
 from package_macro import verify_engine_candidate
 from vba_lint import FAULT_SEAM, FAULT_SEAM_TEST_ENTRY, Token, _is_op, _name, _statements, lint_module, lint_project
+from release_workbook import EngineReleaseReceipt, approved_workbook_receipt
 from vba_modules import ENGINE, HARNESS, sources
 
 SHEET_CHANGES = ('clearcontents', 'clear', 'delete', 'insert', 'protect', 'unprotect', 'copy', 'cut', 'pastespecial',
@@ -554,10 +555,14 @@ class FixtureWorkbook(TestCase):
                 book.close()
 
     def test_the_product_workbook_holds_no_engine_module(self) -> None:
-        with ExcelFile(ROOT / 'workbook' / 'retirement-model.xlsm') as workbook:
+        # The new release must contain the exact engine set.
+        release = ROOT / 'workbook' / 'retirement-model.xlsm'
+        engine = isinstance(approved_workbook_receipt(release), EngineReleaseReceipt)
+        with ExcelFile(release) as workbook:
             modules = set(workbook.vba_modules())
-        self.assertIn('MarketRiskRunner', modules)
-        self.assertEqual(sorted(name for name in modules if name.startswith(('Engine', 'Parity'))), [])
+        self.assertEqual('MarketRiskRunner' in modules, not engine)
+        expected = {module.name for module in ENGINE} if engine else set()
+        self.assertEqual({name for name in modules if name.startswith(('Engine', 'Parity'))}, expected)
 
     def test_each_faulty_variant_differs_from_the_fixture_in_its_one_cell(self) -> None:
         self.assertEqual(VARIANTS, ('', NEVER_CURRENT, FORMULA_IN_LEDGER))

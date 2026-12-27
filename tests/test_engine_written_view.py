@@ -48,6 +48,8 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from fresh_risk_fixture import published_workbook
+
 from openpyxl import load_workbook
 
 import engine_fixture
@@ -68,7 +70,6 @@ from risk_engine.tax import (BASE_YEAR_FIELDS, BASE_YEAR_LABELS, CALIFORNIA_BASE
                               FEDERAL_BASE_YEAR_FIELDS)
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
 RELATIVE = 1e-12
 EXACT_UNITS = frozenset({'age', 'year', 'count', 'flag'})
 DOLLAR_UNITS = frozenset({'usd_nominal', 'usd_real'})
@@ -112,7 +113,7 @@ def new_fields() -> tuple[ledger.Field, ...]:
 @cache
 def texas() -> tuple[Any, Any, int, dict[tuple[str, int, str], Any]]:
     """Run the Texas Example under the workbook's own request rule; return its model, view, prefix and saved cells."""
-    model = NativeAnnualModel(saved_ledger.live(WORKBOOK))
+    model = NativeAnnualModel(saved_ledger.live(published_workbook()))
     held = workbook_cent_requests.run(model, model.baseline_returns)
     if held.ended_year is not None:
         raise AssertionError(f'The request rule ended in {held.ended_year}: {held.ended_reason}')
@@ -121,7 +122,7 @@ def texas() -> tuple[Any, Any, int, dict[tuple[str, int, str], Any]]:
                                     [row.audit['Projection'] for row in held.years], annual.SHORTFALL,
                                     [year.year for year in saved_years])[0]
     view = ledger_view.written_view(model, held.years)
-    book = load_workbook(WORKBOOK, read_only=True, data_only=True)
+    book = load_workbook(published_workbook(), read_only=True, data_only=True)
     saved: dict[tuple[str, int, str], Any] = {}
     for sheet in RELEASE_SHEETS:
         for row in book[sheet].iter_rows(min_row=ledger.FIRST_ROW, max_row=ledger.LAST_ROW):
@@ -308,7 +309,7 @@ class TexasExampleTests(unittest.TestCase):
 
     def test_new_values_come_from_the_ledger_not_audit(self) -> None:
         """N1: the audit keys are the 96 audited fields; the new values live in ``YearResult.ledger``."""
-        model = NativeAnnualModel(saved_ledger.live(WORKBOOK))
+        model = NativeAnnualModel(saved_ledger.live(published_workbook()))
         years = model.run(model.baseline_returns, audit=True).years
         expected = {sheet: set(columns.split()) for sheet, columns in parity_fields._AUDITED.items()}
         for row in years:
@@ -746,7 +747,7 @@ class FundingDetailTests(unittest.TestCase):
 
     def test_review_row(self) -> None:
         """A review year's row shows rule, piece, pass and the detail's code text; its counters are blank."""
-        model = NativeAnnualModel(saved_ledger.live(WORKBOOK))
+        model = NativeAnnualModel(saved_ledger.live(published_workbook()))
         years = model.run(model.baseline_returns, audit=True).years[:3]
         cause = WalkNeedsReview('NoProgress', 4, True, 'the walk at 1200 does not advance')
         review = annual.YearNeedsReview(cause, years[-1].year + 1, years)
@@ -771,7 +772,7 @@ class FundingDetailTests(unittest.TestCase):
 
     def test_cell_rules(self) -> None:
         """``cells`` writes -0 as 0 and counts it; ``values`` keeps it; a subnormal value is refused."""
-        model = NativeAnnualModel(saved_ledger.live(WORKBOOK))
+        model = NativeAnnualModel(saved_ledger.live(published_workbook()))
         years = list(model.run(model.baseline_returns, audit=True).years[:2])
         audit = {sheet: dict(values) for sheet, values in years[0].audit.items()}
         audit['Projection']['AA'] = -0.0
@@ -888,7 +889,7 @@ class BaseYearTests(unittest.TestCase):
 
     def test_labels_name_their_years(self) -> None:
         """Each label cell of ``BASE_YEAR_LABELS`` names its year in the tracked workbook's ``Tax_Tables``."""
-        sheet = load_workbook(WORKBOOK, read_only=True, data_only=True)['Tax_Tables']
+        sheet = load_workbook(published_workbook(), read_only=True, data_only=True)['Tax_Tables']
         for year, cells in BASE_YEAR_LABELS.items():
             for cell in cells:
                 with self.subTest(cell=cell):
@@ -898,7 +899,7 @@ class BaseYearTests(unittest.TestCase):
 
     def test_each_branch(self) -> None:
         """Federal amounts: 2027 with published tables from 2027, else 2026; California: 2026 or 2025; else None."""
-        texas_tables = NativeAnnualModel(saved_ledger.live(WORKBOOK)).tables
+        texas_tables = NativeAnnualModel(saved_ledger.live(published_workbook())).tables
         unpublished = replace(texas_tables, _cells={**texas_tables._cells, 'B219': 0})
         california = recorded('ca-single')[1].tables
         first = california.state_policy.published_income_year
@@ -919,7 +920,7 @@ class ReviewSeamTests(unittest.TestCase):
 
     def test_forced_review_is_written(self) -> None:
         """The seam stops the run at its year with the years before it; the row shows its rule, piece, pass and code."""
-        model = NativeAnnualModel(saved_ledger.live(WORKBOOK))
+        model = NativeAnnualModel(saved_ledger.live(published_workbook()))
         year = model.periods[4].sheet.year
         with review_seam.forced_review(model, year, 'StepBudget', 7, False, 7):
             with self.assertRaises(annual.YearNeedsReview) as caught:
@@ -939,7 +940,7 @@ class ReviewSeamTests(unittest.TestCase):
 
     def test_seam_refuses_uncoded_values_and_is_absent_from_tools(self) -> None:
         """The seam takes only coded rules and details, and no module under ``tools/`` refers to it."""
-        model = NativeAnnualModel(saved_ledger.live(WORKBOOK))
+        model = NativeAnnualModel(saved_ledger.live(published_workbook()))
         year = model.periods[0].sheet.year
         for rule, detail in (('ConstantTax', 1), ('NoProgress', 0), ('NoProgress', 10)):
             with self.assertRaises(ValueError), review_seam.forced_review(model, year, rule, 1, False, detail):

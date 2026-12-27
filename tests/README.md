@@ -614,14 +614,13 @@ cent-level comparison still runs.
   references; `origin` says so. The test compares each fixture's hash with
   that record. It does not hash the source files: the saved downloads are not in the
   repository, so a test run cannot show that a hash matches its document. `tests/test_reference_tables.py` lists each
-  difference between the fixtures and `Tax_Tables`: seven, of which the table's own rule
-  reconciles four. Three are expected and open. Two wait for the release rebuild of the
-  saved workbook: its table still prices the Legislative Revenue Office's deduction and
-  exemption credit, and the owner chose the Department of Revenue's, which the table the
-  source writes holds since unit OR-1 (`tests/test_oregon_dor_basis.py` compares it with the
-  fixtures). The third is the Oregon joint chart's base tax: the saved workbook
-  prices 432.25 where the chart prints 432; since unit OR-2 the source table prices 432
-  (row 407, modelled by the comparison), and the entry also closes with the rebuild.
+  difference between the fixtures and the published v1.7.0 `Tax_Tables`. Four of seven
+  reconcile through the table rules. The three historical differences concern Oregon’s
+  deduction, exemption credit and joint chart base tax. On the engine release, a separate
+  comparison requires all three to close. The Department of Revenue amounts replace the
+  two alternative Legislative Revenue Office figures and row 407 selects rounded chart
+  amounts. The test lists the two alternative figures and the bracket limits that reconcile
+  through the joint filing rule.
 
 The `release_workbook` job checks all six pages of `docs/examples/retirement-plan-example.pdf`.
 It passes a fresh build and two independent runs to `tests/example_pdf_acceptance.py`.

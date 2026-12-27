@@ -1,0 +1,1 @@
+Checks of the published chart, ledgers and reference figures use the historical record. Checks of the release workbook verify the active engine, sheet protection, empty market results and the corrected Oregon table.
