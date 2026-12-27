@@ -4,9 +4,11 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import replace
 from decimal import Decimal
+from functools import cache
 from math import nextafter, inf, isfinite
 from pathlib import Path
 import time
+from types import MappingProxyType
 from typing import Any
 from unittest import TestCase
 
@@ -15,10 +17,14 @@ import engine_parity as parity
 import engine_quote_fixture as quote
 import engine_year_opening as opening
 import test_risk_conversion_grid as controls
+from input_order import CLAIM_AGE_ROW, YOUNGEST_CLAIM
 from parity_fields import CONVERSION_FIELDS as FIELDS, fields_digest
 from risk_engine import conversion as cv
+from risk_engine.facts import plan_facts
 from risk_engine.money_cap import InputAboveCap, MONEY_CAP
+from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.quote import quote_facts
+from risk_engine.scenario import claim_age_allowed
 
 ENTRY = 'Standard.ParityConversion.ParityConversion_Run'
 STATUS = ('Funded', 'Cash shortfall', 'Request not fully funded', 'Check funding calculation')
@@ -113,9 +119,24 @@ def expected(n: int, model: Any, inputs: Request, *, reverse: bool = False,
     return cells, [*active, *vector]
 
 
+@cache
+def compared(name: str) -> NativeAnnualModel:
+    """Return the Python model of a recorded household for a comparison with VBA, with the rules of this release.
+
+    ``controls.household`` puts rules of v1.7.0 back: its surcharge table, equal halves of a couple's benefits and no deduction for
+    people aged 65 or over. VBA has none of them. One household was recorded with a claim age of 45, which both engines refuse
+    since cp5-h1-1, so it claims at 62 here."""
+    held = controls.household(name).plan_inputs
+    if not claim_age_allowed(held.values[CLAIM_AGE_ROW]):
+        held = replace(held, values=MappingProxyType({**held.values, CLAIM_AGE_ROW: YOUNGEST_CLAIM}))
+    model = NativeAnnualModel.from_facts(held, plan_facts(held))
+    assert isinstance(model, NativeAnnualModel)
+    return model
+
+
 def supplied(name: str) -> opening.Household:
     """Run a recorded household on the inputs its Python model has, so both engines price one plan (cp5-h7-a)."""
-    return opening.run_household(name, controls.household(name).plan_inputs)
+    return opening.run_household(name, compared(name).plan_inputs)
 
 
 def examples(name: str, model: Any) -> list[Request]:
@@ -138,7 +159,7 @@ def verify_controls(test: TestCase) -> None:
     test.assertEqual(len(NAMES), 22)
     test.assertEqual(NAMES[-1], 'traditional_left')
     test.assertEqual(len(controls.names()), 52)
-    model = controls.household('tx-joint')
+    model = compared('tx-joint')
     codes = Counter()
     for h, args in enumerate(examples('tx-joint', model), 1):
         cells, captured = expected(h, model, args, reverse=True)
@@ -298,8 +319,8 @@ def run(test: TestCase, profile: Path, folder: Path, *, limit: float = 950.,
     negative_zeros = []
     h = 0
     for pos, name in enumerate(controls.names(), 1):
-        model = controls.household(name)
-        a = controls.default_opening(name)
+        model = compared(name)
+        a = cv.opening_of(model)
         if len(a.active.walk) != 1 or a.cash.conversion_allowed != (not a.working and a.sepp == 0):
             apart.add(name)
         path = folder / str(pos)

@@ -150,11 +150,11 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     'R6 on five cash fields': (
         'EngineFunding', 'Private Const CASH_FIELDS As Long = 6', 'Private Const CASH_FIELDS As Long = 5'),
     'the status by the margin below 0': (
-        'EngineFunding', 'mFunded = (EngineQuote_Out(QO_MARGIN) >= EngineQuote_Fact(QF_PAYING))',
-        'mFunded = (EngineQuote_Out(QO_MARGIN) >= 0)'),
+        'EngineFunding', 'mFunded = (EngineQuote.mOut(QO_MARGIN) >= EngineQuote.mF(QF_PAYING))',
+        'mFunded = (EngineQuote.mOut(QO_MARGIN) >= 0)'),
     'no allowance counted': (
-        'EngineFunding', 'If mFunded And EngineQuote_Out(QO_MARGIN) < 0 Then EngineWalk_CountAllowance',
-        'If mFunded And EngineQuote_Out(QO_MARGIN) < -1 Then EngineWalk_CountAllowance'),
+        'EngineFunding', 'If mFunded And EngineQuote.mOut(QO_MARGIN) < 0 Then EngineWalk_CountAllowance',
+        'If mFunded And EngineQuote.mOut(QO_MARGIN) < -1 Then EngineWalk_CountAllowance'),
     'M posted as M': (
         'EngineFunding', '            mRequested = 0\n', ''),
     'the lower request posted as M': (

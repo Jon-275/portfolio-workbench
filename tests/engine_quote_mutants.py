@@ -42,75 +42,81 @@ class Mutant:
     new: str
 
 
+# The standing of a difference where Extreme takes it in place; Standing holds the same first line.
+EXTREME_AT = ('    at = v + s * t + (q * t) * t\n    If at = 0 Then at = CDbl(mSide) * (s + (2 * q) * t)\n'
+              '    If at = 0 Then at = q\n    If at = 0 Then\n')
+# The two other copies of the standing: the procedure, and where a schedule finds its piece.
+STANDING_AT = ('    at = v + s * t + (q * t) * t\n    If at = 0 Then at = CDbl(mSide) * (s + (2 * q) * t)\n'
+               '    If at = 0 Then at = q\n    If at > 0 Then\n        Standing = 1')
+PIECE_AT = '        at = mV(num) - knot * mV(den) + s * t + (q * t) * t'
 SEEDED: tuple[Mutant, ...] = (
     Mutant('cliff exclusive at 4 x FPL', 'EngineQuote', 'If magi < fpl Or magi > 4 * fpl Then Exit Function',
            'If magi < fpl Or magi >= 4 * fpl Then Exit Function'),
     Mutant('root at the offset counted', 'EngineSchedule', '        If root > after Then',
            '        If root >= after Then'),
-    Mutant('knot owned by the band below', 'EngineQuote', '        SchKnot sch, k, bandFloors(k + 1), OWNER_RIGHT',
-           '        SchKnot sch, k, bandFloors(k + 1), OWNER_LEFT'),
+    Mutant('knot owned by the band below', 'EngineSchedule', '        mKnotOwner(mSchKnotFirst(sch) + k - 1) = OWNER_RIGHT',
+           '        mKnotOwner(mSchKnotFirst(sch) + k - 1) = OWNER_LEFT'),
     Mutant('interpolation reordered', 'EngineQuote',
            '+ ((ratio - start) * _\n                    (mF(QF_ACA_1_HIGH + 4 * (band - 1)) - mF(QF_ACA_1_LOW + 4 * (band - 1)))) '
            '/ (finish - start)',
            '+ (ratio - start) * _\n                    ((mF(QF_ACA_1_HIGH + 4 * (band - 1)) - mF(QF_ACA_1_LOW + 4 * (band - 1))) '
            '/ (finish - start))'),
     Mutant('Social Security plateau dropped', 'EngineQuote',
-           '        lower = Min2(RULE_SOCIAL_SECURITY_PLATEAU, LScale(mF(QF_SS_LOW_RATE), band), _\n'
-           '                     LConst(mF(QF_SS_LOW_RATE) * social))',
+           '        lower = Extreme(RULE_SOCIAL_SECURITY_PLATEAU, LScale(mF(QF_SS_LOW_RATE), band), _\n'
+           '                     LConst(mF(QF_SS_LOW_RATE) * social), WANT_SMALLER)',
            '        lower = LScale(mF(QF_SS_LOW_RATE), band)'),
-    Mutant('California half dollar dropped', 'EngineState', 'excess = PyMax(0, Int(federalAgi + 0.5) - ',
-           'excess = PyMax(0, Int(federalAgi) - '),
+    Mutant('California half dollar dropped', 'EngineState', 'excess = Int(federalAgi + 0.5) - ',
+           'excess = Int(federalAgi) - '),
     Mutant('gain computed as sale less basis', 'EngineQuote', '    gain = sale * (1 - basisRatio)',
            '    gain = sale - sale * basisRatio'),
-    Mutant('curvature term regrouped', 'EngineSchedule', '    found = SignOf(v + s * t + (q * t) * t)',
-           '    found = SignOf(v + s * t + q * (t * t))'),
+    Mutant('curvature term regrouped', 'EngineSchedule', EXTREME_AT, EXTREME_AT.replace('(q * t) * t', 'q * (t * t)', 1)),
     Mutant('tie at standing zero takes the second', 'EngineSchedule',
-           '    If stand = 0 Then\n        Extreme = a', '    If stand = 0 Then\n        Extreme = b'),
+           '    If at = 0 Then\n        Extreme = a', '    If at = 0 Then\n        Extreme = b'),
     Mutant('T0 doubled', 'EngineSchedule', '    mT0 = t0', '    mT0 = t0 * 2'),
     Mutant('retained share slope sign flipped', 'EngineQuote',
-           '        slope = -LS(taxable) / mF(QF_TAXABLE_AVAILABLE)', '        slope = LS(taxable) / mF(QF_TAXABLE_AVAILABLE)'),
-    Mutant('Missouri account owner swapped', 'EngineState', 'If EngineQuote_Fact(QF_HH_ACCOUNT_OWNER) = 1 Then',
-           'If EngineQuote_Fact(QF_HH_ACCOUNT_OWNER) = 2 Then'),
+           '        slope = -EngineSchedule.mS(taxable) / mF(QF_TAXABLE_AVAILABLE)', '        slope = EngineSchedule.mS(taxable) / mF(QF_TAXABLE_AVAILABLE)'),
+    Mutant('Missouri account owner swapped', 'EngineState', 'If EngineQuote.mF(QF_HH_ACCOUNT_OWNER) = 1 Then',
+           'If EngineQuote.mF(QF_HH_ACCOUNT_OWNER) = 2 Then'),
     Mutant('Missouri percent rounded in binary', 'EngineState',
-           'percent = LConst(CDbl(EngineDecimal_OwnerPercent(LV(owner1), LV(owner2))))',
-           'percent = LConst(Int((100 * LV(owner1)) / (LV(owner1) + LV(owner2)) + 0.5))'),
-    Mutant('ceiling written as Fix', 'EngineState', 'steps = -Int(-(excess / EngineQuote_Fact(QF_CA_CREDIT_STEP)))',
-           'steps = Fix(excess / EngineQuote_Fact(QF_CA_CREDIT_STEP))'),
+           'percent = LConst(CDbl(EngineDecimal_OwnerPercent(EngineSchedule.mV(owner1), EngineSchedule.mV(owner2))))',
+           'percent = LConst(Int((100 * EngineSchedule.mV(owner1)) / (EngineSchedule.mV(owner1) + EngineSchedule.mV(owner2)) + 0.5))'),
+    Mutant('ceiling written as Fix', 'EngineState', 'steps = -Int(-(excess / EngineQuote.mF(QF_CA_CREDIT_STEP)))',
+           'steps = Fix(excess / EngineQuote.mF(QF_CA_CREDIT_STEP))'),
     Mutant('plain max takes the second on a tie', 'EngineQuote', '    If b > a Then\n        PyMax = b',
            '    If b >= a Then\n        PyMax = b'),
     Mutant('Oregon credit read on taxable income', 'EngineState', '    credit = Lookup(3, mSlotAgi)',
            '    credit = Lookup(3, taxable)'),
-    Mutant('Kansas AGI keeps the benefits', 'EngineState', '    agi = LSub(mSlotAgi, mSlotTaxableSs)\n    NoteLine "state_agi", agi\n    PriceKansas',
-           '    agi = mSlotAgi\n    NoteLine "state_agi", agi\n    PriceKansas'),
+    Mutant('Kansas AGI keeps the benefits', 'EngineState', '    agi = LSub(mSlotAgi, mSlotTaxableSs)\n    mNoteAgi = EngineSchedule.mV(agi)\n    PriceKansas',
+           '    agi = mSlotAgi\n    mNoteAgi = EngineSchedule.mV(agi)\n    PriceKansas'),
     Mutant('knot ahead ignored', 'EngineQuote', '    If Not ahead Then\n        LocalQuote = LocalAt(pos, convert, side)',
            '    If True Then\n        LocalQuote = LocalAt(pos, convert, side)'),
     Mutant('the sign of a zero slope guessed', 'EngineSchedule', '    If s = 0 And r <> 0 Then',
            '    If False Then'),
     Mutant('Missouri percent rounded in binary, guarded', 'EngineState',
-           'percent = LConst(CDbl(EngineDecimal_OwnerPercent(LV(owner1), LV(owner2))))',
-           'If LV(owner1) + LV(owner2) = 0 Then\n            percent = LConst(0)\n        Else\n'
-           '            percent = LConst(PyMin(100, PyMax(0, Int((100 * LV(owner1)) / (LV(owner1) + LV(owner2)) + 0.5))))'
+           'percent = LConst(CDbl(EngineDecimal_OwnerPercent(EngineSchedule.mV(owner1), EngineSchedule.mV(owner2))))',
+           'If EngineSchedule.mV(owner1) + EngineSchedule.mV(owner2) = 0 Then\n            percent = LConst(0)\n        Else\n'
+           '            percent = LConst(PyMin(100, PyMax(0, Int((100 * EngineSchedule.mV(owner1)) / (EngineSchedule.mV(owner1) + EngineSchedule.mV(owner2)) + 0.5))))'
            '\n        End If'),
     Mutant('NEAR doubled', 'EngineSchedule', '    mNear = near', '    mNear = near * 2'),
     Mutant('BIG halved', 'EngineSchedule', '    mBig = big', '    mBig = big / 2'),
     Mutant('JUMP times 1000', 'EngineSchedule', '    mJump = jump', '    mJump = jump * 1000'),
-    Mutant('half dollar rounded to even', 'EngineState', 'excess = PyMax(0, Int(federalAgi + 0.5) - ',
-           'excess = PyMax(0, Round(federalAgi) - '),
+    Mutant('half dollar rounded to even', 'EngineState', 'excess = Int(federalAgi + 0.5) - ',
+           'excess = Round(federalAgi) - '),
     Mutant('copysign written as s <= 0', 'EngineSchedule', '    If s < 0 Then r = -r', '    If s <= 0 Then r = -r'),
     Mutant('SDI dropped for the shared states', 'EngineState',
-           '    ElseIf IsShared() Then\n        EngineState_PayrollCharge = EngineQuote_Fact(QF_SDI)',
+           '    ElseIf IsShared() Then\n        EngineState_PayrollCharge = EngineQuote.mF(QF_SDI)',
            '    ElseIf IsShared() Then\n        EngineState_PayrollCharge = 0'),
     Mutant('Oregon credit floor dropped', 'EngineState',
-           '    PriceOregon = Max2(RULE_OREGON_CREDIT_FLOOR, ZeroSlot(), LSub(charted, credit))',
+           '    PriceOregon = Max2(RULE_OREGON_CREDIT_FLOOR, SLOT_ZERO, LSub(charted, credit))',
            '    PriceOregon = LSub(charted, credit)'),
     Mutant('Missouri aged at 65', 'EngineState',
-           'primaryExempt = (EngineQuote_Fact(QF_STATE_PRIMARY_AGE) >= 62)',
-           'primaryExempt = (EngineQuote_Fact(QF_STATE_PRIMARY_AGE) >= 65)'),
+           'primaryExempt = (EngineQuote.mF(QF_STATE_PRIMARY_AGE) >= 62)',
+           'primaryExempt = (EngineQuote.mF(QF_STATE_PRIMARY_AGE) >= 65)'),
     Mutant('Oregon subtraction read on AGI less benefits', 'EngineState', '    tier = Lookup(1, mSlotAgi)',
            '    tier = Lookup(1, LSub(mSlotAgi, mSlotTaxableSs))'),
     Mutant('California steps taken as floor plus one', 'EngineState',
-           'steps = -Int(-(excess / EngineQuote_Fact(QF_CA_CREDIT_STEP)))',
-           'steps = Int(excess / EngineQuote_Fact(QF_CA_CREDIT_STEP)) + 1'),
+           'steps = -Int(-(excess / EngineQuote.mF(QF_CA_CREDIT_STEP)))',
+           'steps = Int(excess / EngineQuote.mF(QF_CA_CREDIT_STEP)) + 1'),
     Mutant('premium credit not capped at the premium', 'EngineQuote',
            'PremiumCredit = PyMin(actual, PyMax(0, benchmark - magi * rate))',
            'PremiumCredit = PyMax(0, benchmark - magi * rate)'),
@@ -124,8 +130,8 @@ SEEDED: tuple[Mutant, ...] = (
            '    mStatus = code'),
     Mutant('interest regrouped', 'EngineQuote', '    interest = unsoldInterest * share',
            '    interest = unsoldInterest - unsoldInterest * (1 - share)'),
-    Mutant('an unguarded division', 'EngineQuote', '    If mF(QF_TAXABLE_AVAILABLE) > 0 Then\n        slope = -LS(taxable)',
-           '    If True Then\n        slope = -LS(taxable)'),
+    Mutant('an unguarded division', 'EngineQuote', '    If mF(QF_TAXABLE_AVAILABLE) > 0 Then\n        slope = -EngineSchedule.mS(taxable)',
+           '    If True Then\n        slope = -EngineSchedule.mS(taxable)'),
     Mutant('owner percent estimate stops at 98', 'EngineDecimal',
            '    Do While p < 99 And Not TimesAbove(p + 1, R_D, R_U)', '    Do While p < 98 And Not TimesAbove(p + 1, R_D, R_U)'),
     Mutant('last digit tie always rounds up', 'EngineDecimal',
@@ -136,11 +142,27 @@ SEEDED: tuple[Mutant, ...] = (
     Mutant('shortest decimal one digit late', 'EngineDecimal', '        If low Or high Then Exit Do',
            '        If (low Or high) And n > 1 Then Exit Do'),
     Mutant('Oregon AGI keeps the benefits', 'EngineState',
-           '    agi = LSub(mSlotAgi, mSlotTaxableSs)\n    NoteLine "state_agi", agi\n    taxable = Max2(RULE_OREGON_TAXABLE_FLOOR',
-           '    agi = mSlotAgi\n    NoteLine "state_agi", agi\n    taxable = Max2(RULE_OREGON_TAXABLE_FLOOR'),
+           '    agi = LSub(mSlotAgi, mSlotTaxableSs)\n    mNoteAgi = EngineSchedule.mV(agi)\n    taxable = Max2(RULE_OREGON_TAXABLE_FLOOR',
+           '    agi = mSlotAgi\n    mNoteAgi = EngineSchedule.mV(agi)\n    taxable = Max2(RULE_OREGON_TAXABLE_FLOOR'),
     Mutant('Missouri spouse aged from 63', 'EngineState',
-           'If primaryExempt <> (EngineQuote_Fact(QF_STATE_SPOUSE_AGE) >= 62) Then',
-           'If primaryExempt <> (EngineQuote_Fact(QF_STATE_SPOUSE_AGE) > 62) Then'),
+           'If primaryExempt <> (EngineQuote.mF(QF_STATE_SPOUSE_AGE) >= 62) Then',
+           'If primaryExempt <> (EngineQuote.mF(QF_STATE_SPOUSE_AGE) > 62) Then'),
+    Mutant('curvature term regrouped in Standing', 'EngineSchedule', STANDING_AT, STANDING_AT.replace('(q * t) * t', 'q * (t * t)', 1)),
+    Mutant('curvature term regrouped where a schedule finds its piece', 'EngineSchedule', PIECE_AT,
+           PIECE_AT.replace('(q * t) * t', 'q * (t * t)')),
+    Mutant('tie in Standing counts as above', 'EngineSchedule', STANDING_AT, STANDING_AT.replace('at > 0', 'at >= 0')),
+    Mutant('in-place max takes the second on a tie', 'EngineQuote', '    If x > fedCap Then fedCap = x',
+           '    If x >= fedCap Then fedCap = x'),
+    Mutant('in-place max takes the smaller', 'EngineQuote', '    If x > fedCap Then fedCap = x',
+           '    If x < fedCap Then fedCap = x'),
+    Mutant('in-place min takes the larger', 'EngineQuote', '        If mRequested < conversion Then conversion = mRequested',
+           '        If mRequested > conversion Then conversion = mRequested'),
+    Mutant('a schedule filled with its amounts as slopes', 'EngineSchedule', '        mPieceB(first + k) = values(slopeAt + k)',
+           '        mPieceB(first + k) = values(pieceAt + k)'),
+    Mutant('a run of constants gives its last slot', 'EngineSchedule', '    LConstRun = mUsed + 1', '    LConstRun = mUsed + count'),
+    Mutant('a slot plus a number loses its slope', 'EngineSchedule', '        mS(mUsed) = mS(a) + 0#', '        mS(mUsed) = 0#'),
+    Mutant('a slot less a number loses its slope', 'EngineSchedule', '        mS(mUsed) = mS(a) - 0#', '        mS(mUsed) = 0#'),
+    Mutant('a number less a slot keeps the slope', 'EngineSchedule', '        mS(mUsed) = 0# - mS(a)', '        mS(mUsed) = mS(a)'),
     Mutant('a local quote writes a fact', 'EngineQuote', '    mLocChanges = 0\n    If mF(QF_MISSOURI_AT_PAR)',
            '    mLocChanges = 0\n    mF(QF_JUMP) = mF(QF_JUMP) * 2\n    If mF(QF_MISSOURI_AT_PAR)'),
 )
@@ -148,9 +170,11 @@ BY_LABEL: Mapping[str, Mutant] = {mutant.label: mutant for mutant in SEEDED}
 # The outcome each seeded mutant has on the standing fixtures (``run_all``), and why when it is not ``caught``.
 # ``stopped`` is a run that raised an error; ``equivalent`` and ``survived`` both survive the comparison.
 # Measured with ``python tests/engine_quote_mutants.py OUT``: 34 caught, 2 stopped, 4 equivalent and 4 survived (gaps).
+# Task cp6-speed added 11 and ran those alone: 6 caught, 1 stopped, 2 equivalent and 2 survived.
 EXPECTED: Mapping[str, tuple[str, str]] = {
     'Missouri percent rounded in binary': ('stopped', "the division by the owners' total stops (error 11) on a "
                                                       'year whose total is zero; its guarded form is caught'),
+    'a run of constants gives its last slot': ('stopped', 'the figures of a wrong slot overflow (error 6)'),
     'an unguarded division': ('stopped', 'error 11 on a year with no taxable account: an internal fault stops the run '
                                          '(I5), never an answer'),
     'tie at standing zero takes the second': ('equivalent', 'both arguments are zero there, apart from the sign of '
@@ -163,6 +187,11 @@ EXPECTED: Mapping[str, tuple[str, str]] = {
                                                         'min(nii, 0), +0 either way'),
     'interpolation reordered': ('survived', 'a gap: the two orders round apart only in the last bit, and no premium '
                                             'credit of the fixtures falls where they do'),
+    'curvature term regrouped in Standing': ('survived', 'as the mutant of Extreme: the two groupings round apart only in the '
+                                                         'last bit'),
+    'curvature term regrouped where a schedule finds its piece': ('survived', 'as the mutant of Extreme'),
+    'tie in Standing counts as above': ('equivalent', 'its one caller asks whether the standing is at or above zero'),
+    'in-place max takes the second on a tie': ('equivalent', 'equal amounts, apart from the sign of a zero'),
     'curvature term regrouped': ('survived', 'a gap: the two groupings round apart only in the last bit, and no '
                                              'standing of the fixtures falls where they do'),
     'the sign of a zero slope guessed': ('survived', 'a gap: no request reaches a root with a zero slope and a '

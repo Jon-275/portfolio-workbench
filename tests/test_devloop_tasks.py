@@ -161,7 +161,7 @@ CALC_TASKS = (
     "cp3-k9", "cp5-h6-2", "cp5-h7-a", "cp5-h7-b", "cp5-c1",
     "cp5-h5a", "cp5-h5b", "cp5-h4-1", "cp5-h4-2", "cp5-h4-3",
     "cp5-h4-4", "cp5-h4-5", "cp5-h1-1", "cp5-h1-2", "cp5-h1-3",
-    "cp5-h1-4", "cp5-h1-5", "cp5-m1", "audit-close", "cp6-freshness",
+    "cp5-h1-4", "cp5-h1-5", "cp5-m1", "audit-close", "cp6-speed", "cp6-freshness",
 )
 
 # Successful cold invocations including process setup and cleanup, in milliseconds.
@@ -273,10 +273,11 @@ RULED_EDGES: dict[str, frozenset[str]] = {
     "cp6-u1": frozenset({"cp4-l1b", "cp4-l2b", "cp5-h7-a", "cp5-h4-5", "cp5-h1-1", "cp6-u3"}),
     "cp6-u4": frozenset({"cp4-l1b", "cp4-l2b", "cp6-u1", "cp6-u2", "cp6-u3"}),
     "cp6-d2b": frozenset({"cp6-d2", "cp5-m1"}),
+    "cp6-speed": frozenset({"cp6-d2b"}),
     "cp6-freshness": frozenset({"cp6-u4", "cp6-d2b", "audit-close"}),
     "cp6-gate": frozenset({
         "cp6-d1", "cp6-d2", "cp6-u1", "cp6-u2",
-        "cp6-u3", "cp6-u4", "cp6-d2b", "cp5-m1",
+        "cp6-u3", "cp6-u4", "cp6-d2b", "cp6-speed", "cp5-m1",
         "cp6-freshness",
     }),
     "cp7-mac": frozenset({"cp6-gate"}),
@@ -706,7 +707,7 @@ class RefreshRulingTests(unittest.TestCase):
     def test_all_units_reach_release_once(self) -> None:
         """Fail on duplicate tasks or edges, missing prerequisites, cycles and stranded gates."""
         raw = json.loads(TASKS.read_text(encoding="utf-8"))["tasks"]
-        self.assertEqual(len(raw), 85)
+        self.assertEqual(len(raw), 86)
         self.assertCountEqual([task["id"] for task in raw], list(RULED_EDGES))
         tasks = load_tasks()
         graph = {task["id"]: task.get("depends_on", []) for task in raw}

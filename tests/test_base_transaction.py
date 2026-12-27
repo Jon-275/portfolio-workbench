@@ -1,8 +1,10 @@
 """Base transaction invariants shared by normal, review and interrupted runs."""
 
 from pathlib import Path
+import re
 import unittest
 
+import engine_candidate
 import engine_context
 
 ENGINE = Path(__file__).resolve().parents[1] / 'tools/vba/engine'
@@ -56,6 +58,19 @@ class BaseTransaction(unittest.TestCase):
         self.assertIn('If mModeChanged Then Application.Calculation = mCalculation', self.runner)
         self.assertEqual(self.writer.count('EngineSheetRead_Refresh mProduct, True'), 3)
 
+    def test_the_sheets_that_repeat_the_risk_message_are_calculated_after_it(self) -> None:
+        """With another workbook open in manual calculation, line A3 of the two stored sheets must not lag behind Risk Results."""
+        reader = (ENGINE / 'EngineSheetRead.bas').read_text(encoding='ascii')
+        reports = reader.split('Private Sub RefreshReports(', 1)[1].split('End Sub', 1)[0]
+        visits = re.findall(r'^    RefreshSheet "([^"]+)", refresh$', reports, re.M)
+        message = visits.index('Risk Results')
+        self.assertLess(visits.index('Risk_Trials'), message)
+        for sheet in ('Risk_Trials', 'Funding_Path_Data'):
+            with self.subTest(sheet=sheet):
+                self.assertIn(sheet, visits[message + 1:visits.index('Funding_Paths')])
+        # The first pass over the sheets still refuses a stored sheet that cannot calculate.
+        self.assertIn('RefreshSheet "Funding_Path_Data", False', reports)
+
     def test_all_metadata_names_match_the_worksheet(self) -> None:
         for row, name in enumerate(engine_context.STORED, 6):
             self.assertEqual(engine_context.CELLS[name], f'B{row}')
@@ -64,6 +79,16 @@ class BaseTransaction(unittest.TestCase):
         self.ordered(self.writer, 'Private Function ReportMetadata(', 'EngineKernel_Posted() + 1',
                      'FUNDING_DETAIL_YEAR', 'FUNDING_DETAIL_REVIEW_RULE',
                      'PROJECTION_PRIMARY_AGE', 'PROJECTION_PRIMARY_AGE')
+
+    def test_a_message_names_the_sheet_and_the_button_as_the_workbook_shows_them(self) -> None:
+        """A person looks for the words of the message on the sheet tabs and the buttons."""
+        labels = {macro: label for _, label, macro, _ in engine_candidate.ACTIONS}
+        messages = [text for source in (self.runner, self.writer) for line in source.splitlines()
+                    if not line.lstrip().startswith("'") for text in re.findall(r'"([^"]*)"', line) if ' ' in text]
+        self.assertEqual([text for text in messages if 'Funding Detail' in text], [])
+        self.assertEqual([text for text in messages for macro in labels if re.search(rf'\b{macro}\b', text)], [])
+        self.assertEqual(sum('See Funding_Detail for the first affected year.' in text for text in messages), 1)
+        self.assertEqual(sum(f"Run {labels['ViewPath']} again." in text for text in messages), 2)
 
     def test_commit_and_recovery_read_back_state(self) -> None:
         self.ordered(self.writer, 'Public Function EngineWriter_Commit(', 'ClearContext',

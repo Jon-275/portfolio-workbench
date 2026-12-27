@@ -106,7 +106,9 @@ Private mThreshold As Double
 Private mNear As Double
 Private mPaying As Double
 Private mWindowOpen As Boolean
-Private mCounters(1 To 15) As Long
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+' Each walk sets it to 0 at its start.
+Public mCounters(1 To 15) As Long
 ' How the pass ended, and its record.
 Private mEnd As Long
 Private mEnded As Boolean
@@ -314,13 +316,13 @@ Private Function YearFact(ByVal which As Long) As Double
     ElseIf which <= QA_ROTH Then
         YearFact = EngineQuote_Allocation(which)
     ElseIf which = 8 Then
-        YearFact = EngineQuote_Fact(QF_CASH_INCOME)
+        YearFact = EngineQuote.mF(QF_CASH_INCOME)
     ElseIf which = 9 Then
-        YearFact = EngineQuote_Fact(QF_REQUIRED_SPENDING)
+        YearFact = EngineQuote.mF(QF_REQUIRED_SPENDING)
     ElseIf which = 10 Then
-        YearFact = EngineQuote_Fact(QF_PAYING)
+        YearFact = EngineQuote.mF(QF_PAYING)
     Else
-        YearFact = EngineQuote_Fact(QF_REPRICE)
+        YearFact = EngineQuote.mF(QF_REPRICE)
     End If
 End Function
 
@@ -337,7 +339,7 @@ Private Function WalkPlain(ByVal draw As Double, ByRef margin As Double) As Long
         Exit Function
     End If
     WalkPlain = EngineQuote_Plain(draw, mConvert)
-    If WalkPlain = QS_PRICED Then margin = EngineQuote_Out(QO_MARGIN)
+    If WalkPlain = QS_PRICED Then margin = EngineQuote.mOut(QO_MARGIN)
 End Function
 
 ' The local quote at a draw through the seam, into the current local quote; returns K-4's status (0 when priced).
@@ -916,9 +918,9 @@ Private Sub BestFailed()
         point = EngineLegal_AtOrBelow(limit, found)
         CandidateOn point, found, pos, limit
         index = EngineLegal_FirstAbove(pos)
-        Do While index < EngineLegal_PointCount()
-            If Not (EngineLegal_Point(index + 1) <= limit) Then Exit Do
-            AddCandidate EngineLegal_Point(index + 1)
+        Do While index < EngineLegal.mCount
+            If Not (EngineLegal.mPoints(index + 1) <= limit) Then Exit Do
+            AddCandidate EngineLegal.mPoints(index + 1)
             index = index + 1
         Loop
         If mPieceQ(j) < 0 Then
@@ -1047,8 +1049,8 @@ Private Sub WalkPass()
             If mEnded Then Exit Sub
         End If
     Loop
-    For k = 1 To EngineLegal_PointCount()
-        point = EngineLegal_Point(k)
+    For k = 1 To EngineLegal.mCount
+        point = EngineLegal.mPoints(k)
         margin = MarginAt(point, WALK_KIND_LISTED)
         If mEnded Then Exit Sub
         If Pays(margin) Then
@@ -1111,7 +1113,7 @@ Public Function EngineWalk_Walk(ByVal convert As Boolean, ByRef limits() As Doub
     ReDim mTraceSide(1 To mTraceRoom)
     ReDim mTraceKind(1 To mTraceRoom)
     If Not mTable Then
-        If EngineQuote_Fact(QF_OWNED) <> 0 Then
+        If EngineQuote.mF(QF_OWNED) <> 0 Then
             EndWithCode WALK_END_REFUSED, WALK_REFUSED_NOT_PORTED
             EngineWalk_Walk = mEnd
             Exit Function

@@ -64,13 +64,17 @@ Private Const OWNER_COUNT As Long = 2
 
 Private mRates(1 To 4) As Double
 Private mRateYear As Long
-Private mState(1 To YS_TOTAL) As Double
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+' It is erased wherever mStateReady turns False.
+Public mState() As Double
 Private mHistory() As Double
 Private mHistoryCount As Long
 Private mStateReady As Boolean
-Private mOpened(1 To YO_TOTAL) As Double
-Private mAccess(1 To ACCESS_LAYER_COUNT) As Double
-Private mVector() As Double
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+' InvalidateOpening erases these three with mRateYear.
+Public mOpened() As Double
+Public mAccess() As Double
+Public mVector() As Double
 Private mVectorTotal As Long
 Private mConstants(1 To TRANSPORTED) As Double
 Private mConstantsSet As Boolean
@@ -94,14 +98,6 @@ Private Function YearRatio(ByVal numerator As Double, ByVal denominator As Doubl
     YearRatio = numerator / denominator
 End Function
 
-' One entered Inputs row (EnginePlan_Number; a blank or text row is refused, as Python's KeyError or arithmetic is).
-' In Python: risk_engine.annual:AnnualModel.inputs
-' Rule: the year reads the plan's entered rows as the annual model holds them.
-' Source: record:the-year-opening-in-vba
-Private Function Row(ByVal r As Double) As Double
-    Row = EnginePlan_Number(r)
-End Function
-
 ' The plan's state at the start of a run, from VBA's own opening facts: the balances, the Roth accounts, the owners'
 ' regular contributions, conversions, seasoned amounts and first IRA years, the losses, the Medicare lookback, the
 ' opening tax payable (0 when it is 0), no payable spending, no unpaid spending, no SEPP balance and no conversion
@@ -114,12 +110,11 @@ Public Sub EngineYear_Start()
     Dim k As Long
     Dim first As Double
     mStateReady = False
+    Erase mState
     EngineKernel_Invalidate
     InvalidateOpening
     If Not mConstantsSet Then Fault "The year constants are not set."
-    For k = 1 To YS_TOTAL
-        mState(k) = 0
-    Next k
+    ReDim mState(1 To YS_TOTAL)
     mState(YS_TAXABLE) = EngineFacts_Opening(OPENING_TAXABLE)
     mState(YS_BASIS) = EngineFacts_Opening(OPENING_BASIS)
     mState(YS_TRADITIONAL) = EngineFacts_Opening(OPENING_TRADITIONAL)
@@ -144,7 +139,7 @@ Public Sub EngineYear_Start()
     If EnginePlan_PayrollTotal() > 0 Then
         mState(YS_WORKPLACE_YEARS) = 1
         For k = 0 To 1
-            first = EnginePlan_Whole(Row(93 + k))
+            first = EnginePlan_Whole(EnginePlan_Number(93 + k))
             If first <> 0 Then
                 mState(YS_WORKPLACE_YEAR_1_SET + 2 * k) = 1
                 mState(YS_WORKPLACE_YEAR_1 + 2 * k) = first
@@ -169,6 +164,7 @@ Public Sub EngineYear_SetState(ByRef values() As Double, ByVal stateSize As Long
     Dim n As Long
     Dim years As Long
     mStateReady = False
+    Erase mState
     EngineKernel_Invalidate
     InvalidateOpening
     If stateSize < YS_TOTAL Then Fault "A state vector is shorter than its places."
@@ -184,6 +180,7 @@ Public Sub EngineYear_SetState(ByRef values() As Double, ByVal stateSize As Long
         mHistory(k, 1) = values(YS_TOTAL + 2 * k - 1)
         mHistory(k, 2) = values(YS_TOTAL + 2 * k)
     Next k
+    ReDim mState(1 To YS_TOTAL)
     For k = 1 To YS_TOTAL
         mState(k) = values(k)
     Next k
@@ -209,6 +206,7 @@ Public Sub EngineYear_SetConstants(ByRef values() As Double, ByVal first As Long
     EngineKernel_Invalidate
     InvalidateOpening
     mStateReady = False
+    Erase mState
     mConstantsSet = False
     If first < LBound(values) Or first > 2147483647 - (TRANSPORTED - 1) Then Fault "Incomplete year constants."
     If first + (TRANSPORTED - 1) > UBound(values) Then Fault "Incomplete year constants."
@@ -224,8 +222,8 @@ End Sub
 ' Source: table:medicare_surcharge
 ' Python: risk_engine.annual:AnnualModel._surcharge_tier
 Private Function SurchargeTier(ByVal k As Long) As Long
-    If EngineFacts_Year(k, FACT_MEDICARE_COUNT) + EngineFacts_Year(k, FACT_LEGACY_IRMAA_COUNT) = 0 Then Exit Function
-    SurchargeTier = EnginePolicy_SurchargeTier(k, mState(YS_IRMAA_MAGI_1), EngineFacts_Year(k, FACT_IRMAA_SINGLE) <> 0)
+    If EngineFacts.mFact(k, FACT_MEDICARE_COUNT) + EngineFacts.mFact(k, FACT_LEGACY_IRMAA_COUNT) = 0 Then Exit Function
+    SurchargeTier = EnginePolicy_SurchargeTier(k, mState(YS_IRMAA_MAGI_1), EngineFacts.mFact(k, FACT_IRMAA_SINGLE) <> 0)
 End Function
 
 ' The year's Roth access: each owner's seasoned conversions (all of them from age 60; before, the seasoned amount and
@@ -246,12 +244,12 @@ Private Sub RothAccess(ByVal k As Long)
     Dim accessAge As Double
     Dim workplaceYear As Double
     Dim workplaceSet As Boolean
-    calendarYear = EngineFacts_Year(k, FACT_YEAR)
+    calendarYear = EngineFacts.mFact(k, FACT_YEAR)
     For j = 0 To 1
         If j = 0 Then
-            age = EngineFacts_Year(k, FACT_AGE)
+            age = EngineFacts.mFact(k, FACT_AGE)
         Else
-            age = EngineFacts_Year(k, FACT_SPOUSE_AGE)
+            age = EngineFacts.mFact(k, FACT_SPOUSE_AGE)
         End If
         matured = 0
         If mHistoryCount >= 5 Then matured = mHistory(mHistoryCount - 4, j + 1)
@@ -272,9 +270,9 @@ Private Sub RothAccess(ByVal k As Long)
             workplaceYear = mState(YS_WORKPLACE_YEAR_1 + 2 * j)
         Else
             workplaceSet = True
-            workplaceYear = Row(93 + j)
+            workplaceYear = EnginePlan_Number(93 + j)
         End If
-        accessAge = Row(95 + j)
+        accessAge = EnginePlan_Number(95 + j)
         mAccess(3 + j) = 0
         If PyMax(60, accessAge) <= age And accessAge < 126 And workplaceSet Then
             If 0 < workplaceYear And workplaceYear <= calendarYear - 5 Then mAccess(3 + j) = mState(YS_ROTH_1 + 2 + j)
@@ -297,19 +295,19 @@ Private Sub PayrollTaxes(ByVal k As Long, ByRef payroll As Double, ByRef sdi As 
     Dim kind As Double
     Dim allRate As Double
     Dim cappedRate As Double
-    primary = EngineFacts_Year(k, FACT_PRIMARY_WAGES)
-    spouse = EngineFacts_Year(k, FACT_SPOUSE_WAGES)
+    primary = EngineFacts.mFact(k, FACT_PRIMARY_WAGES)
+    spouse = EngineFacts.mFact(k, FACT_SPOUSE_WAGES)
     wages = primary + spouse
-    cap = EnginePolicy_Value(k, POLICY_PAYROLL_WAGE_CAP)
-    payroll = EnginePolicy_Value(k, POLICY_PAYROLL_SS_RATE) * (PyMin(primary, cap) + PyMin(spouse, cap)) _
-              + EnginePolicy_Value(k, POLICY_PAYROLL_MEDICARE_RATE) * wages _
-              + EnginePolicy_Value(k, POLICY_PAYROLL_ADD_MEDICARE_RATE) _
-              * PyMax(0, wages - EnginePolicy_Value(k, POLICY_PAYROLL_ADD_MEDICARE_THRESHOLD))
-    kind = EngineStatePolicy_Value(k, SPV_STATE_KIND)
+    cap = EnginePolicy.mPolicy(k, POLICY_PAYROLL_WAGE_CAP)
+    payroll = EnginePolicy.mPolicy(k, POLICY_PAYROLL_SS_RATE) * (PyMin(primary, cap) + PyMin(spouse, cap)) _
+              + EnginePolicy.mPolicy(k, POLICY_PAYROLL_MEDICARE_RATE) * wages _
+              + EnginePolicy.mPolicy(k, POLICY_PAYROLL_ADD_MEDICARE_RATE) _
+              * PyMax(0, wages - EnginePolicy.mPolicy(k, POLICY_PAYROLL_ADD_MEDICARE_THRESHOLD))
+    kind = EngineStatePolicy.mValue(k, SPV_STATE_KIND)
     sdi = 0
     If kind = SK_CALIFORNIA Then
-        If EngineStatePolicy_Value(k, SPV_CA_HAS_SDI_RATE) <> 0 Then
-            sdi = (primary + spouse) * EngineStatePolicy_Value(k, SPV_CA_SDI_RATE)
+        If EngineStatePolicy.mValue(k, SPV_CA_HAS_SDI_RATE) <> 0 Then
+            sdi = (primary + spouse) * EngineStatePolicy.mValue(k, SPV_CA_SDI_RATE)
         End If
     ElseIf kind = SK_KANSAS Or kind = SK_OREGON Or kind = SK_MISSOURI Then
         allRate = 0
@@ -318,7 +316,7 @@ Private Sub PayrollTaxes(ByVal k As Long, ByRef payroll As Double, ByRef sdi As 
             allRate = YearRatio(1, 1000)
             cappedRate = YearRatio(1, 100) * YearRatio(6, 10)
         End If
-        cap = EngineStatePolicy_Value(k, SPV_STATE_WAGE_BASE)
+        cap = EngineStatePolicy.mValue(k, SPV_STATE_WAGE_BASE)
         sdi = wages * allRate + cappedRate * (PyMin(primary, cap) + PyMin(spouse, cap))
     End If
 End Sub
@@ -340,7 +338,7 @@ Public Function EngineYear_PolicyPlaces(ByVal k As Long, ByRef v() As Double) As
     Dim kind As Double
     If k < 1 Or k > EngineFacts_YearTotal() Then Fault "No such plan year."
     If EngineStatePolicy_Status(k) <> PS_PRICED Then Fault "The state policy does not price the year."
-    schedules = EnginePlan_Count(EngineStatePolicy_Value(k, SPV_SCHEDULE_COUNT))
+    schedules = EnginePlan_Count(EngineStatePolicy.mValue(k, SPV_SCHEDULE_COUNT))
     ' The fixed places, the ordinary chart (count and 7 floors, rates and bases: 22), the gains chart (10) and the
     ' schedule count, then the schedules.
     total = QF_TOTAL + 22 + 10 + 1
@@ -348,23 +346,23 @@ Public Function EngineYear_PolicyPlaces(ByVal k As Long, ByRef v() As Double) As
         total = total + EngineStatePolicy_Schedule(k, s)
     Next s
     ReDim Preserve v(1 To total)
-    v(QF_FEDERAL_DEDUCTION) = EnginePolicy_Value(k, POLICY_FEDERAL_DEDUCTION)
-    v(QF_LOSS_LIMIT) = EnginePolicy_Value(k, POLICY_LOSS_LIMIT)
-    v(QF_SS_LOW) = EnginePolicy_Value(k, POLICY_SS_LOW)
-    v(QF_SS_HIGH) = EnginePolicy_Value(k, POLICY_SS_HIGH)
-    v(QF_SS_LOW_RATE) = EnginePolicy_Value(k, POLICY_SS_LOW_RATE)
-    v(QF_SS_HIGH_RATE) = EnginePolicy_Value(k, POLICY_SS_HIGH_RATE)
-    v(QF_NIIT_RATE) = EnginePolicy_Value(k, POLICY_NIIT_RATE)
-    v(QF_NIIT_THRESHOLD) = EnginePolicy_Value(k, POLICY_NIIT_THRESHOLD)
-    v(QF_AMT_EXEMPTION) = EnginePolicy_Value(k, POLICY_AMT_EXEMPTION)
-    v(QF_AMT_PHASEOUT) = EnginePolicy_Value(k, POLICY_AMT_PHASEOUT)
-    v(QF_AMT_PHASEOUT_RATE) = EnginePolicy_Value(k, POLICY_AMT_PHASEOUT_RATE)
-    v(QF_AMT_THRESHOLD) = EnginePolicy_Value(k, POLICY_AMT_THRESHOLD)
-    v(QF_AMT_RATE) = EnginePolicy_Value(k, POLICY_AMT_RATE)
-    v(QF_AMT_UPPER_RATE) = EnginePolicy_Value(k, POLICY_AMT_UPPER_RATE)
+    v(QF_FEDERAL_DEDUCTION) = EnginePolicy.mPolicy(k, POLICY_FEDERAL_DEDUCTION)
+    v(QF_LOSS_LIMIT) = EnginePolicy.mPolicy(k, POLICY_LOSS_LIMIT)
+    v(QF_SS_LOW) = EnginePolicy.mPolicy(k, POLICY_SS_LOW)
+    v(QF_SS_HIGH) = EnginePolicy.mPolicy(k, POLICY_SS_HIGH)
+    v(QF_SS_LOW_RATE) = EnginePolicy.mPolicy(k, POLICY_SS_LOW_RATE)
+    v(QF_SS_HIGH_RATE) = EnginePolicy.mPolicy(k, POLICY_SS_HIGH_RATE)
+    v(QF_NIIT_RATE) = EnginePolicy.mPolicy(k, POLICY_NIIT_RATE)
+    v(QF_NIIT_THRESHOLD) = EnginePolicy.mPolicy(k, POLICY_NIIT_THRESHOLD)
+    v(QF_AMT_EXEMPTION) = EnginePolicy.mPolicy(k, POLICY_AMT_EXEMPTION)
+    v(QF_AMT_PHASEOUT) = EnginePolicy.mPolicy(k, POLICY_AMT_PHASEOUT)
+    v(QF_AMT_PHASEOUT_RATE) = EnginePolicy.mPolicy(k, POLICY_AMT_PHASEOUT_RATE)
+    v(QF_AMT_THRESHOLD) = EnginePolicy.mPolicy(k, POLICY_AMT_THRESHOLD)
+    v(QF_AMT_RATE) = EnginePolicy.mPolicy(k, POLICY_AMT_RATE)
+    v(QF_AMT_UPPER_RATE) = EnginePolicy.mPolicy(k, POLICY_AMT_UPPER_RATE)
     ' The six Marketplace bands, four places each, in the policy's order.
     For j = 0 To 23
-        v(QF_ACA_1_START + j) = EnginePolicy_Value(k, POLICY_ACA_BAND_1_START + j)
+        v(QF_ACA_1_START + j) = EnginePolicy.mPolicy(k, POLICY_ACA_BAND_1_START + j)
     Next j
     ' The deduction for people aged 65 or over. A return that has nobody for it holds 0 in all four places.
     v(QF_SENIOR_PEOPLE) = EnginePolicy_Senior(k, SENIOR_PEOPLE)
@@ -372,7 +370,7 @@ Public Function EngineYear_PolicyPlaces(ByVal k As Long, ByRef v() As Double) As
         v(QF_SENIOR_AMOUNT) = EnginePolicy_Senior(k, SENIOR_AMOUNT)
         v(QF_SENIOR_PHASEOUT_RATE) = EnginePolicy_Senior(k, SENIOR_RATE)
         v(QF_SENIOR_PHASEOUT_START) = EnginePolicy_Senior(k, SENIOR_START_JOINT)
-        If EngineFacts_Year(k, FACT_FILING_STATUS) = CODE_FILING_STATUS_SINGLE Then
+        If EngineFacts.mFact(k, FACT_FILING_STATUS) = CODE_FILING_STATUS_SINGLE Then
             v(QF_SENIOR_PHASEOUT_START) = EnginePolicy_Senior(k, SENIOR_START_SINGLE)
         End If
     Else
@@ -380,51 +378,51 @@ Public Function EngineYear_PolicyPlaces(ByVal k As Long, ByRef v() As Double) As
         v(QF_SENIOR_PHASEOUT_RATE) = 0
         v(QF_SENIOR_PHASEOUT_START) = 0
     End If
-    v(QF_STATE_KIND) = EngineStatePolicy_Value(k, SPV_STATE_KIND)
-    v(QF_CA_DEDUCTION) = EngineStatePolicy_Value(k, SPV_CA_DEDUCTION)
-    v(QF_CA_SURTAX_THRESHOLD) = EngineStatePolicy_Value(k, SPV_CA_SURTAX_THRESHOLD)
-    v(QF_CA_SURTAX_RATE) = EngineStatePolicy_Value(k, SPV_CA_SURTAX_RATE)
-    v(QF_CA_CREDIT) = EngineStatePolicy_Value(k, SPV_CA_CREDIT)
-    v(QF_CA_CREDIT_COUNT) = EngineStatePolicy_Value(k, SPV_CA_CREDIT_COUNT)
-    v(QF_CA_CREDIT_THRESHOLD) = EngineStatePolicy_Value(k, SPV_CA_CREDIT_THRESHOLD)
-    v(QF_CA_CREDIT_REDUCTION) = EngineStatePolicy_Value(k, SPV_CA_CREDIT_REDUCTION)
-    v(QF_CA_CREDIT_STEP) = EngineStatePolicy_Value(k, SPV_CA_CREDIT_STEP)
-    v(QF_CA_HAS_SDI_RATE) = EngineStatePolicy_Value(k, SPV_CA_HAS_SDI_RATE)
-    v(QF_CA_POLICY_V1) = EngineStatePolicy_Value(k, SPV_CA_POLICY_V1)
-    v(QF_CA_STEPS_REVIEW) = EngineStatePolicy_Value(k, SPV_CA_STEPS_REVIEW)
-    v(QF_STATE_YEAR) = EngineStatePolicy_Value(k, SPV_STATE_YEAR)
-    v(QF_STATE_FIRST_YEAR) = EngineStatePolicy_Value(k, SPV_STATE_FIRST_YEAR)
-    v(QF_STATE_JOINT) = EngineStatePolicy_Value(k, SPV_STATE_JOINT)
-    v(QF_STATE_PRIMARY_AGE) = EngineStatePolicy_Value(k, SPV_STATE_PRIMARY_AGE)
-    v(QF_STATE_SPOUSE_AGE) = EngineStatePolicy_Value(k, SPV_STATE_SPOUSE_AGE)
-    v(QF_STATE_TAX_INDEX) = EngineStatePolicy_Value(k, SPV_STATE_TAX_INDEX)
-    v(QF_STATE_INFLATION) = EngineStatePolicy_Value(k, SPV_STATE_INFLATION)
-    v(QF_STATE_FEDERAL_DEDUCTION) = EngineStatePolicy_Value(k, SPV_STATE_FEDERAL_DEDUCTION)
-    v(QF_KS_DEDUCTION) = EngineStatePolicy_Value(k, SPV_KS_DEDUCTION)
-    v(QF_KS_EXEMPTION) = EngineStatePolicy_Value(k, SPV_KS_EXEMPTION)
-    v(QF_OR_DEDUCTION) = EngineStatePolicy_Value(k, SPV_OR_DEDUCTION)
-    v(QF_MO_PENSION_CAP) = EngineStatePolicy_Value(k, SPV_MO_PENSION_CAP)
-    v(QF_MO_PENSION_LIMIT) = EngineStatePolicy_Value(k, SPV_MO_PENSION_LIMIT)
-    v(QF_MO_DEDUCTION_CAP) = EngineStatePolicy_Value(k, SPV_MO_DEDUCTION_CAP)
-    v(QF_SOCIAL_SECURITY) = EngineFacts_Year(k, FACT_SOCIAL_SECURITY)
-    v(QF_TAX_EXEMPT_INTEREST) = EngineFacts_Year(k, FACT_EXEMPT)
-    v(QF_HSA_CONTRIBUTION) = EngineFacts_Year(k, FACT_HSA_CONTRIBUTION)
-    v(QF_CASH_INCOME) = EngineFacts_Year(k, FACT_CASH_INCOME)
-    v(QF_ACA_ACTUAL) = EngineFacts_Year(k, FACT_ACA_ACTUAL)
-    v(QF_ACA_BENCHMARK) = EngineFacts_Year(k, FACT_ACA_BENCHMARK)
-    v(QF_ACA_FPL) = EngineFacts_Year(k, FACT_ACA_GUIDELINE)
-    kind = EngineStatePolicy_Value(k, SPV_STATE_KIND)
+    v(QF_STATE_KIND) = EngineStatePolicy.mValue(k, SPV_STATE_KIND)
+    v(QF_CA_DEDUCTION) = EngineStatePolicy.mValue(k, SPV_CA_DEDUCTION)
+    v(QF_CA_SURTAX_THRESHOLD) = EngineStatePolicy.mValue(k, SPV_CA_SURTAX_THRESHOLD)
+    v(QF_CA_SURTAX_RATE) = EngineStatePolicy.mValue(k, SPV_CA_SURTAX_RATE)
+    v(QF_CA_CREDIT) = EngineStatePolicy.mValue(k, SPV_CA_CREDIT)
+    v(QF_CA_CREDIT_COUNT) = EngineStatePolicy.mValue(k, SPV_CA_CREDIT_COUNT)
+    v(QF_CA_CREDIT_THRESHOLD) = EngineStatePolicy.mValue(k, SPV_CA_CREDIT_THRESHOLD)
+    v(QF_CA_CREDIT_REDUCTION) = EngineStatePolicy.mValue(k, SPV_CA_CREDIT_REDUCTION)
+    v(QF_CA_CREDIT_STEP) = EngineStatePolicy.mValue(k, SPV_CA_CREDIT_STEP)
+    v(QF_CA_HAS_SDI_RATE) = EngineStatePolicy.mValue(k, SPV_CA_HAS_SDI_RATE)
+    v(QF_CA_POLICY_V1) = EngineStatePolicy.mValue(k, SPV_CA_POLICY_V1)
+    v(QF_CA_STEPS_REVIEW) = EngineStatePolicy.mValue(k, SPV_CA_STEPS_REVIEW)
+    v(QF_STATE_YEAR) = EngineStatePolicy.mValue(k, SPV_STATE_YEAR)
+    v(QF_STATE_FIRST_YEAR) = EngineStatePolicy.mValue(k, SPV_STATE_FIRST_YEAR)
+    v(QF_STATE_JOINT) = EngineStatePolicy.mValue(k, SPV_STATE_JOINT)
+    v(QF_STATE_PRIMARY_AGE) = EngineStatePolicy.mValue(k, SPV_STATE_PRIMARY_AGE)
+    v(QF_STATE_SPOUSE_AGE) = EngineStatePolicy.mValue(k, SPV_STATE_SPOUSE_AGE)
+    v(QF_STATE_TAX_INDEX) = EngineStatePolicy.mValue(k, SPV_STATE_TAX_INDEX)
+    v(QF_STATE_INFLATION) = EngineStatePolicy.mValue(k, SPV_STATE_INFLATION)
+    v(QF_STATE_FEDERAL_DEDUCTION) = EngineStatePolicy.mValue(k, SPV_STATE_FEDERAL_DEDUCTION)
+    v(QF_KS_DEDUCTION) = EngineStatePolicy.mValue(k, SPV_KS_DEDUCTION)
+    v(QF_KS_EXEMPTION) = EngineStatePolicy.mValue(k, SPV_KS_EXEMPTION)
+    v(QF_OR_DEDUCTION) = EngineStatePolicy.mValue(k, SPV_OR_DEDUCTION)
+    v(QF_MO_PENSION_CAP) = EngineStatePolicy.mValue(k, SPV_MO_PENSION_CAP)
+    v(QF_MO_PENSION_LIMIT) = EngineStatePolicy.mValue(k, SPV_MO_PENSION_LIMIT)
+    v(QF_MO_DEDUCTION_CAP) = EngineStatePolicy.mValue(k, SPV_MO_DEDUCTION_CAP)
+    v(QF_SOCIAL_SECURITY) = EngineFacts.mFact(k, FACT_SOCIAL_SECURITY)
+    v(QF_TAX_EXEMPT_INTEREST) = EngineFacts.mFact(k, FACT_EXEMPT)
+    v(QF_HSA_CONTRIBUTION) = EngineFacts.mFact(k, FACT_HSA_CONTRIBUTION)
+    v(QF_CASH_INCOME) = EngineFacts.mFact(k, FACT_CASH_INCOME)
+    v(QF_ACA_ACTUAL) = EngineFacts.mFact(k, FACT_ACA_ACTUAL)
+    v(QF_ACA_BENCHMARK) = EngineFacts.mFact(k, FACT_ACA_BENCHMARK)
+    v(QF_ACA_FPL) = EngineFacts.mFact(k, FACT_ACA_GUIDELINE)
+    kind = EngineStatePolicy.mValue(k, SPV_STATE_KIND)
     If kind = SK_KANSAS Or kind = SK_OREGON Or kind = SK_MISSOURI Then
         v(QF_HAS_HOUSEHOLD) = 1
         v(QF_HH_PRIMARY_BENEFIT_SHARE) = EngineSocialSecurity_PrimaryShare( _
-            EngineFacts_Year(k, FACT_BENEFIT_BY_OWNER_PRIMARY), EngineFacts_Year(k, FACT_BENEFIT_BY_OWNER_SPOUSE))
-        v(QF_HH_PRIMARY_WAGES) = EngineFacts_Year(k, FACT_PRIMARY_WAGES)
-        v(QF_HH_PRIMARY_DEFERRAL) = EngineFacts_Year(k, FACT_DEFERRAL_BY_OWNER_PRIMARY)
-        v(QF_HH_PRIMARY_HSA) = EngineFacts_Year(k, FACT_PRIMARY_HSA_CONTRIBUTION)
-        v(QF_HH_OTHER_INCOME) = EngineFacts_Year(k, FACT_OTHER_INCOME)
-        v(QF_HH_ACTUAL) = EngineFacts_Year(k, FACT_ACA_ACTUAL)
-        v(QF_HH_BENCHMARK) = EngineFacts_Year(k, FACT_ACA_BENCHMARK)
-        v(QF_HH_FPL) = EngineFacts_Year(k, FACT_ACA_GUIDELINE)
+            EngineFacts.mFact(k, FACT_BENEFIT_BY_OWNER_PRIMARY), EngineFacts.mFact(k, FACT_BENEFIT_BY_OWNER_SPOUSE))
+        v(QF_HH_PRIMARY_WAGES) = EngineFacts.mFact(k, FACT_PRIMARY_WAGES)
+        v(QF_HH_PRIMARY_DEFERRAL) = EngineFacts.mFact(k, FACT_DEFERRAL_BY_OWNER_PRIMARY)
+        v(QF_HH_PRIMARY_HSA) = EngineFacts.mFact(k, FACT_PRIMARY_HSA_CONTRIBUTION)
+        v(QF_HH_OTHER_INCOME) = EngineFacts.mFact(k, FACT_OTHER_INCOME)
+        v(QF_HH_ACTUAL) = EngineFacts.mFact(k, FACT_ACA_ACTUAL)
+        v(QF_HH_BENCHMARK) = EngineFacts.mFact(k, FACT_ACA_BENCHMARK)
+        v(QF_HH_FPL) = EngineFacts.mFact(k, FACT_ACA_GUIDELINE)
     Else
         v(QF_HAS_HOUSEHOLD) = 0
         For j = QF_HH_PRIMARY_BENEFIT_SHARE To QF_HH_FPL
@@ -434,23 +432,23 @@ Public Function EngineYear_PolicyPlaces(ByVal k As Long, ByRef v() As Double) As
     at = QF_TOTAL + 1
     v(at) = 7
     For j = 0 To 6
-        v(at + 1 + j) = EnginePolicy_Value(k, POLICY_ORDINARY_FLOOR_1 + j)
-        v(at + 8 + j) = EngineStatePolicy_Value(k, SPV_ORDINARY_RATE_1 + j)
-        v(at + 15 + j) = EngineStatePolicy_Value(k, SPV_ORDINARY_BASE_1 + j)
+        v(at + 1 + j) = EnginePolicy.mPolicy(k, POLICY_ORDINARY_FLOOR_1 + j)
+        v(at + 8 + j) = EngineStatePolicy.mValue(k, SPV_ORDINARY_RATE_1 + j)
+        v(at + 15 + j) = EngineStatePolicy.mValue(k, SPV_ORDINARY_BASE_1 + j)
     Next j
     at = at + 22
     v(at) = 3
     For j = 0 To 2
-        v(at + 1 + j) = EnginePolicy_Value(k, POLICY_GAINS_FLOOR_1 + j)
-        v(at + 4 + j) = EngineStatePolicy_Value(k, SPV_GAINS_RATE_1 + j)
-        v(at + 7 + j) = EngineStatePolicy_Value(k, SPV_GAINS_BASE_1 + j)
+        v(at + 1 + j) = EnginePolicy.mPolicy(k, POLICY_GAINS_FLOOR_1 + j)
+        v(at + 4 + j) = EngineStatePolicy.mValue(k, SPV_GAINS_RATE_1 + j)
+        v(at + 7 + j) = EngineStatePolicy.mValue(k, SPV_GAINS_BASE_1 + j)
     Next j
     at = at + 10
     v(at) = schedules
     For s = 1 To schedules
         n = EngineStatePolicy_Schedule(k, s)
         For j = 1 To n
-            v(at + j) = EngineStatePolicy_Row(j)
+            v(at + j) = EngineStatePolicy.mRows(j)
         Next j
         at = at + n
     Next s
@@ -471,8 +469,8 @@ Public Sub EngineYear_Open(ByVal k As Long)
     InvalidateOpening
     If Not mStateReady Then Fault "No valid annual state."
     If k < 1 Or k > EngineFacts_YearTotal() Then Fault "No such plan year."
-    EngineYear_OpenRates k, EngineFacts_Year(k, FACT_BASELINE_TAXABLE), EngineFacts_Year(k, FACT_BASELINE_TRADITIONAL), _
-                         EngineFacts_Year(k, FACT_BASELINE_ROTH), EngineFacts_Year(k, FACT_BASELINE_HSA)
+    EngineYear_OpenRates k, EngineFacts.mFact(k, FACT_BASELINE_TAXABLE), EngineFacts.mFact(k, FACT_BASELINE_TRADITIONAL), _
+                         EngineFacts.mFact(k, FACT_BASELINE_ROTH), EngineFacts.mFact(k, FACT_BASELINE_HSA)
 End Sub
 
 ' Open a plan year at the given returns of the four accounts.
@@ -528,23 +526,25 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
         rate = mRates(j)
         If rate < -1 Or Not EngineMath_Finite(rate) Then Fault "Invalid market return."
     Next j
-    seppStart = PyMax(1, EnginePlan_Whole(Row(10)) - EnginePlan_Whole(Row(8)))
+    ReDim mOpened(1 To YO_TOTAL)
+    ReDim mAccess(1 To ACCESS_LAYER_COUNT)
+    seppStart = PyMax(1, EnginePlan_Whole(EnginePlan_Number(10)) - EnginePlan_Whole(EnginePlan_Number(8)))
     If k = seppStart Then mState(YS_SEPP_BALANCE) = mState(YS_TRADITIONAL)
     mOpened(YO_SEPP_BALANCE) = mState(YS_SEPP_BALANCE)
     taxable = mState(YS_TAXABLE)
     traditional = mState(YS_TRADITIONAL)
-    working = (EngineFacts_Year(k, FACT_WORKING) <> 0)
-    detailed = (Row(101) = 1)
+    working = (EngineFacts.mFact(k, FACT_WORKING) <> 0)
+    detailed = (EnginePlan_Number(101) = 1)
     mOpened(YO_SURCHARGE_TIER) = SurchargeTier(k)
     mOpened(YO_SURCHARGE_INCOME) = mState(YS_IRMAA_MAGI_1)
     surchargeAmount = EnginePolicy_SurchargeAmount(k, mOpened(YO_SURCHARGE_TIER)) * _
-                      (EngineFacts_Year(k, FACT_MEDICARE_COUNT) + EngineFacts_Year(k, FACT_LEGACY_IRMAA_COUNT))
+                      (EngineFacts.mFact(k, FACT_MEDICARE_COUNT) + EngineFacts.mFact(k, FACT_LEGACY_IRMAA_COUNT))
     mOpened(YO_SURCHARGE) = surchargeAmount
-    healthcare = EngineFacts_Year(k, FACT_MEDICAL)
+    healthcare = EngineFacts.mFact(k, FACT_MEDICAL)
     If Not working And medicalFloor > 0 Then
-        targetCare = medicalFloor * EngineFacts_Year(k, FACT_MEDICAL_INDEX)
-        If EngineFacts_Year(k, FACT_SURVIVOR) <> 0 Then targetCare = targetCare * Row(57)
-        extraCare = PyMax(0, targetCare - (healthcare + surchargeAmount - EngineFacts_Year(k, FACT_LONG_TERM_CARE)))
+        targetCare = medicalFloor * EngineFacts.mFact(k, FACT_MEDICAL_INDEX)
+        If EngineFacts.mFact(k, FACT_SURVIVOR) <> 0 Then targetCare = targetCare * EnginePlan_Number(57)
+        extraCare = PyMax(0, targetCare - (healthcare + surchargeAmount - EngineFacts.mFact(k, FACT_LONG_TERM_CARE)))
         healthcare = healthcare + extraCare
     End If
     If detailed Or Not working Then
@@ -552,17 +552,17 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     Else
         healthcare = healthcare + 0
     End If
-    If EngineFacts_Year(k, FACT_SURCHARGE_QUALIFIES) <> 0 Then
-        qualified = PyMin(healthcare, EngineFacts_Year(k, FACT_QUALIFIED_MEDICAL) + surchargeAmount)
+    If EngineFacts.mFact(k, FACT_SURCHARGE_QUALIFIES) <> 0 Then
+        qualified = PyMin(healthcare, EngineFacts.mFact(k, FACT_QUALIFIED_MEDICAL) + surchargeAmount)
     Else
-        qualified = PyMin(healthcare, EngineFacts_Year(k, FACT_QUALIFIED_MEDICAL) + 0)
+        qualified = PyMin(healthcare, EngineFacts.mFact(k, FACT_QUALIFIED_MEDICAL) + 0)
     End If
     hsaPaid = PyMin(mState(YS_HSA), qualified)
     ' A fixed path adds integer zero. A flexible path subtracts the nominal reduction, including signed zero.
     cut = 0
     If flexible Then cut = -reduction
-    currentRequired = EngineFacts_Year(k, FACT_CORE_SPENDING) + cut
-    currentRequired = currentRequired + EngineFacts_Year(k, FACT_ONE_OFF)
+    currentRequired = EngineFacts.mFact(k, FACT_CORE_SPENDING) + cut
+    currentRequired = currentRequired + EngineFacts.mFact(k, FACT_ONE_OFF)
     currentRequired = currentRequired + healthcare
     mCurrentRequired = currentRequired
     required = currentRequired + mState(YS_SPENDING_PAYABLE)
@@ -573,18 +573,18 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     basisRatio = 0
     If taxable > 0 Then basisRatio = mState(YS_BASIS) / taxable
     sepp = 0
-    If EngineFacts_Year(k, FACT_SEPP_WINDOW) <> 0 Then sepp = PyMin(traditional, mState(YS_SEPP_BALANCE) * Row(69))
+    If EngineFacts.mFact(k, FACT_SEPP_WINDOW) <> 0 Then sepp = PyMin(traditional, mState(YS_SEPP_BALANCE) * EnginePlan_Number(69))
     rmd = 0
-    If EngineFacts_Year(k, FACT_RMD_DIVISOR) <> 0 Then rmd = traditional / EngineFacts_Year(k, FACT_RMD_DIVISOR)
+    If EngineFacts.mFact(k, FACT_RMD_DIVISOR) <> 0 Then rmd = traditional / EngineFacts.mFact(k, FACT_RMD_DIVISOR)
     mOpened(YO_SEPP) = sepp
     mOpened(YO_RMD) = rmd
     mOpened(YO_HEALTHCARE) = healthcare
     mOpened(YO_QUALIFIED) = qualified
     mandatory = PyMin(traditional, PyMax(sepp, rmd))
-    headroom = PyMax(0, Row(49) * EngineFacts_Year(k, FACT_CPI) + EnginePolicy_Value(k, POLICY_FEDERAL_DEDUCTION) _
-                        - (mandatory + EngineFacts_Year(k, FACT_OTHER_INCOME) + unsoldInterest _
-                           + YearRatio(85, 100) * EngineFacts_Year(k, FACT_SOCIAL_SECURITY)))
-    If working Or EngineFacts_Year(k, FACT_OWNER_AGE) < 60 Or sepp > 0 Then
+    headroom = PyMax(0, EnginePlan_Number(49) * EngineFacts.mFact(k, FACT_CPI) + EnginePolicy.mPolicy(k, POLICY_FEDERAL_DEDUCTION) _
+                        - (mandatory + EngineFacts.mFact(k, FACT_OTHER_INCOME) + unsoldInterest _
+                           + YearRatio(85, 100) * EngineFacts.mFact(k, FACT_SOCIAL_SECURITY)))
+    If working Or EngineFacts.mFact(k, FACT_OWNER_AGE) < 60 Or sepp > 0 Then
         traditionalLimit = mandatory
     Else
         traditionalLimit = traditional
@@ -593,24 +593,24 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     rothLimit = EngineMath_Sum(mAccess, 1, ACCESS_LAYER_COUNT)
     If EngineFacts_PayConfirmed(k) Then
         taxableWages = EngineFacts_Pay(k, PAY_FEDERAL_INCOME)
-        preTaxCash = EngineFacts_Pay(k, PAY_PRE_TAX_CASH) + EngineFacts_Year(k, FACT_SOCIAL_SECURITY) _
-                     + EngineFacts_Year(k, FACT_OTHER_INCOME) * Row(86) + EngineFacts_Year(k, FACT_EXEMPT) * Row(89)
+        preTaxCash = EngineFacts_Pay(k, PAY_PRE_TAX_CASH) + EngineFacts.mFact(k, FACT_SOCIAL_SECURITY) _
+                     + EngineFacts.mFact(k, FACT_OTHER_INCOME) * EnginePlan_Number(86) + EngineFacts.mFact(k, FACT_EXEMPT) * EnginePlan_Number(89)
         payroll = EngineFacts_Pay(k, PAY_FEDERAL_PAYROLL_TAX)
         sdi = EngineFacts_Pay(k, PAY_SDI)
         addback = EngineFacts_Pay(k, PAY_CALIFORNIA_ADDBACK)
     Else
-        taxableWages = EngineFacts_Year(k, FACT_WAGES) - EngineFacts_Year(k, FACT_DEFERRAL) _
-                       - EngineFacts_Year(k, FACT_HSA_CONTRIBUTION)
-        preTaxCash = EngineFacts_Year(k, FACT_CASH_INCOME)
+        taxableWages = EngineFacts.mFact(k, FACT_WAGES) - EngineFacts.mFact(k, FACT_DEFERRAL) _
+                       - EngineFacts.mFact(k, FACT_HSA_CONTRIBUTION)
+        preTaxCash = EngineFacts.mFact(k, FACT_CASH_INCOME)
         PayrollTaxes k, payroll, sdi
-        addback = EngineFacts_Year(k, FACT_HSA_CONTRIBUTION)
+        addback = EngineFacts.mFact(k, FACT_HSA_CONTRIBUTION)
     End If
     ReDim v(1 To QF_TOTAL)
     For j = 1 To TRANSPORTED
         v(QF_BIG + j - 1) = mConstants(j)
     Next j
     mVectorTotal = EngineYear_PolicyPlaces(k, v)
-    v(QF_ORDINARY_INCOME) = taxableWages + EngineFacts_Year(k, FACT_OTHER_INCOME)
+    v(QF_ORDINARY_INCOME) = taxableWages + EngineFacts.mFact(k, FACT_OTHER_INCOME)
     v(QF_QUALIFIED_DIVIDENDS) = unsoldDividends
     v(QF_INVESTMENT_INTEREST) = unsoldInterest
     v(QF_HSA_CONTRIBUTION) = addback
@@ -620,7 +620,7 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     v(QF_OPENING_CA_LOSS) = mState(YS_CA_LOSS)
     kind = v(QF_STATE_KIND)
     If kind = SK_KANSAS Or kind = SK_OREGON Or kind = SK_MISSOURI Then
-        v(QF_HH_ACCOUNT_OWNER) = EnginePlan_Whole(Row(97))
+        v(QF_HH_ACCOUNT_OWNER) = EnginePlan_Whole(EnginePlan_Number(97))
     End If
     v(QF_CASH_INCOME) = preTaxCash
     v(QF_REQUIRED_SPENDING) = required
@@ -633,10 +633,10 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     v(QF_HEADROOM) = headroom
     v(QF_OPENING_TRADITIONAL) = traditional
     v(QF_BASIS_RATIO) = basisRatio
-    v(QF_REQUESTED_CONVERSION) = Row(47) * EngineFacts_Year(k, FACT_CPI)
-    v(QF_ORDER) = EnginePlan_Whole(Row(48))
+    v(QF_REQUESTED_CONVERSION) = EnginePlan_Number(47) * EngineFacts.mFact(k, FACT_CPI)
+    v(QF_ORDER) = EnginePlan_Whole(EnginePlan_Number(48))
     v(QF_CONVERSION_ALLOWED) = 0
-    If Not working And sepp = 0 And EngineFacts_Year(k, FACT_OWNER_AGE) <= Row(50) Then v(QF_CONVERSION_ALLOWED) = 1
+    If Not working And sepp = 0 And EngineFacts.mFact(k, FACT_OWNER_AGE) <= EnginePlan_Number(50) Then v(QF_CONVERSION_ALLOWED) = 1
     v(QF_HAS_OPENING_BASIS) = 1
     v(QF_OPENING_BROKERAGE_BASIS) = mState(YS_BASIS)
     mVector = v
@@ -734,6 +734,7 @@ Public Sub EngineYear_Commit(ByVal k As Long, ByRef closing() As Double, ByRef c
     End If
     If LBound(closing) <> 1 Or UBound(closing) <> YS_TOTAL Or LBound(converted) <> 1 Or UBound(converted) <> OWNER_COUNT Then
         mStateReady = False
+        Erase mState
         EngineKernel_Invalidate
         Fault "Wrong closing state or deposit bounds."
     End If
@@ -781,5 +782,8 @@ Private Sub InvalidateOpening()
     mSelected = 0
     mPosting = 0
     mRateYear = 0
+    Erase mOpened
+    Erase mAccess
+    Erase mVector
     EngineSettle_Reset
 End Sub

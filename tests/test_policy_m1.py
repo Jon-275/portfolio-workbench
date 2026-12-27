@@ -368,6 +368,10 @@ class Written(unittest.TestCase):
         self.assertEqual((dict(report.failed), report.first), ({}, []))
 
 
+# The arrays the annual loop reads with the module in front, each in a stand-in for its module.
+STORES = {'EngineFacts': 'mFact', 'EnginePolicy': 'mPolicy', 'EngineStatePolicy': 'mValue'}
+
+
 def procedures(module: str, names: tuple[str, ...]) -> str:
     """Return some procedures of an engine module, as its source has them."""
     source = (ENGINE / f'{module}.bas').read_text(encoding='ascii')
@@ -394,15 +398,11 @@ Private mSeniorLaw(1 To 6) As Double
 Private mSenior(1 To 1, 1 To 5) As Double
 Private mPolicy(1 To 1, 1 To 1) As Double
 Private mHeld(1 To 6) As Double
-Private mYear As Double
 Private Sub Refuse(ByVal reason As String)
     Err.Raise ENGINE_ERROR, "EnginePolicy", reason
 End Sub
 Private Function EnginePlan_Source(ByVal r As Long, ByVal c As Long) As Double
     EnginePlan_Source = mHeld(r - SENIOR_ROW + 1)
-End Function
-Private Function EngineFacts_Year(ByVal k As Long, ByVal place As Long) As Double
-    EngineFacts_Year = mYear
 End Function
 {procedures('EnginePolicy', ('ReadSenior', 'SeniorYear'))}
 Public Sub Hold(ByVal place As Long, ByVal value As Double)
@@ -410,7 +410,7 @@ Public Sub Hold(ByVal place As Long, ByVal value As Double)
 End Sub
 Public Function Said(ByVal calendarYear As Double, ByVal people As Double) As String
     Dim j As Long
-    mYear = calendarYear
+    EngineFacts.mFact(1, FACT_YEAR) = calendarYear
     mPolicy(1, 1) = people
     For j = 1 To 5
         mSenior(1, j) = 0
@@ -434,11 +434,10 @@ def vector_stub() -> str:
              for name, value in re.findall(r'^Public Const (\w+) As Long = (\d+)$', path.read_text(encoding='ascii'), re.MULTILINE)}
     constants = '\n'.join(f'Private Const {name} As Long = {named[name]}' for name in sorted(set(re.findall(r'\b[A-Z][A-Z_0-9]+\b', body)) & set(named)))
     zeros = '\n'.join(f'Private Function {name}(ByVal k As Long, ByVal place As Long) As Double\nEnd Function'
-                      for name in ('EnginePolicy_Value', 'EngineStatePolicy_Value', 'EngineStatePolicy_Schedule', 'EngineSocialSecurity_PrimaryShare'))
+                      for name in ('EngineStatePolicy_Schedule', 'EngineSocialSecurity_PrimaryShare'))
     return f"""Option Explicit
 {constants}
 Private mSenior(1 To 5) As Double
-Private mFiling As Double
 Private mV() As Double
 {zeros}
 Private Function EngineStatePolicy_Status(ByVal k As Long) As Long
@@ -451,9 +450,6 @@ End Function
 Private Function EngineFacts_YearTotal() As Long
     EngineFacts_YearTotal = 1
 End Function
-Private Function EngineFacts_Year(ByVal k As Long, ByVal place As Long) As Double
-    If place = FACT_FILING_STATUS Then EngineFacts_Year = mFiling
-End Function
 Private Function EnginePolicy_Senior(ByVal k As Long, ByVal place As Long) As Double
     EnginePolicy_Senior = mSenior(place)
 End Function
@@ -465,7 +461,7 @@ Public Sub Hold(ByVal place As Long, ByVal value As Double)
     mSenior(place) = value
 End Sub
 Public Function Filled(ByVal filing As Double) As Long
-    mFiling = filing
+    EngineFacts.mFact(1, FACT_FILING_STATUS) = filing
     ReDim mV(1 To QF_TOTAL)
     Filled = EngineYear_PolicyPlaces(1, mV)
 End Function
@@ -505,8 +501,10 @@ class Kernel(unittest.TestCase):
     published = tuple(float(value) for value in (6_000, 0.06, 75_000, 150_000, 2025, 2028))
 
     def machine(self, source: str) -> Interpreter:
-        """Return an interpreter with one module."""
+        """Return an interpreter with one module, and beside it the arrays the year's vector is filled from."""
         found = Interpreter()
+        for name, held in STORES.items():
+            found.add_module(f'Option Explicit\nPublic {held}(1 To 1, 1 To 400) As Double\n', name=name)
         found.add_module(source, name='Probe')
         found.initialise()
         return found

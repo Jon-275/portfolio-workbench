@@ -253,15 +253,15 @@ class InCalc(written_rows.LedgerInCalc):
         """The engine with one mistake planted ends the run on the part of S12 that sees it, and keeps no result."""
         plain, room = 'pension pays everything', 'converts up to a target'
         cases: tuple[tuple[str, str, str, str, str], ...] = (
-            ('a', plain, 'EngineSettle', '    CheckGap k, "S12a"', '    If k = 2 Then forced = forced + 1\n    CheckGap k, "S12a"'),
+            ('a', plain, 'EngineSettle', '    CheckSign k, "S12a"', '    If k = 2 Then forced = forced + 1\n    CheckSign k, "S12a"'),
             ('b', plain, 'EngineSettle', '    If EngineFunding_Posted(1) = 0 Then CheckGap',
              '    If k = 2 Then others = others + 1\n    If EngineFunding_Posted(1) = 0 Then CheckGap'),
-            ('c', room, 'EngineSettle', '    CheckGap k, "S12c"', '    If k = 2 Then conversion = conversion + 1000000\n    CheckGap k, "S12c"'),
+            ('c', room, 'EngineSettle', '    CheckSign k, "S12c"', '    If k = 2 Then conversion = conversion + 1000000\n    CheckSign k, "S12c"'),
             ('d', plain, 'EngineQuote', '    beforeSs = ((mF(QF_ORDINARY_INCOME) + traditionalDraw)',
              '    beforeSs = ((mF(QF_ORDINARY_INCOME) + mF(QF_MANDATORY) + traditionalDraw)'),
             ('e', plain, 'EngineSettle', '    available = available + EngineMath_Sum(draws, 1, 3)',
              '    available = available + EngineMath_Sum(draws, 1, 3) + EngineYear_Vector(QF_MANDATORY)'),
-            ('f', room, 'EngineYear', '- (mandatory + EngineFacts_Year(k, FACT_OTHER_INCOME)', '- (mandatory + mandatory + EngineFacts_Year(k, FACT_OTHER_INCOME)'),
+            ('f', room, 'EngineYear', '- (mandatory + EngineFacts.mFact(k, FACT_OTHER_INCOME)', '- (mandatory + mandatory + EngineFacts.mFact(k, FACT_OTHER_INCOME)'),
             ('g', plain, 'EngineSettle', '    CheckForced k, contribution + deposit', '    CheckForced k, contribution + deposit + EngineYear_Vector(QF_MANDATORY)'),
         )
         self.assertEqual(tuple(case[0] for case in cases), PARTS)

@@ -464,6 +464,78 @@ Private Function TimesAbove(ByVal k As Long, ByVal d As Long, ByVal n As Long) A
     TimesAbove = (BCmp(R_W, n) > 0)
 End Function
 
+' The whole part of x and the digits after the point of its shortest decimal, seven to a group; 8 <= x < 2^53.
+' The digit rule is that of Shortest. The rest, the unit and the half gap stay whole numbers below 2^53: x of 8 or more
+' has at most 49 bits after the point, and halving the unit while the rest is multiplied by 5 multiplies by 10.
+' Rule: the digits stop as soon as the decimal reads back to x; the last one is the nearer, the even one on a tie.
+' Source: record:s3-one-state-form
+Private Function ShortDigits(ByVal x As Double, ByRef groups() As Double) As Double
+    Dim whole As Double
+    Dim rest As Double
+    Dim unit As Double
+    Dim gap As Double
+    Dim place As Double
+    Dim digit As Double
+    Dim m As Double
+    Dim even As Boolean
+    Dim low As Boolean
+    Dim high As Boolean
+    Dim g As Long
+    Dim two52 As Double
+    whole = Int(x)
+    ShortDigits = whole
+    If x = whole Then Exit Function
+    two52 = 67108864
+    two52 = two52 * two52
+    m = x
+    unit = 2
+    Do While m < two52
+        m = m * 2
+        unit = unit * 2
+    Loop
+    even = (Int(m / 2) * 2 = m)
+    rest = (x - whole) * unit
+    gap = 1
+    For g = 1 To 3
+        place = LIMB_BASE
+        Do While place > 1
+            place = place / 10
+            rest = rest * 5
+            gap = gap * 5
+            unit = unit / 2
+            digit = Int(rest / unit)
+            rest = rest - digit * unit
+            low = (rest < gap Or (even And rest = gap))
+            high = (rest + gap > unit Or (even And rest + gap = unit))
+            If low And high Then
+                If rest * 2 > unit Or (rest * 2 = unit And Int(digit / 2) * 2 <> digit) Then digit = digit + 1
+            ElseIf high Then
+                digit = digit + 1
+            End If
+            groups(g) = groups(g) + digit * place
+            If low Or high Then Exit Function
+        Loop
+    Next g
+    Fault "The shortest decimal ran past its digits."
+End Function
+
+' Whether the owner's share is at least p and a half percent, exactly, for amounts of 8 to 10^9 near that share.
+' Rule: share >= (2p + 1) / 200 is (199 - 2p) x owner >= (2p + 1) x spouse; each group of digits is compared as a whole
+' number and its carry goes to the group before it, so the sign of the whole part decides.
+' Source: record:s3-one-state-form
+Private Function AtLeastHalf(ByVal owner As Double, ByVal spouse As Double, ByVal p As Double) As Boolean
+    Dim ownerDigits(1 To 3) As Double
+    Dim spouseDigits(1 To 3) As Double
+    Dim difference As Double
+    Dim carry As Double
+    Dim g As Long
+    difference = (199 - 2 * p) * ShortDigits(owner, ownerDigits) - (2 * p + 1) * ShortDigits(spouse, spouseDigits)
+    For g = 3 To 1 Step -1
+        carry = Int(((199 - 2 * p) * ownerDigits(g) - (2 * p + 1) * spouseDigits(g) + carry) / LIMB_BASE)
+    Next g
+    AtLeastHalf = (difference + carry >= 0)
+End Function
+
 ' The primary owner's whole percent of a joint Missouri return.
 ' Rule: the owner share is a whole percent, a half up, read from the shortest decimals.
 ' Source: record:s3-one-state-form
@@ -485,6 +557,7 @@ Public Function EngineDecimal_OwnerPercent(ByVal owner As Double, ByVal spouse A
     Dim boundLow As Double
     Dim boundHigh As Double
     Dim boundGuard As Double
+    Dim boundRest As Double
     ' Nonnegative normal amounts or zero, with no cancellation. Even after shortest-decimal
     ' conversion the error in percentage points is below 7E-14 (see engine-architecture.md).
     ' Keep a 2E-9 margin to the nearer half. Else read both original amounts exactly below.
@@ -493,6 +566,14 @@ Public Function EngineDecimal_OwnerPercent(ByVal owner As Double, ByVal spouse A
     boundHigh = boundUnit * 1000000000
     boundHigh = boundHigh * 1000000
     boundGuard = boundUnit / 500000000
+    ' An amount below a billionth of the other one, of either sign, moves the share by less than 2E-7 points from 100
+    ' or from 0, so the whole percent is that one (a return whose other owner holds only a rounding remainder).
+    boundRest = boundUnit / 1000000000
+    If owner >= boundUnit And owner <= boundHigh And Abs(spouse) < owner * boundRest Then
+        EngineDecimal_OwnerPercent = 100
+        Exit Function
+    End If
+    If spouse >= boundUnit And spouse <= boundHigh And Abs(owner) < spouse * boundRest Then Exit Function
     If owner = 0 Or (owner >= boundLow And owner <= boundHigh) Then
         If spouse = 0 Or (spouse >= boundLow And spouse <= boundHigh) Then
             If owner + spouse > 0 Then
@@ -500,6 +581,12 @@ Public Function EngineDecimal_OwnerPercent(ByVal owner As Double, ByVal spouse A
                 p = CLng(Int(ratio + 0.5))
                 If p >= 0 And p <= 100 Then
                     If Abs(ratio - CDbl(p)) < 0.5 - boundGuard Then
+                        EngineDecimal_OwnerPercent = p
+                        Exit Function
+                    End If
+                    If owner >= 8 And spouse >= 8 And owner <= boundUnit * 1000000000 And spouse <= boundUnit * 1000000000 Then
+                        p = CLng(Int(ratio))
+                        If AtLeastHalf(owner, spouse, CDbl(p)) Then p = p + 1
                         EngineDecimal_OwnerPercent = p
                         Exit Function
                     End If

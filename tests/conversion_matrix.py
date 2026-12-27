@@ -29,7 +29,7 @@ def population() -> dict[str, dict[str, int]]:
     """Select coverage by label, even with zero subsidy. Keep explicit ages separate from B5=0."""
     result = {}
     for name in base_population.cases():
-        model = fixture.controls.household(name)
+        model = fixture.compared(name)
         first = max(model.opening_age + 1, model.retirement_age)
         _, rows = facts.saved_rows(model.plan_inputs)
         years = {'default': 0}
@@ -59,7 +59,7 @@ def export(folder: Path, limit: float, plans: dict[str, dict[str, int]]) -> fixt
     example = 0
     for pos, (name, years) in enumerate(plans.items(), 1):
         path = folder / str(pos)
-        model = fixture.controls.household(name)
+        model = fixture.compared(name)
         plan = fixture.supplied(name)
         example = write_plan(path, limit, years, model, plan, example, expected)
     if example != 234:
@@ -91,7 +91,7 @@ def write_plan(path: Path, limit: float, years: dict[str, int], model: AnnualMod
 def positive(test: TestCase, folder: Path, profile: Path | None) -> fixture.Ledger:
     """Use a nonzero active request through the real Texas slot, outside the 702 recorded cases."""
     name = 'texas-example'
-    original = fixture.controls.household(name).plan_inputs
+    original = fixture.compared(name).plan_inputs
     inputs = io.changed_plan(original, 'positive-active', {14: 0., 47: 10000.})
     model = AnnualModel.from_facts(inputs, facts.plan_facts(inputs))
     plan = opening.run_household(name, inputs)

@@ -3,7 +3,9 @@ Option Explicit
 
 Private mPrepared As Boolean
 Private mBasePrices As Boolean
-Private mSavedCells() As Double
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+' EngineFacts_Reset erases it with mPrepared.
+Public mSavedCells() As Double
 
 ' The facts of a plan: everything about a year that does not depend on its withdrawal, tax,
 ' balances or returns. Kernel code: it touches no sheet and no file. A port of
@@ -242,7 +244,9 @@ Private mQualifiedYield(1 To 2) As Double
 Private mInterestYield(1 To 2) As Double
 Private mOpening(1 To 22) As Double
 Private mAssume(1 To 13) As Double
-Private mFact() As Double
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+' EngineFacts_Reset erases it with mPrepared.
+Public mFact() As Double
 Private mCell(1 To 57) As Double
 Private mLimit() As Double
 ' The yearly exempt amounts of the earnings test by plan year: before the year of full retirement age, and in it.
@@ -279,14 +283,6 @@ Private mLargestReady As Boolean
 Private Sub Refuse(ByVal reason As String)
     Err.Raise ENGINE_ERROR, "EngineFacts", reason
 End Sub
-
-' Port of facts._number for one Inputs row.
-' Rule: an entry that must be a number is read as it is; a blank or a text is refused.
-' Source: record:inputs-that-v180-adds
-' Python: risk_engine.facts:_number
-Private Function Entered(ByVal r As Double) As Double
-    Entered = EnginePlan_Number(r)
-End Function
 
 ' Port of Python's max(a, b): the first argument unless the second is strictly greater.
 ' Rule: on a tie the first argument is kept, as Python's max does.
@@ -399,7 +395,8 @@ Private Function UsableIndex(ByVal value As Double) As Boolean
             mSmallestIndex = mSmallestIndex * 0.5
         Next k
     End If
-    UsableIndex = (value >= mSmallestIndex And value <= LargestNumber())
+    If Not mLargestReady Then mLargest = LargestNumber()
+    UsableIndex = (value >= mSmallestIndex And value <= mLargest)
 End Function
 
 ' The year of the first index that cannot be used, or 0 when there is none.
@@ -424,10 +421,10 @@ End Function
 ' Source: record:the-year-opening-in-vba
 ' Python: risk_engine.facts:_check_benefits
 Private Sub CheckBenefits(ByVal singleProfile As Boolean)
-    If Entered(BENEFIT_ROW) < 0 Then Refuse "Inputs row 44 needs a yearly Social Security benefit of 0 or more."
+    If EnginePlan_Number(BENEFIT_ROW) < 0 Then Refuse "Inputs row 44 needs a yearly Social Security benefit of 0 or more."
     If singleProfile Then Exit Sub
-    If Entered(SPOUSE_BENEFIT_ROW) < 0 Then Refuse "Inputs row 146 needs a yearly Social Security benefit of 0 or more."
-    If Not (Entered(SURVIVOR_SHARE_ROW) >= 0 And Entered(SURVIVOR_SHARE_ROW) <= 1) Then
+    If EnginePlan_Number(SPOUSE_BENEFIT_ROW) < 0 Then Refuse "Inputs row 146 needs a yearly Social Security benefit of 0 or more."
+    If Not (EnginePlan_Number(SURVIVOR_SHARE_ROW) >= 0 And EnginePlan_Number(SURVIVOR_SHARE_ROW) <= 1) Then
         Refuse "Inputs row 55 needs a survivor share of Social Security from 0 to 1."
     End If
 End Sub
@@ -478,12 +475,12 @@ Private Sub QuoteBenefit(ByVal owner As Long, ByVal openingAge As Double, ByVal 
         basisRow = SPOUSE_BASIS_ROW
         reason = "Inputs row 149 needs 1 or 2, for a benefit in row 146 at the claim age or at full retirement age."
     End If
-    mQuoteAmount(owner) = Entered(amountRow)
+    mQuoteAmount(owner) = EnginePlan_Number(amountRow)
     mQuoteBasis(owner) = AT_CLAIM_AGE
     mQuoteNumerator(owner) = 0
     unstated = Not EnginePlan_Has(basisRow)
     If unstated And mQuoteAmount(owner) = 0 Then Exit Sub
-    If Not unstated Then basis = Entered(basisRow)
+    If Not unstated Then basis = EnginePlan_Number(basisRow)
     If Not (basis >= AT_CLAIM_AGE And basis <= AT_FULL_RETIREMENT_AGE) Then Refuse reason
     If EnginePlan_Whole(basis) <> basis Then Refuse reason
     If mQuoteAmount(owner) = 0 Or basis = AT_CLAIM_AGE Then Exit Sub
@@ -516,7 +513,7 @@ Private Sub BenefitCells(ByVal k As Long)
     mCell(P_BENEFIT_INDEX_SPOUSE) = mBenefitIndex(k, 2)
     mCell(P_BENEFIT_SPOUSE) = 0
     If mHousehold(k) = CODE_HOUSEHOLD_SURVIVOR Then
-        mCell(P_BENEFIT_PRIMARY) = EngineSocialSecurity_SurvivorGross(Entered(SURVIVOR_SHARE_ROW), _
+        mCell(P_BENEFIT_PRIMARY) = EngineSocialSecurity_SurvivorGross(EnginePlan_Number(SURVIVOR_SHARE_ROW), _
             EngineSocialSecurity_ClaimAmount(mQuoteAmount(1), mQuoteBasis(1), mQuoteNumerator(1)), _
             EngineSocialSecurity_ClaimAmount(mQuoteAmount(2), mQuoteBasis(2), mQuoteNumerator(2)), mBenefitIndex(k, 1))
         Exit Sub
@@ -543,7 +540,7 @@ Private Function MonthOfBirth(ByVal owner As Long) As Long
         reason = SPOUSE_MONTH_REFUSAL
     End If
     If Not EnginePlan_Has(monthRow) Then Refuse reason
-    born = Entered(monthRow)
+    born = EnginePlan_Number(monthRow)
     If Not (born >= 1 And born <= 12) Then Refuse reason
     If EnginePlan_Whole(born) <> born Then Refuse reason
     MonthOfBirth = EnginePlan_Count(born)
@@ -601,7 +598,7 @@ Private Sub ReceivedCells(ByVal k As Long, ByVal primaryWages As Double, ByVal s
     entitled = mQuoteAmount(1)
     mCell(P_TIMING_SPOUSE) = BenefitTiming(mQuoteAmount(2), mBenefitIndex(k, 2) > 0, mCell(P_BENEFIT_SPOUSE), mCell(P_WITHHELD_SPOUSE))
     If mHousehold(k) = CODE_HOUSEHOLD_SURVIVOR Then
-        entitled = Entered(SURVIVOR_SHARE_ROW) * (mQuoteAmount(1) + mQuoteAmount(2))
+        entitled = EnginePlan_Number(SURVIVOR_SHARE_ROW) * (mQuoteAmount(1) + mQuoteAmount(2))
         If mQuoteAmount(2) <> 0 Then mCell(P_TIMING_SPOUSE) = TIMING_ENDED
     End If
     mCell(P_TIMING_PRIMARY) = BenefitTiming(entitled, mBenefitIndex(k, 1) > 0, mCell(P_BENEFIT_PRIMARY), mCell(P_WITHHELD_PRIMARY))
@@ -636,11 +633,11 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
     Dim rate As Double
     Dim stepAt As Long
     Dim k As Long
-    openingAge = Entered(8)
+    openingAge = EnginePlan_Number(8)
     If customPath Then
         endingAge = lastAge
     Else
-        endingAge = Entered(53)
+        endingAge = EnginePlan_Number(53)
     End If
     If openingAge < 0 Or openingAge > 125 Or endingAge < 0 Or endingAge > 125 Then
         Refuse "Projection ages must be whole numbers from 0 to 125."
@@ -650,22 +647,22 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
     End If
     years = endingAge - openingAge
     If EnginePlan_Has(130) Then
-        openingYear = EnginePlan_Whole(Entered(130))
+        openingYear = EnginePlan_Whole(EnginePlan_Number(130))
     Else
         openingYear = BASE_YEAR
     End If
-    baseRate = Entered(14)
+    baseRate = EnginePlan_Number(14)
     If Not IsFiniteNumber(baseRate) Then Refuse "The entered inflation rate must be finite and greater than -100%."
     If baseRate <= -1 Then Refuse "The entered inflation rate must be finite and greater than -100%."
     If EnginePlan_Has(132) Then
-        medical = Entered(132)
+        medical = EnginePlan_Number(132)
     Else
         medical = baseRate
     End If
     singleProfile = EnginePlan_IsText(PROFILE_ROW, "Single")
-    firstClaim = CheckedClaimAge(Entered(CLAIM_AGE_ROW), "Inputs row 45 needs a whole Social Security claim age from 62 to 70.")
+    firstClaim = CheckedClaimAge(EnginePlan_Number(CLAIM_AGE_ROW), "Inputs row 45 needs a whole Social Security claim age from 62 to 70.")
     If Not singleProfile Then
-        spouseClaim = CheckedClaimAge(Entered(SPOUSE_CLAIM_AGE_ROW), "Inputs row 147 needs a whole Social Security claim age from 62 to 70.")
+        spouseClaim = CheckedClaimAge(EnginePlan_Number(SPOUSE_CLAIM_AGE_ROW), "Inputs row 147 needs a whole Social Security claim age from 62 to 70.")
     End If
     CheckBenefits singleProfile
     If customPath Then
@@ -720,7 +717,7 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
         mSpouseAge(0) = 0
         mHousehold(0) = CODE_HOUSEHOLD_SINGLE
     Else
-        mSpouseAge(0) = EnginePlan_Whole(Entered(9))
+        mSpouseAge(0) = EnginePlan_Whole(EnginePlan_Number(9))
         mHousehold(0) = CODE_HOUSEHOLD_JOINT
     End If
     mClaimAge(1) = firstClaim
@@ -783,14 +780,14 @@ Private Sub Calendar(ByVal onSamples As Boolean, ByVal customPath As Boolean, By
             mHousehold(stepAt) = CODE_HOUSEHOLD_SINGLE
             mSpouseAge(stepAt) = 0
         Else
-            If mAge(stepAt) > Entered(54) Then
+            If mAge(stepAt) > EnginePlan_Number(54) Then
                 mHousehold(stepAt) = CODE_HOUSEHOLD_SURVIVOR
             Else
                 mHousehold(stepAt) = CODE_HOUSEHOLD_JOINT
             End If
-            mSpouseAge(stepAt) = EnginePlan_Whole(Entered(9)) + stepAt
+            mSpouseAge(stepAt) = EnginePlan_Whole(EnginePlan_Number(9)) + stepAt
         End If
-        mPhase(stepAt) = Phase(mAge(stepAt), Entered(10))
+        mPhase(stepAt) = Phase(mAge(stepAt), EnginePlan_Number(10))
         mCpi(stepAt) = cpi
         mPriorTaxIndex(stepAt) = mTaxIndex(stepAt - 1)
         mMedicalIndex(stepAt) = medicalIndex
@@ -840,7 +837,7 @@ Private Sub InputRows()
     Dim account As Long
     Dim weightRow As Long
     fee = 0
-    If EnginePlan_Has(131) Then fee = Entered(131)
+    If EnginePlan_Has(131) Then fee = EnginePlan_Number(131)
     weightRow = MIX_ROW_CORRELATION + EnginePlan_AssetTotal()
     For phaseAt = 1 To 2
         For account = 1 To MIX_ACCOUNT_TOTAL
@@ -867,10 +864,10 @@ Private Sub OpeningPosition()
     Dim regular As Double
     singleProfile = (mHousehold(0) = CODE_HOUSEHOLD_SINGLE)
     share = 1
-    If Not singleProfile Then share = Entered(90)
-    balance = Entered(27)
-    basis = Entered(30)
-    kind = Entered(28)
+    If Not singleProfile Then share = EnginePlan_Number(90)
+    balance = EnginePlan_Number(27)
+    basis = EnginePlan_Number(30)
+    kind = EnginePlan_Number(28)
     ira = 0
     plan = 0
     regular = 0
@@ -878,15 +875,15 @@ Private Sub OpeningPosition()
     If kind = 2 Then plan = balance
     If kind = 1 Then regular = basis
     mOpening(OPENING_YEAR) = mYearOf(0)
-    mOpening(OPENING_TAXABLE) = Entered(25)
-    mOpening(OPENING_BASIS) = Entered(51)
-    mOpening(OPENING_TRADITIONAL) = Entered(26)
-    mOpening(OPENING_HSA) = Entered(31)
-    mOpening(OPENING_FEDERAL_LOSS) = Entered(127)
-    mOpening(OPENING_STATE_LOSS) = Entered(128)
-    mOpening(OPENING_FIRST_IRA_YEAR_PRIMARY) = EnginePlan_Whole(Entered(29))
+    mOpening(OPENING_TAXABLE) = EnginePlan_Number(25)
+    mOpening(OPENING_BASIS) = EnginePlan_Number(51)
+    mOpening(OPENING_TRADITIONAL) = EnginePlan_Number(26)
+    mOpening(OPENING_HSA) = EnginePlan_Number(31)
+    mOpening(OPENING_FEDERAL_LOSS) = EnginePlan_Number(127)
+    mOpening(OPENING_STATE_LOSS) = EnginePlan_Number(128)
+    mOpening(OPENING_FIRST_IRA_YEAR_PRIMARY) = EnginePlan_Whole(EnginePlan_Number(29))
     mOpening(OPENING_FIRST_IRA_YEAR_SPOUSE) = 0
-    If Not singleProfile Then mOpening(OPENING_FIRST_IRA_YEAR_SPOUSE) = EnginePlan_Whole(Entered(92))
+    If Not singleProfile Then mOpening(OPENING_FIRST_IRA_YEAR_SPOUSE) = EnginePlan_Whole(EnginePlan_Number(92))
     mOpening(OPENING_REGULAR_PRIMARY) = regular * share
     mOpening(OPENING_REGULAR_SPOUSE) = regular * (1 - share)
     mOpening(OPENING_ROTH_IRA_PRIMARY) = ira * share
@@ -897,8 +894,8 @@ Private Sub OpeningPosition()
     mOpening(OPENING_CONVERSIONS_SPOUSE) = 0
     mOpening(OPENING_SEASONED_PRIMARY) = 0
     mOpening(OPENING_SEASONED_SPOUSE) = 0
-    mOpening(OPENING_IRMAA_LOOKBACK_PRIOR_YEAR) = Entered(122)
-    mOpening(OPENING_IRMAA_LOOKBACK_OPENING_YEAR) = Entered(123)
+    mOpening(OPENING_IRMAA_LOOKBACK_PRIOR_YEAR) = EnginePlan_Number(122)
+    mOpening(OPENING_IRMAA_LOOKBACK_OPENING_YEAR) = EnginePlan_Number(123)
     mOpening(OPENING_TAX_PAYABLE) = 0
 End Sub
 
@@ -928,7 +925,7 @@ Private Function Budget(ByVal k As Long, ByVal qualified As Boolean) As Double
     If mHousehold(k) = CODE_HOUSEHOLD_SINGLE Then
         mix = PersonBudget(mAge(k), qualified)
     ElseIf mHousehold(k) = CODE_HOUSEHOLD_SURVIVOR Then
-        mix = PersonBudget(mAge(k), qualified) * Entered(57)
+        mix = PersonBudget(mAge(k), qualified) * EnginePlan_Number(57)
     Else
         mix = (PersonBudget(mAge(k), qualified) + PersonBudget(mSpouseAge(k), qualified)) / 2
     End If
@@ -947,8 +944,8 @@ Private Function PersonBudget(ByVal years As Double, ByVal qualified As Boolean)
         budgetRow = 42
         shareRow = 144
     End If
-    PersonBudget = Entered(budgetRow)
-    If qualified Then PersonBudget = PersonBudget * Entered(shareRow)
+    PersonBudget = EnginePlan_Number(budgetRow)
+    If qualified Then PersonBudget = PersonBudget * EnginePlan_Number(shareRow)
 End Function
 
 ' Port of facts._care: the long-term care cost of a year inside the care window.
@@ -957,10 +954,10 @@ End Function
 ' Python: risk_engine.facts:_care
 Private Function Care(ByVal k As Long) As Double
     Dim start As Double
-    start = Entered(58)
+    start = EnginePlan_Number(58)
     Care = 0
     If start <= mAge(k) Then
-        If mAge(k) < start + Entered(60) Then Care = Entered(59) * mMedicalIndex(k)
+        If mAge(k) < start + EnginePlan_Number(60) Then Care = EnginePlan_Number(59) * mMedicalIndex(k)
     End If
 End Function
 
@@ -977,7 +974,7 @@ Private Function Coverage(ByVal k As Long, ByVal detailed As Boolean, ByVal medi
     ElseIf medicare <> 0 Then
         Coverage = CODE_COVERAGE_MEDICARE
     Else
-        choice = Entered(choiceRow)
+        choice = EnginePlan_Number(choiceRow)
         If choice <> EnginePlan_Whole(choice) Then Refuse "An entered coverage choice must be a whole number from 0 to 4."
         If choice = 0 Then
             Coverage = CODE_COVERAGE_NONE
@@ -1002,10 +999,10 @@ Private Function Premium(ByVal k As Long, ByVal medicare As Double, ByVal partAR
                          ByVal choiceRow As Long, ByVal quoteRow As Long) As Double
     Dim quote As Double
     If medicare <> 0 Then
-        Premium = (Entered(partARow) + Entered(partBRow)) * mMedicalIndex(k)
+        Premium = (EnginePlan_Number(partARow) + EnginePlan_Number(partBRow)) * mMedicalIndex(k)
     Else
         quote = 0
-        If Entered(choiceRow) <> 0 Then quote = Entered(quoteRow)
+        If EnginePlan_Number(choiceRow) <> 0 Then quote = EnginePlan_Number(quoteRow)
         Premium = quote * mMedicalIndex(k)
     End If
 End Function
@@ -1034,20 +1031,20 @@ Private Sub HealthCells(ByVal k As Long, ByVal careCost As Double)
     Dim budgetAmount As Double
     Dim index As Double
     index = mMedicalIndex(k)
-    detailed = (Entered(101) = 1)
+    detailed = (EnginePlan_Number(101) = 1)
     joint = (mHousehold(k) = CODE_HOUSEHOLD_JOINT)
     working = (mPhase(k) = CODE_PHASE_WORKING)
     priced = detailed And Not working
     primary = 0
     If priced Then
-        If Entered(104) < NEVER_ENROLLED Then
-            If mAge(k) >= Entered(104) Then primary = 1
+        If EnginePlan_Number(104) < NEVER_ENROLLED Then
+            If mAge(k) >= EnginePlan_Number(104) Then primary = 1
         End If
     End If
     spouse = 0
     If joint And priced Then
-        If Entered(105) < NEVER_ENROLLED Then
-            If mSpouseAge(k) >= Entered(105) Then spouse = 1
+        If EnginePlan_Number(105) < NEVER_ENROLLED Then
+            If mSpouseAge(k) >= EnginePlan_Number(105) Then spouse = 1
         End If
     End If
     mCell(H_FIRST) = Coverage(k, detailed, primary, 102)
@@ -1059,21 +1056,21 @@ Private Sub HealthCells(ByVal k As Long, ByVal careCost As Double)
     If priced And joint Then partner = Premium(k, spouse, 109, 111, 103, 107)
     exchange = 0
     If mCell(H_FIRST) = CODE_COVERAGE_MARKETPLACE Then
-        If Entered(116) = 1 Then
+        If EnginePlan_Number(116) = 1 Then
             If mAge(k) < 65 Then
                 exchange = 1
-            ElseIf Entered(102) = 4 Then
+            ElseIf EnginePlan_Number(102) = 4 Then
                 exchange = 1
             End If
         End If
     End If
     partnerExchange = 0
     If joint And mCell(H_SECOND) = CODE_COVERAGE_MARKETPLACE Then
-        If Entered(117) = 1 Then
+        If EnginePlan_Number(117) = 1 Then
             If mSpouseAge(k) < 65 Then
-                If mSpouseAge(k) >= Entered(72) Then partnerExchange = 1
-            ElseIf Entered(103) = 4 Then
-                If mSpouseAge(k) >= Entered(72) Then partnerExchange = 1
+                If mSpouseAge(k) >= EnginePlan_Number(72) Then partnerExchange = 1
+            ElseIf EnginePlan_Number(103) = 4 Then
+                If mSpouseAge(k) >= EnginePlan_Number(72) Then partnerExchange = 1
             End If
         End If
     End If
@@ -1092,7 +1089,7 @@ Private Sub HealthCells(ByVal k As Long, ByVal careCost As Double)
         quoteRow = 120
     End If
     benchmark = 0
-    If exchange <> 0 Or partnerExchange <> 0 Then benchmark = Entered(quoteRow)
+    If exchange <> 0 Or partnerExchange <> 0 Then benchmark = EnginePlan_Number(quoteRow)
     benchmark = benchmark * index
     guideline = 0
     If actual > 0 And benchmark > 0 Then
@@ -1107,15 +1104,15 @@ Private Sub HealthCells(ByVal k As Long, ByVal careCost As Double)
     mCell(H_OWN) = own
     mCell(H_PARTNER) = partner
     mCell(H_DENTAL) = 0
-    If priced Then mCell(H_DENTAL) = Entered(112) * index
+    If priced Then mCell(H_DENTAL) = EnginePlan_Number(112) * index
     mCell(H_PARTNER_DENTAL) = 0
-    If priced And joint Then mCell(H_PARTNER_DENTAL) = Entered(113) * index
+    If priced And joint Then mCell(H_PARTNER_DENTAL) = EnginePlan_Number(113) * index
     mCell(H_OUT_OF_POCKET) = 0
     If priced Then
         If joint Then
-            mCell(H_OUT_OF_POCKET) = (Entered(114) + Entered(115)) * index
+            mCell(H_OUT_OF_POCKET) = (EnginePlan_Number(114) + EnginePlan_Number(115)) * index
         Else
-            mCell(H_OUT_OF_POCKET) = (Entered(114) + 0) * index
+            mCell(H_OUT_OF_POCKET) = (EnginePlan_Number(114) + 0) * index
         End If
     End If
     mCell(H_CARE) = careCost
@@ -1128,7 +1125,7 @@ Private Sub HealthCells(ByVal k As Long, ByVal careCost As Double)
     mCell(H_QUALIFIED_CARE) = 0
     If Not working Then
         If Not detailed Then mCell(H_QUALIFIED_BUDGET) = Budget(k, True)
-        mCell(H_QUALIFIED_CARE) = careCost * Entered(124)
+        mCell(H_QUALIFIED_CARE) = careCost * EnginePlan_Number(124)
     End If
     mBudgetHeld = Not detailed
     mCell(H_BUDGET) = 0
@@ -1155,6 +1152,9 @@ Private Sub ContributionLimits()
     Dim stepRow As Long
     Dim k As Long
     Dim j As Long
+    Dim largest As Double
+    Dim nextLimit As Double
+    largest = LargestNumber()
     For j = 1 To LIMIT_TOTAL
         published(j) = EnginePlan_Source(DEFERRAL_LIMIT_ROW + j - 1, COLUMN_C)
         If Not published(j) > 0 Then Refuse LIMIT_REFUSAL
@@ -1176,8 +1176,9 @@ Private Sub ContributionLimits()
         mLimit(k, HSA_CATCH_UP_LIMIT) = published(HSA_CATCH_UP_LIMIT)
         For j = 1 To STEPPED_TOTAL
             steps = (published(j) * factor - published(j)) / size(j)
-            If Not Abs(steps) <= LargestNumber() Then GoTo InvalidLimit
-            before(j) = MaxOf(before(j), published(j) + size(j) * Int(steps))
+            If Not Abs(steps) <= largest Then GoTo InvalidLimit
+            nextLimit = published(j) + size(j) * Int(steps)
+            If nextLimit > before(j) Then before(j) = nextLimit
             mLimit(k, j) = before(j)
         Next j
         On Error GoTo 0
@@ -1199,6 +1200,8 @@ Private Sub EarningsExempt()
     Dim baseIndex As Double
     Dim k As Long
     Dim j As Long
+    Dim largest As Double
+    largest = LargestNumber()
     published(1) = EnginePlan_Source(EXEMPT_BEFORE_ROW, COLUMN_B)
     published(2) = EnginePlan_Source(EXEMPT_DURING_ROW, COLUMN_B)
     For j = 1 To 2
@@ -1211,7 +1214,7 @@ Private Sub EarningsExempt()
         On Error GoTo InvalidExempt
         baseIndex = 1 + mDatingRate(k)
         For j = 1 To 2
-            If Not 12 * (published(j) * mTaxIndex(k) / baseIndex) <= LargestNumber() Then GoTo InvalidExempt
+            If Not 12 * (published(j) * mTaxIndex(k) / baseIndex) <= largest Then GoTo InvalidExempt
             monthly(j) = EngineSocialSecurity_MonthlyExempt(published(j), mTaxIndex(k), baseIndex, EXEMPT_STEP, monthly(j))
             mExempt(k, j) = 12 * monthly(j)
         Next j
@@ -1261,7 +1264,7 @@ End Sub
 Private Function FirstShare(ByVal joint As Boolean, ByVal total As Double) As Double
     FirstShare = total
     If joint Then
-        If Entered(11) <> 1 Then FirstShare = total * Entered(126)
+        If EnginePlan_Number(11) <> 1 Then FirstShare = total * EnginePlan_Number(126)
     End If
 End Function
 
@@ -1277,12 +1280,12 @@ Private Function FirstYearPriorWages(ByVal owner As Long, ByRef estimate As Bool
     If owner = 2 Then wageRow = 153
     estimate = Not EnginePlan_Has(wageRow)
     If Not estimate Then
-        FirstYearPriorWages = Entered(wageRow)
+        FirstYearPriorWages = EnginePlan_Number(wageRow)
         Exit Function
     End If
-    first = FirstShare(mHousehold(0) = CODE_HOUSEHOLD_JOINT, Entered(12))
+    first = FirstShare(mHousehold(0) = CODE_HOUSEHOLD_JOINT, EnginePlan_Number(12))
     FirstYearPriorWages = first
-    If owner = 2 Then FirstYearPriorWages = Entered(12) - first
+    If owner = 2 Then FirstYearPriorWages = EnginePlan_Number(12) - first
 End Function
 
 ' One person's wages in the year before plan year k.
@@ -1312,7 +1315,7 @@ Private Sub OwnerSavings(ByVal k As Long, ByVal working As Boolean, ByVal joint 
     Erase mMustBeRoth
     Erase mEstimated
     If Not working Then Exit Sub
-    asked = Entered(32) * mCpi(k)
+    asked = EnginePlan_Number(32) * mCpi(k)
     first = FirstShare(joint, asked)
     OwnerSaving 1, k, mAge(k), primary, first
     OwnerSaving 2, k, mSpouseAge(k), partner, asked - first
@@ -1339,7 +1342,7 @@ Private Sub EmployerUnmade(ByVal k As Long, ByVal working As Boolean, ByVal join
     Dim first As Double
     Erase mUnmade
     If Not working Then Exit Sub
-    asked = Entered(33) * mCpi(k)
+    asked = EnginePlan_Number(33) * mCpi(k)
     first = FirstShare(joint, asked)
     mUnmade(1) = OwnerUnmade(1, k, primary, first)
     mUnmade(2) = OwnerUnmade(2, k, partner, asked - first)
@@ -1373,24 +1376,24 @@ Private Sub HsaSaving(ByVal k As Long, ByVal working As Boolean, ByVal joint As 
     Dim medicareAge As Double
     Dim familyCoverage As Boolean
     Dim hsaRoom As Double
-    If working Then asked = MinOf(MaxOf(0, payLeft), Entered(34) * mCpi(k))
+    If working Then asked = MinOf(MaxOf(0, payLeft), EnginePlan_Number(34) * mCpi(k))
     mHsaSaved = MinOf(asked, 0)
     mHsaExcess = MaxOf(asked - mHsaSaved, 0)
     mHsaStopped = 0
     mHsaAssumed = False
-    ownerFirst = (Entered(121) = 1)
+    ownerFirst = (EnginePlan_Number(121) = 1)
     If Not (ownerFirst Or joint) Then
         mHsaStopped = HSA_AFTER_OWNER_DEATH
         Exit Sub
     End If
     age = mSpouseAge(k)
     If ownerFirst Then age = mAge(k)
-    If Entered(101) = 0 Then
+    If EnginePlan_Number(101) = 0 Then
         medicareAge = MEDICARE_AGE
     ElseIf ownerFirst Then
-        medicareAge = Entered(104)
+        medicareAge = EnginePlan_Number(104)
     Else
-        medicareAge = Entered(105)
+        medicareAge = EnginePlan_Number(105)
     End If
     If medicareAge <> NEVER_ENROLLED And age >= medicareAge Then
         mHsaStopped = HSA_AT_MEDICARE_AGE
@@ -1398,7 +1401,7 @@ Private Sub HsaSaving(ByVal k As Long, ByVal working As Boolean, ByVal joint As 
     End If
     mHsaAssumed = Not EnginePlan_Has(143)
     familyCoverage = joint
-    If Not mHsaAssumed Then familyCoverage = (Entered(143) = 2)
+    If Not mHsaAssumed Then familyCoverage = (EnginePlan_Number(143) = 2)
     hsaRoom = mLimit(k, HSA_SELF_ONLY_LIMIT)
     If familyCoverage Then hsaRoom = mLimit(k, HSA_FAMILY_LIMIT)
     If age >= HSA_CATCH_UP_AGE Then hsaRoom = hsaRoom + mLimit(k, HSA_CATCH_UP_LIMIT)
@@ -1443,33 +1446,33 @@ Private Sub YearCells(ByVal k As Long)
     survivor = (mHousehold(k) = CODE_HOUSEHOLD_SURVIVOR)
     joint = (mHousehold(k) = CODE_HOUSEHOLD_JOINT)
     wages = 0
-    If working Then wages = Entered(12) * mWageIndex(k) * EngineFacts_Compound(1 + Entered(13), k)
+    If working Then wages = EnginePlan_Number(12) * mWageIndex(k) * EngineFacts_Compound(1 + EnginePlan_Number(13), k)
     If Not joint Then
         primary = wages
-    ElseIf Entered(11) = 1 Then
+    ElseIf EnginePlan_Number(11) = 1 Then
         primary = wages
     Else
-        primary = wages * Entered(126)
+        primary = wages * EnginePlan_Number(126)
     End If
     OwnerSavings k, working, joint, primary, wages - primary
     EmployerUnmade k, working, joint, primary, wages - primary
     ' The household's saving is its request less what is above the limits: the request bit for bit where no limit binds.
     deferral = 0
-    If working Then deferral = MinOf(MaxOf(0, wages), Entered(32) * cpi) - (mExcess(1) + mExcess(2))
+    If working Then deferral = MinOf(MaxOf(0, wages), EnginePlan_Number(32) * cpi) - (mExcess(1) + mExcess(2))
     HsaSaving k, working, joint, wages - deferral
-    If mYearOf(k) < Entered(39) Then
-        fixed = Entered(38)
-    ElseIf mYearOf(k) = Entered(39) Then
-        fixed = Entered(38) * Entered(40) / MonthsInYear()
+    If mYearOf(k) < EnginePlan_Number(39) Then
+        fixed = EnginePlan_Number(38)
+    ElseIf mYearOf(k) = EnginePlan_Number(39) Then
+        fixed = EnginePlan_Number(38) * EnginePlan_Number(40) / MonthsInYear()
     Else
         fixed = 0
     End If
     survivorShare = 1
-    If survivor Then survivorShare = Entered(56)
+    If survivor Then survivorShare = EnginePlan_Number(56)
     If working Then
-        spending = (MaxOf(0, Entered(36) - Entered(38)) * cpi + fixed) * survivorShare
+        spending = (MaxOf(0, EnginePlan_Number(36) - EnginePlan_Number(38)) * cpi + fixed) * survivorShare
     Else
-        spending = (MaxOf(0, Entered(37) - Entered(38)) * cpi + fixed) * survivorShare
+        spending = (MaxOf(0, EnginePlan_Number(37) - EnginePlan_Number(38)) * cpi + fixed) * survivorShare
     End If
     careCost = Care(k)
     mCell(P_STEP) = k
@@ -1485,14 +1488,14 @@ Private Sub YearCells(ByVal k As Long)
     mCell(P_DEFERRAL) = deferral
     mCell(P_HSA) = mHsaSaved
     mCell(P_MATCH) = 0
-    If working Then mCell(P_MATCH) = MaxOf(Entered(33) * cpi - (mUnmade(1) + mUnmade(2)), 0)
+    If working Then mCell(P_MATCH) = MaxOf(EnginePlan_Number(33) * cpi - (mUnmade(1) + mUnmade(2)), 0)
     BenefitCells k
     ReceivedCells k, primary, wages - primary
     mCell(P_OTHER) = 0
-    If Entered(87) <= mAge(k) Then
-        If mAge(k) <= Entered(88) Then mCell(P_OTHER) = Entered(52) * cpi
+    If EnginePlan_Number(87) <= mAge(k) Then
+        If mAge(k) <= EnginePlan_Number(88) Then mCell(P_OTHER) = EnginePlan_Number(52) * cpi
     End If
-    mCell(P_EXEMPT) = Entered(46) * cpi
+    mCell(P_EXEMPT) = EnginePlan_Number(46) * cpi
     mCell(P_SPENDING) = spending
     mCell(P_ONE_OFF) = EnginePlan_OneOff(mYearOf(k)) * cpi
     mCell(P_CARE) = careCost
@@ -1524,7 +1527,7 @@ Private Function ProjectedSingle(ByVal stepAt As Long) As Boolean
     ElseIf EnginePlan_IsText(PROFILE_ROW, "Single") Then
         ProjectedSingle = True
     Else
-        ProjectedSingle = (EnginePlan_Whole(Entered(8)) + (stepAt - 2) > EnginePlan_Whole(Entered(54)))
+        ProjectedSingle = (EnginePlan_Whole(EnginePlan_Number(8)) + (stepAt - 2) > EnginePlan_Whole(EnginePlan_Number(54)))
     End If
 End Function
 
@@ -1538,7 +1541,7 @@ Private Function OlderSingle(ByVal stepAt As Long, ByVal covered As Boolean) As 
     ElseIf EnginePlan_IsText(PROFILE_ROW, "Single") Then
         OlderSingle = True
     Else
-        OlderSingle = (EnginePlan_Whole(Entered(8)) + stepAt - 2 > EnginePlan_Whole(Entered(54)))
+        OlderSingle = (EnginePlan_Whole(EnginePlan_Number(8)) + stepAt - 2 > EnginePlan_Whole(EnginePlan_Number(54)))
     End If
 End Function
 
@@ -1550,7 +1553,7 @@ End Function
 Private Sub CheckReturn(ByVal stepAt As Long, ByVal covered As Double)
     Dim complete As Boolean
     If stepAt > 2 Or covered = 0 Then Exit Sub
-    If EnginePlan_Has(121 + stepAt) Then complete = (Entered(121 + stepAt) >= 0)
+    If EnginePlan_Has(121 + stepAt) Then complete = (EnginePlan_Number(121 + stepAt) >= 0)
     If complete And EnginePlan_Rule(RULE_DATED_HISTORY) Then
         complete = EnginePlan_IsText(HISTORY_FIRST_STATUS_ROW + stepAt - 1, "MFJ")
         If covered = 1 And Not complete Then complete = EnginePlan_IsText(HISTORY_FIRST_STATUS_ROW + stepAt - 1, "Single")
@@ -1568,7 +1571,7 @@ End Sub
 ' Python: risk_engine.facts:_owner
 Private Function AccountOwner() As Long
     Dim owner As Double
-    owner = Entered(97)
+    owner = EnginePlan_Number(97)
     If owner = 1 Then
         AccountOwner = 1
     ElseIf owner = 2 Then
@@ -1622,8 +1625,8 @@ Private Sub WithdrawalStart()
     Dim r As Long
     Dim holds As Boolean
     openedIn = BASE_YEAR
-    If EnginePlan_Has(130) Then openedIn = EnginePlan_Whole(Entered(130))
-    birth = openedIn - EnginePlan_Whole(Entered(7 + AccountOwner()))
+    If EnginePlan_Has(130) Then openedIn = EnginePlan_Whole(EnginePlan_Number(130))
+    birth = openedIn - EnginePlan_Whole(EnginePlan_Number(7 + AccountOwner()))
     found = 0
     For r = FIRST_COHORT_ROW To LAST_COHORT_ROW
         last = LastBirthYear(r, last)
@@ -1639,7 +1642,7 @@ Private Sub WithdrawalStart()
     If status <> 0 And status <> 1 Then Refuse "Tax_Tables!B525 needs 0 for law or 1 for provisional."
     mStartAge = mStartLaw
     If EnginePlan_Has(START_AGE_ROW) Then
-        mStartAge = WholeStartAge(Entered(START_AGE_ROW), "Inputs row 67 needs a whole age from 72 to 120.")
+        mStartAge = WholeStartAge(EnginePlan_Number(START_AGE_ROW), "Inputs row 67 needs a whole age from 72 to 120.")
     End If
     mStartBasis = START_BASIS_LAW
     If found = UNSETTLED_COHORT_ROW And status = 1 Then mStartBasis = START_BASIS_PROVISIONAL
@@ -1723,35 +1726,35 @@ Private Sub YearFacts(ByVal k As Long)
     singleFiler = (mCell(P_FILING) = CODE_FILING_STATUS_SINGLE)
     primaryOnly = EnginePlan_IsText(PROFILE_ROW, "Single")
     survivor = False
-    If Not primaryOnly And mCell(P_STEP) > 0 Then survivor = (age > Entered(54))
+    If Not primaryOnly And mCell(P_STEP) > 0 Then survivor = (age > EnginePlan_Number(54))
     hasSpouse = Not (primaryOnly Or survivor)
     retired = 1
     If working Then retired = 0
     For account = 1 To MIX_ACCOUNT_TOTAL
         mFact(k, FACT_BASELINE_TAXABLE + account - 1) = mReturn(retired + 1, account)
     Next account
-    If mCell(P_YEAR) < Entered(39) Then
+    If mCell(P_YEAR) < EnginePlan_Number(39) Then
         fixedFactor = 1
-    ElseIf mCell(P_YEAR) = Entered(39) Then
-        fixedFactor = Entered(40) / MonthsInYear()
+    ElseIf mCell(P_YEAR) = EnginePlan_Number(39) Then
+        fixedFactor = EnginePlan_Number(40) / MonthsInYear()
     Else
         fixedFactor = 0
     End If
-    fixed = Entered(38) * fixedFactor
+    fixed = EnginePlan_Number(38) * fixedFactor
     If survivor Then
-        fixed = fixed * Entered(56)
+        fixed = fixed * EnginePlan_Number(56)
     Else
         fixed = fixed * 1
     End If
     cashIncome = mCell(P_WAGES) - mCell(P_DEFERRAL) - mCell(P_HSA) + mCell(P_SOCIAL_SECURITY) + _
-        mCell(P_OTHER) * Entered(86) + mCell(P_EXEMPT) * Entered(89)
+        mCell(P_OTHER) * EnginePlan_Number(86) + mCell(P_EXEMPT) * EnginePlan_Number(89)
     ' When a spouse who owned the health savings account dies, it is the survivor's from the next year (26 USC 223(f)(8)(A)).
     hsaOwnerAge = age
-    If Entered(121) = 2 And hasSpouse Then hsaOwnerAge = spouseAge
+    If EnginePlan_Number(121) = 2 And hasSpouse Then hsaOwnerAge = spouseAge
     surcharge = False
     If Not working Then surcharge = (hsaOwnerAge >= 65)
     qualified = 0
-    If Entered(101) = 1 Then
+    If EnginePlan_Number(101) = 1 Then
         medicareCount = mCell(H_PRIMARY_MEDICARE) + mCell(H_SPOUSE_MEDICARE)
         medical = 0
         medical = medical + mCell(H_OWN)
@@ -1773,8 +1776,8 @@ Private Sub YearFacts(ByVal k As Long)
                 qualified = qualified + 0
             End If
             If surcharge Then
-                qualified = qualified + (mCell(H_PRIMARY_MEDICARE) * Entered(108) + _
-                    mCell(H_SPOUSE_MEDICARE) * Entered(109)) * mMedicalIndex(k)
+                qualified = qualified + (mCell(H_PRIMARY_MEDICARE) * EnginePlan_Number(108) + _
+                    mCell(H_SPOUSE_MEDICARE) * EnginePlan_Number(109)) * mMedicalIndex(k)
             End If
         End If
         legacy = 0
@@ -1799,10 +1802,10 @@ Private Sub YearFacts(ByVal k As Long)
     CheckReturn k, medicareCount + legacy
     divisorValue = 0
     If ownerAge >= mStartAge Then divisorValue = mDivisor(EnginePlan_Count(MinOf(ownerAge, OLDEST_START)))
-    seppOwnerAge = EnginePlan_Whole(Entered(7 + owner)) + _
-        MaxOf(1, EnginePlan_Whole(Entered(10)) - EnginePlan_Whole(Entered(8)))
+    seppOwnerAge = EnginePlan_Whole(EnginePlan_Number(7 + owner)) + _
+        MaxOf(1, EnginePlan_Whole(EnginePlan_Number(10)) - EnginePlan_Whole(EnginePlan_Number(8)))
     sepp = False
-    If Entered(68) = 1 And Not working Then
+    If EnginePlan_Number(68) = 1 And Not working Then
         If seppOwnerAge < 60 Then sepp = (ownerAge < MaxOf(60, seppOwnerAge + 5))
     End If
     present = 0
@@ -1869,7 +1872,7 @@ Private Sub YearFacts(ByVal k As Long)
     mFact(k, FACT_ACA_BENCHMARK) = mCell(H_BENCHMARK)
     mFact(k, FACT_ACA_GUIDELINE) = mCell(H_GUIDELINE)
     mFact(k, FACT_ROTH_TARGET) = 0
-    If working Then mFact(k, FACT_ROTH_TARGET) = Entered(35) * mCell(P_CPI)
+    If working Then mFact(k, FACT_ROTH_TARGET) = EnginePlan_Number(35) * mCell(P_CPI)
     If age >= 50 Then
         mFact(k, FACT_SAVINGS_CAPACITY_PRIMARY) = limit + catchup
     Else
@@ -1887,14 +1890,14 @@ Private Sub YearFacts(ByVal k As Long)
     mFact(k, FACT_ROTH_PHASEOUT_LOW) = low
     mFact(k, FACT_ROTH_PHASEOUT_HIGH) = high
     mFact(k, FACT_SAVINGS_SHARE) = 1
-    If hasSpouse Then mFact(k, FACT_SAVINGS_SHARE) = Entered(91)
+    If hasSpouse Then mFact(k, FACT_SAVINGS_SHARE) = EnginePlan_Number(91)
     mFact(k, FACT_RMD_DIVISOR) = divisorValue
     mFact(k, FACT_SEPP_WINDOW) = OneIf(sepp)
     mFact(k, FACT_DATING_RATE) = mDatingRate(k)
     mFact(k, FACT_DEFERRAL_BY_OWNER_PRIMARY) = mSaved(1)
     mFact(k, FACT_DEFERRAL_BY_OWNER_SPOUSE) = mSaved(2)
     mFact(k, FACT_PRIMARY_HSA_CONTRIBUTION) = mCell(P_HSA)
-    If Entered(121) = 2 And hasSpouse Then mFact(k, FACT_PRIMARY_HSA_CONTRIBUTION) = 0
+    If EnginePlan_Number(121) = 2 And hasSpouse Then mFact(k, FACT_PRIMARY_HSA_CONTRIBUTION) = 0
     mFact(k, FACT_BENEFIT_BY_OWNER_PRIMARY) = mCell(P_RECEIVED_PRIMARY)
     mFact(k, FACT_BENEFIT_BY_OWNER_SPOUSE) = mCell(P_RECEIVED_SPOUSE)
     For j = 1 To LIMIT_TOTAL
@@ -2256,6 +2259,8 @@ Public Sub EngineFacts_Reset()
     mIndexFailureYear = 0
     mPrepared = False
     mBasePrices = False
+    Erase mFact
+    Erase mSavedCells
     EnginePolicy_Reset
 End Sub
 

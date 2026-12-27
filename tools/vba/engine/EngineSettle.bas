@@ -26,9 +26,20 @@ Private mBalanceChecks As Long
 Private Sub CheckGap(ByVal k As Long, ByVal identity As String, ByVal gap As Double, Optional ByVal exact As Boolean = False)
     If identity <> "S9" And identity <> "S11" Then mBalanceChecks = mBalanceChecks + 1
     If Not (Abs(gap) <= mTolerance) Or (exact And gap <> 0) Then
-        EngineSettle_FaultYear = CLng(EngineFacts_Year(k, FACT_YEAR))
+        EngineSettle_FaultYear = CLng(EngineFacts.mFact(k, FACT_YEAR))
         EngineSettle_FaultGap = gap
         Err.Raise SETTLE_FAULT, "EngineSettle", identity
+    End If
+End Sub
+
+' Stop when an amount that may not be negative is below zero by more than the tolerance.
+' Rule: count the check like CheckGap, of which it is the one-sided form: the gap is min(0, amount).
+' Source: record:the-year-opening-in-vba
+Private Sub CheckSign(ByVal k As Long, ByVal identity As String, ByVal amount As Double)
+    If amount < 0 Then
+        CheckGap k, identity, amount
+    Else
+        mBalanceChecks = mBalanceChecks + 1
     End If
 End Sub
 
@@ -36,24 +47,28 @@ End Sub
 ' Rule: use four units in the last place of the largest operand, down to the smallest normal binade.
 ' Source: record:the-year-opening-in-vba
 Private Function Tolerance(ByVal available As Double, ByVal due As Double) As Double
+    Dim sizes(1 To 8) As Double
     Dim biggest As Double
-    Dim capacity As Double
     Dim steps As Long
     Dim j As Long
-    capacity = EngineYear_Vector(QF_TAXABLE_AVAILABLE) + EngineYear_Vector(QF_TRADITIONAL_AVAILABLE)
-    capacity = capacity + EngineYear_Vector(QF_ROTH_AVAILABLE)
-    biggest = PyMax(Abs(capacity), Abs(available))
-    biggest = PyMax(biggest, Abs(due))
-    biggest = PyMax(biggest, Abs(EngineYear_Vector(QF_TAXABLE_AVAILABLE)))
-    biggest = PyMax(biggest, Abs(EngineYear_Vector(QF_OPENING_TRADITIONAL)))
-    biggest = PyMax(biggest, Abs(EngineYear_Vector(QF_ROTH_AVAILABLE)))
-    biggest = PyMax(biggest, Abs(EngineYear_Vector(QF_CASH_INCOME) + EngineQuote_Out(QO_PREMIUM_CREDIT)))
-    biggest = PyMax(biggest, Abs(EngineYear_Vector(QF_REQUIRED_SPENDING)))
+    sizes(1) = EngineYear.mVector(QF_TAXABLE_AVAILABLE) + EngineYear.mVector(QF_TRADITIONAL_AVAILABLE)
+    sizes(1) = sizes(1) + EngineYear.mVector(QF_ROTH_AVAILABLE)
+    sizes(2) = available
+    sizes(3) = due
+    sizes(4) = EngineYear.mVector(QF_TAXABLE_AVAILABLE)
+    sizes(5) = EngineYear.mVector(QF_OPENING_TRADITIONAL)
+    sizes(6) = EngineYear.mVector(QF_ROTH_AVAILABLE)
+    sizes(7) = EngineYear.mVector(QF_CASH_INCOME) + EngineQuote.mOut(QO_PREMIUM_CREDIT)
+    sizes(8) = EngineYear.mVector(QF_REQUIRED_SPENDING)
+    For j = 1 To 8
+        If Abs(sizes(j)) > biggest Then biggest = Abs(sizes(j))
+    Next j
     Do While biggest < 1 And steps < 1022
         biggest = biggest * 2
         steps = steps + 1
     Loop
-    Tolerance = 4 * EngineMath_Ulp(PyMax(1, biggest))
+    If Not biggest > 1 Then biggest = 1
+    Tolerance = 4 * EngineMath_Ulp(biggest)
     For j = 1 To steps
         Tolerance = Tolerance * 0.5
     Next j
@@ -66,10 +81,10 @@ Private Sub CheckDraws(ByVal k As Long, ByRef draws() As Double)
     Dim j As Long
     Dim requested As Double
     For j = 1 To 3
-        CheckGap k, "S2", PyMin(0, draws(j))
-        CheckGap k, "S2", PyMin(0, EngineYear_Vector(QF_TAXABLE_AVAILABLE + j - 1) - draws(j))
+        CheckSign k, "S2", draws(j)
+        CheckSign k, "S2", EngineYear.mVector(QF_TAXABLE_AVAILABLE + j - 1) - draws(j)
     Next j
-    requested = PyMax(EngineFunding_Posted(1), EngineYear_Vector(QF_MANDATORY))
+    requested = PyMax(EngineFunding_Posted(1), EngineYear.mVector(QF_MANDATORY))
     CheckGap k, "S2", draws(1) + draws(2) + draws(3) - requested
 End Sub
 
@@ -86,17 +101,17 @@ Private Sub CheckBalance(ByVal k As Long, ByVal contribution As Double, ByVal de
     Dim j As Long
     remaining = mAvailable - mPaidTax - mPaidSpending
     CheckGap k, "S6", mAvailable - (mPaidTax + mPaidSpending + contribution + deposit + PyMin(0, remaining))
-    basis = EngineYear_State(YS_BASIS)
-    held = EngineYear_State(YS_TAXABLE) - basis
-    sold = EngineQuote_Out(QO_BASIS_SOLD)
-    gain = EngineQuote_Out(QO_REALIZED_GAIN)
-    CheckGap k, "S7", PyMin(0, sold)
-    CheckGap k, "S7", PyMin(0, basis - sold)
-    CheckGap k, "S7", PyMin(0, gain - PyMin(0, held))
-    CheckGap k, "S7", PyMin(0, PyMax(0, held) - gain)
+    basis = EngineYear.mState(YS_BASIS)
+    held = EngineYear.mState(YS_TAXABLE) - basis
+    sold = EngineQuote.mOut(QO_BASIS_SOLD)
+    gain = EngineQuote.mOut(QO_REALIZED_GAIN)
+    CheckSign k, "S7", sold
+    CheckSign k, "S7", basis - sold
+    CheckSign k, "S7", gain - PyMin(0, held)
+    CheckSign k, "S7", PyMax(0, held) - gain
     If closing(YS_TAXABLE) > 0 Then
         CheckGap k, "S7", closing(YS_BASIS) - (PyMax(0, basis - sold) + mAdded), True
-        CheckGap k, "S7", mAdded - (deposit + (EngineQuote_Out(QO_DIVIDENDS) + EngineQuote_Out(QO_INTEREST))), True
+        CheckGap k, "S7", mAdded - (deposit + (EngineQuote.mOut(QO_DIVIDENDS) + EngineQuote.mOut(QO_INTEREST))), True
     Else
         CheckGap k, "S7", closing(YS_BASIS), True
         CheckGap k, "S7", mAdded, True
@@ -106,14 +121,14 @@ Private Sub CheckBalance(ByVal k As Long, ByVal contribution As Double, ByVal de
         total = total + closing(YS_ROTH_1 + j - 1)
     Next j
     If Not EngineMath_Finite(total) Or Not EngineMath_Finite(closing(YS_BASIS)) Or _
-       Not EngineMath_Finite(EngineQuote_Out(QO_TOTAL_TAX)) Or Not EngineMath_Finite(mShortfall) Then
+       Not EngineMath_Finite(EngineQuote.mOut(QO_TOTAL_TAX)) Or Not EngineMath_Finite(mShortfall) Then
         CheckGap k, "S9", 1, True
     End If
     CheckGap k, "S11", mShortfall - (closing(YS_PAYABLE) + closing(YS_SPENDING_PAYABLE)), True
     If EngineFunding_Funded() Then
-        CheckGap k, "S11", PyMax(0, mShortfall + EngineYear_Vector(QF_PAYING))
+        CheckGap k, "S11", PyMax(0, mShortfall + EngineYear.mVector(QF_PAYING))
     Else
-        CheckGap k, "S11", mShortfall + EngineQuote_Out(QO_MARGIN)
+        CheckGap k, "S11", mShortfall + EngineQuote.mOut(QO_MARGIN)
     End If
     CheckForced k, contribution + deposit
 End Sub
@@ -129,27 +144,27 @@ Private Sub CheckForced(ByVal k As Long, ByVal savedCash As Double)
     Dim income As Double
     Dim room As Double
     Dim ratio As Double
-    forced = EngineYear_Vector(QF_MANDATORY)
-    draw = EngineQuote_Out(QO_TRADITIONAL_DRAW)
-    conversion = EngineQuote_Out(QO_CONVERSION)
-    others = EngineQuote_Out(QO_TAXABLE_DRAW) + EngineQuote_Out(QO_ROTH_DRAW)
-    CheckGap k, "S12a", PyMin(0, draw - forced)
+    forced = EngineYear.mVector(QF_MANDATORY)
+    draw = EngineQuote.mOut(QO_TRADITIONAL_DRAW)
+    conversion = EngineQuote.mOut(QO_CONVERSION)
+    others = EngineQuote.mOut(QO_TAXABLE_DRAW) + EngineQuote.mOut(QO_ROTH_DRAW)
+    CheckSign k, "S12a", draw - forced
     If EngineFunding_Posted(1) = 0 Then CheckGap k, "S12b", others + draw - forced
-    CheckGap k, "S12c", PyMin(0, EngineYear_Vector(QF_OPENING_TRADITIONAL) - draw - conversion)
-    income = EngineYear_Vector(QF_ORDINARY_INCOME) + draw + conversion + EngineQuote_Out(QO_INTEREST)
-    CheckGap k, "S12d", EngineQuote_Out(QO_ORDINARY_BEFORE_SS) - income
-    income = EngineYear_Vector(QF_CASH_INCOME) + EngineQuote_Out(QO_PREMIUM_CREDIT)
+    CheckSign k, "S12c", EngineYear.mVector(QF_OPENING_TRADITIONAL) - draw - conversion
+    income = EngineYear.mVector(QF_ORDINARY_INCOME) + draw + conversion + EngineQuote.mOut(QO_INTEREST)
+    CheckGap k, "S12d", EngineQuote.mOut(QO_ORDINARY_BEFORE_SS) - income
+    income = EngineYear.mVector(QF_CASH_INCOME) + EngineQuote.mOut(QO_PREMIUM_CREDIT)
     CheckGap k, "S12e", mAvailable - (income + others + draw)
     ' The room is what the target and the deduction leave above the forced withdrawal and the other income.
     ratio = 85
     ratio = ratio / 100
-    room = EnginePlan_Number(49) * EngineFacts_Year(k, FACT_CPI) + EngineYear_Vector(QF_FEDERAL_DEDUCTION)
-    room = room - (forced + EngineFacts_Year(k, FACT_OTHER_INCOME) + EngineYear_Vector(QF_INVESTMENT_INTEREST) _
-                   + ratio * EngineFacts_Year(k, FACT_SOCIAL_SECURITY))
-    CheckGap k, "S12f", EngineYear_Vector(QF_HEADROOM) - PyMax(0, room)
-    If EngineYear_Vector(QF_ORDER) = 2 Then
-        room = PyMax(0, EngineYear_Vector(QF_HEADROOM) - (draw - forced))
-        CheckGap k, "S12f", PyMin(0, room - conversion)
+    room = EnginePlan_Number(49) * EngineFacts.mFact(k, FACT_CPI) + EngineYear.mVector(QF_FEDERAL_DEDUCTION)
+    room = room - (forced + EngineFacts.mFact(k, FACT_OTHER_INCOME) + EngineYear.mVector(QF_INVESTMENT_INTEREST) _
+                   + ratio * EngineFacts.mFact(k, FACT_SOCIAL_SECURITY))
+    CheckGap k, "S12f", EngineYear.mVector(QF_HEADROOM) - PyMax(0, room)
+    If EngineYear.mVector(QF_ORDER) = 2 Then
+        room = PyMax(0, EngineYear.mVector(QF_HEADROOM) - (draw - forced))
+        CheckSign k, "S12f", room - conversion
     End If
     income = income + forced + (others + (draw - forced))
     CheckGap k, "S12g", savedCash - PyMax(0, income - mPaidTax - mPaidSpending)
@@ -164,14 +179,14 @@ Private Function SavingsCapacity(ByVal k As Long, ByVal owner As Long, ByVal mag
     Dim low As Double
     Dim high As Double
     Dim small As Double
-    cap = EngineFacts_Year(k, FACT_SAVINGS_CAPACITY_PRIMARY + owner - 1)
+    cap = EngineFacts.mFact(k, FACT_SAVINGS_CAPACITY_PRIMARY + owner - 1)
     If cap <= 0 Then Exit Function
-    If EngineFacts_Year(k, FACT_ROTH_PHASEOUT_PRESENT) = 0 Then
+    If EngineFacts.mFact(k, FACT_ROTH_PHASEOUT_PRESENT) = 0 Then
         SavingsCapacity = cap
         Exit Function
     End If
-    low = EngineFacts_Year(k, FACT_ROTH_PHASEOUT_LOW)
-    high = EngineFacts_Year(k, FACT_ROTH_PHASEOUT_HIGH)
+    low = EngineFacts.mFact(k, FACT_ROTH_PHASEOUT_LOW)
+    high = EngineFacts.mFact(k, FACT_ROTH_PHASEOUT_HIGH)
     If magi >= high Then Exit Function
     If magi <= low Then
         SavingsCapacity = cap
@@ -209,19 +224,19 @@ Private Function Savings(ByVal k As Long, ByVal residual As Double, ByVal share 
     Dim room As Double
     Dim otherShare As Double
     Dim magi As Double
-    magi = EngineQuote_Out(QO_AGI) - EngineQuote_Out(QO_CONVERSION)
+    magi = EngineQuote.mOut(QO_AGI) - EngineQuote.mOut(QO_CONVERSION)
     mAnnual(95) = SavingsCapacity(k, 1, magi)
     mAnnual(96) = SavingsCapacity(k, 2, magi)
     mAnnual(55) = 0
-    If EngineFacts_Year(k, FACT_WORKING) = 0 Then Exit Function
+    If EngineFacts.mFact(k, FACT_WORKING) = 0 Then Exit Function
     If EnginePlan_Number(98) <> 1 Then Exit Function
     If EngineFacts_PayConfirmed(k) Then
         wages = EngineFacts_Pay(k, PAY_FEDERAL_COMPENSATION)
     Else
-        wages = EngineFacts_Year(k, FACT_WAGES) - EngineFacts_Year(k, FACT_DEFERRAL) _
-                - EngineFacts_Year(k, FACT_HSA_CONTRIBUTION)
+        wages = EngineFacts.mFact(k, FACT_WAGES) - EngineFacts.mFact(k, FACT_DEFERRAL) _
+                - EngineFacts.mFact(k, FACT_HSA_CONTRIBUTION)
     End If
-    target = EngineFacts_Year(k, FACT_ROTH_TARGET)
+    target = EngineFacts.mFact(k, FACT_ROTH_TARGET)
     room = PyMax(0, wages)
     If share > 0 Then
         room = LimitByShare(room, mAnnual(95), share)
@@ -252,36 +267,43 @@ Private Function SettleCash(ByVal k As Long, ByVal currentRequired As Double, By
     Dim newly As Double
     Dim currentPaid As Double
     Dim prior As Double
+    Dim paidPrior As Double
     Dim hsaPaid As Double
     Dim j As Long
     For j = 1 To 3
-        draws(j) = EngineQuote_Out(QO_TAXABLE_DRAW + j - 1)
+        draws(j) = EngineQuote.mOut(QO_TAXABLE_DRAW + j - 1)
     Next j
-    available = EngineYear_Vector(QF_CASH_INCOME) + EngineQuote_Out(QO_PREMIUM_CREDIT)
+    available = EngineYear.mVector(QF_CASH_INCOME) + EngineQuote.mOut(QO_PREMIUM_CREDIT)
     available = available + EngineMath_Sum(draws, 1, 3)
-    due = closing(YS_PAYABLE) + EngineQuote_Out(QO_TOTAL_TAX)
+    due = closing(YS_PAYABLE) + EngineQuote.mOut(QO_TOTAL_TAX)
     mTolerance = Tolerance(available, due)
     CheckDraws k, draws
-    paidTax = PyMin(due, available)
-    closing(YS_PAYABLE) = PyMax(0, due - paidTax)
+    paidTax = due
+    If available < paidTax Then paidTax = available
+    closing(YS_PAYABLE) = 0
+    If due - paidTax > 0 Then closing(YS_PAYABLE) = due - paidTax
     CheckGap k, "S4", paidTax + closing(YS_PAYABLE) - due
-    CheckGap k, "S4", PyMin(0, available - paidTax)
-    CheckGap k, "S4", PyMin(0, closing(YS_PAYABLE))
-    CheckGap k, "S6", PyMin(0, paidTax - PyMin(0, due))
+    CheckSign k, "S4", available - paidTax
+    CheckSign k, "S4", closing(YS_PAYABLE)
+    CheckSign k, "S6", paidTax - PyMin(0, due)
     prior = closing(YS_SPENDING_PAYABLE)
-    hsaPaid = EngineYear_Vector(QF_HSA_PAID)
-    due = EngineYear_Vector(QF_REQUIRED_SPENDING) - hsaPaid
-    remaining = PyMax(0, available - paidTax)
-    paidSpending = PyMin(due, remaining)
-    closing(YS_SPENDING_PAYABLE) = PyMax(0, due - paidSpending)
-    currentPaid = paidSpending - PyMin(prior, paidSpending)
-    newly = PyMax(0, currentRequired - hsaPaid - currentPaid)
+    hsaPaid = EngineYear.mVector(QF_HSA_PAID)
+    due = EngineYear.mVector(QF_REQUIRED_SPENDING) - hsaPaid
+    If available - paidTax > 0 Then remaining = available - paidTax
+    paidSpending = due
+    If remaining < paidSpending Then paidSpending = remaining
+    closing(YS_SPENDING_PAYABLE) = 0
+    If due - paidSpending > 0 Then closing(YS_SPENDING_PAYABLE) = due - paidSpending
+    paidPrior = prior
+    If paidSpending < paidPrior Then paidPrior = paidSpending
+    currentPaid = paidSpending - paidPrior
+    If currentRequired - hsaPaid - currentPaid > 0 Then newly = currentRequired - hsaPaid - currentPaid
     closing(YS_CUMULATIVE_UNPAID) = closing(YS_CUMULATIVE_UNPAID) + newly
-    CheckGap k, "S5", prior + newly - PyMin(prior, paidSpending) - closing(YS_SPENDING_PAYABLE)
+    CheckGap k, "S5", prior + newly - paidPrior - closing(YS_SPENDING_PAYABLE)
     CheckGap k, "S5", paidSpending + closing(YS_SPENDING_PAYABLE) - due
-    CheckGap k, "S6", PyMin(0, paidSpending - PyMin(0, due))
+    CheckSign k, "S6", paidSpending - PyMin(0, due)
     mAnnual(59) = prior
-    mAnnual(60) = PyMin(prior, paidSpending)
+    mAnnual(60) = paidPrior
     mAnnual(61) = currentPaid
     mAnnual(62) = newly
     mAnnual(64) = prior + newly - mAnnual(60) - closing(YS_SPENDING_PAYABLE)
@@ -299,12 +321,12 @@ End Function
 Private Sub Brokerage(ByVal k As Long, ByVal deposit As Double, ByRef closing() As Double)
     Dim retained As Double
     mAdded = 0
-    retained = closing(YS_TAXABLE) - EngineQuote_Out(QO_TAXABLE_DRAW)
+    retained = closing(YS_TAXABLE) - EngineQuote.mOut(QO_TAXABLE_DRAW)
     If retained < 0 Then CheckGap k, "S8", retained
     closing(YS_TAXABLE) = (PyMax(0, retained) + deposit) * (1 + EngineYear_Rate(k, 1))
     If closing(YS_TAXABLE) > 0 Then
-        mAdded = deposit + (EngineQuote_Out(QO_DIVIDENDS) + EngineQuote_Out(QO_INTEREST))
-        closing(YS_BASIS) = PyMax(0, closing(YS_BASIS) - EngineQuote_Out(QO_BASIS_SOLD)) + mAdded
+        mAdded = deposit + (EngineQuote.mOut(QO_DIVIDENDS) + EngineQuote.mOut(QO_INTEREST))
+        closing(YS_BASIS) = PyMax(0, closing(YS_BASIS) - EngineQuote.mOut(QO_BASIS_SOLD)) + mAdded
     Else
         closing(YS_BASIS) = 0
     End If
@@ -335,16 +357,16 @@ Private Sub Deferred(ByVal k As Long, ByRef closing() As Double, ByRef saved() A
                        + EngineFacts_Pay(k, PAY_FIXED_EMPLOYER_CENTS_BY_OWNER_SPOUSE)) / 100
         End If
     Else
-        deferral = EngineFacts_Year(k, FACT_DEFERRAL)
-        employer = EngineFacts_Year(k, FACT_MATCH)
-        hsa = EngineFacts_Year(k, FACT_HSA_CONTRIBUTION)
+        deferral = EngineFacts.mFact(k, FACT_DEFERRAL)
+        employer = EngineFacts.mFact(k, FACT_MATCH)
+        hsa = EngineFacts.mFact(k, FACT_HSA_CONTRIBUTION)
     End If
     mAnnual(99) = deferral
     mAnnual(100) = hsa
     mAnnual(101) = employer
     factor = 1 + EngineYear_Rate(k, 2)
-    draw = EngineQuote_Out(QO_TRADITIONAL_DRAW)
-    conversion = EngineQuote_Out(QO_CONVERSION)
+    draw = EngineQuote.mOut(QO_TRADITIONAL_DRAW)
+    conversion = EngineQuote.mOut(QO_CONVERSION)
     retained = closing(YS_TRADITIONAL) - draw - conversion
     If retained < 0 Then CheckGap k, "S8", retained
     If fixed Then
@@ -353,7 +375,7 @@ Private Sub Deferred(ByVal k As Long, ByRef closing() As Double, ByRef saved() A
         retained = closing(YS_TRADITIONAL) + deferral + employer - draw - conversion
         closing(YS_TRADITIONAL) = PyMax(0, retained) * factor
     End If
-    retained = closing(YS_HSA) + hsa - EngineYear_Vector(QF_HSA_PAID)
+    retained = closing(YS_HSA) + hsa - EngineYear.mVector(QF_HSA_PAID)
     If retained < 0 Then CheckGap k, "S8", retained
     closing(YS_HSA) = PyMax(0, retained) * (1 + EngineYear_Rate(k, 4))
 End Sub
@@ -373,24 +395,27 @@ Private Sub RothLayers(ByVal k As Long, ByRef closing() As Double, ByRef saved()
     Dim draw As Double
     Dim paid As Double
     Dim usedConversion As Double
+    Dim remainder As Double
     Dim retained As Double
     Dim regular As Double
     Dim factor As Double
     Dim conversion As Double
-    year = EngineFacts_Year(k, FACT_YEAR)
+    year = EngineFacts.mFact(k, FACT_YEAR)
     factor = 1 + EngineYear_Rate(k, 3)
-    draw = EngineQuote_Out(QO_ROTH_DRAW)
+    draw = EngineQuote.mOut(QO_ROTH_DRAW)
     For j = 1 To 4
         n = j - 1
-        limit = EngineYear_Access(j)
+        limit = EngineYear.mAccess(j)
         covered = used + limit
         If draw >= covered Then
             paid = limit
         Else
-            paid = PyMin(limit, PyMax(0, draw - used))
+            paid = 0
+            If draw - used > paid Then paid = draw - used
+            If Not paid < limit Then paid = limit
         End If
-        CheckGap k, "S3", PyMin(0, paid)
-        CheckGap k, "S3", PyMin(0, limit - paid)
+        CheckSign k, "S3", paid
+        CheckSign k, "S3", limit - paid
         layers(j) = paid
         mAnnual(76 + j) = paid
         used = covered
@@ -398,10 +423,17 @@ Private Sub RothLayers(ByVal k As Long, ByRef closing() As Double, ByRef saved()
         If j <= 2 Then
             conversion = converted(j)
             regular = closing(YS_REGULAR_1 + n)
-            usedConversion = PyMax(0, paid - regular)
-            closing(YS_REGULAR_1 + n) = PyMax(0, regular - paid) + saved(j)
-            closing(YS_CONVERSIONS_1 + n) = PyMax(0, closing(YS_CONVERSIONS_1 + n) - usedConversion) + conversion
-            closing(YS_SEASONED_1 + n) = PyMax(0, EngineYear_Opened(YO_SEASONED_1 + n) - usedConversion)
+            usedConversion = 0
+            If paid - regular > 0 Then usedConversion = paid - regular
+            remainder = 0
+            If regular - paid > 0 Then remainder = regular - paid
+            closing(YS_REGULAR_1 + n) = remainder + saved(j)
+            remainder = 0
+            If closing(YS_CONVERSIONS_1 + n) - usedConversion > 0 Then remainder = closing(YS_CONVERSIONS_1 + n) - usedConversion
+            closing(YS_CONVERSIONS_1 + n) = remainder + conversion
+            remainder = 0
+            If EngineYear.mOpened(YO_SEASONED_1 + n) - usedConversion > 0 Then remainder = EngineYear.mOpened(YO_SEASONED_1 + n) - usedConversion
+            closing(YS_SEASONED_1 + n) = remainder
             If closing(YS_FIRST_IRA_YEAR_1 + n) = 0 And saved(j) + conversion > 0 Then
                 closing(YS_FIRST_IRA_YEAR_1 + n) = year
             End If
@@ -414,7 +446,8 @@ Private Sub RothLayers(ByVal k As Long, ByRef closing() As Double, ByRef saved()
         End If
         retained = closing(YS_ROTH_1 + n) + saved(j) + conversion - paid
         If retained < 0 Then CheckGap k, "S8", retained
-        closing(YS_ROTH_1 + n) = PyMax(0, retained) * factor
+        If Not retained > 0 Then retained = 0
+        closing(YS_ROTH_1 + n) = retained * factor
     Next j
     CheckGap k, "S3", EngineMath_FSum(layers, 1, 4) - draw
 End Sub
@@ -436,26 +469,26 @@ Public Sub EngineSettle_Post(ByVal k As Long)
     EngineSettle_Reset
     currentRequired = EngineYear_BeginPost(k)
     For j = 1 To YS_TOTAL
-        closing(j) = EngineYear_State(j)
+        closing(j) = EngineYear.mState(j)
     Next j
     residual = SettleCash(k, currentRequired, closing)
-    share = EngineFacts_Year(k, FACT_SAVINGS_SHARE)
+    share = EngineFacts.mFact(k, FACT_SAVINGS_SHARE)
     contribution = Savings(k, residual, share)
     saved(1) = contribution * share
     saved(2) = contribution - saved(1)
     If EnginePlan_Number(97) = 1 Then
-        converted(1) = EngineQuote_Out(QO_CONVERSION)
+        converted(1) = EngineQuote.mOut(QO_CONVERSION)
     Else
-        converted(2) = EngineQuote_Out(QO_CONVERSION)
+        converted(2) = EngineQuote.mOut(QO_CONVERSION)
     End If
     deposit = PyMax(0, residual - contribution)
     Brokerage k, deposit, closing
     Deferred k, closing, saved
     RothLayers k, closing, saved, converted
     closing(YS_IRMAA_MAGI_1) = closing(YS_IRMAA_MAGI_2)
-    closing(YS_IRMAA_MAGI_2) = EngineQuote_Out(QO_AGI) + EngineFacts_Year(k, FACT_EXEMPT)
-    closing(YS_FEDERAL_LOSS) = EngineQuote_Out(QO_FEDERAL_LOSS)
-    closing(YS_CA_LOSS) = EngineQuote_Out(QO_CA_LOSS)
+    closing(YS_IRMAA_MAGI_2) = EngineQuote.mOut(QO_AGI) + EngineFacts.mFact(k, FACT_EXEMPT)
+    closing(YS_FEDERAL_LOSS) = EngineQuote.mOut(QO_FEDERAL_LOSS)
+    closing(YS_CA_LOSS) = EngineQuote.mOut(QO_CA_LOSS)
     CheckBalance k, contribution, deposit, closing
     Snapshot k, closing, contribution, deposit, saved, converted
     EngineYear_Commit k, closing, converted
@@ -476,28 +509,28 @@ Private Sub Snapshot(ByVal k As Long, ByRef closing() As Double, ByVal contribut
     Next j
     ' Projection, in annual field order. Capture the selected taxable sale only once.
     mAnnual(1) = contribution
-    mAnnual(2) = EngineYear_Vector(QF_HSA_PAID)
-    mAnnual(3) = EngineYear_Opened(YO_SEPP)
-    mAnnual(4) = EngineYear_Opened(YO_RMD)
-    mAnnual(5) = EngineYear_Vector(QF_MANDATORY)
-    mAnnual(6) = EngineYear_Vector(QF_HEADROOM)
-    mAnnual(7) = EngineQuote_Out(QO_TAXABLE_DRAW)
-    mAnnual(8) = EngineQuote_Out(QO_TRADITIONAL_DRAW)
-    mAnnual(9) = EngineYear_Vector(QF_ROTH_AVAILABLE)
-    mAnnual(10) = EngineQuote_Out(QO_ROTH_DRAW)
+    mAnnual(2) = EngineYear.mVector(QF_HSA_PAID)
+    mAnnual(3) = EngineYear.mOpened(YO_SEPP)
+    mAnnual(4) = EngineYear.mOpened(YO_RMD)
+    mAnnual(5) = EngineYear.mVector(QF_MANDATORY)
+    mAnnual(6) = EngineYear.mVector(QF_HEADROOM)
+    mAnnual(7) = EngineQuote.mOut(QO_TAXABLE_DRAW)
+    mAnnual(8) = EngineQuote.mOut(QO_TRADITIONAL_DRAW)
+    mAnnual(9) = EngineYear.mVector(QF_ROTH_AVAILABLE)
+    mAnnual(10) = EngineQuote.mOut(QO_ROTH_DRAW)
     mAnnual(11) = mShortfall
-    mAnnual(12) = EngineQuote_Out(QO_CONVERSION)
-    mAnnual(13) = EngineQuote_Out(QO_INTEREST)
-    mAnnual(14) = EngineQuote_Out(QO_REALIZED_GAIN)
-    mAnnual(15) = EngineQuote_Out(QO_DIVIDENDS)
-    mAnnual(16) = EngineQuote_Out(QO_TAXABLE_SS)
-    mAnnual(17) = EngineQuote_Out(QO_AGI)
-    mAnnual(18) = EngineYear_Vector(QF_FEDERAL_DEDUCTION)
-    mAnnual(19) = EngineYear_Vector(QF_PAYROLL_TAX)
-    mAnnual(20) = EngineYear_Vector(QF_SDI)
-    mAnnual(21) = EngineQuote_Out(QO_TOTAL_TAX)
-    mAnnual(22) = EngineYear_Opened(YO_SURCHARGE)
-    mAnnual(23) = EngineYear_Opened(YO_HEALTHCARE)
+    mAnnual(12) = EngineQuote.mOut(QO_CONVERSION)
+    mAnnual(13) = EngineQuote.mOut(QO_INTEREST)
+    mAnnual(14) = EngineQuote.mOut(QO_REALIZED_GAIN)
+    mAnnual(15) = EngineQuote.mOut(QO_DIVIDENDS)
+    mAnnual(16) = EngineQuote.mOut(QO_TAXABLE_SS)
+    mAnnual(17) = EngineQuote.mOut(QO_AGI)
+    mAnnual(18) = EngineYear.mVector(QF_FEDERAL_DEDUCTION)
+    mAnnual(19) = EngineYear.mVector(QF_PAYROLL_TAX)
+    mAnnual(20) = EngineYear.mVector(QF_SDI)
+    mAnnual(21) = EngineQuote.mOut(QO_TOTAL_TAX)
+    mAnnual(22) = EngineYear.mOpened(YO_SURCHARGE)
+    mAnnual(23) = EngineYear.mOpened(YO_HEALTHCARE)
     mAnnual(24) = deposit
     mAnnual(25) = closing(YS_TAXABLE)
     mAnnual(26) = closing(YS_BASIS)
@@ -506,20 +539,20 @@ Private Sub Snapshot(ByVal k As Long, ByRef closing() As Double, ByVal contribut
     mAnnual(29) = closing(YS_HSA)
     mAnnual(30) = mAnnual(25) + mAnnual(27) + mAnnual(28) + mAnnual(29)
     mAnnual(31) = mAnnual(30) - mAnnual(27) * EnginePlan_Number(61) - closing(YS_PAYABLE) - closing(YS_SPENDING_PAYABLE)
-    mAnnual(32) = EngineQuote_Out(QO_ACA_MAGI)
-    mAnnual(33) = mAnnual(30) / EngineFacts_Year(k, FACT_CPI)
+    mAnnual(32) = EngineQuote.mOut(QO_ACA_MAGI)
+    mAnnual(33) = mAnnual(30) / EngineFacts.mFact(k, FACT_CPI)
     mAnnual(34) = closing(YS_FEDERAL_LOSS)
     mAnnual(35) = closing(YS_CA_LOSS)
-    mAnnual(36) = EngineQuote_Out(QO_BASIS_SOLD)
+    mAnnual(36) = EngineQuote.mOut(QO_BASIS_SOLD)
     mAnnual(37) = mAdded
     ' Cash flow. Savings records the uncapped limit. SettleCash records repayment and reconciliation.
-    mAnnual(38) = EngineYear_Vector(QF_CASH_INCOME) + EngineQuote_Out(QO_PREMIUM_CREDIT)
-    mAnnual(39) = EngineYear_Vector(QF_REQUIRED_SPENDING)
+    mAnnual(38) = EngineYear.mVector(QF_CASH_INCOME) + EngineQuote.mOut(QO_PREMIUM_CREDIT)
+    mAnnual(39) = EngineYear.mVector(QF_REQUIRED_SPENDING)
     mAnnual(40) = mAnnual(2)
-    mAnnual(41) = EngineYear_State(YS_PAYABLE)
-    mAnnual(42) = EngineFacts_Year(k, FACT_ROTH_TARGET)
-    mAnnual(43) = EngineYear_State(YS_TAXABLE)
-    mAnnual(44) = EngineYear_Vector(QF_TRADITIONAL_AVAILABLE)
+    mAnnual(41) = EngineYear.mState(YS_PAYABLE)
+    mAnnual(42) = EngineFacts.mFact(k, FACT_ROTH_TARGET)
+    mAnnual(43) = EngineYear.mState(YS_TAXABLE)
+    mAnnual(44) = EngineYear.mVector(QF_TRADITIONAL_AVAILABLE)
     mAnnual(45) = mAnnual(9)
     mAnnual(46) = mAnnual(21)
     mAnnual(47) = mPaidTax
@@ -531,18 +564,18 @@ Private Sub Snapshot(ByVal k As Long, ByRef closing() As Double, ByVal contribut
     mAnnual(53) = deposit
     mAnnual(54) = mShortfall
     mAnnual(56) = mAvailable
-    mAnnual(57) = EngineYear_Vector(QF_CASH_INCOME)
-    mAnnual(58) = EngineQuote_Out(QO_PREMIUM_CREDIT)
+    mAnnual(57) = EngineYear.mVector(QF_CASH_INCOME)
+    mAnnual(58) = EngineQuote.mOut(QO_PREMIUM_CREDIT)
     mAnnual(63) = closing(YS_CUMULATIVE_UNPAID)
     ' Healthcare and Roth access. First IRA years precede any new deposit.
     mAnnual(65) = mAnnual(22)
     mAnnual(66) = mAnnual(23)
-    mAnnual(67) = EngineYear_Opened(YO_QUALIFIED)
+    mAnnual(67) = EngineYear.mOpened(YO_QUALIFIED)
     mAnnual(68) = mAnnual(58)
     mAnnual(69) = mAnnual(32)
     mAnnual(70) = mAnnual(2)
     For j = 1 To 2
-        mAnnual(70 + j) = EngineYear_State(YS_FIRST_IRA_YEAR_1 + j - 1)
+        mAnnual(70 + j) = EngineYear.mState(YS_FIRST_IRA_YEAR_1 + j - 1)
         mAnnual(80 + j) = saved(j)
         mAnnual(82 + j) = converted(j)
         mAnnual(84 + j) = closing(YS_REGULAR_1 + j - 1)
@@ -550,20 +583,36 @@ Private Sub Snapshot(ByVal k As Long, ByRef closing() As Double, ByVal contribut
         mAnnual(88 + j) = closing(YS_SEASONED_1 + j - 1)
     Next j
     For j = 1 To 4
-        mAnnual(72 + j) = EngineYear_Access(j)
+        mAnnual(72 + j) = EngineYear.mAccess(j)
         mAnnual(90 + j) = held(j)
     Next j
     mAnnual(97) = mAnnual(33)
     mAnnual(98) = mShortfall
     mHasPayroll = EngineFacts_PayConfirmed(k)
-    kind = EngineQuote_StateKind()
+    kind = EngineQuote.mStateKind
     mHasState = (kind = SK_KANSAS Or kind = SK_OREGON Or kind = SK_MISSOURI)
     If mHasState Then
-        mAnnual(102) = EngineQuote_Out(QO_CALIFORNIA_TAXABLE)
-        mAnnual(103) = EngineQuote_Out(QO_STATE_INCOME_TAX)
-        mAnnual(104) = EngineQuote_Out(QO_CALIFORNIA_AGI)
-        mAnnual(105) = EngineQuote_Out(QO_CALIFORNIA_EXEMPTION_CREDIT)
+        mAnnual(102) = EngineQuote.mOut(QO_CALIFORNIA_TAXABLE)
+        mAnnual(103) = EngineQuote.mOut(QO_STATE_INCOME_TAX)
+        mAnnual(104) = EngineQuote.mOut(QO_CALIFORNIA_AGI)
+        mAnnual(105) = EngineQuote.mOut(QO_CALIFORNIA_EXEMPTION_CREDIT)
     End If
+End Sub
+
+' Copy one posted year's amounts into row k of the projection, and mark which are present.
+' Rule: only a checked annual result is copied; payroll and state fields stay absent when the year has none.
+' Source: record:the-year-opening-in-vba
+Public Sub EngineSettle_CopyYear(ByVal k As Long, ByRef entries() As Double, ByRef present() As Boolean)
+    Dim j As Long
+    If k < 1 Or k <> mAvailableYear Or k <> EngineYear_State(YS_HISTORY) Then
+        Err.Raise SETTLE_FAULT, "EngineSettle", "No checked annual result."
+    End If
+    For j = 1 To ANNUAL_TOTAL
+        If (j <= 98) Or (j <= 101 And mHasPayroll) Or (j > 101 And mHasState) Then
+            entries(k, j) = mAnnual(j)
+            present(k, j) = True
+        End If
+    Next j
 End Sub
 
 ' Read one figure of the year just posted; False when it has none.

@@ -59,12 +59,14 @@ Private mLawCell(1 To 44) As Double
 Private mKansas As Long
 Private mYearTotal As Long
 Private mSourceYear() As Long
-Private mPolicy() As Double
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+' EnginePolicy_Reset erases it, and mSurcharge below, with mPrepared.
+Public mPolicy() As Double
 Private mFloor(1 To SURCHARGE_TIERS) As Double
 Private mMinimum(1 To SURCHARGE_TIERS) As Double
 Private mYearly(1 To SURCHARGE_TIERS) As Double
 Private mStep As Double
-Private mSurcharge() As Double
+Public mSurcharge() As Double
 Private mSeniorLaw(1 To SENIOR_FIGURES) As Double
 Private mSenior() As Double
 
@@ -138,8 +140,9 @@ Private Sub Floors(ByVal k As Long, ByVal firstRow As Long, ByVal length As Long
     c = COLUMN_C
     If published Then c = COLUMN_E
     For r = firstRow To firstRow + length - 1
-        mPolicy(k, firstField + r - firstRow) = EnginePlan_Law(r, c) * factor
-        slope = EnginePlan_Law(r, COLUMN_D)
+        ' Both cells must hold numbers: EnginePlan_Law refuses the one that does not.
+        If Not (EnginePlan.mLawHeld(r, c) And EnginePlan.mLawHeld(r, COLUMN_D)) Then slope = EnginePlan_Law(r, c) + EnginePlan_Law(r, COLUMN_D)
+        mPolicy(k, firstField + r - firstRow) = EnginePlan.mLaw(r, c) * factor
     Next r
     If mPolicy(k, firstField) <> 0 Then Refuse "Tax bracket floors must start at zero and ascend."
     For r = firstField + 1 To firstField + length - 1
@@ -179,6 +182,69 @@ Private Function RowFor(ByVal singleFiler As Boolean, ByVal singleRow As Long, B
     End If
 End Function
 
+' The policy amounts the law fixes in dollars or as rates, the same in every year of one filing status.
+' Rule: a year of the prior year's filing status takes that year's amounts; any other year reads the law cells.
+' Source: record:the-year-opening-in-vba
+Private Sub FixedAmounts(ByVal k As Long, ByVal singleFiler As Boolean)
+    If k > 1 Then
+        If EngineFacts.mFact(k - 1, FACT_FILING_STATUS) = EngineFacts.mFact(k, FACT_FILING_STATUS) Then
+            mPolicy(k, POLICY_LOSS_LIMIT) = mPolicy(k - 1, POLICY_LOSS_LIMIT)
+            mPolicy(k, POLICY_SS_LOW) = mPolicy(k - 1, POLICY_SS_LOW)
+            mPolicy(k, POLICY_SS_HIGH) = mPolicy(k - 1, POLICY_SS_HIGH)
+            mPolicy(k, POLICY_SS_LOW_RATE) = mPolicy(k - 1, POLICY_SS_LOW_RATE)
+            mPolicy(k, POLICY_SS_HIGH_RATE) = mPolicy(k - 1, POLICY_SS_HIGH_RATE)
+            mPolicy(k, POLICY_NIIT_RATE) = mPolicy(k - 1, POLICY_NIIT_RATE)
+            mPolicy(k, POLICY_NIIT_THRESHOLD) = mPolicy(k - 1, POLICY_NIIT_THRESHOLD)
+            mPolicy(k, POLICY_AMT_PHASEOUT_RATE) = mPolicy(k - 1, POLICY_AMT_PHASEOUT_RATE)
+            mPolicy(k, POLICY_AMT_RATE) = mPolicy(k - 1, POLICY_AMT_RATE)
+            mPolicy(k, POLICY_AMT_UPPER_RATE) = mPolicy(k - 1, POLICY_AMT_UPPER_RATE)
+            mPolicy(k, POLICY_PAYROLL_SS_RATE) = mPolicy(k - 1, POLICY_PAYROLL_SS_RATE)
+            mPolicy(k, POLICY_PAYROLL_MEDICARE_RATE) = mPolicy(k - 1, POLICY_PAYROLL_MEDICARE_RATE)
+            mPolicy(k, POLICY_PAYROLL_ADD_MEDICARE_RATE) = mPolicy(k - 1, POLICY_PAYROLL_ADD_MEDICARE_RATE)
+            mPolicy(k, POLICY_PAYROLL_ADD_MEDICARE_THRESHOLD) = mPolicy(k - 1, POLICY_PAYROLL_ADD_MEDICARE_THRESHOLD)
+            Exit Sub
+        End If
+    End If
+    mPolicy(k, POLICY_LOSS_LIMIT) = Literal(190)
+    mPolicy(k, POLICY_SS_LOW) = Literal(RowFor(singleFiler, 176, 135))
+    mPolicy(k, POLICY_SS_HIGH) = Literal(RowFor(singleFiler, 177, 136))
+    mPolicy(k, POLICY_SS_LOW_RATE) = Literal(137)
+    mPolicy(k, POLICY_SS_HIGH_RATE) = Literal(138)
+    mPolicy(k, POLICY_NIIT_RATE) = Literal(74)
+    mPolicy(k, POLICY_NIIT_THRESHOLD) = Literal(RowFor(singleFiler, 173, 75))
+    mPolicy(k, POLICY_AMT_PHASEOUT_RATE) = Literal(82)
+    mPolicy(k, POLICY_AMT_RATE) = Literal(83)
+    mPolicy(k, POLICY_AMT_UPPER_RATE) = Literal(84)
+    mPolicy(k, POLICY_PAYROLL_SS_RATE) = Literal(50)
+    mPolicy(k, POLICY_PAYROLL_MEDICARE_RATE) = Literal(52)
+    mPolicy(k, POLICY_PAYROLL_ADD_MEDICARE_RATE) = Literal(53)
+    mPolicy(k, POLICY_PAYROLL_ADD_MEDICARE_THRESHOLD) = Literal(RowFor(singleFiler, 191, 54))
+End Sub
+
+' The six premium-credit bands of the year: start, end, low and high share.
+' Rule: a year that reads the same rows as the prior year takes that year's bands.
+' Source: record:the-year-opening-in-vba
+Private Sub CreditBands(ByVal k As Long, ByVal first As Long)
+    Dim band As Long
+    Dim j As Long
+    If k > 1 Then
+        If (EngineFacts.mFact(k - 1, FACT_YEAR) >= FIRST_PUBLISHED_YEAR) = (EngineFacts.mFact(k, FACT_YEAR) >= FIRST_PUBLISHED_YEAR) Then
+            For j = POLICY_ACA_BAND_1_START To POLICY_ACA_BAND_1_START + 23
+                mPolicy(k, j) = mPolicy(k - 1, j)
+            Next j
+            Exit Sub
+        End If
+    End If
+    j = POLICY_ACA_BAND_1_START
+    For band = 0 To 5
+        mPolicy(k, j) = EnginePlan_Law(first + band, COLUMN_A)
+        mPolicy(k, j + 1) = EnginePlan_Law(first + band, COLUMN_B)
+        mPolicy(k, j + 2) = EnginePlan_Law(first + band, COLUMN_C)
+        mPolicy(k, j + 3) = EnginePlan_Law(first + band, COLUMN_D)
+        j = j + 4
+    Next band
+End Sub
+
 ' Port of TaxTables.for_year, federal part, for plan year k: priced from the year's own facts.
 ' Rule: indexed law follows the inflation of the path; an amount fixed in dollars, such as the loss limit, does not.
 ' Source: record:engine-modules, law:fed.capital_loss_limit
@@ -194,14 +260,12 @@ Private Sub YearPolicy(ByVal k As Long)
     Dim taxIndex As Double
     Dim inflation As Double
     Dim first As Long
-    Dim band As Long
-    Dim r As Long
-    calendarYear = EngineFacts_Year(k, FACT_YEAR)
-    inflation = EngineFacts_Year(k, FACT_DATING_RATE)
-    taxIndex = EngineFacts_Year(k, FACT_TAX_INDEX)
-    age = EngineFacts_Year(k, FACT_AGE)
-    spouseAge = EngineFacts_Year(k, FACT_SPOUSE_AGE)
-    singleFiler = (EngineFacts_Year(k, FACT_FILING_STATUS) = CODE_FILING_STATUS_SINGLE)
+    calendarYear = EngineFacts.mFact(k, FACT_YEAR)
+    inflation = EngineFacts.mFact(k, FACT_DATING_RATE)
+    taxIndex = EngineFacts.mFact(k, FACT_TAX_INDEX)
+    age = EngineFacts.mFact(k, FACT_AGE)
+    spouseAge = EngineFacts.mFact(k, FACT_SPOUSE_AGE)
+    singleFiler = (EngineFacts.mFact(k, FACT_FILING_STATUS) = CODE_FILING_STATUS_SINGLE)
     published = False
     If Literal(219) = 1 Then
         If calendarYear >= FIRST_PUBLISHED_YEAR Then published = True
@@ -228,13 +292,7 @@ Private Sub YearPolicy(ByVal k As Long)
         mPolicy(k, POLICY_FEDERAL_DEDUCTION) = Indexed(23, 231, published, factor) + _
             seniors * Indexed(24, 233, published, factor)
     End If
-    mPolicy(k, POLICY_LOSS_LIMIT) = Literal(190)
-    mPolicy(k, POLICY_SS_LOW) = Literal(RowFor(singleFiler, 176, 135))
-    mPolicy(k, POLICY_SS_HIGH) = Literal(RowFor(singleFiler, 177, 136))
-    mPolicy(k, POLICY_SS_LOW_RATE) = Literal(137)
-    mPolicy(k, POLICY_SS_HIGH_RATE) = Literal(138)
-    mPolicy(k, POLICY_NIIT_RATE) = Literal(74)
-    mPolicy(k, POLICY_NIIT_THRESHOLD) = Literal(RowFor(singleFiler, 173, 75))
+    FixedAmounts k, singleFiler
     If singleFiler Then
         mPolicy(k, POLICY_AMT_EXEMPTION) = Indexed(174, 236, published, factor)
         mPolicy(k, POLICY_AMT_PHASEOUT) = Indexed(175, 238, published, factor)
@@ -242,28 +300,14 @@ Private Sub YearPolicy(ByVal k As Long)
         mPolicy(k, POLICY_AMT_EXEMPTION) = Indexed(80, 235, published, factor)
         mPolicy(k, POLICY_AMT_PHASEOUT) = Indexed(81, 237, published, factor)
     End If
-    mPolicy(k, POLICY_AMT_PHASEOUT_RATE) = Literal(82)
     mPolicy(k, POLICY_AMT_THRESHOLD) = Indexed(85, 239, published, factor)
-    mPolicy(k, POLICY_AMT_RATE) = Literal(83)
-    mPolicy(k, POLICY_AMT_UPPER_RATE) = Literal(84)
     mPolicy(k, POLICY_PAYROLL_WAGE_CAP) = Indexed(51, 240, published, factor)
-    mPolicy(k, POLICY_PAYROLL_SS_RATE) = Literal(50)
-    mPolicy(k, POLICY_PAYROLL_MEDICARE_RATE) = Literal(52)
-    mPolicy(k, POLICY_PAYROLL_ADD_MEDICARE_RATE) = Literal(53)
-    mPolicy(k, POLICY_PAYROLL_ADD_MEDICARE_THRESHOLD) = Literal(RowFor(singleFiler, 191, 54))
     mPolicy(k, POLICY_SENIOR_DEDUCTION_COUNT) = seniors
     Floors k, RowFor(singleFiler, 144, 6), 7, published, factor, POLICY_ORDINARY_FLOOR_1
     Floors k, RowFor(singleFiler, 154, 17), 3, published, factor, POLICY_GAINS_FLOOR_1
     first = 204
     If calendarYear >= FIRST_PUBLISHED_YEAR Then first = 221
-    r = POLICY_ACA_BAND_1_START
-    For band = 0 To 5
-        mPolicy(k, r) = EnginePlan_Law(first + band, COLUMN_A)
-        mPolicy(k, r + 1) = EnginePlan_Law(first + band, COLUMN_B)
-        mPolicy(k, r + 2) = EnginePlan_Law(first + band, COLUMN_C)
-        mPolicy(k, r + 3) = EnginePlan_Law(first + band, COLUMN_D)
-        r = r + 4
-    Next band
+    CreditBands k, first
 End Sub
 
 ' Select the Kansas candidate (1) or its nominal planning policy (2), or neither (0): a confirmed
@@ -320,11 +364,14 @@ End Function
 ' Python: risk_engine.facts:surcharge_table
 Private Sub SurchargeTable(ByVal k As Long)
     Dim factor As Double
+    Dim lowest As Double
     Dim j As Long
-    factor = EngineFacts_Year(k, FACT_TAX_INDEX) / (1 + EngineFacts_Year(k, FACT_DATING_RATE))
+    factor = EngineFacts.mFact(k, FACT_TAX_INDEX) / (1 + EngineFacts.mFact(k, FACT_DATING_RATE))
     For j = 1 To SURCHARGE_TIERS
         If j < SURCHARGE_TIERS Then
-            mSurcharge(k, j) = RoundedFloor(PyMax(mFloor(j) * factor, mMinimum(j)))
+            lowest = mFloor(j) * factor
+            If mMinimum(j) > lowest Then lowest = mMinimum(j)
+            mSurcharge(k, j) = RoundedFloor(lowest)
             mSurcharge(k, SURCHARGE_TIERS + j) = mSurcharge(k, j) * 2
         Else
             mSurcharge(k, j) = RoundedFloor(mFloor(j) * PyMax(1, factor))
@@ -357,7 +404,7 @@ End Sub
 ' Source: table:senior_deduction
 ' Python: risk_engine.tax:SeniorDeductionLaw.of_return
 Private Sub SeniorYear(ByVal k As Long)
-    If EngineFacts_Year(k, FACT_YEAR) < mSeniorLaw(5) Or EngineFacts_Year(k, FACT_YEAR) > mSeniorLaw(6) Then Exit Sub
+    If EngineFacts.mFact(k, FACT_YEAR) < mSeniorLaw(5) Or EngineFacts.mFact(k, FACT_YEAR) > mSeniorLaw(6) Then Exit Sub
     mSenior(k, SENIOR_AMOUNT) = mSeniorLaw(1)
     mSenior(k, SENIOR_RATE) = mSeniorLaw(2)
     mSenior(k, SENIOR_START_SINGLE) = mSeniorLaw(3)
@@ -428,9 +475,9 @@ Public Function EnginePolicy_SurchargeTier(ByVal k As Long, ByVal income As Doub
     Dim tier As Long
     If Not singleFiler Then first = SURCHARGE_TIERS
     For j = 1 To SURCHARGE_TIERS - 1
-        If income > EnginePolicy_Surcharge(k, first + j) Then tier = tier + 1
+        If income > mSurcharge(k, first + j) Then tier = tier + 1
     Next j
-    If income >= EnginePolicy_Surcharge(k, first + SURCHARGE_TIERS) Then tier = tier + 1
+    If income >= mSurcharge(k, first + SURCHARGE_TIERS) Then tier = tier + 1
     EnginePolicy_SurchargeTier = tier
 End Function
 
@@ -439,7 +486,7 @@ End Function
 ' Rule: each covered person pays the amount of the household's tier.
 ' Source: table:medicare_surcharge
 Public Function EnginePolicy_SurchargeAmount(ByVal k As Long, ByVal tier As Long) As Double
-    If tier > 0 Then EnginePolicy_SurchargeAmount = EnginePolicy_Surcharge(k, 2 * SURCHARGE_TIERS + tier)
+    If tier > 0 Then EnginePolicy_SurchargeAmount = mSurcharge(k, 2 * SURCHARGE_TIERS + tier)
 End Function
 
 ' The source year of the federal figures that plan year k uses.
@@ -456,6 +503,9 @@ End Function
 ' Source: record:the-year-opening-in-vba
 Public Sub EnginePolicy_Reset()
     mPrepared = False
+    mYearTotal = 0
+    Erase mPolicy
+    Erase mSurcharge
     EngineStatePolicy_Reset
 End Sub
 

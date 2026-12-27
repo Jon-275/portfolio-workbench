@@ -34,7 +34,7 @@ class Crosswalk(unittest.TestCase):
             cases = [name for name in data['ids'] if name.startswith(module + '.')]
             self.assertEqual(len(cases), count)
             self.assertEqual([name for name in data['offline'] if name.startswith(module + '.')], cases)
-        self.assertEqual((len(data['offline']), len(preview.owned(data))), (285, 513))
+        self.assertEqual((len(data['offline']), len(preview.owned(data))), (287, 516))
         self.assertEqual(len(data['kernel']), 12)
 
     def test_structure_gaps_fail_even_before_checking_the_ownership_digest(self) -> None:
@@ -143,7 +143,7 @@ class Crosswalk(unittest.TestCase):
         self.assertEqual(len(native), 5)
         self.assertTrue(set(native) <= set(self.data['aliases']['cp3-k8b']['deferred']))
         self.assertTrue(set(native).isdisjoint(self.data['matrix']['recovery']))
-        self.assertEqual(len(self.data['matrix']['recovery']), 47)
+        self.assertEqual(len(self.data['matrix']['recovery']), 48)
         self.assertIn('test_market_matrix_receipts.Acceptance.test_all_receipts',
                       self.data['tasks']['cp3-market-matrix'])
         self.assertIn('test_product_state_receipts.ProductStateReceipts.test_reconcile',
@@ -152,7 +152,7 @@ class Crosswalk(unittest.TestCase):
     def test_matrix_repetitions_have_distinct_shard_ownership(self) -> None:
         matrix = self.data['matrix']
         rows = Counter(name for names in matrix.values() for name in names)
-        self.assertEqual((len(matrix), sum(rows.values()), len(rows)), (17, 187, 178))
+        self.assertEqual((len(matrix), sum(rows.values()), len(rows)), (17, 188, 179))
         self.assertEqual(matrix['cutover'], ['test_cutover_market_preview.CandidateInCalc.test_original_and_observed_match'])
         for module, n in (('test_market_b3_pilot.', 22), ('test_cutover_market_preview.PreviewControls.', 5)):
             self.assertEqual(sum(name.startswith(module) for name in self.data['offline']), n)

@@ -254,8 +254,8 @@ TABLE_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
     'a window counted on a piece that starts on PAYING': (
         'EngineWalk', '            If mHereV < mPaying Then\n', '            If mHereV <= mPaying Then\n',
         frozenset({'a window open, the next piece starts on PAYING'})),
-    'the listed points from the second': ('EngineWalk', '    For k = 1 To EngineLegal_PointCount()\n',
-                                          '    For k = 2 To EngineLegal_PointCount()\n',
+    'the listed points from the second': ('EngineWalk', '    For k = 1 To EngineLegal.mCount\n',
+                                          '    For k = 2 To EngineLegal.mCount\n',
                                           frozenset({'the first listed point pays and is not M',
                                                      'a best-failed candidate off its piece', RECEIPT})),
     'near not scaled with the threshold': ('EngineWalk', '    mNear = mThreshold\n', '    mNear = YearFact(11)\n',
@@ -338,7 +338,7 @@ TABLE_MUTANTS: dict[str, tuple[str, str, str, frozenset[str]]] = {
         'EngineWalk', '        point = EngineLegal_NextAbove(pos, found)\n        CandidateOn point, found, pos, limit\n', '',
         frozenset({'a best-failed candidate off its piece', 'best failed at the last request of a piece',
                    'best failed past a drop at a knot', 'synthetic, a declared jump', 'synthetic, best failed'})),
-    'the listed points of a piece not weighed': ('EngineWalk', '            AddCandidate EngineLegal_Point(index + 1)\n', '',
+    'the listed points of a piece not weighed': ('EngineWalk', '            AddCandidate EngineLegal.mPoints(index + 1)\n', '',
                                                  frozenset({'a best-failed candidate off its piece', RECEIPT})),
     # The review of K-5c: three boundaries of the edge cents the walks above did not hold, each with its constructed
     # walk (the owner test at exactly the threshold, the order of the prediction's sums, the jump's lowest cent).
@@ -696,7 +696,12 @@ class ProbeSet(TestCase):
         with patch.object(vm, '_evaluate', wraps=vm._evaluate) as evaluated:
             self.assertEqual(vm.run('EngineMath_LargestDouble').hex(), sys.float_info.max.hex())
         operations = Counter(op for call in evaluated.call_args_list if (op := getattr(call.args[0], 'op', None)))
-        self.assertEqual(operations, {'*': 21, '/': 2, '-': 1})
+        self.assertEqual(operations, {'*': 21, '/': 2, '-': 1, '<>': 1})
+        # Every later call only asks whether the number is built.
+        with patch.object(vm, '_evaluate', wraps=vm._evaluate) as evaluated:
+            self.assertEqual(vm.run('EngineMath_LargestDouble').hex(), sys.float_info.max.hex())
+        operations = Counter(op for call in evaluated.call_args_list if (op := getattr(call.args[0], 'op', None)))
+        self.assertEqual(operations, {'<>': 1})
         for value in (sys.float_info.max, -sys.float_info.max):
             self.assertTrue(vm.run('EngineMath_Finite', [value]))
         boundary = math.ldexp(1., 1023)
