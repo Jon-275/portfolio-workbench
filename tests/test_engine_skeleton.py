@@ -364,6 +364,17 @@ class Sources(TestCase):
                          ['Application . StatusBar = False'])
         self.assertEqual([name for name, body in bodies.items() for text in body if '= Application . StatusBar' in text], [])
 
+    def test_a_write_ends_on_the_sheet_that_was_shown(self) -> None:
+        # In Excel for Mac, a run started from its button shows each sheet that it unprotects.
+        bodies = {name: [text_of(statement) for statement, _ in body]
+                  for name, body in procedures(self.engine['EngineWriter']).items()}
+        prepare, restore = bodies['PrepareSheets'], bodies['RestoreSheets']
+        keep = prepare.index('Set mShown = ThisWorkbook . ActiveSheet')
+        self.assertLess(keep, min(i for i, text in enumerate(prepare) if text.startswith('PrepareSheet ')))
+        show = restore.index('If ThisWorkbook . ActiveSheet . index <> mShown . index Then mShown . Activate')
+        self.assertGreater(show, max(i for i, text in enumerate(restore) if text.startswith('ApplyProtection ')))
+        self.assertEqual([name for name, source in self.engine.items() if 'activate' in identifiers(source)], ['EngineWriter'])
+
     def test_a_fault_reaches_the_seam_only_from_the_test_entry_point(self) -> None:
         runner = self.engine['EngineRunner']
         self.assertEqual((FAULT_SEAM, FAULT_SEAM_TEST_ENTRY), ('RunEngine', 'EngineTest_Run'))

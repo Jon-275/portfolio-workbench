@@ -195,6 +195,9 @@ class Cutover(TestCase):
             absent = sorted(set(range(funding_paths.FIRST_ROW, funding_paths.LAST_ROW + 1)) - held)
             with self.subTest(state=state, sheet=funding_paths.DATA_SHEET):
                 self.assertEqual((len(absent), absent[:3], len(loose), loose[:3]), (0, [], 0, []))
+            # Risk_Data keeps the same record once, beside its table of balances: Excel made that row 409 points high.
+            with self.subTest(state=state, sheet='Risk_Data'):
+                self.assertNotIn(8, row_heights(path, 'Risk_Data')[1])
 
     def test_the_result_sheet_states_the_rows_it_holds(self) -> None:
         """The range Risk_Trials states for itself reaches its last result row, in the build and in a completed run.
