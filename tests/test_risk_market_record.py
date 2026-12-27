@@ -138,20 +138,25 @@ class RecordTests(TestCase):
 class MovementTests(TestCase):
     """Stage S1b with the stage S1c movement is the record, and the engine is the record."""
 
-    def not_compared(self) -> str:
+    def not_compared(self) -> tuple[int, str]:
         """Count what the test that is about to run compares by hex."""
         if self._testMethodName == 'test_a_price_path_amount_one_double_away_changes_its_entry':
             paths = record.read()['price_paths'][baseline.EXAMPLE].values()
-            return f'{len(paths)} price paths of the Example ({sum(path["amounts"] for path in paths)} audited amounts)'
+            amounts = sum(path['amounts'] for path in paths)
+            return amounts, f'{len(paths)} price paths of the Example ({amounts} audited amounts)'
         counts = record.manifest()['counts']
-        return (f'{counts["release_endings"]} endings, {counts["stress_codes"]} stress codes and {counts["price_paths"]} '
-                f'price paths ({counts["price_path_amounts"]} audited amounts)')
+        amounts = counts['price_path_amounts']
+        message = (f'{counts["release_endings"]} endings, {counts["stress_codes"]} stress codes and '
+                   f'{counts["price_paths"]} price paths ({amounts} audited amounts)')
+        return amounts, message
 
     def setUp(self) -> None:
         """Run only where the market was recorded: its numbers pass through the host's power and exponential."""
         if baseline.machine() != record.manifest()['machine']:
-            SEEN['not_compared'] += record.manifest()['counts']['price_path_amounts']
-            self.skipTest(f'{self.not_compared()} not compared by hex: the market was recorded on '
+            amounts, message = self.not_compared()
+            # Each skipped test covers either the same full record or just its Example.
+            SEEN['not_compared'] = max(SEEN['not_compared'], amounts)
+            self.skipTest(f'{message} not compared by hex: the market was recorded on '
                           f'{record.manifest()["machine"]}, not on {baseline.machine()}')
 
     def test_the_s1b_market_with_the_s1c_movement_is_the_record(self) -> None:
