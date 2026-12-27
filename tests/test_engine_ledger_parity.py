@@ -172,17 +172,22 @@ class LedgerParity(rows.WrittenInCalc):
         anchor = '    cent = cent / 100'
         self.assertEqual(clean['EngineKernel'].count(anchor), 1)
         kernel = clean['EngineKernel'].replace(anchor, anchor + """
+    EngineFunding_PlantCounter
     funded = (k = 3)
     gap = cent / 2
     If k = 3 Then gap = 0
     If k = 4 Then gap = cent""")
-        anchor = '    If allPasses Then EngineFunding_Counter = mLast(j) + mEarlier(j)'
-        self.assertEqual(clean['EngineFunding'].count(anchor), 1)
-        funding = clean['EngineFunding'].replace(anchor, anchor + """
-    If j = 6 Then
-        EngineFunding_Counter = 1
-        If Not allPasses And EngineYear_State(YS_HISTORY) = 2 Then EngineFunding_Counter = 0
-    End If""")
+        # Plant the counts themselves, not a reader's answer: the report copies them and the reason rule asks for one.
+        funding = clean['EngineFunding'] + """
+Public Sub EngineFunding_PlantCounter()
+    mLast(6) = 1
+    mEarlier(6) = 0
+    If EngineYear_State(YS_HISTORY) = 2 Then
+        mLast(6) = 0
+        mEarlier(6) = 1
+    End If
+End Sub
+"""
         target = self.folder / 'actual_ledger.txt'
         target.unlink(missing_ok=True)
         parity.install_profile(self.profile, {**clean, 'EngineKernel': kernel, 'EngineFunding': funding})
