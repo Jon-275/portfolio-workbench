@@ -656,14 +656,17 @@ command taken out of the workflow. Some of that coverage is retired with a recor
 replacement tests run in Calc only in the `full` route (`engine_funding`, `engine_base_calc`), where the
 retired steps ran on integration pull requests too. Thirteen cases of the retired payroll and Texas checks
 are kept as `LAW_CASES`: nine name the test that prices them and four say that none does. They are kept
-beside their rows and carry no source citation, because neither retired check had one. The 22 commands
-that read the formula model only inside their own script or test have no row; `INSIDE` counts them, with
-the seven test modules that still name `fresh_formula_workbook()`.
+beside their rows and carry no source citation, because neither retired check had one. The 29 workbook commands
+that read a release or its record inside a script or test include seven history setup steps.
+`INSIDE` counts them, with the seven test modules that still name `fresh_formula_workbook()`.
 
 For the historical audit and Python baseline, use a checkout containing the published
 commit `daa3c5618e70bf5820f2cc2790839da5d31c2545`. After the switch, `published_workbook()`
 reads that record from local Git on first use, checks its digest and removes the temporary
-file on process exit. No separate download, rebuild or recovery workbook is needed.
+file on process exit. In shallow hosted checkouts, `tests/prepare_history.py` fetches just
+the pinned commit from the repository if it is missing. The local ARM Linux runner uses
+its existing Git objects and fails if the record is missing. Neither setup changes the
+checked-out workbook or adds a second workbook to the release.
 
 `OPEN` is empty: cutover unit K9-4 closed the ordered build and unit K9-5 the last command that authored a
 formula draft, and their rows are in `RETIRED`. The same module records

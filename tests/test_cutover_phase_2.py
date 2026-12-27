@@ -378,6 +378,25 @@ class Fixture(unittest.TestCase):
             os.environ[fixture.FORMULA_ENVIRONMENT] = str(historical)
             self.assertEqual(fixture.fresh_formula_workbook.__wrapped__(), historical)
 
+            # A local checkout cannot fetch. Hosted setup may request only the pinned
+            # commit in a shallow checkout, and must verify the resulting bytes.
+            import prepare_history
+            missing = SimpleNamespace(returncode=1)
+            present = SimpleNamespace(returncode=0, stdout=data)
+            with patch('subprocess.run', return_value=missing) as git, self.assertRaisesRegex(ValueError, 'Missing'):
+                prepare_history.prepare(Path(folder))
+            self.assertEqual(git.call_count, 1)
+            with patch('subprocess.check_output', return_value=b'true\n'), \
+                    patch('subprocess.run', side_effect=[missing, None, present]) as git:
+                prepare_history.prepare(Path(folder), hosted=True)
+            self.assertEqual(git.call_args_list[1].args[0],
+                             ['git', 'fetch', '--no-tags', '--no-write-fetch-head', '--depth=1', 'origin',
+                              fixture.FORMULA_COMMIT])
+            with patch('subprocess.run', return_value=SimpleNamespace(returncode=0, stdout=b'wrong')) as git, \
+                    self.assertRaisesRegex(ValueError, 'incorrect'):
+                prepare_history.prepare(Path(folder), hosted=True)
+            self.assertEqual(git.call_count, 1)
+
     def test_banner_is_not_under_a_merge(self) -> None:
         """The banner sits in B1 beside the title on every sheet: a title merge across row 1 is cut back to A1."""
         with TemporaryDirectory() as folder:

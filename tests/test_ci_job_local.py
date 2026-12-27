@@ -63,8 +63,8 @@ class JobTests(unittest.TestCase):
         self.assertEqual(first[0], second[0])
         self.assertEqual(result, [*first, second[1]])
         self.assertEqual([(x.job, x.part, x.timeout, len(x.steps)) for x in result], [
-            ('fresh_workbooks', '', 2700, 9), ('structure_and_reports', '', 5400, 6),
-            ('engine_base_calc', 'package', 9000, 6)])
+            ('fresh_workbooks', '', 2700, 9), ('structure_and_reports', '', 5400, 7),
+            ('engine_base_calc', 'package', 9000, 7)])
         self.assertEqual([(s['uses'], s['with']['name']) for x in result for s in x.steps
                           if s.get('uses') in (local.UPLOAD, local.DOWNLOAD)],
                          [(local.UPLOAD, 'fresh-workbooks'), (local.UPLOAD, 'engine-candidate'),
@@ -116,6 +116,14 @@ class JobTests(unittest.TestCase):
             self.assertEqual(plan['target'], [list(row) for row in local.ci_container_local.TWO_ROUTES])
 
     def test_real_three_job_chain_and_all_matrix_instances(self) -> None:
+        history = 'python tests/prepare_history.py'
+        readers = {'structure_and_reports', 'risk_tests', 'published_workbook_calc', 'engine_facts_calc',
+                   'engine_funding', 'engine_base_calc', 'release_workbook'}
+        for name, job in self.workflow['jobs'].items():
+            steps = [step.get('run') for step in job['steps']]
+            self.assertEqual(steps.count(history), int(name in readers), name)
+            if name in readers:
+                self.assertTrue(steps[steps.index(history) - 1].startswith('python -m pip install'), name)
         jobs = local.plan(self.workflow, self.scope, ['published_workbook_calc', 'release_workbook'])
         self.assertEqual([x.job for x in jobs], ['fresh_workbooks', 'published_workbook_calc', 'release_workbook'])
         matrix = local.plan(self.workflow, self.scope, ['engine_base_calc'])
@@ -265,7 +273,8 @@ class JobTests(unittest.TestCase):
         self.assertIn('Use the current workbook builds in the standalone risk tests', names)
         self.assertNotIn('Test Gemini review outcomes', names)
         self.assertNotIn('Run financial, report and runner tests', names)
-        self.assertEqual(len(jobs[-1].steps), 6)
+        self.assertIn('Prepare the published test record', names)
+        self.assertEqual(len(jobs[-1].steps), 7)
         scope = local.Scope(self.scope.sha, self.scope.tree, 'integration')
         jobs = local.plan(self.workflow, scope, ['fresh_workbooks'])
         self.assertEqual(len(jobs[0].excluded), 2)
@@ -281,15 +290,15 @@ class JobTests(unittest.TestCase):
                 (local.FRESH, 7, [0, 1, 2, 3, 7]),
                 ('release_workbook', 2, [0, 1, 2]),
                 ('release_workbook', 5, [0, 1, 3, 4, 5]),
-                ('release_workbook', 8, [0, 1, 3, 4, 6, 8]),
-                ('release_workbook', 11, [0, 1, 3, 4, 6, 9, 11]),
-                ('release_workbook', 15, [0, 1, 3, 4, 6, 9, 15]),
-                ('release_workbook', 16, [0, 1, 3, 4, 6, 9, 10, 16])):
+                ('release_workbook', 9, [0, 1, 3, 4, 6, 7, 9]),
+                ('release_workbook', 12, [0, 1, 3, 4, 6, 7, 10, 12]),
+                ('release_workbook', 16, [0, 1, 3, 4, 6, 7, 10, 16]),
+                ('release_workbook', 17, [0, 1, 3, 4, 6, 7, 10, 11, 17])):
             labels = list(map(local.title, self.workflow['jobs'][job]['steps']))
             with self.subTest(job=job, index=index):
                 plan = local.plan(self.workflow, self.scope, [job], labels[index])
                 self.assertEqual([labels.index(local.title(s)) for s in plan[-1].steps], wanted)
-        for job, index in ((local.FRESH, 2), ('published_workbook_calc', 4), ('release_workbook', 9)):
+        for job, index in ((local.FRESH, 2), ('published_workbook_calc', 4), ('release_workbook', 10)):
             target = local.title(self.workflow['jobs'][job]['steps'][index])
             with self.subTest(target=target), self.assertRaises(ValueError):
                 local.plan(self.workflow, self.scope, [job], target)

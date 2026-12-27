@@ -256,9 +256,9 @@ def compare_inventory(reference: dict, current_ids: set[str], checks: dict, jobs
 # snapshot writer it tested.
 FIXTURE_MODULES = ('test_cutover_phase_2', 'test_cutover_phase_3m', 'test_macro_runner_contract', 'test_r1_one_model',
                    'test_risk_annual', 'test_risk_payroll_annual_cash', 'test_risk_scenario')
-# The other files a workflow command names that name the tracked v1.7.0 workbook in their own text. Some read
-# its formula sheets and others its saved values, its bytes, its size or its privacy: which is not sorted here.
+# Other workflow readers of the tracked release or published v1.7.0 record, including history setup.
 TRACKED_FILES = (
+    'tests/prepare_history.py',
     'tests/reference/test_isolation.py', 'tests/test_california_release_audit.py', 'tests/test_cutover_phase_3.py',
     'tests/test_engine_chart_cache.py', 'tests/test_engine_fixture.py', 'tests/test_engine_kernel_parity.py',
     'tests/test_engine_skeleton.py', 'tests/test_engine_written_view.py',
@@ -267,10 +267,10 @@ TRACKED_FILES = (
     'tests/test_risk_ledger_fields.py', 'tests/test_risk_market.py', 'tests/test_risk_reconcile_first_sale.py',
     'tests/test_risk_reconcile_shown_run.py', 'tests/test_risk_shared_state_editable_layout.py',
     'tests/test_six_state_release_matrix.py', 'tests/test_workbook_budget.py', 'tests/test_workbook_privacy.py')
-# Six commands run the fixture's modules, 16 others run the other files: 22 commands without a row. Unit K9-5
+# Six commands run the fixture's modules, 23 run the other files, including seven preparation steps. Unit K9-5
 # retired one of the 18, the comparison of report values with the formula draft, and RETIRED has its row. Task
 # cp4-l1b took another out: test_reader_refusal_parity copies the build, which has the inputs no rule uses yet.
-INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 21, 'tracked_commands': 16, 'commands': 22}
+INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 22, 'tracked_commands': 23, 'commands': 29}
 # Figures test_engine_release_laws reads from the Python engine's output and holds to the retired script's
 # expectation, by law. A figure the test only implies by arithmetic is not counted.
 HELD = {'survivor': 20, 'marketplace': 149}

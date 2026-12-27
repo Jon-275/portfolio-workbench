@@ -715,14 +715,16 @@ class ReceiptCompletion(unittest.TestCase):
                 '--tree', self.scope.tree, '--route', 'full', '--two-routes']
         candidate = jobs.ci_artifacts_local.candidate
         with (patch('sys.argv', argv), patch.object(jobs, 'checkout', side_effect=checkout),
+              patch.object(jobs, 'verify_history') as history,
               patch.object(jobs, 'shell', side_effect=command), patch.dict('sys.modules', ci_results_local=results),
               patch.object(jobs.ci_container_local, 'require_preflight', return_value=host),
               patch.object(candidate, 'tree_hash', return_value=candidate.tree_hash(jobs.ROOT))):
             jobs.main()
+            self.assertEqual([call.args[0] for call in history.call_args_list], workspaces[1:])
             self.assertEqual(len(set(workspaces)), 3)
             self.requested, self.target = [job for job, step in local.TWO_ROUTES], local.TWO_ROUTES
             self.verify()
-            for name, total in (('structure_and_reports', 940), ('engine_base_calc-package', 44)):
+            for name, total in (('structure_and_reports', 942), ('engine_base_calc-package', 44)):
                 folder = self.base / name
                 ledger = folder / 'steps.json'
                 saved = ledger.read_bytes()
