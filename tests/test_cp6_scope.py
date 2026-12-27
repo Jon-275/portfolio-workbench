@@ -73,12 +73,18 @@ LOOKS: dict[str, tuple[str, ...]] = {
     'Summary': ('dimension', 'sheetData', 'mergeCells', 'drawing'),
     # cp6-freshness: a text of state above the stored rows, which turn grey when they are old, and no grey on a text of state.
     # test_public_freshness holds the rules.
-    'Risk_Trials': ('sheetData', 'mergeCells', 'conditionalFormatting'),
-    'Funding_Path_Data': ('sheetData', 'mergeCells', 'conditionalFormatting'),
+    # cp6-signature-display: only the two assumption columns per sheet change style. COLUMN_LOOKS holds the entire column list.
+    'Risk_Trials': ('sheetData', 'mergeCells', 'conditionalFormatting', 'cols'),
+    'Funding_Path_Data': ('sheetData', 'mergeCells', 'conditionalFormatting', 'cols'),
     'Risk Results': ('conditionalFormatting', 'sheetData', 'hyperlinks'),
     # cp6-look-fixes: each row height is marked as set, and the longest note has a taller row. test_sheet_layers holds both.
     'Tax_Tables': ('sheetData',),
     'Risk_Settings': ('conditionalFormatting',),
+}
+# Column layouts of L06 with the General schedule style on B and JZ or GBH. test_report_structure checks the alignment.
+COLUMN_LOOKS = {
+    'Risk_Trials': '4e3a6b58314b24ca295db2b1953eedf108f78f10f3d85beb34c3d1a7773c450c',
+    'Funding_Path_Data': 'ff147860e7a2fb5757526c1ff167750eabceac4eb2d9496071aab4d942f45fc0',
 }
 # The digest of each module's code at the close of L06 (``--code``), but for a line that names the task of L07 that changed it.
 CODE: dict[str, str] = {
@@ -211,6 +217,7 @@ class Scope(TestCase):
         parts = [part for part in chain.BUILD if part != 'modules']
         found = {part: chain.now(part) for part in parts}
         self.assertEqual(chain.findings(not_named(chain.moves_between({part: held[part] for part in parts}, found))), [])
+        self.assertEqual({sheet: found['looks'][sheet]['cols'][''] for sheet in COLUMN_LOOKS}, COLUMN_LOOKS)
         self.assertEqual({sheet: found['formulas'][sheet] for sheet in TEXT_SHEETS}, {sheet: {} for sheet in TEXT_SHEETS})
 
     def test_engine_code_is_the_code_of_the_close(self) -> None:

@@ -29,10 +29,13 @@ MARKET='Market_Paths'
 CAPACITY=1000
 LAST=FIRST+2*CAPACITY+33-1
 SIGNATURE=L(SIGNATURE_COLUMN)
-COLUMN_STYLES = {
-    1:'whole', 2:'report_caption', 3:'whole', 4:'whole', 5:'whole',
+# The shared General schedule style shows the start of the raw record on one line.
+ASSUMPTION_STYLE = ('schedule', '0')
+StyleKey = str | tuple[str, str]
+COLUMN_STYLES: dict[int, StyleKey] = {
+    1:'whole', 2:ASSUMPTION_STYLE, 3:'whole', 4:'whole', 5:'whole',
     9:'whole', 11:'whole', 12:'decimal', 28:'report_date', 31:'decimal', 33:'whole',
-    SIGNATURE_COLUMN:'report_caption', SIGNATURE_COLUMN+1:'whole', SIGNATURE_COLUMN+2:'whole',
+    SIGNATURE_COLUMN:ASSUMPTION_STYLE, SIGNATURE_COLUMN+1:'whole', SIGNATURE_COLUMN+2:'whole',
 }
 RANK=L(SIGNATURE_COLUMN+1)
 FAILURE_RANK=L(SIGNATURE_COLUMN+2)
