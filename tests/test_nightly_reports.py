@@ -113,6 +113,10 @@ class Verdict(unittest.TestCase):
         found = nightly.Measured()
         fixture = shown.base_population.fixture
         names = ('texas', 'short', 'subcent', 'following', 'mutant')
+        base = shown.base_population
+        # Every sheet input is compared, so the example is the one the base suite reads from the record.
+        self.assertEqual(fixture.base_blocks(reports._recorded('texas')),
+                         fixture.base_blocks(base.recorded_inputs(base.baseline.EXAMPLE)))
         calls = []
 
         def capture(profile: Path, plan: Path, folder: Path, commands: list[str], *, limit: float) -> Any:

@@ -24,7 +24,9 @@ from contextlib import nullcontext
 from dataclasses import replace
 from fractions import Fraction as F
 from functools import cache
+from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import MappingProxyType
 from typing import Any
 from unittest import TestCase, main
@@ -36,7 +38,9 @@ import policy_moves as chain
 import python_baseline as baseline
 import python_baseline_model
 import saved_ledger
+from fresh_risk_fixture import FORMULA_SHA256
 from policy_reference import LAW, annual
+from release_workbook import WORKBOOK
 from risk_engine import ledger
 from risk_engine.facts import plan_facts
 from risk_engine.native_annual import NativeAnnualModel
@@ -336,6 +340,20 @@ class Mutants(TestCase):
         self.assertEqual(mutation_cp5.pending(mutants), [])
         self.assertEqual({item['id']: count for item in mutants if item['status'] == 'ready'
                           for count in ((ROOT / item['file']).read_text(encoding='utf-8').count(item['old']),) if count != 1}, {})
+
+
+class MutantCopy(TestCase):
+    """The throwaway copy has no history, so it needs the published workbook itself."""
+
+    def test_the_copy_holds_the_published_workbook_after_the_release_too(self) -> None:
+        """A later workbook at the release path is not what the copied tests compare with."""
+        with TemporaryDirectory() as folder:
+            root, tree = Path(folder) / 'root', Path(folder) / 'tree'
+            (root / WORKBOOK).parent.mkdir(parents=True)
+            (root / WORKBOOK).write_bytes(b'a later release')
+            mutation_cp5.copy_tree(root, tree)
+            copied = (tree / WORKBOOK).read_bytes()
+        self.assertEqual(sha256(copied).hexdigest(), FORMULA_SHA256)
 
 
 class FinalRecord(TestCase):

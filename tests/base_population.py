@@ -60,11 +60,18 @@ def recorded_inputs(name: str) -> PlanInputs:
     """Return the inputs a case has once ``cases`` is entered, from its record and not from the workbook.
 
     The recorded 75 is a start age of required withdrawals only where the case enters it, as Oregon's does; elsewhere it
-    is what v1.7.0 filled in, and the row is blank. The older surcharge table and two notes, which no rule reads, are this release's. What a
-    spouse's benefit means (cp5-h1-3) stays blank where the case enters no such benefit, as in the example.
+    is what v1.7.0 filled in, and the row is blank.
     """
     typed = input_order.ENTRIES[f'F{input_order.START_AGE_ROW}'] in cases()[name].get(input_order.SHEET, {})
-    recorded = python_baseline_model.inputs(baseline.read(name), typed=typed)
+    return on_the_sheets(python_baseline_model.inputs(baseline.read(name), typed=typed))
+
+
+def on_the_sheets(recorded: PlanInputs) -> PlanInputs:
+    """Return a recorded plan with what this release's own sheets hold beside it.
+
+    The older surcharge table and two notes, which no rule reads, are this release's. What a spouse's benefit means
+    (cp5-h1-3) stays blank where the plan enters no such benefit, as in the example.
+    """
     values = recorded.values if recorded.values.get(SPOUSE_BENEFIT) else {**recorded.values, SPOUSE_BASIS: None}
     return replace(recorded, law=MappingProxyType({**recorded.law, **CORRECTED_LAW}), values=MappingProxyType(values))
 

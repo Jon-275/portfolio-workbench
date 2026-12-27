@@ -239,8 +239,8 @@ End Sub
 ' Rule: record paths in execution order. A review allows counting further reviews but precludes publication.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub EngineMarket_Accept(ByVal code As Long, ByVal ended As Long, ByVal calendarYear As Long, _
-        ByVal whyCode As Long, ByRef review() As Double, Optional ByVal note As String = "", _
-        Optional ByVal preflight As Boolean = False)
+        ByVal whyCode As Long, ByRef review() As Double, ByVal note As String, _
+        ByVal preflight As Boolean)
     Dim stage As Long
     Dim stopKind As Long
     stage = mBatch(MB_STAGE)
@@ -384,8 +384,8 @@ End Sub
 ' Rule: freeze the one validated market vector and reserve only the active summaries and three ranked ledgers.
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 ' Python: native_bootstrap:build_captures
-Public Sub EngineMarket_Start(ByVal capacity As Long, Optional ByVal paired As Boolean = False, _
-                              Optional ByVal allowReuse As Boolean = True, Optional ByVal runContext As String = "")
+Public Sub EngineMarket_Start(ByVal capacity As Long, ByVal paired As Boolean, _
+                              ByVal allowReuse As Boolean, ByVal runContext As String)
     Dim vec() As Double
     Dim j As Long
     Dim total As Long
@@ -551,7 +551,7 @@ Private Sub RecordPath(ByVal code As Long, ByRef activePeriod As Long, ByRef bad
             mRecords(at, j) = fields(j)
             mFlags(at, j) = present(j)
         Next j
-        EngineMarket_Accept code, ended, badYear, 0, review
+        EngineMarket_Accept code, ended, badYear, 0, review, "", False
     Else
         RecordStop code, ended, activePeriod, False
     End If
@@ -585,7 +585,7 @@ Private Sub AuditRank(ByVal code As Long, ByRef badYear As Long)
             Next j
         Next k
     End If
-    EngineMarket_Accept code, ended, badYear, whyCode, review
+    EngineMarket_Accept code, ended, badYear, whyCode, review, "", False
 End Sub
 
 ' Run the next path of the batch, or the next check of a ranked trial.
@@ -637,7 +637,7 @@ RetirePath:
             mBatch(MB_STAGE) = MB_INVALID
             Err.Raise failure, "EngineMarket", reason
         End If
-        EngineMarket_Accept code, MB_FAULT, badYear, failure, review, reason
+        EngineMarket_Accept code, MB_FAULT, badYear, failure, review, reason, False
         RetirePair
     End If
     EngineMarket_Advance = mBatch(MB_STAGE)

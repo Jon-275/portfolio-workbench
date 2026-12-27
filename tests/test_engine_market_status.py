@@ -205,7 +205,9 @@ class LiveMarketFreshness(TestCase):
                     self.assertRegex(cells['Summary', 'F12'], r'^[01] of 1 paths$')
                 else:
                     self.assertNotIn(('Summary', 'F12'), cells, tag)
-                self.assertEqual('Run market risk' in cells['Funding_Paths', 'A2'], not current, tag)
+                # Funding_Paths repeats Risk Results: the plan's banner first, then what is wrong with the batch.
+                self.assertRegex(cells['Funding_Paths', 'A2'], 'from Summary' if current else 'Calculate[.]$' if base == 'stale'
+                                 else messages[market_state], tag)
             self.assertEqual(snapshots['restore'], snapshots['priced'])
             before, after = (market.parse((folder / f'{tag}.txt').read_text('ascii').splitlines(), view.AREAS)
                              for tag in ('baseline', 'recovered'))

@@ -111,7 +111,7 @@ Private Sub PostClean(ByVal n As Long)
     Dim j As Long
     Dim review() As Double
     For j = 1 To n
-        EngineMarket_Accept EngineMarket_Next(), 0, 0, 0, review
+        EngineMarket_Accept EngineMarket_Next(), 0, 0, 0, review, "", False
     Next j
 End Sub
 
@@ -124,7 +124,7 @@ Private Sub ReviewPath(ByVal code As Long, ByVal calendarYear As Long, ByVal pie
     review(FUNDING_DETAIL_REVIEW_PIECE) = piece
     review(FUNDING_DETAIL_CONVERSION_PASS) = 1
     review(FUNDING_DETAIL_REVIEW_DETAIL) = 7
-    EngineMarket_Accept code, 1, calendarYear, 2, review
+    EngineMarket_Accept code, 1, calendarYear, 2, review, "", False
 End Sub
 
 Private Sub RankProbe(ByVal a As Long, ByVal b As Long, ByVal c As Long)
@@ -161,21 +161,21 @@ Private Sub InvalidProbe(ByVal which As Long)
         Case 1
             EngineMarket_Begin 1000, 2032
         Case 2
-            EngineMarket_Accept 1001, 0, 0, 0, review
+            EngineMarket_Accept 1001, 0, 0, 0, review, "", False
         Case 3
-            EngineMarket_Accept 1, 0, 0, 0, review
+            EngineMarket_Accept 1, 0, 0, 0, review, "", False
         Case 4
-            EngineMarket_Accept 1, 4, 0, 0, review
+            EngineMarket_Accept 1, 4, 0, 0, review, "", False
         Case 5
             RankProbe 1, 1, 1
         Case 6
             RankProbe 1, 1, 2
         Case 7
-            EngineMarket_Accept 1, 0, 0, 0, review
+            EngineMarket_Accept 1, 0, 0, 0, review, "", False
         Case 8
             EngineMarket_Begin 2147483647, 35
         Case 9
-            EngineMarket_Accept 1, 2, 2029, 16, review
+            EngineMarket_Accept 1, 2, 2029, 16, review, "", False
         Case 10
             ReviewPath 1, 2030, -1
         Case 11
@@ -186,7 +186,7 @@ Private Sub InvalidProbe(ByVal which As Long)
             review(FUNDING_DETAIL_STATUS) = 3
             review(FUNDING_DETAIL_REVIEW_RULE) = 2
             review(FUNDING_DETAIL_REVIEW_DETAIL) = 1
-            EngineMarket_Accept 1001, 1, 2032, 2, review
+            EngineMarket_Accept 1001, 1, 2032, 2, review, "", False
     End Select
     On Error GoTo 0
     Refuse "Accepted a malformed transition " & CStr(which)
@@ -232,7 +232,7 @@ Private Function OutcomeProbe(ByVal folderName As String) As Long
     SnapshotProbe f, n
     EngineMarket_Begin 1, 35
     ReviewPath 1, 2030, 13
-    EngineMarket_Accept 1001, 2, 2032, 18, review
+    EngineMarket_Accept 1001, 2, 2032, 18, review, "", False
     EngineMarket_Cancel
     SnapshotProbe f, n
     EngineMarket_Begin 1, 35
@@ -243,16 +243,16 @@ Private Function OutcomeProbe(ByVal folderName As String) As Long
     EngineMarket_Begin 2, 37
     PostClean 1
     ReviewPath 1001, 2030, 13
-    EngineMarket_Accept 2, 3, 2034, 6, review, "Overflow"
+    EngineMarket_Accept 2, 3, 2034, 6, review, "Overflow", False
     SnapshotProbe f, n
     EngineMarket_Begin 1, 35
-    EngineMarket_Accept 1, 2, 2031, 17, review
+    EngineMarket_Accept 1, 2, 2031, 17, review, "", False
     SnapshotProbe f, n
     EngineMarket_Begin 1, 35
-    EngineMarket_Accept 1, 2, 2031, 19, review
+    EngineMarket_Accept 1, 2, 2031, 19, review, "", False
     SnapshotProbe f, n
     EngineMarket_Begin 1, 35
-    EngineMarket_Accept 1, 3, 0, 18, review, "Setup"
+    EngineMarket_Accept 1, 3, 0, 18, review, "Setup", False
     SnapshotProbe f, n
     ReadyProbe
     PostClean 1
@@ -260,7 +260,7 @@ Private Function OutcomeProbe(ByVal folderName As String) As Long
     SnapshotProbe f, n
     ReadyProbe
     PostClean 1
-    EngineMarket_Accept 1, 3, 2031, 20810, review, "Unreconciled"
+    EngineMarket_Accept 1, 3, 2031, 20810, review, "Unreconciled", False
     SnapshotProbe f, n
     For j = 2 To 12
         InvalidProbe j
@@ -272,7 +272,7 @@ Private Function OutcomeProbe(ByVal folderName As String) As Long
     EngineMarket_Cancel
     SnapshotProbe f, n
     EngineMarket_Begin 1, 35
-    EngineMarket_Accept 1, 2, 2032, 18, review
+    EngineMarket_Accept 1, 2, 2032, 18, review, "", False
     SnapshotProbe f, n
     If EngineMarketNotice_YieldDue(5, 5) Then Refuse "Same tick yielded."
     If EngineMarketNotice_YieldDue(5, 5.125) Then Refuse "Early yield."

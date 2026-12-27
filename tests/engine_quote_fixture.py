@@ -629,6 +629,21 @@ def tools_tree() -> str:
     return tree + ('+uncommitted' if dirty else '')
 
 
+def calculation_tools(listing: str | None = None) -> str:
+    """Return one digest of every tracked ``tools`` file but the approval registry.
+
+    The release commit adds one line to ``release_workbook.py`` and no code after the build, so a pin of this
+    digest holds from the build to the activation. ``tools_tree`` moves with that line.
+    """
+    if listing is None:
+        listing = subprocess.run(['git', 'ls-tree', '-r', 'HEAD:tools'], cwd=ROOT, capture_output=True, text=True,
+                                 check=True).stdout
+    kept = [line for line in listing.splitlines() if line.split('\t')[1] != 'release_workbook.py']
+    if len(kept) != len(listing.splitlines()) - 1:
+        raise ValueError('Expected one approval registry among the tools.')
+    return hashlib.sha256('\n'.join(kept).encode()).hexdigest()
+
+
 def check_tree(manifest: Mapping[str, str]) -> None:
     """Refuse a fixture whose expected answers came from another ``tools`` tree than the one checked out (I9)."""
     here = tools_tree()

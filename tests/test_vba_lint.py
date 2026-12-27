@@ -556,6 +556,8 @@ class RepositorySourceTests(unittest.TestCase):
         for listed, source in present.items():
             with self.subTest(module=listed.name):
                 self.assertEqual([str(finding) for finding in lint_module(listed, source)], [])
+                # LibreOffice 24.2 on Linux leaves an omitted text argument missing, whatever its default is.
+                self.assertNotRegex(source, r'(?i)Optional[^,)]* As String')
         together = {listed.name: source for listed, source in present.items()}
         self.assertEqual([str(finding) for finding in lint_project(together)], [])
         # The workbook holds the engine modules, and never the harness.

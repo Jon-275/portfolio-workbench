@@ -9,7 +9,6 @@ from pathlib import Path
 import shutil
 import stat
 from tempfile import TemporaryDirectory
-from types import MappingProxyType
 from typing import Any
 import unittest
 from unittest.mock import patch
@@ -24,7 +23,7 @@ import market_matrix as matrix
 import market_thousand as runs
 import python_baseline_model
 import saved_ledger
-from base_population import CORRECTED_LAW
+from base_population import on_the_sheets
 from package_macro import verify_engine_candidate
 from reader_refusal_census_cases import moved_entries
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
@@ -196,9 +195,8 @@ class PreviewControls(unittest.TestCase):
 
 
 def tracked_household(edits: Mapping[str, Mapping[str, Any]]) -> PlanInputs:
-    """Return the recorded household as this release holds it: one older surcharge figure and two headings corrected (cp5-h5a), two notes (cp6-u1)."""
-    tracked = python_baseline_model.entered(edits)
-    return replace(tracked, law=MappingProxyType({**tracked.law, **CORRECTED_LAW}))
+    """Return the recorded household as this release holds it."""
+    return on_the_sheets(python_baseline_model.entered(edits))
 
 
 def candidate_setting() -> export.DrawSetting:
