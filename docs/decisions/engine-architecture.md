@@ -623,6 +623,8 @@ Cancel is disabled from step 2 to step 4, as it is today. Before step 2, Cancel 
 
 Calculation sheets are protected (`tools/workbook_protection.py`). Today's runner unprotects the sheets it writes and restores their protection on every exit. The Writer must do the same for every ledger sheet, on success and on failure.
 
+Excel for Mac 16.118.1 shows a sheet when a macro that was started from a button unprotects it. A macro that AppleScript starts does not show this. So the Writer remembers the shown sheet before it unprotects any, and shows it again after the last one is protected (`RestoreSheets`).
+
 ### Shipped values and decision A10
 
 Decision A10 says the shipped workbook holds example values written by the Python engine. No VBA run produced them. Invariant 3 therefore lets the release build set `current`, and only for values whose fingerprint matches the shipped inputs. Mac qualification then proves that a VBA run reproduces them.
@@ -2240,8 +2242,8 @@ One thing is held less closely since then. Each stage of the precision change (S
 | VBA modules that differ from CP3 | 6 | `MODULES` |
 | Formula cells | 28,623 | the authored workbook |
 | Formula cells allowed in `build` | 28,623 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `build` | 10,748,125 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `engine_candidate` | 9,772,123 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `build` | 10,748,150 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `engine_candidate` | 9,772,148 | `tests/workbook_budget.json` |
 
 Why the budget rose from CP3, measured on one Mac. In `build` the sheet XML grew by 241,602 bytes: 14,942 for the new input rows, 6,758 for their status and checks, 90,709 for the blank formatted cells of the 64 staged columns, 33,299 for the source blocks, and 95,894 for the live context, which gained a segment for each new input cell and each law figure, with their error checks. `engine_candidate` grew by the same amounts but for the input rows, 14,855 bytes, and the live context, 82,249. The input rows and their checks added 67 formula cells to each, and the live context 240: 44 for the input rows and 196 for the law figures.
 

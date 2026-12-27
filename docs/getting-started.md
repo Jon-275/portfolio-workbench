@@ -60,7 +60,7 @@ Choose **Calculate plan**. If the page does not react when you change an entry, 
 
 You can still open every sheet and read the saved results of the example. You can also type entries, and **Summary** then says that its results are out of date. The buttons do not run, so you get no new results.
 
-To calculate, close the workbook, open it again and choose **Enable Macros**. Do this only for a workbook you trust.
+To calculate, close the workbook, open it again and choose **Enable Macros**. Do this only for a workbook you trust. If Excel does not ask, look at **Excel → Preferences → Security**: with **Disable all macros without notification** it never asks. Choose **Disable all macros with notification**, then open the workbook again.
 
 ### A run stopped
 
