@@ -17,7 +17,7 @@ from release_workbook import EngineReleaseReceipt, ReleaseWorkbookReceipt
 import workbook_metadata
 import workbook_privacy
 from workbook_privacy import audit_fixture, audit_package, audit_start_here
-from fresh_risk_fixture import fresh_risk_workbook
+from fresh_risk_fixture import fresh_risk_workbook, published_workbook
 from check_workbook_commit import ENGINE_ACTIONS, check_sample_workbook, main as check_index, summary_actions
 from start_here import CONTENT
 from xlsx_read import Cell, Sheet, Workbook, address_parts, sheet_parts
@@ -296,7 +296,7 @@ class EngineReleaseCommitTests(unittest.TestCase):
 
     def test_an_approved_engine_release_is_audited_and_admitted(self) -> None:
         """The engine audit and the sheet protection decide, not the v1.7.0 content of the file."""
-        release = self.engine_file(ROOT / 'workbook/retirement-model.xlsm')
+        release = self.engine_file(published_workbook())
         self.approve(release, EngineReleaseReceipt('v1.8.0'))
         with (patch('check_workbook_commit.audit_engine_candidate', return_value=0) as audit,
               patch('check_workbook_commit.check_protection') as protection):
@@ -312,7 +312,7 @@ class EngineReleaseCommitTests(unittest.TestCase):
 
     def test_an_engine_file_without_an_engine_receipt_is_refused(self) -> None:
         """An unapproved file, and one approved for the old runner, may not carry an engine sheet."""
-        release = self.engine_file(ROOT / 'workbook/retirement-model.xlsm')
+        release = self.engine_file(published_workbook())
         for receipt in (None, ReleaseWorkbookReceipt(False, state_catalog_preflight=True)):
             with self.subTest(receipt=receipt):
                 if receipt is not None:

@@ -259,7 +259,8 @@ FIXTURE_MODULES = ('test_cutover_phase_2', 'test_cutover_phase_3m', 'test_macro_
 # Other workflow readers of the tracked release or published v1.7.0 record, including history setup.
 TRACKED_FILES = (
     'tests/prepare_history.py',
-    'tests/reference/test_isolation.py', 'tests/test_california_release_audit.py', 'tests/test_cutover_phase_3.py',
+    'tests/reference/test_isolation.py', 'tests/test_audit_closure.py', 'tests/test_california_release_audit.py',
+    'tests/test_cutover_phase_3.py',
     'tests/test_engine_chart_cache.py', 'tests/test_engine_fixture.py', 'tests/test_engine_kernel_parity.py',
     'tests/test_engine_skeleton.py', 'tests/test_engine_written_view.py',
     'tests/test_first_shortfall_year.py', 'tests/test_native_capture_from_inputs.py',
@@ -270,7 +271,7 @@ TRACKED_FILES = (
 # Six commands run the fixture's modules, 23 run the other files, including seven preparation steps. Unit K9-5
 # retired one of the 18, the comparison of report values with the formula draft, and RETIRED has its row. Task
 # cp4-l1b took another out: test_reader_refusal_parity copies the build, which has the inputs no rule uses yet.
-INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 22, 'tracked_commands': 23, 'commands': 29}
+INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 23, 'tracked_commands': 24, 'commands': 30}
 # Figures test_engine_release_laws reads from the Python engine's output and holds to the retired script's
 # expectation, by law. A figure the test only implies by arithmetic is not counted.
 HELD = {'survivor': 20, 'marketplace': 149}
@@ -2002,7 +2003,7 @@ CP7_MAC = TaskCount('cp7-mac', added=29, modules=('test_native_release_receipts'
     'test_workbook_privacy.EngineReleaseCommitTests.test_an_engine_file_without_an_engine_receipt_is_refused',
     'test_workbook_privacy.EngineReleaseCommitTests.test_an_engine_template_is_refused_even_with_an_engine_receipt',
     'test_workbook_privacy.WorkbookNameTests.test_templates_and_add_ins_are_workbooks_too'))
-CP7_R1 = TaskCount('cp7-r1', added=10, modules=('test_rc_identity',), tests=(
+CP7_R1 = TaskCount('cp7-r1', added=11, modules=('test_rc_identity',), tests=(
     'test_site_release_manifest.SiteReleaseManifestTests.test_only_the_activated_version_and_source_deploys',
     'test_site_release_manifest.SiteReleaseManifestTests.test_the_deployment_job_waits_for_the_activation'))
 

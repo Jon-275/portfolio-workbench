@@ -236,8 +236,12 @@ class TrackedCheck(TestCase):
         done = subprocess.run([sys.executable, '-S', '-B', '-c', script, *sorted(DELETED)], cwd=ROOT, text=True,
                               capture_output=True, env={key: value for key, value in os.environ.items()
                                                         if key != 'PYTHONPATH'}, check=False)
+        # An engine release is audited too, and that audit prints the file's digest first.
+        release = ROOT / WORKBOOK
+        audited = (f'ENGINE_CANDIDATE_SHA256 {sha256(release.read_bytes()).hexdigest()}\n'
+                   if isinstance(approved_workbook_receipt(release), EngineReleaseReceipt) else '')
         self.assertEqual((done.returncode, done.stdout, done.stderr),
-                         (0, 'Verified 2 tracked workbook files.\n[]\n', ''))
+                         (0, audited + 'Verified 2 tracked workbook files.\n[]\n', ''))
 
 
 class ReleaseJobs(TestCase):
