@@ -54,7 +54,7 @@ JOB_PINS = {
     FRESH: '564e322288799ffbd069618e3700edd8b2ee03f24eee784f0da7c84461f3a7db',
     'release_workbook': '6327d28af92dbc76965f4e677968fb9296df67463bda5f0bd400611239eef4c8',
     'published_workbook_calc': '7f47aada7f14787cd89df3f478209b83e291ef4834bdc0642b7b868f864f0271',
-    'structure_and_reports': '647d8ecc19018b98938309f30542e836c04d86d2c6a599d54f299b205e92e900',
+    'structure_and_reports': '11ddb6edbfb5be457c235461bc4fd004c4d8d6c61b0ae0c8b1b6d50d7f20142e',
     ENGINE: '636b255adf4b582307ad28a901bd51a8f8d3cd48f7b31a7e4355bed477f0ca71',
 }
 # Digest of the two reviewed --step plans after removing exactly one identical

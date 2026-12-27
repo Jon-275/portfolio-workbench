@@ -163,6 +163,7 @@ jobs:
           env -u PYTHONPATH python tests/test_native_capture_pairs.py
           env -u PYTHONPATH python tests/test_macro_runner_contract.py
           python -m unittest discover -s tests -p 'test_six_state_release_matrix.py'
+          python -m unittest discover -s tests -p 'test_rc_identity.py'
       - name: Run financial, report and runner tests
         run: |
           python tools/ledger_fields.py --check

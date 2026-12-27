@@ -422,10 +422,10 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
-        self.assertEqual(sum(len(r['commands']) for r in records), 193)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2860, 2793, 67])
+        self.assertEqual(sum(len(r['commands']) for r in records), 194)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2868, 2801, 67])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [107, 1742, 67], 'release_workbook': [40, 769, 0],
+        self.assertEqual(totals, {'structure_and_reports': [108, 1750, 67], 'release_workbook': [40, 769, 0],
                                   'published_workbook_calc': [9, 125, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -464,7 +464,7 @@ class Results(unittest.TestCase):
         expected = {
             'release_workbook': '34e1afb59df33bba29ce4b08c3c2df4385ca34051f86ac618b41698d39ff6ea0',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
-            'structure_and_reports': '5909fc31cfafde23036fb7a09b312fdd75222fff37ebbb05547efc5d1e22498f',
+            'structure_and_reports': '4da769e63df28a321de1af7adad50bd1fe96fb9419b2c63b9061164a2c491eed',
             'engine_base_calc': '066cdb24a33b19f936b342202a9204f6d804e29c08466bbddcbc2a1372657ed8',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}
@@ -479,6 +479,10 @@ class Results(unittest.TestCase):
                     ids = self.discovery(command)
                     self.assertEqual(len(ids), count, command)
                     self.assertEqual(len(set(ids)), count, command)
+                    if 'test_native_*.py' in command:
+                        positions, _ = SKIPS['test_native_*.py']
+                        self.assertEqual([ids[i - 1] for i in positions],
+                                         ['test_native_isolation.EmptyReportCell.test_blank_and_false_lookalikes'])
                     if 'test_engine_funding_parity.py' in command:
                         self.assertEqual([i for i, case in enumerate(ids, 1) if '.FundingInLibreOffice.' in case],
                                          list(range(1, 15)))
@@ -489,6 +493,12 @@ class Results(unittest.TestCase):
                     if cases:
                         self.assertEqual(cases, ids)
                         reviewed.extend(cases)
+        # One structure job owns the release identity and receipt checks. The native wildcard
+        # already selects the receipts, so a second explicit invocation would duplicate them.
+        structure = [name for _, _, ids in by_job[results.STRUCTURE] for name in ids]
+        for module, count in (('test_rc_identity', 8), ('test_native_release_receipts', 16)):
+            selected = [name for name in structure if name.startswith(module + '.')]
+            self.assertEqual((len(selected), len(set(selected))), (count, count), module)
         self.assertEqual(len(reviewed), 65)
         self.assertEqual(len(set(reviewed)), 65)
         for job, digest in expected.items():

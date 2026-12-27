@@ -1,0 +1,1 @@
+Workbook checks now verify that the release matches its approval, supporting records and site manifest at each release stage. The local Linux check identifies the Mac-only AppleScript test at its current position.

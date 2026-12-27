@@ -57,7 +57,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (STRUCTURE, 'Test workbook content privacy'): (
         'ebd65d92545fae0148198bb9440d52974582c29dca727070dcee6c43698ad22f', (19, 11, 1, 11, 10), {}),
     (STRUCTURE, 'Test workbook fixture and standalone script portability'): (
-        'bc17d71f6bf2094482dcca6edbb5703da0412893ba613cfebca124f27c0214ef', (15, 22, 12, 10, 15), {}),
+        '37c8d0da191510ad108dfb3413ec924933ae44b17713938472f4e1ff2f82b819', (15, 22, 12, 10, 15, 8), {}),
     (STRUCTURE, 'Run financial, report and runner tests'): (
         '0484ee941def5400286f30623b4c8255115073d6bc0c7f1de1f6a4f29eb1e369',
         (9, 171, 14, 10, 21, 14, 9, 41, 6, 6, 26, 7, 7, 171, 15, 10, 2, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
@@ -74,7 +74,7 @@ NO_CALC = 'Calc is absent in structure'
 SKIPS = {
     'test_excel_digits_record.py': ((5, 7), 'two private Excel receipts are absent'),
     'test_python_baseline.py': ((1,), 'market hex record is darwin-arm64 only'),
-    'test_native_*.py': ((90,), 'AppleScript requires macOS'),
+    'test_native_*.py': ((93,), 'AppleScript requires macOS'),
     'test_audit_cases.py': ((19,), NO_CALC),
     'test_engine_facts_export.py': ((20, 21, 22, 26), 'Calc and the full seeded mutant review are separate'),
     'test_engine_payroll_facts.py': ((8, 9), NO_CALC),
