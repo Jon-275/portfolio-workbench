@@ -63,7 +63,7 @@ Observed in Excel — Projection showed $25,500 in J6 and $36,000 in CI6. The no
 
 The message says "No cells changed. Any previous batch remains in place." Results that were current before the run are still current. Results that were out of date stay out of date.
 
-Observed in Excel — Open. Confirm that canceling keeps the previous batch and its status.
+Still to check in Excel — Confirm that canceling keeps the previous batch and its status.
 
 ## Interactive checks still open
 
@@ -74,7 +74,7 @@ Record the macro prompt and the names of the security and calculation settings. 
 | Figure | Value |
 | --- | --- |
 | File size and formula cells | 1,200,974 bytes and 28,623 formula cells across 27 sheets |
-| Tests skipped, by reason | No scripted steps skipped. Report suite exclusions by reason in the final qualification record. |
+| Tests skipped, by reason | Pending full qualification. The 40 scripted commands above cover only this walkthrough. |
 | Market runs over the limit | None in this walkthrough. The separate [twelve-case timing table](../decisions/engine-architecture.md#market-run-times-in-excel-for-mac) covers all six states. |
 
 The Excel receipts listed as out of date in the [maintainer guide](../../tests/README.md) are renewed in the release qualification, not here.
