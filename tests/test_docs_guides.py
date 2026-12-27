@@ -43,7 +43,9 @@ COLORS = {'enter': 'Blue', 'results': 'Navy', 'law': 'Brown', 'year by year': 'S
 # Bold texts that no cell or macro holds as they stand, by where they come from.
 OTHER = {
     'a menu, a setting or a dialog of Excel': {
-        'Automatic', 'File → Print → Active Sheets', 'Review → Unprotect Sheet'},
+        'Automatic', 'File → Print → Active Sheets', 'Review → Unprotect Sheet',
+        # Read in the settings of Excel for Mac 16.118.1.
+        'Excel → Preferences → Security', 'Disable all macros without notification', 'Disable all macros with notification'},
     'worked out by a formula of the sheet': {'Example plan · TX · Single'},
     'the start of a list item or a paragraph': {
         'A shortfall.', 'A review.', 'After a first death.', 'Long-term care.', 'Survivor planning.', 'Other filing statuses.', 'Federal taxes.',

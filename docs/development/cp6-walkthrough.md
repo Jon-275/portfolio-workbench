@@ -1,27 +1,29 @@
 # CP6 walkthrough in Excel for Mac
 
-Four scripted sessions used separate copies of the same fictional plan. All 40 commands finished and each session closed its copy. The scripts called the engine directly. The observations below apply only to the build identified here. The interactive checks are still open, so this is a partial record.
+On 26 December, four scripted sessions used separate copies of the same fictional plan. All 40 commands finished and each session closed its copy. The scripts called the engine directly. On 27 December the buttons, the boxes and the links were clicked in a later build, which holds the corrections named below. A result that says typed or clicked belongs to that build, and every other one to the first. Four observations are still open, so this is a partial record.
 
 | Setting | Value |
 | --- | --- |
-| Date | 26 December 2026 |
-| Workbook SHA-256 | `c33fdb54fd82e7ddbdf0ccbc133e78d3faf4d6e41303488a5d087ed448d10eb5` |
+| Dates | 26 and 27 December 2026 |
+| First build, SHA-256 | `c33fdb54fd82e7ddbdf0ccbc133e78d3faf4d6e41303488a5d087ed448d10eb5` |
 | Commit it was built from | `131ea733ef07a560e5600f2fbab78af6170e5448` |
+| Clicked build, SHA-256 | `2da18b8d879369a1b8b40b157df71c32fb9703ba3025fc487fd4ff80376d9a95` |
+| Commit it was built from | `5c7cd368` |
 | Excel and macOS | Excel 16.118.1 on macOS 27.3.1 |
 
 ## Steps
 
 | Step | What to see | Result |
 | --- | --- | --- |
-| 1. Open the workbook. Read the macro prompt. Open it first with macros off, then with macros on. | With macros off every sheet can be read and no button runs. With macros on, **Start Here** leads to **Summary**. | Open. Record the prompt and both button behaviors during interactive opening. |
+| 1. Open the workbook. Read the macro prompt. Open it first with macros off, then with macros on. | With macros off every sheet can be read and no button runs. With macros on, **Start Here** leads to **Summary**. | With macros on, **Start Here** leads to **Summary** and the buttons run. Open: the words of the prompt, and a click on a button with macros off. This Mac is set to run macros without asking, so Excel showed no prompt. |
 | 2. Choose **Calculate plan** on **Summary**. | The line under the title says "Up to date with the inputs." The base plan takes about a second. | The plan and conversion comparison completed together in 0.7, 0.6 and 0.6 seconds. The example covered spending and taxes through age 95. |
 | 3. Raise the yearly spending, then calculate. Do the same with one law figure on **Tax_Tables**. | The line says "Out of date. Choose Calculate plan." and the old answer is hidden. Calculating clears it. | Raising spending by $100 hid the old answer. Recalculation updated it. Restoring spending recovered the original balance. Changing a law figure marked results out of date and restoring it cleared the warning. |
-| 4. Type 13 as birth month. | "Check this input" refuses it and asks for a whole month from 1 to 12. | The engine refused 13 and named row 13. The entry validation dialog still needs a keyboard check. |
-| 5. Leave needed entries blank or wrong, one at a time, and calculate. | The message names the entry and its row on **Plan Inputs**. No old figure shows as current. | Seven refusals hid the old answer. Three named the row directly. Four returned a general engine message with more detail on Plan Inputs. Check the user-facing dialog separately. |
-| 6. Look at **Plan Inputs**, **Tax_Tables** and the tab colors. | Notes and notices can be read in full, the index links land on their sections, and the colors match the [guide](../model-guide.md#sheets-and-tab-colors). | The notes fit in the captured views. At 100% zoom, use B5 to reach the index in J. The four long tax notes fit. Link destinations still need confirmation. |
+| 4. Type 13 as birth month. | "Check this input" refuses it and asks for a whole month from 1 to 12. | Typed in the cell, 13 was refused by a box titled "Check this input": "Enter a whole month from 1 to 12, or leave it blank unless you claim Social Security before 67 and have wages in the year you reach 67." After the box closed the cell was blank again. A script that wrote 13 into the cell was refused by the run, which named row 13. |
+| 5. Leave needed entries blank or wrong, one at a time, and calculate. | The message names the entry and its row on **Plan Inputs**. No old figure shows as current. | Seven refusals hid the old answer. Three named the row directly. Four returned a general engine message with more detail on Plan Inputs. Clicked with row 25 blank, **Calculate plan** showed a box that fits the screen: "Calculation stopped. Enter 1 or 2 on Plan Inputs row 25, or leave it blank if there is no benefit." With 1 entered again, the results were current again. |
+| 6. Look at **Plan Inputs**, **Tax_Tables** and the tab colors. | Notes and notices can be read in full, the index links land on their sections, and the colors match the [guide](../model-guide.md#sheets-and-tab-colors). | The notes fit in the captured views. At 100% zoom, use B5 to reach the index in J. The four long tax notes fit. Three index links were clicked: savings and account access land on their headings, and one-time expenses lands on the last row of its table, with the whole table in view. |
 | 7. Run 100 pairs and 33 stresses, then view path 1. | The market results are current, and **Path_Ledger** shows code 1. | 233 outcomes in 4.7 seconds. Viewing path 1 took 0.4 seconds. Both statuses were current. |
-| 8. Run 1,000 pairs and 33 stresses. | The run ends with current results. The [limits](../decisions/engine-architecture.md#market-run-times-in-excel-for-mac) are 30 seconds for Texas Single and 2 minutes for every other case. | 2,033 outcomes in 28.9 seconds for the Texas example. The plan covered costs on 996 of 1,000 fixed paths. |
-| 9. Start the market run again and choose **Cancel**. | See the fourth case below. | Open. Check the Cancel button and preservation of the prior completed batch. |
+| 8. Run 1,000 pairs and 33 stresses. | The run ends with current results. The [limits](../decisions/engine-architecture.md#market-run-times-in-excel-for-mac) are 30 seconds for Texas Single and 2 minutes for every other case. | 2,033 outcomes in 28.9 seconds for the Texas example. The plan covered costs on 996 of 1,000 fixed paths. Clicked in the later build, the run gave the same 996. |
+| 9. Start the market run again and choose **Cancel**. | See the fourth case below. | Open. The tool that clicked the other buttons could not click while Excel was calculating. |
 | 10. Save, close and open again. | Plan, market results and the path shown are still current. | All five readings matched after reopening the 2.8 MB copy from the 100-pair run. |
 | 11. Preview the printed **Summary**. | Six pages, with nothing cut off. | The six consecutive Summary pages fit without clipping. The extracted preview kept the workbook page numbers 38–43 of 3,896. Verify numbering separately in the release PDF. |
 
@@ -29,7 +31,12 @@ Four scripted sessions used separate copies of the same fictional plan. All 40 c
 
 - In manual calculation, a changed value could leave the old status showing until Calculate plan ran. The run left Excel in manual mode.
 - The spending and account decisions section fit on page six. Summary buttons, Risk Results links and the chart axis title were visible at the tested window size.
-- The saved assumption records in Risk_Trials and Funding_Path_Data wrapped into narrow rows. The status bar could display the word FALSE. Check these two display issues on the corrected build.
+- Four faults of display were found and corrected. All four were seen right in the clicked build.
+  - The status bar showed the word FALSE after a run. It now says Ready.
+  - After a click on **Calculate plan**, Excel showed **Conversion Detail**, and after **Run market risk** it showed **Risk_Data**. It now stays on **Summary**. The scripts did not show this fault, because Excel moves only when a run is started from its button.
+  - The saved assumption records in Risk_Trials and Funding_Path_Data wrapped into narrow rows. They now show one line.
+  - One row of the table of balances on Risk_Data was 409 points high after a market run. It is now 16.
+- After a run Excel can show the word Calculate beside Ready. Every cell of all sheets but Risk_Trials and Funding_Path_Data was read before and after one more recalculation, and none changed. Those two sheets were not compared.
 
 ## Four cases, followed with the guides alone
 
@@ -67,7 +74,12 @@ Still to check in Excel — Confirm that canceling keeps the previous batch and 
 
 ## Interactive checks still open
 
-Record the macro prompt and the names of the security and calculation settings. Check typed input validation, the actual refusal dialog, cancellation and editing during a run. Verify compilation in the VBA editor. Use a disposable copy and leave the security settings unchanged.
+1. The words and buttons of the macro prompt, and a click on a button with macros off.
+2. A second click on **Run market risk** while it runs.
+3. **Cancel** during a run, with the earlier results kept.
+4. An entry typed while a run works.
+
+Already seen: the macro choices are under **Excel → Preferences → Security**, and the calculation setting under **Excel → Preferences → Calculation**. In the Visual Basic Editor, **Debug → Compile VBAProject** ended without an error in the clicked build.
 
 ## Figures of the milestone
 
