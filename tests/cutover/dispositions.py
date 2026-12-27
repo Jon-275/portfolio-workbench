@@ -1974,7 +1974,7 @@ CP6_GATE = TaskCount('cp6-gate', added=1, tests=(
     'test_docs_guides.RunTimes.test_the_table_is_the_record_in_whole_seconds',))
 
 CP6_STATUS_BAR = TaskCount('cp6-status-bar', added=1, tests=(
-    'test_engine_skeleton.Sources.test_a_run_gives_the_status_bar_back_to_excel_and_never_a_text_it_read',))
+    'test_engine_skeleton.Sources.test_a_run_returns_the_status_bar_to_excel_or_restores_custom_text',))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
