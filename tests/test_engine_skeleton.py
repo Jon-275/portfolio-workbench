@@ -356,6 +356,14 @@ class Sources(TestCase):
                           'mMessage = mMessage & " " & CStr ( unrestored ) & " Excel settings could not be restored."',
                           'End If', 'End If', 'mRunning = False', 'mCancelRequested = False', 'On Error GoTo 0'])
 
+    def test_a_run_gives_the_status_bar_back_to_excel_and_never_a_text_it_read(self) -> None:
+        # Excel for Mac reports its own status bar as the text "FALSE". Written back, the bar shows that word.
+        bodies = {name: [text_of(statement) for statement, _ in body]
+                  for name, body in procedures(self.engine['EngineRunner']).items()}
+        self.assertEqual([text for text in bodies['RestoreExcelState'] if 'StatusBar =' in text and 'Display' not in text],
+                         ['Application . StatusBar = False'])
+        self.assertEqual([name for name, body in bodies.items() for text in body if '= Application . StatusBar' in text], [])
+
     def test_a_fault_reaches_the_seam_only_from_the_test_entry_point(self) -> None:
         runner = self.engine['EngineRunner']
         self.assertEqual((FAULT_SEAM, FAULT_SEAM_TEST_ENTRY), ('RunEngine', 'EngineTest_Run'))
