@@ -144,7 +144,7 @@ Private Function ProbeBatch(ByVal folderName As String) As Long
     Dim results() As Double
     Dim report() As Long
     Dim note As String
-    EngineMarket_Start 2033
+    EngineMarket_Start 2033, False, True, ""
     CheckLocked False
     CheckLocked True
     Do While EngineMarket_Next() > 0
@@ -250,7 +250,7 @@ Private Function ProbeBatch(ByVal folderName As String) As Long
     For j = 1 To 11
         If j > 3 Then ParityFunding_LoadRecord folderName
         ProbeStop = 0
-        EngineMarket_Start 35
+        EngineMarket_Start 35, False, True, ""
         If j = 1 Then EngineWalk_TestReview 2029, 2, 13, True, 7
         If j = 2 Then ProbeStop = 2
         stage = EngineMarket_Advance()

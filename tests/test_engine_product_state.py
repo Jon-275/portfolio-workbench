@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 import check_workbook_commit
 import engine_candidate_workbook as candidate
+from fresh_risk_fixture import published_workbook
 import native_base_plan
 import package_macro
 import product_cases as cases
@@ -177,7 +178,7 @@ class ProductState(unittest.TestCase):
     def test_packager_refuses_both_runners(self) -> None:
         package_macro.verify_engine_candidate(self.book)
         modules = native_base_plan.read_modules(self.book)
-        modules[OLD_RUNNER] = native_base_plan.read_modules(readers.TRACKED)[OLD_RUNNER]
+        modules[OLD_RUNNER] = native_base_plan.read_modules(published_workbook())[OLD_RUNNER]
         with patch.object(package_macro.ExcelFile, 'vba_modules', return_value=modules):
             with self.assertRaisesRegex(ValueError, 'unexpected modules'):
                 package_macro.verify_engine_candidate(self.book)

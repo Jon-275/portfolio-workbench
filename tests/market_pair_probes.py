@@ -41,8 +41,8 @@ def run(case: Any) -> None:
     for reuse in (True, False):
         with case.subTest(reuse=reuse):
             try:
-                probe = batch.COMPLETE.replace('    EngineMarket_Start 2033',
-                                               f'    EngineMarket_Start 2033, True, {reuse}')
+                probe = batch.COMPLETE.replace('    EngineMarket_Start 2033, False, True, ""',
+                                               f'    EngineMarket_Start 2033, True, {reuse}, ""')
                 probe = probe.replace('        h = h + 1', '''        h = h + 1
         If ProbePlans <> 1 Then Refuse "Baseline repeated."
         If h <= 4 Then
@@ -134,7 +134,7 @@ Private Function ProbeBatch(ByVal folderName As String) As Long
         If j = 1 Then ProbeStop = 1
         If j = 2 Then ProbeStop = 2
         If j = 3 Then EngineWalk_TestReview 2029, 2, 13, True, 7
-        EngineMarket_Start 37, True, (j <> 5)
+        EngineMarket_Start 37, True, (j <> 5), ""
         If ProbePlans <> 1 Or ProbeMarket <> 0 Then Refuse "Preflight repeated or late."
         If j <= 3 Then
             EngineMarket_Snapshot report, note
