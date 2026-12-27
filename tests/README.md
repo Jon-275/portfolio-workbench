@@ -150,12 +150,11 @@ The check verifies the state and filing dropdowns in all three slots and traces 
 
 ## Check the workbook budget
 
-`tests/workbook_budget.json` holds three sets of ceilings, and `test_workbook_budget` measures a
-workbook against each:
+`test_workbook_budget` uses the approved receipt for `workbook/retirement-model.xlsm`
+to select the matching ceilings in `tests/workbook_budget.json`. An unapproved file fails.
 
-- `tracked` is the published workbook in the repository, `workbook/retirement-model.xlsm`. It is
-  v1.7.0, the formula workbook, until the release replaces it, and its ceilings are the v1.7.0 values.
-- `build` is a workbook built from the current source, the engine workbook.
+- `tracked` records the ceilings for the published v1.7.0 workbook.
+- `build` covers both a fresh build and the approved engine release.
 - `engine_candidate` is the candidate the `engine_base_calc` job builds and checks.
 
 The figures are file size, worksheet XML, formula cells, the longest formula, formulas over 500
@@ -173,9 +172,9 @@ The v1.8.0 plan sets four ceilings of its own, and they are literal numbers in t
 file: no formula over 800 characters, no more than 150,000 formula cells, 27 sheets, and a file of
 no more than 3,000,000 bytes. `test_the_plan_ceilings_hold_on_a_fresh_build` measures a fresh build
 against them and prints the figures, and `test_no_budget_block_exceeds_a_plan_ceiling` keeps the
-`build` and `engine_candidate` ceilings in the file from being raised past them. The `tracked` block
-is held to them once the published workbook is no longer v1.7.0. The size of the VBA project has
-no ceiling.
+`build` and `engine_candidate` ceilings in the file from being raised past them. The engine release
+must also meet the 3,000,000-byte file limit, regardless of compressor. There is no separate
+limit for the VBA project.
 
 The two tests of a fresh build read the workbook `RISK_FRESH_WORKBOOK` names, as in the
 `structure_and_reports` job. With `ENGINE_PARITY_REQUIRE_CALC=1` and no such variable they build one
