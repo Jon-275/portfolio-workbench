@@ -45,7 +45,7 @@ def sources() -> dict[str, str]:
 
 def expected(test: TestCase) -> fixture.Ledger:
     """The first custom walk needs review. Its grid and a subsequent identical custom walk succeed."""
-    model = fixture.controls.household('tx-joint')
+    model = fixture.compared('tx-joint')
     request = (0, 12345.67, .49)
     original = cv.solve_funding_counted
 
