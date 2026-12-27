@@ -63,10 +63,11 @@ class Offline(unittest.TestCase):
         with patch.object(fixture.opening, 'run_household') as run:
             fixture.supplied(name)
         run.assert_called_once_with(name, model.plan_inputs)
-        # v1.7.0 took a claim age of 45. This release refuses it, but the comparison keeps the plan as recorded (cp5-h1-1).
-        claimed = fixture.controls.household('audit-claim-claim45').plan_inputs
-        self.assertEqual(claimed.values[45], 45)
-        self.assertIs(fixture.supplied('audit-claim-claim45').inputs, claimed)
+        # One plan was recorded with a claim age of 45, which both engines refuse. It is compared with a claim at 62 (cp5-h1-1).
+        self.assertEqual({name: fixture.compared(name).plan_inputs.values[45] for name in fixture.controls.names()
+                          if fixture.compared(name) is not fixture.controls.household(name)}, {'audit-claim-claim45': 62})
+        twin = fixture.compared('audit-claim-claim45').plan_inputs
+        self.assertIs(fixture.supplied('audit-claim-claim45').inputs, twin)
         # Every comparison takes its plan there, not from the population that reads a recorded 75 as blank.
         for module in (fixture, conversion_challenge, conversion_isolation, conversion_matrix):
             self.assertNotIn('opening_households', Path(module.__file__).read_text(encoding='utf-8'), module.__name__)
