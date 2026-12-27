@@ -54,7 +54,7 @@ def arm(part: str) -> str:
         alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
         fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
-        result = ('K8a isolation d31985381efc5dd52edec5612d93ac211691d7ea probe '
+        result = ('K8a isolation 257b0d82159756f8d0cf651be14f59c0d5b3441a probe '
                   '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (223, 213). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
@@ -224,7 +224,7 @@ class Results(unittest.TestCase):
             self.engine('conversion', raw.replace(tree, 'c06a7d14c1dcd4f57316262fedca639a0e70a20d'))
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace('223, 213', '239, 212'))
-        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', 'd3198538', '6c0aeedb',
+        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '257b0d82', '6c0aeedb',
                          '223, 213', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):
@@ -464,7 +464,7 @@ class Results(unittest.TestCase):
         expected = {
             'release_workbook': '34e1afb59df33bba29ce4b08c3c2df4385ca34051f86ac618b41698d39ff6ea0',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
-            'structure_and_reports': 'bef8431659b8bdae738e329a53736ddf1f175672334abffcdab2870fc3bee49d',
+            'structure_and_reports': '58a37f40d0d8d0702745791a1eb1e37b799cccd0f72b509606d34891b2dccb71',
             'engine_base_calc': '066cdb24a33b19f936b342202a9204f6d804e29c08466bbddcbc2a1372657ed8',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}
