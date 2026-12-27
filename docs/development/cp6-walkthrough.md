@@ -1,6 +1,6 @@
 # CP6 walkthrough in Excel for Mac
 
-On 26 December, four scripted sessions used separate copies of the same fictional plan. All 40 commands finished and each session closed its copy. The scripts called the engine directly. On 27 December the buttons, the boxes and the links were clicked in a later build, which holds the corrections named below. A result that says typed or clicked belongs to that build, and every other one to the first. Four observations are still open, so this is a partial record.
+On 26 December, four scripted sessions used separate copies of the same fictional plan. All 40 commands finished and each session closed its copy. The scripts called the engine directly. On 27 December the buttons, the boxes and the links were clicked in a later build, which holds the corrections named below. A result that says typed or clicked belongs to that build, and every other one to the first. The owner tried the steps that need a hand on the workbook during a run and reported that they work correctly. One observation is still open, so this is a partial record: the macro prompt, and the workbook with macros off.
 
 | Setting | Value |
 | --- | --- |
@@ -23,7 +23,7 @@ On 26 December, four scripted sessions used separate copies of the same fictiona
 | 6. Look at **Plan Inputs**, **Tax_Tables** and the tab colors. | Notes and notices can be read in full, the index links land on their sections, and the colors match the [guide](../model-guide.md#sheets-and-tab-colors). | The notes fit in the captured views. At 100% zoom, use B5 to reach the index in J. The four long tax notes fit. Three index links were clicked: savings and account access land on their headings, and one-time expenses lands on the last row of its table, with the whole table in view. |
 | 7. Run 100 pairs and 33 stresses, then view path 1. | The market results are current, and **Path_Ledger** shows code 1. | 233 outcomes in 4.7 seconds. Viewing path 1 took 0.4 seconds. Both statuses were current. |
 | 8. Run 1,000 pairs and 33 stresses. | The run ends with current results. The [limits](../decisions/engine-architecture.md#market-run-times-in-excel-for-mac) are 30 seconds for Texas Single and 2 minutes for every other case. | 2,033 outcomes in 28.9 seconds for the Texas example. The plan covered costs on 996 of 1,000 fixed paths. Clicked in the later build, the run gave the same 996. |
-| 9. Start the market run again and choose **Cancel**. | See the fourth case below. | Open. The tool that clicked the other buttons could not click while Excel was calculating. |
+| 9. Start the market run again and choose **Cancel**. | See the fourth case below. | The owner did this by hand, because the tool that clicked the other buttons could not click while Excel was calculating. The owner reported that it works correctly. The time it took to stop was not noted. |
 | 10. Save, close and open again. | Plan, market results and the path shown are still current. | All five readings matched after reopening the 2.8 MB copy from the 100-pair run. |
 | 11. Preview the printed **Summary**. | Six pages, with nothing cut off. | The six consecutive Summary pages fit without clipping. The extracted preview kept the workbook page numbers 38–43 of 3,896. Verify numbering separately in the release PDF. |
 
@@ -70,14 +70,19 @@ Observed in Excel — Projection showed $25,500 in J6 and $36,000 in CI6. The no
 
 The message says "No cells changed. Any previous batch remains in place." Results that were current before the run are still current. Results that were out of date stay out of date.
 
-Still to check in Excel — Confirm that canceling keeps the previous batch and its status.
+Observed in Excel — The owner canceled a run by hand and reported that it works correctly. The words of the message were not noted.
 
-## Interactive checks still open
+## Steps the owner did by hand
 
-1. The words and buttons of the macro prompt, and a click on a button with macros off.
-2. A second click on **Run market risk** while it runs.
-3. **Cancel** during a run, with the earlier results kept.
-4. An entry typed while a run works.
+The owner did these on 27 December in the clicked build and reported that they work correctly. The words of the messages were not noted.
+
+1. A second click on **Run market risk** while it runs.
+2. **Cancel** during a run.
+3. Living costs of $43,000 typed on **Plan Inputs** after a market run was started. **Summary** hid the old figures and said "Results are out of date. Calculate." at the top and "Out of date. Choose Calculate plan." under the title. The owner first read the page as blank, because those two lines are small. After **Calculate plan** and a new market run, the plan and the market results were current, with 995 of 1,000 fixed paths covering their costs.
+
+## Interactive check still open
+
+The words and buttons of the macro prompt, and a click on a button with macros off.
 
 Already seen: the macro choices are under **Excel → Preferences → Security**, and the calculation setting under **Excel → Preferences → Calculation**. In the Visual Basic Editor, **Debug → Compile VBAProject** ended without an error in the clicked build.
 
