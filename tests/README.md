@@ -1838,32 +1838,45 @@ PY
 
 Review the results, then record the release checksum and reviewed runner mode in `tools/release_workbook.py`. Stage the files and run `python3 -S -B tools/check_workbook_commit.py --tracked` to verify the staged workbook and template. It holds the template to its checksum and the privacy audit, and the workbook to its approved hash, the privacy audit and sheet protection; it reads nothing of the formula model. [Workbook privacy check](../tools/check_workbook_commit.py) · [VBA verification](../tools/package_macro.py)
 
-Print the sample PDF from a run of the same workbook. The published PDF was printed from the v1.7.0 workbook, so the check holds it to a run of the current build under that workbook's rules (`--h2-undone`: brokerage income before H2 and each draw to the cent). It names every figure where the build's own run differs. The build must show market risk as not run, its own run must show the build's plan figures, and both runs must use the build's assumption record, pair count and seed. The `release_workbook` job uses the run `fresh_workbooks` made as the first run. Run times and the preparation date are not compared. Include the license with shared workbooks. [Apache License 2.0](../LICENSE)
+Check the report against the approved version in the checkout. For v1.8.0, wait until the tracked workbook, its engine receipt and the new PDF are together. The check reads the tracked receipt to select the run. It uses the current calculation for the engine release and the historical calculation for the v1.7.0 PDF. Both runs must match the same example inputs, pair count and seed. The check reports each changed market figure and ignores run times and preparation dates.
+
+Run from the repository root. Set `workbook` to the reviewed build with empty market results. Reuse the independent run from the print instructions below. The historical run below uses the earlier calculation rules to produce a comparison from the same build. Include the [license](../LICENSE) with shared workbooks.
 
 ```sh
-python3 -m pip install --require-hashes -r tools/requirements-test.txt
-python3 tests/release_example_run.py "$workbook" "$scratch/release-run.xlsx"
-python3 tests/release_example_run.py "$workbook" "$scratch/release-run-h2-undone.xlsx" --h2-undone
-python3 tests/example_pdf_acceptance.py "$workbook" docs/examples/retirement-plan-example.pdf --run "$scratch/release-run.xlsx" \
-  --run-h2-undone "$scratch/release-run-h2-undone.xlsx"
+(
+  set -e
+  export PYTHONPATH=tools:tests
+  python3 tests/release_example_run.py "$workbook" "$scratch/release-run-h2-undone.xlsx" --h2-undone
+  python3 tests/example_pdf_acceptance.py "$workbook" docs/examples/retirement-plan-example.pdf \
+    --run "$scratch/release-run.xlsx" --run-h2-undone "$scratch/release-run-h2-undone.xlsx"
+)
 ```
 
 ### Prepare a tagged fictional example PDF
 
-Use the independent run of the release workbook (`tests/release_example_run.py`) as `workbook` and the source checkout that produced it. The temporary print workbook keeps the saved preparation date with only **Summary** visible. For Calc, it uses the cached chart values and sets sparse age labels on the temporary chart. LibreOffice exports the projection offline with tagged content. The final pass preserves the page streams, adds section bookmarks, headings, column headers and a chart description, and checks the printed values, age labels and vectors against the saved workbook.
+Use the checkout that built the engine workbook. Set these absolute paths outside the checkout before running the commands from its root.
 
-Save the desired **Dollar view** on **Summary** before preparing a Calc export. Calc export uses the saved chart values in that view. For the Texas example, set `mac_capture` to the separate, reconciled 1,000-pair Texas Single workbook saved by Mac Excel. Use the **Annual Detail** and dollar-view override options for native Excel previews that can recalculate the chart.
+- `workbook` holds the reviewed release build with no saved market run.
+- `mac_capture` holds the Excel for Mac save of **Example plan**, scenario 1, from that build. Run 1,000 pairs with seed 2026 and save the desired **Dollar view** on **Summary**. The Texas Single matrix case uses a different household.
+- `scratch` names a new folder for the independent calculation, the Calc profile, the print workbook and the PDFs.
+
+Both print steps read the Mac save, check the entries and protection against the release workbook, and compare the saved market results with the independent calculation. The temporary print workbook shows only **Summary**. It uses cached chart values and sparse age labels for the Calc export. The final pass adds bookmarks, headings, column headers and a chart description, then checks the values, age labels and vectors.
 
 ```sh
-scratch=$(mktemp -d)
-profile=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).as_uri())' "$scratch/calc")
-python3 tests/prepare_report_print.py "$workbook" "$scratch/summary.xlsx" \
-  --fictional-footer --calc-export --state-catalog-desktop "$mac_capture"
-soffice "-env:UserInstallation=$profile" --headless \
-  --convert-to 'pdf:calc_pdf_Export:{"UseTaggedPDF":{"type":"boolean","value":"true"},"ExportBookmarks":{"type":"boolean","value":"true"}}' \
-  --outdir "$scratch" "$scratch/summary.xlsx"
-python3 tests/prepare_example_pdf.py "$workbook" "$scratch/summary.pdf" "$scratch/retirement-plan-example.pdf" \
-  --state-catalog-desktop "$mac_capture"
+(
+  set -e
+  export PYTHONPATH=tools:tests
+  mkdir "$scratch"
+  profile=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).as_uri())' "$scratch/calc")
+  python3 tests/release_example_run.py "$workbook" "$scratch/release-run.xlsx"
+  python3 tests/prepare_report_print.py "$mac_capture" "$scratch/summary.xlsx" \
+    --fictional-footer --calc-export --state-catalog-desktop "$scratch/release-run.xlsx" --release "$workbook"
+  soffice "-env:UserInstallation=$profile" --headless \
+    --convert-to 'pdf:calc_pdf_Export:{"UseTaggedPDF":{"type":"boolean","value":"true"},"ExportBookmarks":{"type":"boolean","value":"true"}}' \
+    --outdir "$scratch" "$scratch/summary.xlsx"
+  python3 tests/prepare_example_pdf.py "$mac_capture" "$scratch/summary.pdf" "$scratch/retirement-plan-example.pdf" \
+    --state-catalog-desktop "$scratch/release-run.xlsx" --release "$workbook"
+)
 ```
 
 Inspect all six pages and the reading order. Use the verified PDF to generate the website previews. Keep the workbook and PDF hashes together in the release record. Verify native Excel display, printing and save and reopen separately. [Report preview commands](../docs/publishing.md#report-previews)
