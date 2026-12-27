@@ -6,3 +6,4 @@ For maintainers:
 - The nightly verdict suite and the market preview compare with the inputs this release's sheets hold.
 - The release check of the built workbook reads this release's `Summary`: printing to row 192 and 15 helper cells. The checks of the entry sheet and of the filing facts read its units and its row numbers.
 - The size budget leaves out the build's description of its machine, so a build of one source measures the same on a Mac and on Linux.
+- One more test that put this release's engine back to an older stage is retired, with its reason in `tests/cutover/dispositions.py`. No workflow ran it.

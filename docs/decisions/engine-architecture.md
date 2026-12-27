@@ -1390,8 +1390,8 @@ above the bound refuses the stage. No amount moves in the 31 plans with no state
 factor, following the lead's scaled U2 ruling; the lead rules on it with this stage.
 
 Reconcile: S3 moves the base plan of three audit cases (edge/oregon, other/oregon,
-control/smaller). `tests/test_risk_state_reconcile_calc.py` calculates each in Calc and
-compares every field of the `annual.reconcile` receipt at S2 and at S3. Two fields move, both
+control/smaller). A test calculated each in Calc, until the rules of CP5
+retired it, and compared every field of the `annual.reconcile` receipt at S2 and at S3. Two fields moved, both
 `max_difference`, the largest difference from the workbook: edge/oregon from 4.5e-13 to
 7.3e-12 dollars and other/oregon from 5.0e-12 to 7.3e-12; every year still reconciles within
 the cent tolerance and no count moves. Every other plan with a workbook has the same base plan
@@ -2229,7 +2229,7 @@ CP4 places the inputs, ledger columns and law figures that the rules of CP5 need
 
 The chain starts from a base recorded on commit `102e066c`, whose `tools` tree is `344b1f6f`, before any rule changed.
 
-One thing is held less closely since then. Each stage of the precision change (S2, S3, S4, LS, OR-1 and OR-2) has a record of what it moved, and its test used to rebuild every yearly amount of the 312 price paths, stage by stage, by running the engine. The engine now has a rule those records do not know, so the 39 tests that ran it against an older record are retired, and no test rebuilds those yearly amounts. The six test modules still compare each record with the one before it. The chain holds each path by its ending, the age it first falls short and a fingerprint of its yearly amounts, so a change is seen but not named by year. The yearly amounts can be rebuilt on commit `7e309e75`, whose `tools` tree differs from the base's only in notes of `tools/law_sources.py`.
+One thing is held less closely since then. Each stage of the precision change (S2, S3, S4, LS, OR-1 and OR-2) has a record of what it moved, and its test used to rebuild every yearly amount of the 312 price paths, stage by stage, by running the engine. The engine now has a rule those records do not know, so the 40 tests that ran it against an older record are retired, and no test rebuilds those yearly amounts. The six test modules still compare each record with the one before it. The chain holds each path by its ending, the age it first falls short and a fingerprint of its yearly amounts, so a change is seen but not named by year. The yearly amounts can be rebuilt on commit `7e309e75`, whose `tools` tree differs from the base's only in notes of `tools/law_sources.py`.
 
 | What | Count | Where it is listed |
 | --- | --- | --- |
