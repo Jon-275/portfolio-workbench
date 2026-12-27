@@ -1,0 +1,1 @@
+**After a run you stay on the sheet you were on.** Excel for Mac moved to Conversion Detail after Calculate plan and to Risk_Data after a market run. The table of balances on Risk_Data also no longer has one very high row after a market run.

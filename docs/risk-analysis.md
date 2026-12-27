@@ -43,6 +43,17 @@ If a run stops, a message says why. Read it before you close it, because the wor
 
 The time a run takes depends on your Mac, your plan and the number of pairs. Try **100** pairs first.
 
+The table shows how long a run of 1,000 pairs and the 33 stresses took for twelve test plans: one single person and one couple in each state. The Mac has an Apple M5 Pro and 24 GB of memory, and ran Excel for Mac 16.118.1 with little other work. Your Mac may differ. It takes longer when it is busy.
+
+| State | Single | Joint |
+| --- | ---: | ---: |
+| Texas | 26 seconds | 27 seconds |
+| Florida | 27 seconds | 27 seconds |
+| Kansas | 32 seconds | 34 seconds |
+| Oregon | 41 seconds | 42 seconds |
+| California | 40 seconds | 41 seconds |
+| Missouri | 46 seconds | 105 seconds |
+
 ## Read the Summary
 
 Start with the base result on page 1. When the saved run is current, read market results on pages 1, 3 and 4 together.

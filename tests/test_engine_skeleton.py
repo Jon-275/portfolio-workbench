@@ -356,13 +356,37 @@ class Sources(TestCase):
                           'mMessage = mMessage & " " & CStr ( unrestored ) & " Excel settings could not be restored."',
                           'End If', 'End If', 'mRunning = False', 'mCancelRequested = False', 'On Error GoTo 0'])
 
-    def test_a_run_gives_the_status_bar_back_to_excel_and_never_a_text_it_read(self) -> None:
-        # Excel for Mac reports its own status bar as the text "FALSE". Written back, the bar shows that word.
+    def test_a_run_returns_the_status_bar_to_excel_or_restores_custom_text(self) -> None:
+        """Capture once before the run. Only Excel's own marker becomes Boolean False."""
+        runner = self.engine['EngineRunner']
+        self.assertIn('Private mStatusText As Variant', runner)
         bodies = {name: [text_of(statement) for statement, _ in body]
-                  for name, body in procedures(self.engine['EngineRunner']).items()}
-        self.assertEqual([text for text in bodies['RestoreExcelState'] if 'StatusBar =' in text and 'Display' not in text],
-                         ['Application . StatusBar = False'])
-        self.assertEqual([name for name, body in bodies.items() for text in body if '= Application . StatusBar' in text], [])
+                  for name, body in procedures(runner).items()}
+        capture = bodies['SaveExcelState']
+        start = capture.index('mStatusVisible = Application . DisplayStatusBar')
+        self.assertEqual(capture[start:start + 7], [
+            'mStatusVisible = Application . DisplayStatusBar', 'mStatusText = Application . StatusBar',
+            'If VarType ( mStatusText ) = vbString Then',
+            'If StrComp ( mStatusText , "FALSE" , vbTextCompare ) = 0 Then mStatusText = False',
+            'Else', 'mStatusText = False', 'End If'])
+        self.assertEqual([name for name, body in bodies.items() for text in body
+                          if 'mStatusText' in text and name != 'SaveExcelState'], ['RestoreExcelState'])
+        restore = bodies['RestoreExcelState']
+        start = restore.index('Application . StatusBar = mStatusText')
+        self.assertEqual(restore[start:start + 6], [
+            'Application . StatusBar = mStatusText', 'If Err . Number <> 0 Then', 'lost = lost + 1',
+            'Err . Clear', 'End If', 'Application . DisplayStatusBar = mStatusVisible'])
+
+    def test_a_write_ends_on_the_sheet_that_was_shown(self) -> None:
+        # In Excel for Mac, a run started from its button shows each sheet that it unprotects.
+        bodies = {name: [text_of(statement) for statement, _ in body]
+                  for name, body in procedures(self.engine['EngineWriter']).items()}
+        prepare, restore = bodies['PrepareSheets'], bodies['RestoreSheets']
+        keep = prepare.index('Set mShown = ThisWorkbook . ActiveSheet')
+        self.assertLess(keep, min(i for i, text in enumerate(prepare) if text.startswith('PrepareSheet ')))
+        show = restore.index('If ThisWorkbook . ActiveSheet . index <> mShown . index Then mShown . Activate')
+        self.assertGreater(show, max(i for i, text in enumerate(restore) if text.startswith('ApplyProtection ')))
+        self.assertEqual([name for name, source in self.engine.items() if 'activate' in identifiers(source)], ['EngineWriter'])
 
     def test_a_fault_reaches_the_seam_only_from_the_test_entry_point(self) -> None:
         runner = self.engine['EngineRunner']

@@ -64,10 +64,11 @@ Keep native Excel for Mac qualification and artifact hashes separately.
 
 At release, keep the six core integration jobs, all ten workbook jobs on the
 integration-to-`main` pull request and the full release qualification from protected
-`main`. Require the [independent hosted x86-64 reference for I1](decisions/engine-architecture.md#native-arm64-qualification).
-A missing reference or comparison failure blocks release. Local ARM64 results cannot
-supply that reference. Record the hosted run and tested revision separately from
-the local receipts.
+`main`. These hosted jobs run on x86-64, and a failed check blocks release. No
+reference values of the old model were recorded on x86-64, so no x86-64 comparison with
+it exists. The owner decided that [none is needed](decisions/engine-architecture.md#native-arm64-qualification).
+Say so in the release notes. Record the hosted run and tested revision separately
+from the local receipts.
 
 From v1.8.1, a green hosted nightly or manual parity run on that exact tree
 replaces the Linux container receipt for release. Keep the Mac receipt and all

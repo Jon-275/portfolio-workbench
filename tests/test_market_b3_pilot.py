@@ -8,6 +8,13 @@ from unittest.mock import patch
 import market_b3_pilot as pilot
 import python_baseline_model
 
+LEFT_OUT: list[str] = []
+
+
+def tearDownModule() -> None:
+    """Name what this machine did not compare."""
+    print(f'\nB3 pilot: {len(LEFT_OUT)} Mac-recorded digests left out on this machine{"".join(": " + one for one in LEFT_OUT)}')
+
 
 def kansas_invariants(raw: bytes) -> str:
     """Pin every coordinate and year, plus all stress values. Random CPI and returns use host math."""
@@ -238,6 +245,8 @@ class PilotControls(unittest.TestCase):
             if sys.platform != 'linux':
                 self.assertEqual(observed['ordered_tape'],
                                  'ec660dd64803f9c387ed6320b3250dae3baadfe510e8a18d2e0d61e3ab2f783d')
+            else:
+                LEFT_OUT.append(f'the ordered tape of {name}, not compared on Linux: recorded on the Mac')
             self.assertEqual(observed['tape_values'], (2036*4 + 32 + 37 + 37) * 6)
             key = (1, 1, 0, 158)
             self.assertNotIn(key, numbers)

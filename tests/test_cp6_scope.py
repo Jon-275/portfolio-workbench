@@ -73,12 +73,20 @@ LOOKS: dict[str, tuple[str, ...]] = {
     'Summary': ('dimension', 'sheetData', 'mergeCells', 'drawing'),
     # cp6-freshness: a text of state above the stored rows, which turn grey when they are old, and no grey on a text of state.
     # test_public_freshness holds the rules.
-    'Risk_Trials': ('sheetData', 'mergeCells', 'conditionalFormatting'),
-    'Funding_Path_Data': ('sheetData', 'mergeCells', 'conditionalFormatting'),
+    # cp6-signature-display: only the two assumption columns per sheet change style. COLUMN_LOOKS holds the entire column list.
+    'Risk_Trials': ('sheetData', 'mergeCells', 'conditionalFormatting', 'cols'),
+    'Funding_Path_Data': ('sheetData', 'mergeCells', 'conditionalFormatting', 'cols'),
     'Risk Results': ('conditionalFormatting', 'sheetData', 'hyperlinks'),
     # cp6-look-fixes: each row height is marked as set, and the longest note has a taller row. test_sheet_layers holds both.
     'Tax_Tables': ('sheetData',),
     'Risk_Settings': ('conditionalFormatting',),
+    # cp6-shown-sheet: the row that keeps the run's record has a set height. test_engine_cutover holds it.
+    'Risk_Data': ('sheetData',),
+}
+# Column layouts of L06 with the General schedule style on B and JZ or GBH. test_report_structure checks the alignment.
+COLUMN_LOOKS = {
+    'Risk_Trials': '4e3a6b58314b24ca295db2b1953eedf108f78f10f3d85beb34c3d1a7773c450c',
+    'Funding_Path_Data': 'ff147860e7a2fb5757526c1ff167750eabceac4eb2d9496071aab4d942f45fc0',
 }
 # The digest of each module's code at the close of L06 (``--code``), but for a line that names the task of L07 that changed it.
 CODE: dict[str, str] = {
@@ -112,8 +120,8 @@ CODE: dict[str, str] = {
     'EngineSheetRead': '13172301440ac89f41560d7e10dfecb90cf51fa691c4d4bdca1406da069f5360',  # cp6-u2: message text; cp6-speed: two sheets are calculated once more
     'EngineCompare': 'f5b7efc0d882da12ab96f31f43899c64d43aa361ada0575ee36c7da6be2443e8',
     'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
-    'EngineRunner': '3888adb24fff5e2d9a67a053707da0cf37b79ca4131363448a2233c1957b1fed',  # cp6-u2, cp6-speed: message text; cp6-status-bar
-    'EngineWriter': 'b7bd510821f376f133b94f87f3cba1531d85fa5a973590e5efbfb02db840449b',  # cp6-speed: message text
+    'EngineRunner': '4af7d9bada91701018e35232a780cbc8d99d4b27775bab5ff2ee82bd42f09a0f',  # cp6-u2, cp6-speed: message text; cp6-status-bar
+    'EngineWriter': 'd336b797321121a848424f3650be0df031af1338e301494f3836c42d4b56cde1',  # cp6-speed: message text; cp6-shown-sheet
     'ParityCodec': '759431207a25b52a5f1a6e944c5d0014baa4e114c586c7b5ae22deee490f458c',
     'ParityHarness': '094f0bd25343a0707391a5b9b237f0234118fb81c981945770ca6b3b6e953453',
     'ParityLoader': '4dcadf62b92f521f759da35b34140990b2a8122eeb22484ba541d8153c68bda5',
@@ -211,6 +219,7 @@ class Scope(TestCase):
         parts = [part for part in chain.BUILD if part != 'modules']
         found = {part: chain.now(part) for part in parts}
         self.assertEqual(chain.findings(not_named(chain.moves_between({part: held[part] for part in parts}, found))), [])
+        self.assertEqual({sheet: found['looks'][sheet]['cols'][''] for sheet in COLUMN_LOOKS}, COLUMN_LOOKS)
         self.assertEqual({sheet: found['formulas'][sheet] for sheet in TEXT_SHEETS}, {sheet: {} for sheet in TEXT_SHEETS})
 
     def test_engine_code_is_the_code_of_the_close(self) -> None:

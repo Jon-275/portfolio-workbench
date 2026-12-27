@@ -28,7 +28,7 @@ MOVED = {'statuses': 33, 'values shown in one rule only': 130, 'values moved': 1
 SOURCES = {
     CONVERSION: '1a7fba80d5d40cde82974b68920314481acfe101b8d48fdb2a56def073022e2e',
     'tests/precision_moves.py': 'e01f9edd89b287eb679f6e9b6b10150a23ea1362691b64fc26693f7ba94ed27c',
-    'tests/test_risk_precision_moves.py': 'a5c68094736d7e060576e605ed7efc1ee5d9363795e47d739f64210f9b6b561d',
+    'tests/test_risk_precision_moves.py': '8ddb85f2f97ee0830e2bac9811c74b8a2e19a95402cd07424b47e93fd76b6482',
 }
 REVIEW = {
     'movement-preentry/census.py': '48331837c0b13f23c6b48bc242da9e955bce860aa05438eee312bc9d46469513',
@@ -47,6 +47,7 @@ REVIEW = {
 # cp5-h4-1.json and named it in the README, and cp5-h4-5 did the same with cp5-h4-5.json. Task cp5-h1-1 edited
 # precision_moves.py. Task cp5-m1 added cp5-m1.json with 13 audit checks and named it in the README.
 # Task audit-close added audit-close.json with 25 audit checks and named it in the README.
+# Task cp6-gate edited test_risk_precision_moves.py: one skip message now names its count.
 # The E5 review (REVIEW) is of the 20 files before them: verify_review accepts it on that tree only.
 LEAVES = 1_443_548
 RAW = '9c52c01cf115d394f2dda2e9b20b1690cfcdb129ea2dee5852ccf15273a7e562'

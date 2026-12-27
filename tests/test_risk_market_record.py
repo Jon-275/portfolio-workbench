@@ -27,7 +27,8 @@ from __future__ import annotations
 from collections import Counter
 from subprocess import CalledProcessError
 from typing import Any
-from unittest import TestCase
+from unittest import SkipTest, TestCase
+from unittest.mock import patch
 
 import market_record as record
 import precision_moves as moves
@@ -101,6 +102,17 @@ class RecordTests(TestCase):
         self.assertEqual(found['counts'], {'release_endings': 2000, 'stress_codes': 33, 'households': 52,
                                            'price_paths': 312, 'price_path_amounts': 1260984, 'tape_outcomes': 2033})
         self.assertIn(record.STAGE, moves.STAGES)
+        # The Example is a subset of the same record used by both full comparisons.
+        with patch.dict(SEEN, clear=True), patch.object(baseline, 'machine', return_value='other'):
+            for method, total in (
+                ('test_a_price_path_amount_one_double_away_changes_its_entry', 34560),
+                ('test_the_s1b_market_with_the_s1c_movement_is_the_record', 1260984),
+                ('test_the_engine_is_the_record', 1260984),
+                ('test_a_price_path_amount_one_double_away_changes_its_entry', 1260984),
+            ):
+                with self.assertRaises(SkipTest):
+                    MovementTests(method).setUp()
+                self.assertEqual(SEEN['not_compared'], total, method)
 
     def test_the_record_agrees_with_the_movement_file_and_the_pins(self) -> None:
         """Endings digests and failing trials are the section's; ages and cut years are v1.7.0's; S1c moves no base plan."""
@@ -126,11 +138,26 @@ class RecordTests(TestCase):
 class MovementTests(TestCase):
     """Stage S1b with the stage S1c movement is the record, and the engine is the record."""
 
+    def not_compared(self) -> tuple[int, str]:
+        """Count what the test that is about to run compares by hex."""
+        if self._testMethodName == 'test_a_price_path_amount_one_double_away_changes_its_entry':
+            paths = record.read()['price_paths'][baseline.EXAMPLE].values()
+            amounts = sum(path['amounts'] for path in paths)
+            return amounts, f'{len(paths)} price paths of the Example ({amounts} audited amounts)'
+        counts = record.manifest()['counts']
+        amounts = counts['price_path_amounts']
+        message = (f'{counts["release_endings"]} endings, {counts["stress_codes"]} stress codes and '
+                   f'{counts["price_paths"]} price paths ({amounts} audited amounts)')
+        return amounts, message
+
     def setUp(self) -> None:
         """Run only where the market was recorded: its numbers pass through the host's power and exponential."""
         if baseline.machine() != record.manifest()['machine']:
-            SEEN['not_compared'] += record.manifest()['counts']['price_path_amounts']
-            self.skipTest(f'not compared by hex: the market was recorded on {record.manifest()["machine"]}')
+            amounts, message = self.not_compared()
+            # Each skipped test covers either the same full record or just its Example.
+            SEEN['not_compared'] = max(SEEN['not_compared'], amounts)
+            self.skipTest(f'{message} not compared by hex: the market was recorded on '
+                          f'{record.manifest()["machine"]}, not on {baseline.machine()}')
 
     def test_the_s1b_market_with_the_s1c_movement_is_the_record(self) -> None:
         """2,000 endings, 33 stress codes and the 312 household price paths, every number by hex."""

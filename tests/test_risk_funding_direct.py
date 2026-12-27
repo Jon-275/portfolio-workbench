@@ -1093,7 +1093,8 @@ class MarketPathTests(TestCase):
         import python_baseline as baseline
         recorded = baseline.read(baseline.EXAMPLE)['market']['machine']
         if baseline.machine() != recorded:
-            raise SkipTest(f'the price paths are measured on {recorded}, not {baseline.machine()}')
+            raise SkipTest(f'the walk counters of 312 price paths and 33 stress codes not compared: they are measured on '
+                           f'{recorded}, not on {baseline.machine()}')
         total, inside, margins = funding_direct.Counters(), [], []
         kept = funding_seam.observed(annual.solve_funding_recorded, lambda found: margins.append(float(found.margin)))
         for name in precision_moves.market_names('price_paths'):

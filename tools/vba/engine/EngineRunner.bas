@@ -33,6 +33,7 @@ Private mEventsEnabled As Boolean
 Private mScreenUpdating As Boolean
 Private mCancelKey As Long
 Private mStatusVisible As Boolean
+Private mStatusText As Variant
 Private mCursor As Long
 
 ' Stop with the engine's error number and a plain reason.
@@ -226,6 +227,13 @@ Private Sub SaveExcelState()
     mScreenUpdating = Application.ScreenUpdating
     mCancelKey = Application.EnableCancelKey
     mStatusVisible = Application.DisplayStatusBar
+    ' Excel for Mac also reports its default as the text "FALSE". Keep all other text as read.
+    mStatusText = Application.StatusBar
+    If VarType(mStatusText) = vbString Then
+        If StrComp(mStatusText, "FALSE", vbTextCompare) = 0 Then mStatusText = False
+    Else
+        mStatusText = False
+    End If
     mCursor = Application.Cursor
 End Sub
 
@@ -245,9 +253,7 @@ Private Function RestoreExcelState() As Long
         lost = lost + 1
         Err.Clear
     End If
-    ' False gives the status bar back to Excel. Excel for Mac reports its own bar as the text "FALSE",
-    ' so a text that was read is never written back: the bar would show that word.
-    Application.StatusBar = False
+    Application.StatusBar = mStatusText
     If Err.Number <> 0 Then
         lost = lost + 1
         Err.Clear
