@@ -57,7 +57,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (STRUCTURE, 'Test workbook content privacy'): (
         'ebd65d92545fae0148198bb9440d52974582c29dca727070dcee6c43698ad22f', (19, 11, 1, 11, 10), {}),
     (STRUCTURE, 'Test workbook fixture and standalone script portability'): (
-        '37c8d0da191510ad108dfb3413ec924933ae44b17713938472f4e1ff2f82b819', (15, 22, 12, 10, 15, 8), {}),
+        '37c8d0da191510ad108dfb3413ec924933ae44b17713938472f4e1ff2f82b819', (15, 23, 12, 10, 15, 8), {}),
     (STRUCTURE, 'Run financial, report and runner tests'): (
         '0484ee941def5400286f30623b4c8255115073d6bc0c7f1de1f6a4f29eb1e369',
         (9, 171, 14, 10, 21, 14, 9, 41, 6, 6, 26, 7, 7, 171, 15, 10, 2, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
@@ -224,7 +224,7 @@ def _conversion_witnesses(text: str) -> list[str]:
     for row in (1, 26, 53):
         expected.extend((r'one-request: 1 inputs, 190 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
     expected.extend((
-        re.escape('K8a isolation 037e442f1ac9004c72f7f89d721ca45b4670726307cc307f234acfed8994eafd probe '
+        re.escape('K8a isolation a5323874fde164e85d3a8aeecdf2dd2349173a8d89bab7ea147c1e89429684e4 probe '
                   '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (223, 213). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
         r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))

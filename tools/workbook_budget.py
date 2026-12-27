@@ -19,6 +19,9 @@ range it fills, so those are counted separately, as are formulas that call a fun
 Excel recalculates on every change. Only cell formulas are measured: names, conditional
 formats and validations show up in the byte figures alone.
 
+The build's stamp on ``Engine_State`` describes the machine that built it. Its length differs between machines, so the
+bytes of that description are left out of a sheet's size: a build of one source has the same figures on a Mac and on Linux.
+
 The measure refuses a worksheet it cannot read in full, because a missed formula would
 lower the figures and pass.
 """
@@ -44,6 +47,7 @@ _FORMULA = re.compile(rb'<f[\s>/]')
 _EMPTY = re.compile(rb'<f(?:\s[^>]*)?(?:/>|>\s*</f>)')
 _TEXT = re.compile(rb'<c r="([A-Z]+[0-9]+)"[^>]*>\s*<f(?:\s[^>]*)?>([^<]+)</f>')
 _ARRAY = re.compile(rb'<f\s[^>]*\bt=["\'](?:array|dataTable)["\']')
+_HOST = re.compile(rb'(?<=,)"host_key":\{[^{}<>]*\},')
 _PREFIXED = re.compile(rb'<\w+:[cf][\s>/]')
 _QUOTED = re.compile(r'"(?:[^"]|"")*"|\'(?:[^\']|\'\')*\'')  # Text and quoted sheet names.
 _VOLATILE = re.compile(r'\b(?:NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY|OFFSET|INDIRECT|CELL|INFO)\(', re.IGNORECASE)
@@ -108,7 +112,7 @@ def measure_sheet(xml: bytes, compressed_bytes: int) -> SheetMeasure:
     formula_cells = len(_FORMULA.findall(xml))
     if _PREFIXED.search(xml) or texts + len(_EMPTY.findall(xml)) != formula_cells:
         raise ValueError('a worksheet stores formulas in a form this measure cannot read')
-    return SheetMeasure(len(xml), compressed_bytes, formula_cells, longest, cell, long_formulas, characters,
+    return SheetMeasure(len(_HOST.sub(b'', xml, count=1)), compressed_bytes, formula_cells, longest, cell, long_formulas, characters,
                         len(_ARRAY.findall(xml)), volatile)
 
 

@@ -2003,10 +2003,18 @@ CP7_MAC = TaskCount('cp7-mac', added=29, modules=('test_native_release_receipts'
     'test_workbook_privacy.EngineReleaseCommitTests.test_an_engine_file_without_an_engine_receipt_is_refused',
     'test_workbook_privacy.EngineReleaseCommitTests.test_an_engine_template_is_refused_even_with_an_engine_receipt',
     'test_workbook_privacy.WorkbookNameTests.test_templates_and_add_ins_are_workbooks_too'))
-CP7_R1 = TaskCount('cp7-r1', added=11, modules=('test_rc_identity',), tests=(
+CP7_R1 = TaskCount('cp7-r1', added=12, gone=1, modules=('test_rc_identity',), tests=(
     'test_audit_closure.MutantCopy.test_the_copy_holds_the_published_workbook_after_the_release_too',
     'test_site_release_manifest.SiteReleaseManifestTests.test_only_the_activated_version_and_source_deploys',
-    'test_site_release_manifest.SiteReleaseManifestTests.test_the_deployment_job_waits_for_the_activation'))
+    'test_site_release_manifest.SiteReleaseManifestTests.test_the_deployment_job_waits_for_the_activation',
+    'test_workbook_budget.MeasureTests.test_the_build_machine_is_no_part_of_the_size'), retired=(
+    RetiredTests(
+        'It ran this tree\'s engine put back to stages S2 and S3 on three audit cases and held it to the v1.7.0 workbook '
+        'in Calc. No workflow ran it, so it was missed when the tests like it retired with cp5-h7-a. The rules of CP5 '
+        'move those plans from the workbook, the senior deduction first (cp5-m1).',
+        (_CHAIN, 'test_risk_s3_record.RecordTests.test_the_s2_price_paths_with_the_s3_movement_are_the_record',
+         'test_risk_reconcile_shown_run.RecordedHouseholdTests.test_the_run_under_the_workbook_s_rule_is_the_stage_s3_record_by_hex'),
+        ('test_risk_state_reconcile_calc.ReconcileTests.test_s3_moves_the_reconcile_receipts_as_named',)),))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141

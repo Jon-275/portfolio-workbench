@@ -145,7 +145,7 @@ def verify_batch_history(draft: Path, root: Path, office: str) -> None:
     with Workbook(blocked) as book:
         layout = input_order.layout_of(book)
         values = {}
-        for row in (8, 10, 53, 101, 104, 137, 141):
+        for row in (8, 10, 53, 101, 104, 105, 137, 141):
             sheet, key = input_order.literal_location(f'D{row}', **layout)
             values[row] = book[sheet][key].value
         values[8] = input_order.age_or_birth_year(values[8], 2026)  # Plan Inputs holds the birth year.
@@ -154,7 +154,7 @@ def verify_batch_history(draft: Path, root: Path, office: str) -> None:
     if (any(irmaa_history.covered_beneficiaries(values, 2, end_age=63))
             or irmaa_history.covered_beneficiaries(values, 2, end_age=105) != (1, 0)):
         raise AssertionError('The opening-year return must be needed only at the extended horizon.')
-    refused(blocked, root / 'blocked.xlsx', office, 'Inputs!D141: Enter the matching tax year for the opening-year return')
+    refused(blocked, root / 'blocked.xlsx', office, 'Plan Inputs!D51: Enter the matching tax year for the opening-year return')
     complete = root / 'complete.xlsx'
     refresh(entered(draft, root, 'longevity-ready'), complete, soffice=office, timeout=600)
     identity, _ = inspect(complete)

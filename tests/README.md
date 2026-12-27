@@ -358,8 +358,7 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   moved by half a cent or more), holds every move before its path's first selection flip to
   the U3 bound (4 units in the last place of the largest amount to date, times the years since
   the first move plus one), and refuses a move above it or any move in a plan with no state
-  income tax. `tests/test_risk_state_reconcile_calc.py` (Calc) compares the `annual.reconcile`
-  receipts at S2 and S3 of the audit cases S3 moves.
+  income tax. `tests/test_risk_state_reconcile_calc.py` names the three audit cases S3 moves.
   `tests/golden/python_s3/` is the record of the engine after stage `S3`, written under the
   recorder rule (`tests/s3_record.py --write`); `tests/test_risk_s3_record.py` requires the
   `S2` record with the `S3` movement applied to equal it.
