@@ -14,6 +14,7 @@ import engine_fixture as io
 import engine_parity as parity
 import engine_quote_fixture as quote
 import engine_year_opening as opening
+import saved_ledger
 import test_risk_conversion_grid as controls
 from parity_fields import CONVERSION_FIELDS as FIELDS, fields_digest
 from risk_engine import conversion as cv
@@ -114,8 +115,11 @@ def expected(n: int, model: Any, inputs: Request, *, reverse: bool = False,
 
 
 def supplied(name: str) -> opening.Household:
-    """Run a recorded household on the inputs its Python model has, so both engines price one plan (cp5-h7-a)."""
-    return opening.run_household(name, controls.household(name).plan_inputs)
+    """Run a recorded household on the inputs its Python model has, so both engines price one plan (cp5-h7-a).
+
+    One was recorded with a claim age this release refuses. Its model keeps that age, so the run takes it too."""
+    with saved_ledger.any_claim_age():
+        return opening.run_household(name, controls.household(name).plan_inputs)
 
 
 def examples(name: str, model: Any) -> list[Request]:
