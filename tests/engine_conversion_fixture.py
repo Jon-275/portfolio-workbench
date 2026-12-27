@@ -17,7 +17,6 @@ import engine_parity as parity
 import engine_quote_fixture as quote
 import engine_year_opening as opening
 import test_risk_conversion_grid as controls
-import v170_surcharge
 from input_order import CLAIM_AGE_ROW, YOUNGEST_CLAIM
 from parity_fields import CONVERSION_FIELDS as FIELDS, fields_digest
 from risk_engine import conversion as cv
@@ -121,18 +120,18 @@ def expected(n: int, model: Any, inputs: Request, *, reverse: bool = False,
 
 
 @cache
-def compared(name: str) -> Any:
-    """Return the Python model of a recorded household for a comparison with VBA.
+def compared(name: str) -> NativeAnnualModel:
+    """Return the Python model of a recorded household for a comparison with VBA, with the rules of this release.
 
-    One household was recorded with a claim age of 45. Both engines refuse it since cp5-h1-1, so it claims at 62 here."""
-    model = controls.household(name)
-    held = model.plan_inputs
-    if claim_age_allowed(held.values[CLAIM_AGE_ROW]):
-        return model
-    lawful = replace(held, values=MappingProxyType({**held.values, CLAIM_AGE_ROW: YOUNGEST_CLAIM}))
-    twin = NativeAnnualModel.from_facts(lawful, plan_facts(lawful))
-    v170_surcharge.put_back(twin)
-    return twin
+    ``controls.household`` puts rules of v1.7.0 back: its surcharge table, equal halves of a couple's benefits and no deduction for
+    people aged 65 or over. VBA has none of them. One household was recorded with a claim age of 45, which both engines refuse
+    since cp5-h1-1, so it claims at 62 here."""
+    held = controls.household(name).plan_inputs
+    if not claim_age_allowed(held.values[CLAIM_AGE_ROW]):
+        held = replace(held, values=MappingProxyType({**held.values, CLAIM_AGE_ROW: YOUNGEST_CLAIM}))
+    model = NativeAnnualModel.from_facts(held, plan_facts(held))
+    assert isinstance(model, NativeAnnualModel)
+    return model
 
 
 def supplied(name: str) -> opening.Household:
@@ -160,7 +159,7 @@ def verify_controls(test: TestCase) -> None:
     test.assertEqual(len(NAMES), 22)
     test.assertEqual(NAMES[-1], 'traditional_left')
     test.assertEqual(len(controls.names()), 52)
-    model = controls.household('tx-joint')
+    model = compared('tx-joint')
     codes = Counter()
     for h, args in enumerate(examples('tx-joint', model), 1):
         cells, captured = expected(h, model, args, reverse=True)
