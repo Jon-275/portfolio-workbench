@@ -1532,7 +1532,7 @@ What must hold:
 
 `tests/test_engine_storage.py` holds 2 to 4, `test_california_schedule_capacity` holds 5, and the lint holds 1. For each new helper that no other mutant reaches, the same file makes one change and sees its check fail.
 
-Times: a trial in Excel for Mac timed six of the twelve test plans before and after, on the build before 26121929. The run took 4.5 times less for Missouri joint, 3.1 for California single, 2.9 for Missouri single, 2.7 for Oregon joint and Texas single, and 2.6 for Kansas joint. Four of the six runs before the change were made under a higher load of the Mac, so these figures are not final. The other six plans were not timed.
+Times: all twelve test plans ran 1,000 pairs and 33 stresses in Excel for Mac 16.118.1 (build 26121929) on December 26, 2026, with both parts of this change. Texas and Florida took 26 to 27 s, Kansas 32 to 34 s, California, Oregon and Missouri single 40 to 46 s, and Missouri joint 104.5 s. Each plan ran once, but for Texas single (four times) and Kansas and Oregon single (again on a quiet Mac). Before the change the same runs took 2.4 to 4.8 times as long. Six of the twelve earlier times are from an earlier build of Excel, and four of those six were taken under a higher load. Every one of the 583,471 stored market values of each plan is the same as before, by hex.
 
 `tests/conversion_state.py` accepts a direct read in the conversion code only from a module whose state it reviews.
 
