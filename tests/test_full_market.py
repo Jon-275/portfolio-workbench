@@ -82,7 +82,7 @@ class RankPersistence(TestCase):
         from workbook_formulas import X
         from xlsx_values import sheet_parts
 
-        with ZipFile(python_baseline.WORKBOOK) as book:
+        with ZipFile(python_baseline.published_workbook()) as book:
             data = book.read(sheet_parts(book)['Risk_Data'])
         root = etree.fromstring(data)
         cells = {c.get('r'): c for c in root.iter(X + 'c')}

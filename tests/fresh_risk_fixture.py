@@ -2,6 +2,7 @@
 
 import atexit
 from functools import cache
+from hashlib import sha256
 import os
 from pathlib import Path
 import subprocess
@@ -13,6 +14,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 FORMULA_PUBLICATION = ROOT / 'workbook' / 'retirement-model.xlsm'
 # v1.7.0, the formula model's last publication. Pinned by itself: a later release replaces the tracked file.
+FORMULA_COMMIT = 'daa3c5618e70bf5820f2cc2790839da5d31c2545'
 FORMULA_SHA256 = '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495'
 ENVIRONMENT = 'RISK_FRESH_WORKBOOK'
 FORMULA_ENVIRONMENT = 'RISK_FRESH_FORMULA_WORKBOOK'
@@ -40,22 +42,35 @@ def fresh_risk_workbook() -> Path:
 
 
 @cache
+def published_workbook() -> Path:
+    """Read the published v1.7.0 test record without keeping another workbook in the checkout."""
+    if sha256(FORMULA_PUBLICATION.read_bytes()).hexdigest() == FORMULA_SHA256:
+        return FORMULA_PUBLICATION
+    # After the switch only historical comparisons need the publication. Git must already
+    # have the recorded commit. Never fetch during a test or rely on a movable tag.
+    source = f'{FORMULA_COMMIT}:workbook/retirement-model.xlsm'
+    result = subprocess.run(['git', 'cat-file', 'blob', source], cwd=ROOT, capture_output=True,
+                            env={**os.environ, 'GIT_NO_LAZY_FETCH': '1'})
+    if result.returncode:
+        raise ValueError(f'The published v1.7.0 record is unavailable. Use a checkout containing {FORMULA_COMMIT}.')
+    if sha256(result.stdout).hexdigest() != FORMULA_SHA256:
+        raise ValueError('The historical workbook is not the v1.7.0 publication.')
+    folder = TemporaryDirectory(prefix='published-v170-')
+    atexit.register(folder.cleanup)
+    path = Path(folder.name) / 'retirement-model.xlsm'
+    path.write_bytes(result.stdout)
+    return path
+
+
+@cache
 def fresh_formula_workbook() -> Path:
-    """Return the published v1.7.0 workbook, the published record, for a test that reads it; nothing is built.
-
-    TRANSITIONAL: the tracked workbook is the formula model's last publication and the only
-    formula workbook left. No source builds another since unit K9-5. It is read as it stands
-    once its SHA-256 is v1.7.0's own (``FORMULA_SHA256``), by the tests that hold the reader to
-    the published layout and the engines to the published figures. The callers and this
-    function go when the release replaces the tracked workbook.
-    """
+    """Use the pinned historical publication for the remaining formula-layout checks."""
     if workbook := os.environ.get(FORMULA_ENVIRONMENT):
-        return Path(workbook)
-    from hashlib import sha256
-
-    if sha256(FORMULA_PUBLICATION.read_bytes()).hexdigest() != FORMULA_SHA256:
-        raise ValueError('The tracked workbook is not the v1.7.0 publication; the formula-model tests cannot read it.')
-    return FORMULA_PUBLICATION
+        path = Path(workbook)
+        if sha256(path.read_bytes()).hexdigest() != FORMULA_SHA256:
+            raise ValueError('The formula fixture is not the v1.7.0 publication.')
+        return path
+    return published_workbook()
 
 
 # Seconds one Calc call of the release run may take: the slowest call's measured time times 2.55, rounded up

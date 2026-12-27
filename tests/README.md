@@ -660,6 +660,12 @@ are kept as `LAW_CASES`: nine name the test that prices them and four say that n
 beside their rows and carry no source citation, because neither retired check had one. The 22 commands
 that read the formula model only inside their own script or test have no row; `INSIDE` counts them, with
 the seven test modules that still name `fresh_formula_workbook()`.
+
+For the historical audit and Python baseline, use a checkout containing the published
+commit `daa3c5618e70bf5820f2cc2790839da5d31c2545`. After the switch, `published_workbook()`
+reads that record from local Git on first use, checks its digest and removes the temporary
+file on process exit. No separate download, rebuild or recovery workbook is needed.
+
 `OPEN` is empty: cutover unit K9-4 closed the ordered build and unit K9-5 the last command that authored a
 formula draft, and their rows are in `RETIRED`. The same module records
 what K9-4 retired with the trial model: `TRIAL_MODEL_TESTS` names 159 tests in 17 rows, each with the

@@ -45,7 +45,7 @@ class PilotControls(unittest.TestCase):
                 with (self.subTest(name=name), patch.object(module, '__file__', str(foreign)),
                       self.assertRaisesRegex(ValueError, 'checkout')):
                     pilot.identity('ks-single', 'original')
-            for field in ('WORKBOOK', 'GOLDEN'):
+            for field in ('RELEASE_PATH', 'GOLDEN'):
                 with (self.subTest(field=field), patch.object(pilot.baseline, field, root / 'other'),
                       self.assertRaisesRegex(ValueError, 'checkout')):
                     pilot.identity('ks-single', 'observed')

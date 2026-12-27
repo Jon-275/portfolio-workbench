@@ -87,7 +87,7 @@ class ReconcileTests(TestCase):
         with TemporaryDirectory(prefix='state-reconcile-') as temporary:
             work = Path(temporary)
             clean = work / 'clean.xlsx'
-            prepare_trial_copy(audit_cases.WORKBOOK, clean)
+            prepare_trial_copy(audit_cases.published_workbook(), clean)
             for case in MOVED:
                 file = audit_cases.calculate(cases[case], clean, work)
                 (before, old), (after, new) = run(file, 'S2'), run(file, 'S3')

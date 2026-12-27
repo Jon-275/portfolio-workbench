@@ -73,7 +73,7 @@ BLOCK = block_law()
 @cache
 def tables(policy: StatePolicy = FLORIDA_POLICY) -> TaxTables:
     """Return the tax tables of the tracked workbook, with one state's policy."""
-    return TaxTables.from_cells(law_cells(load_plan_inputs(baseline.WORKBOOK)), state_policy=policy)
+    return TaxTables.from_cells(law_cells(load_plan_inputs(baseline.published_workbook())), state_policy=policy)
 
 
 def year_tax(filing: str, ages: tuple[int, int], year: int = 2027, *, policy: StatePolicy = FLORIDA_POLICY,

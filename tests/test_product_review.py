@@ -25,7 +25,7 @@ def report_formulas() -> dict[str, dict[str, Cell]]:
     from workbook_formulas import X
 
     tables: dict[str, dict[str, Cell]] = {}
-    with review.FormulaView(python_baseline.WORKBOOK) as book:
+    with review.FormulaView(python_baseline.published_workbook()) as book:
         # The census lists the calculation sheets of today's build. The publication also holds the ten sheets the
         # cutover removed: the census would take them for reports and read all their formulas (over 6 GB).
         shown = {*report_census.REPORT_SHEETS, *report_census.INPUT_SHEETS, *report_census.RESULT_SHEETS,
@@ -84,15 +84,15 @@ class ReviewControls(unittest.TestCase):
         with patch.object(review, 'FormulaView') as view:
             view.return_value.__enter__.return_value.sheet.side_effect = lambda name: tables.get(name, {})
             with self.assertRaisesRegex(ValueError, 'Review census changed'):
-                review.gates(python_baseline.WORKBOOK)
+                review.gates(python_baseline.published_workbook())
             metrics['B8'] = Cell(target, None, 'f')
-            cells = review.gates(python_baseline.WORKBOOK)
+            cells = review.gates(python_baseline.published_workbook())
             self.assertEqual(len(cells), 4445)
             self.assertEqual(cells['Planning Metrics!B8'], 'blank')
             self.assertEqual(cells['Summary!B4'], 'line')
             metrics['XFD1'] = metrics.pop('B8')
             with self.assertRaisesRegex(ValueError, 'Review census changed'):
-                review.gates(python_baseline.WORKBOOK)
+                review.gates(python_baseline.published_workbook())
         commands = review.commands(cells)
         for phase in ('stale', 'live', 'reopened'):
             addresses = [a for line in commands if line.startswith(f'gates {phase} blank Planning~Metrics ')

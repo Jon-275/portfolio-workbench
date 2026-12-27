@@ -331,7 +331,7 @@ class Entries(unittest.TestCase):
         literals = chain.now('literals')[input_order.SHEET]
         for row, column in itertools.product(SHARE_ASKED, 'DEF'):
             self.assertEqual(literals[f'{column}{input_order.ROWS[row]}'][''], '0')
-        self.assertEqual(load_plan_inputs(baseline.WORKBOOK).values[CARE_SHARE], 0)
+        self.assertEqual(load_plan_inputs(baseline.published_workbook()).values[CARE_SHARE], 0)
 
     def test_an_older_workbook_is_held_to_the_same_checks(self) -> None:
         """A workbook of the v1.7.0 layout with a wrong share of care is refused by the name of its own cell."""
@@ -339,7 +339,7 @@ class Entries(unittest.TestCase):
         for value in (None, -1, 40):
             with self.subTest(value=value), self.assertRaisesRegex(
                     ScenarioError, f'^Plan Inputs!{cell}: Enter a percentage from 0% to 100%[.]$'):
-                load_plan_inputs(baseline.WORKBOOK, overrides={input_order.SHEET: {cell: value}})
+                load_plan_inputs(baseline.published_workbook(), overrides={input_order.SHEET: {cell: value}})
 
     def test_every_page_names_the_row(self) -> None:
         """The plan status takes in both checks before those of rows 143 to 153, and Planning Metrics shows it too."""

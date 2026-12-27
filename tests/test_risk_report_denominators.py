@@ -130,7 +130,7 @@ class Divisors(TestCase):
         from engine_candidate import gate
         from input_order import ROWS
 
-        with FormulaView(python_baseline_model.baseline.WORKBOOK) as book:
+        with FormulaView(python_baseline_model.baseline.published_workbook()) as book:
             for sheet, address in (('Inputs', 'B71'), ('Planning Metrics', 'B8')):
                 root = etree.fromstring(book.archive.read(book.parts[sheet]))
                 original = book.cell(sheet, address).formula

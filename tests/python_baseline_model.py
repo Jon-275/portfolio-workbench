@@ -55,7 +55,7 @@ def inputs(record: Mapping[str, Any], *, as_recorded: bool = False, typed: bool 
 
 def entered(overrides: Mapping[str, Mapping[str, Any]] | None = None) -> PlanInputs:
     """Return the tracked workbook's inputs with ``overrides`` laid over them, as ``inputs`` returns a stored household's."""
-    found = saved_ledger.for_this_release(load_plan_inputs(baseline.WORKBOOK, overrides=overrides))
+    found = saved_ledger.for_this_release(load_plan_inputs(baseline.published_workbook(), overrides=overrides))
     return _as_entered(found, False)
 
 

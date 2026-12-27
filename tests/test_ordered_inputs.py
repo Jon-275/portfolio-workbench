@@ -202,7 +202,7 @@ class Maps(TestCase):
 
     def test_v1_is_the_tracked_workbook(self) -> None:
         """The frozen map is the 322 links the tracked workbook holds, and its marker is v1."""
-        with FormulaView(baseline.WORKBOOK) as view:
+        with FormulaView(baseline.published_workbook()) as view:
             self.assertEqual(view.cell('Inputs', input_order.MARKER).value, V1)
             found = {address: found[1] + found[2] for address, cell in view.sheet('Inputs').items()
                      if cell.is_formula and (found := RELAY.fullmatch(cell.formula or ''))}
@@ -245,7 +245,7 @@ class Version(TestCase):
             self.assertEqual(input_order.entry_checks('ISFORMULA(Inputs!D122)', marker), f"ISFORMULA('Plan Inputs'!$D${row})")
         with TemporaryDirectory() as folder:
             for name, source, marker, said in (('v1 marker on v2 links', build, V1, 'calculation link'),
-                                               ('v2 marker on v1 links', baseline.WORKBOOK, V2, 'calculation link'),
+                                               ('v2 marker on v1 links', baseline.published_workbook(), V2, 'calculation link'),
                                                ('unknown marker', build, 'ordered-inputs-native-v3', 'layout version')):
                 book = with_values(source, Path(folder) / f'{name}{source.suffix}', {'Inputs': {input_order.MARKER: marker}})
                 with self.subTest(name), self.assertRaisesRegex(ScenarioError, said):
@@ -259,7 +259,7 @@ class Version(TestCase):
     def test_an_edit_goes_to_the_cell_of_the_files_own_layout(self) -> None:
         """One edit of Inputs!D25 is written at D22 of the tracked workbook and at D28 of a new build."""
         with TemporaryDirectory() as folder:
-            for source, visible in ((baseline.WORKBOOK, 'D22'), (cp4_gate.authored(), 'D28')):
+            for source, visible in ((baseline.published_workbook(), 'D22'), (cp4_gate.authored(), 'D28')):
                 book = with_values(source, Path(folder) / f'{visible}{source.suffix}', {'Inputs': {'B4': 1, 'D25': 7654.25}})
                 with self.subTest(visible), FormulaView(book) as view:
                     self.assertEqual(view.cell(input_order.SHEET, visible).value, 7654.25)
@@ -326,12 +326,12 @@ class BirthYears(TestCase):
         single = load_plan_inputs(build, overrides={input_order.SHEET: {'B4': 2, 'E10': 'Single', 'E14': 2027}})
         self.assertEqual(single.values[9], 0)
         with self.assertRaisesRegex(ScenarioError, '^Inputs!D8: '):
-            load_plan_inputs(baseline.WORKBOOK, overrides={input_order.SHEET: {'D12': 126}})
+            load_plan_inputs(baseline.published_workbook(), overrides={input_order.SHEET: {'D12': 126}})
 
     def test_an_age_is_written_as_the_birth_year(self) -> None:
         """One edit of the ages gives the same ages on both layouts, and an edit of the opening year alone keeps them."""
         for edit, ages in (({'E8': 60, 'E9': 58}, (60, 58)), ({'B130': 2030, 'E8': 60}, (60, 33)), ({'B130': 2030}, (35, 33))):
-            for source in (baseline.WORKBOOK, cp4_gate.authored()):
+            for source in (baseline.published_workbook(), cp4_gate.authored()):
                 with self.subTest(edit=edit, source=source.name), TemporaryDirectory() as folder:
                     values = load_plan_inputs(with_values(source, Path(folder) / f'book{source.suffix}', {'Inputs': {'B4': 2, **edit}})).values
                     self.assertEqual((values[8], values[9]), ages)
@@ -343,7 +343,7 @@ class BirthYears(TestCase):
     def test_a_new_opening_year_keeps_the_ages_of_the_workbook(self) -> None:
         """A workbook whose ages are not the example's keeps them when an edit of Inputs moves the opening year."""
         writers: tuple[Callable[[Path, Path, dict[str, dict[str, Any]]], object], ...] = (with_values, prepare_xlsx)
-        for source in (baseline.WORKBOOK, cp4_gate.authored()):
+        for source in (baseline.published_workbook(), cp4_gate.authored()):
             for write in writers:
                 with self.subTest(source=source.name, write=write.__name__), TemporaryDirectory() as folder:
                     older, moved = (Path(folder) / f'{name}{source.suffix}' for name in ('older', 'moved'))
@@ -389,7 +389,7 @@ class Carry(TestCase):
     def test_defaults(self) -> None:
         """A v1 workbook and a saved record give the carry values, and a Single plan ignores spouse cells."""
         carried = {143: '', 144: 0, 145: 0, 146: 0, 147: 67, 148: '', 149: '', 150: '', 151: '', 152: '', 153: ''}
-        with FormulaView(baseline.WORKBOOK) as view:
+        with FormulaView(baseline.published_workbook()) as view:
             entered = {int(source[1:]): view.cell(input_order.SHEET, visible).value
                        for source, visible in input_order.LAYOUTS[V1].items() if source[0] == 'E'}
         saved = saved_ledger.entered_rows(baseline.read(baseline.EXAMPLE))
@@ -447,7 +447,7 @@ class Editor(TestCase):
         a retired year; the start age of required withdrawals is from 72 to 120 or blank; a Social Security claim age is
         from 62 to 70 (cp5-h1-1). The engine build asks for the last three, and the tracked workbook was built without them.
         """
-        was = editor(*editor_of(baseline.WORKBOOK), V1)
+        was = editor(*editor_of(baseline.published_workbook()), V1)
         root, styles = editor_of(cp4_gate.authored())
 
         def moved(root: Any) -> set[tuple[str, str]]:
@@ -508,7 +508,7 @@ class Checks(TestCase):
 
     def test_a_new_release_has_the_current_layout(self) -> None:
         """A new build with the older marker is refused as a release, and the tracked workbook keeps its own."""
-        check_release_package(baseline.WORKBOOK)
+        check_release_package(baseline.published_workbook())
         with TemporaryDirectory() as folder:
             book = with_values(cp4_gate.authored(), Path(folder) / 'older.xlsx', {'Inputs': {input_order.MARKER: V1}})
             with self.assertRaisesRegex(AssertionError, 'layout'):

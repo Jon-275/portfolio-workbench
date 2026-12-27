@@ -38,7 +38,7 @@ Recording runs the v1.7.0 engine and nothing later. ``--write`` refuses to run u
 change. So record in a scratch checkout of the manifest's ``engine_commit`` (for example
 ``git worktree add --detach <folder> <engine_commit>``), never by changing this branch:
 
-1. copy ``tests/python_baseline.py`` and the folder ``tests/golden/python_v170`` into it;
+1. copy ``tests/python_baseline.py``, ``tests/fresh_risk_fixture.py`` and the folder ``tests/golden/python_v170`` into it;
 2. delete there the household files to replace (a file that exists is never overwritten);
 3. run there, with LibreOffice Calc installed, one process at a time (about 5 GB each):
 
@@ -71,6 +71,7 @@ from types import MappingProxyType
 from typing import Any
 
 import audit_cases
+from fresh_risk_fixture import published_workbook
 import input_order
 import investment_results
 import shared_state_baseline as baseline
@@ -96,7 +97,7 @@ from xlsx_read import Workbook
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = ROOT / 'tests' / 'golden' / 'python_v170'
 MANIFEST_FILE = 'MANIFEST.json'
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
+RELEASE_PATH = ROOT / 'workbook' / 'retirement-model.xlsm'
 EXAMPLE = 'texas-example'
 # The ``tools`` tree of the v1.7.0 engine: the only engine that may write the record.
 ENGINE_TREE = 'ab9ea2901a7259e3951a1da70fda316e0b7cb0e3'
@@ -711,7 +712,8 @@ def _git(*arguments: str) -> str:
 def calculated(selected: Sequence[Household], keep: Path | None) -> Iterator[tuple[Household, Path]]:
     """Yield each household's recalculated workbook, one Calc process at a time, reusing kept files."""
     record = audit_cases.load()
-    audit_cases.identify(record, WORKBOOK)
+    publication = published_workbook()
+    audit_cases.identify(record, publication)
     cases = {case['id']: case for case in record['cases']}
     states = {case.name: case for case in baseline.CASES}
     with TemporaryDirectory(prefix='python-baseline-') as temporary:
@@ -721,7 +723,7 @@ def calculated(selected: Sequence[Household], keep: Path | None) -> Iterator[tup
         for household in selected:
             kept = None if keep is None else keep / f'{household.name}.xlsx'
             if household.kind == 'example' or (household.kind == 'audit' and not cases[household.key]['recalculate']):
-                yield household, WORKBOOK
+                yield household, publication
                 continue
             if kept is not None and kept.is_file():
                 yield household, kept
@@ -732,7 +734,7 @@ def calculated(selected: Sequence[Household], keep: Path | None) -> Iterator[tup
             else:
                 if clean is None:
                     clean = work / 'clean.xlsx'
-                    prepare_trial_copy(WORKBOOK, clean)
+                    prepare_trial_copy(publication, clean)
                 case = cases[household.key] if household.kind == 'audit' else {
                     'id': household.key, 'inputs': CONSTRUCTED[household.key]}
                 saved = audit_cases.calculate(case, clean, work)

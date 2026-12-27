@@ -207,8 +207,8 @@ class Wired(TestCase):
     def test_identity_versions(self) -> None:
         """The tracked workbook hashes its v6 payload to the recorded digest, and a new build has the parts of v7 and v8."""
         record = baseline.read(baseline.EXAMPLE)
-        self.assertEqual(load_plan_inputs(baseline.WORKBOOK).digest, record['input_digest'])
-        older, newer = payload_of(lambda: load_plan_inputs(baseline.WORKBOOK)), payload_of(lambda: staged(SINGLE, {}))
+        self.assertEqual(load_plan_inputs(baseline.published_workbook()).digest, record['input_digest'])
+        older, newer = payload_of(lambda: load_plan_inputs(baseline.published_workbook())), payload_of(lambda: staged(SINGLE, {}))
         self.assertEqual((older['schema'], newer['schema']), ('risk-scenario-v6', 'risk-scenario-v8'))
         self.assertFalse({'staged', 'sources'} & set(older))
         # The law figures (cp4-l2b); test_new_fields_inactive holds their values.
@@ -283,7 +283,7 @@ class Wired(TestCase):
     def test_a_saved_value_that_differs_is_refused(self) -> None:
         """A saved workbook whose active cell differs from its entry is refused, but for a spouse row of a Single plan."""
         with (closing(load_workbook(cp4_gate.authored(), read_only=True)) as entries,
-              closing(load_workbook(baseline.WORKBOOK, read_only=True, data_only=True)) as saved):
+              closing(load_workbook(baseline.published_workbook(), read_only=True, data_only=True)) as saved):
             def load(entered: Mapping[str, Any], active: Mapping[int, Any]) -> dict[int, Any]:
                 """Read the example as a saved workbook with some entries and some active cells replaced."""
                 cells = {'B67': '', 'B144': 0, 'B145': 0, 'B146': 0, 'B147': 67, 'B148': 1, **{f'B{row}': value for row, value in active.items()}}

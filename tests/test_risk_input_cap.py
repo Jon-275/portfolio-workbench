@@ -211,7 +211,7 @@ class InventoryTests(TestCase):
 
     def test_the_money_rows_are_the_dollar_rows_and_the_named_amounts(self) -> None:
         """Every scenario row shown in dollars is a money row; every other money row is a named amount."""
-        book = load_workbook(baseline.WORKBOOK, read_only=True)
+        book = load_workbook(baseline.published_workbook(), read_only=True)
         try:
             cells = {row: (cells[0].value, cells[3].number_format)
                      for row, cells in enumerate(book['Inputs'].iter_rows(min_row=1, max_row=128, max_col=4), 1)}
@@ -283,7 +283,7 @@ class ReaderTests(TestCase):
         cls.files = {}
         for name, value in (('above', ABOVE), ('beyond', -ABOVE), ('at', CAP)):
             cls.files[name] = Path(cls.directory.name) / f'{name}.xlsm'
-            write_values(baseline.WORKBOOK, cls.files[name], {'Inputs': {'D25': value}})
+            write_values(baseline.published_workbook(), cls.files[name], {'Inputs': {'D25': value}})
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -296,9 +296,9 @@ class ReaderTests(TestCase):
                                    (122, 'D', NEXT)):
             sheet, place = entry(row, column)
             refused(self, f'Inputs!{column}{row}',
-                    lambda: load_plan_inputs(baseline.WORKBOOK, overrides={sheet: {place: value}}))
+                    lambda: load_plan_inputs(baseline.published_workbook(), overrides={sheet: {place: value}}))
         sheet, place = entry(25)
-        self.assertEqual(load_plan_inputs(baseline.WORKBOOK, overrides={sheet: {place: CAP}}).values[25], CAP)
+        self.assertEqual(load_plan_inputs(baseline.published_workbook(), overrides={sheet: {place: CAP}}).values[25], CAP)
         SEEN['sites'] = SEEN.get('sites', 0) + 1
 
     def test_the_selected_scenario_column_is_read(self) -> None:
@@ -309,7 +309,7 @@ class ReaderTests(TestCase):
             overrides: dict[str, dict[str, Any]] = {choice_sheet: {choice: selected}}
             overrides.setdefault(sheet, {})[place] = 2 * CAP
             with self.subTest(selected=selected):
-                refused(self, f'Inputs!{column}25', lambda: load_plan_inputs(baseline.WORKBOOK, overrides=overrides))
+                refused(self, f'Inputs!{column}25', lambda: load_plan_inputs(baseline.published_workbook(), overrides=overrides))
 
     def test_two_expenses_of_one_year_each_below_the_cap_load(self) -> None:
         """The cap is on each expense cell; two of one year add up above it and still load."""
@@ -318,7 +318,7 @@ class ReaderTests(TestCase):
             for column, value in (('B', 2030), ('C', 0.6 * CAP)):
                 sheet, place = entry(row, column)
                 overrides.setdefault(sheet, {})[place] = value
-        self.assertEqual(load_plan_inputs(baseline.WORKBOOK, overrides=overrides).one_offs[2030], 1.2 * CAP)
+        self.assertEqual(load_plan_inputs(baseline.published_workbook(), overrides=overrides).one_offs[2030], 1.2 * CAP)
 
     def test_an_inputs_sheet_that_ends_early_is_a_scenario_error(self) -> None:
         """A sheet with no row 128, or no row 4, reads as blank there; the readers stop as they did before the cap."""
@@ -425,7 +425,7 @@ class ReaderPopulationTests(TestCase):
             for case in cases:  # One case has a claim age this release refuses. Its money entries are checked all the same.
                 with self.subTest(case=case['id']):
                     copy = Path(directory) / f"{case['id'].replace('/', '-')}.xlsx"
-                    write_values(baseline.WORKBOOK, copy, {'Inputs': audit.entered(case)})
+                    write_values(baseline.published_workbook(), copy, {'Inputs': audit.entered(case)})
                     load_plan_inputs(copy)
                     try:
                         load_scenario(copy)

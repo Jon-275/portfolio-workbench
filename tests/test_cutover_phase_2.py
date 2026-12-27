@@ -46,7 +46,6 @@ import example_values
 import fresh_risk_fixture
 import h2_undone
 import input_order
-from release_workbook import APPROVED_WORKBOOKS
 from risk_engine import ledger_view
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import ScenarioError
@@ -349,25 +348,35 @@ class Fixture(unittest.TestCase):
     """The two fixtures the remaining formula checks and every engine check read."""
 
     def test_formula_fixture_is_the_frozen_publication(self) -> None:
-        """The formula fixture is the tracked v1.7.0 publication, checked by hash; it builds nothing."""
-        read = fresh_risk_fixture.fresh_formula_workbook.__wrapped__
-        built = AssertionError('the formula fixture started a build')
-        with patch.dict(os.environ), patch.object(fresh_risk_fixture.subprocess, 'run', side_effect=built):
-            os.environ.pop(fresh_risk_fixture.FORMULA_ENVIRONMENT, None)
-            tracked = read()
-            self.assertEqual(tracked, fresh_risk_fixture.ROOT / 'workbook' / 'retirement-model.xlsm')
-            # v1.7.0 itself, not any approved release: the next publication replaces the tracked file.
-            self.assertEqual(sha256(tracked.read_bytes()).hexdigest(), fresh_risk_fixture.FORMULA_SHA256)
-            self.assertEqual(fresh_risk_fixture.FORMULA_SHA256[:8], '046192e0')
-            self.assertIn(fresh_risk_fixture.FORMULA_SHA256, APPROVED_WORKBOOKS)
-            with TemporaryDirectory() as folder:
-                changed = Path(folder) / tracked.name
-                changed.write_bytes(tracked.read_bytes() + b'\0')
-                with patch.object(fresh_risk_fixture, 'FORMULA_PUBLICATION', changed), \
+        """The test record survives the release change without a rebuild or a second tracked workbook."""
+        fixture = fresh_risk_fixture
+        read = fixture.published_workbook.__wrapped__
+        original = read()
+        data = original.read_bytes()
+        self.assertEqual(sha256(data).hexdigest(), fixture.FORMULA_SHA256)
+        self.assertEqual(fixture.FORMULA_SHA256[:8], '046192e0')
+        with TemporaryDirectory() as folder, patch.dict(os.environ):
+            path = Path(folder) / original.name
+            path.write_bytes(data)
+            with patch.object(fixture, 'FORMULA_PUBLICATION', path):
+                with patch.object(fixture.subprocess, 'run', side_effect=AssertionError('Unexpected process')):
+                    self.assertEqual(read(), path)
+                path.write_bytes(b'new release')
+                historical = read()
+                self.assertEqual(historical.read_bytes(), data)
+                self.assertNotEqual(historical.parent, path.parent)
+                self.assertEqual(path.read_bytes(), b'new release')
+                with patch.object(fixture.subprocess, 'run', return_value=SimpleNamespace(returncode=1)), \
+                        self.assertRaisesRegex(ValueError, 'unavailable'):
+                    read()
+                with patch.object(fixture.subprocess, 'run', return_value=SimpleNamespace(returncode=0, stdout=b'other')), \
                         self.assertRaisesRegex(ValueError, 'is not the v1.7.0 publication'):
                     read()
-            os.environ[fresh_risk_fixture.FORMULA_ENVIRONMENT] = 'elsewhere.xlsm'
-            self.assertEqual(read(), Path('elsewhere.xlsm'))
+            os.environ[fixture.FORMULA_ENVIRONMENT] = str(path)
+            with self.assertRaisesRegex(ValueError, 'is not the v1.7.0 publication'):
+                fixture.fresh_formula_workbook.__wrapped__()
+            os.environ[fixture.FORMULA_ENVIRONMENT] = str(historical)
+            self.assertEqual(fixture.fresh_formula_workbook.__wrapped__(), historical)
 
     def test_banner_is_not_under_a_merge(self) -> None:
         """The banner sits in B1 beside the title on every sheet: a title merge across row 1 is cut back to A1."""

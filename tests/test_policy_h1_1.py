@@ -181,8 +181,8 @@ class Entries(unittest.TestCase):
         status = chain.now('formulas')['Inputs']['B71']['']
         self.assertLess(status.index(STATUS), status.index('Enter a whole age from 72 to 120'))
         with TemporaryDirectory() as folder:
-            book = Path(folder) / f'both{baseline.WORKBOOK.suffix}'
-            ordered.with_values(baseline.WORKBOOK, book, {'Inputs': {'B4': 1, f'D{CLAIM}': 61, f'D{START_AGE}': 71}})
+            book = Path(folder) / f'both{baseline.published_workbook().suffix}'
+            ordered.with_values(baseline.published_workbook(), book, {'Inputs': {'B4': 1, f'D{CLAIM}': 61, f'D{START_AGE}': 71}})
             with self.assertRaisesRegex(scenario.ScenarioError, '^' + re.escape(READER.replace('D22', 'D20'))):
                 scenario.load_scenario(book)
 
