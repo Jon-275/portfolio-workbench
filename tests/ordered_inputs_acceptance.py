@@ -48,7 +48,7 @@ def verify_layout(path: Path) -> None:
         check_protection(archive)
     with Workbook(path) as book:
         sheet = book[input_order.SHEET]
-        assert sheet['B8'].value == 2026 and sheet['C8'].value == 'Shared'
+        assert sheet['B8'].value == 2026 and sheet['C8'].value == 'year' and 'Shared by all scenarios' in sheet['G8'].value
         assert sheet['A9'].value == 'State tax jurisdiction' and sheet['A10'].value == 'Household filing profile'
         assert sheet[f'A{input_order.EXPENSE_HEADING}'].value == 'One-time expenses'
         assert tuple(book['Tax_Tables'][address].value for address in STATE_HEADER) == STATES
