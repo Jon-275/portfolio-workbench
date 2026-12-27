@@ -1631,7 +1631,7 @@ in the new workbook remains required.
 
 On the Mac and on local ARM Linux, an unavailable reference, missing key or value difference fails by name. Report the affected host, families and counts. Never promote the target’s answers, copy values between platforms, rewrite a pin on mismatch or skip an unknown host.
 
-**Mac market comparison (B3).** The retained P1 [pilot receipt](../../tests/README.md#mac-cutover-checks-at-p1-and-p6) documents the method only. It covers 26 captures, 26,429 outcomes and 39 ranked histories across 13 plans. It cannot qualify a later workbook.
+**Mac market comparison (B3).** Use the P1 [pilot receipt](../../tests/README.md#mac-cutover-checks-at-p1-and-p6) only to document the method. A complete pilot requires 26 captures, 26,429 outcomes and 39 ranked histories across 13 plans. The P1 evidence cannot qualify a later workbook.
 
 For v1.8 at P6, require the full Mac nightly, the twelve Excel for Mac household captures and the separate Example run. Each of the 13 plans needs 1,000 pairs and 33 stresses, for 26,429 outcomes in all. The release captures exercise the workbook people will use, and the nightly independently checks the engine across the plans. Together they replace a second 26-session pilot. Keep the Kansas workflow check, the five-pair nightly checks and the full Texas blocks. Record failures and missing comparisons by name.
 

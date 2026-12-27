@@ -1443,7 +1443,7 @@ class LedgerNightly(TestCase):
 
 
 class ZPhaseNightly(TestCase):
-    """P1 and P6 need the ordinary nightly plus every original and observed market run."""
+    """The historical B3 comparison needs the ordinary nightly plus every original and observed market run."""
 
     def test_phase_requires_both_populations(self) -> None:
         """An opt-in phase never falls back to ordinary green or accepts a partial replay."""

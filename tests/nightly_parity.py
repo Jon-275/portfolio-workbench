@@ -1217,7 +1217,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         from nightly_b3 import run_phase
         return run_phase(args, main)
     parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n', maxsplit=1)[0])
-    parser.epilog = ('Mac P1 and P6 use --b3-phase MANIFEST --b3-sha256 DIGEST with --all or --verify. '
+    parser.epilog = ('For a historical B3 pilot use --b3-phase MANIFEST --b3-sha256 DIGEST with --all or --verify. '
                      'Verification also requires --b3-result-sha256 DIGEST.')
     parser.add_argument('--shard', help='run one shard, named SUITE/I/N')
     parser.add_argument('--all', action='store_true', help='run every built shard in turn, then verify')
