@@ -20,7 +20,7 @@ import unittest
 from unittest.mock import patch
 
 from release_workbook import (APPROVED_WORKBOOKS, MANIFEST, RELEASE_ARTIFACTS, WORKBOOK, EngineReleaseReceipt,
-                              ReleaseWorkbookReceipt, check_delta, read_git, verify_stamp)
+                              ReleaseWorkbookReceipt, check_delta, read_git, require_no_build_records, verify_stamp)
 from test_release_workbook import HOST, commit, git, workbook
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +45,7 @@ def check_identity(root: Path, approved: Approvals) -> str:
     if digest == OLD_WORKBOOK:
         if versions != (OLD, OLD) or not matched or any(isinstance(item, EngineReleaseReceipt) for item in approved.values()):
             raise ValueError(f'The {OLD} workbook may not stand at {WORKBOOK} once {NEW} is approved or offered.')
+        require_no_build_records(root)
         return f'Before the release commit: the {OLD} workbook is in place. Only a made-up history was checked.'
     if approved.get(digest) != EngineReleaseReceipt(NEW):
         raise ValueError(f'The release workbook is not approved as the engine workbook of {NEW}.')
@@ -130,6 +131,9 @@ class ReleaseIdentity(unittest.TestCase):
         """Before S, S, R and C each pass and say what was checked."""
         with patch.object(self, 'approved', {}):
             self.assertIn('Only a made-up history was checked', self.at(self.build))
+            for name in RECORDS:
+                with self.subTest(draft=name), self.assertRaisesRegex(ValueError, 'before the artifact commit'):
+                    self.at(self.build, {name: b'draft'})
         found = self.at(self.source)
         self.assertIn('Release commit S', found)
         self.assertIn('only the release files changed', found)

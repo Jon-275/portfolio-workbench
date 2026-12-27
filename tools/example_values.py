@@ -289,12 +289,14 @@ def build_owner_release(template: Path, destination: Path, pin: Path, approval: 
     workbook's digest and each module's digest, which ``mac_qualification.py`` asks for.
     """
     from pyopenvba import ExcelFile
+    from release_workbook import require_no_build_records
 
     key = json.loads(pin.read_text(encoding='utf-8'))
     if not isinstance(key, dict):
         raise ValueError('The pin file must hold the host key of the owner Mac.')
     if approval.exists():
         raise FileExistsError(approval)
+    require_no_build_records(ROOT)
     receipt = build_from_template(template, destination, owner_pin=key)
     with ExcelFile(destination) as book:
         modules = {name: sha256(text.encode()).hexdigest() for name, text in book.vba_modules().items()}

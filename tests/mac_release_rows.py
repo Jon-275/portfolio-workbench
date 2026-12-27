@@ -356,11 +356,17 @@ def check_evidence(evidence: Mapping[str, Any], spec: Mapping[str, Any], workboo
         if len(tapes) != 1:
             raise ValueError(f'The {filing} cases used different market tapes.')
     _check_times(evidence)
-    if spec['cases'].keys() != set(matrix.CASES) or any(
-            case['verify'][0] != '$python' or case['verify'][2] != '$verifier' for case in spec['cases'].values()):
-        raise ValueError('The public spec must hold the twelve cases without this Mac\'s paths.')
+    staged_hash = evidence.get('spec_sha256')
+    if (evidence.get('portable_spec') != SPEC or evidence.get('portable_spec_note') != SPEC_NOTE
+            or not isinstance(staged_hash, str) or not re.fullmatch('[0-9a-f]{64}', staged_hash)):
+        raise ValueError('Identify the portable case file and retain the digest of the staged spec.')
     for name, record in ((EVIDENCE, evidence), (SPEC, spec)):
         refuse_private(name, json.dumps(record))
+    matrix.validate_spec(dict(spec))
+    for name, case in spec['cases'].items():
+        expected = ['$python', '-u', '$verifier', '{input}', '{saved}', *matrix.case_route(name)]
+        if case['verify'] != expected:
+            raise ValueError(f'{name}: expected the portable verifier for this state and filing.')
 
 
 def main() -> None:

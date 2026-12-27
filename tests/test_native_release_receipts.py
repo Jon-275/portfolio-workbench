@@ -75,8 +75,10 @@ class OwnerBuild(unittest.TestCase):
 
         self.build = self.enterContext(patch.object(example_values, 'build_from_template', side_effect=build))
 
-    def git(self, command: list[str], **_: object) -> str:
+    def git(self, command: list[str], **_: object) -> str | bytes:
         """Answer as a clean checkout."""
+        if 'ls-tree' in command:
+            return b''
         return '' if 'status' in command else '1' * 40 + '\n' + '2' * 40 + '\n'
 
     def run_build(self) -> object:
@@ -107,6 +109,15 @@ class OwnerBuild(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.run_build()
         self.build.assert_not_called()
+        self.approval.unlink()
+        with patch.object(example_values.subprocess, 'check_output', return_value=RECORDS[0].encode()) as query:
+            with self.assertRaisesRegex(ValueError, 'before the artifact commit'):
+                self.run_build()
+        args = query.call_args.args[0]
+        self.assertIn('ls-tree', args)
+        self.assertEqual(set(args[args.index('--') + 1:]), set(RECORDS))
+        self.build.assert_not_called()
+        self.assertFalse(self.approval.exists() or self.book.exists())
 
 
 class Rows(unittest.TestCase):
@@ -247,7 +258,8 @@ class Records(unittest.TestCase):
             schema=rows.SCHEMA, release='v1.8.0', candidate_sha256=self.workbook, build_commit='1' * 40,
             build_tree='2' * 40, host=PIN, host_sha256=sha('host'), chip='Fictional chip', excel_build='16.118',
             reconciled_runs=13, total_runs=13, cases=cases, times=times, over_30_seconds=[],
-            spec_sha256=digest(self.folder / 'spec.json'), tape_note=rows.TAPE_NOTE, times_note=rows.TIMES_NOTE)
+            spec_sha256=digest(self.folder / 'spec.json'), portable_spec=rows.SPEC,
+            portable_spec_note=rows.SPEC_NOTE, tape_note=rows.TAPE_NOTE, times_note=rows.TIMES_NOTE)
 
     def case(self, name: str) -> dict[str, Any]:
         """Make one complete fictional row."""
@@ -328,13 +340,20 @@ class Records(unittest.TestCase):
             {'fl-joint': dict(cold=27.5, warm=[20.0]), 'mo-joint': dict(cold=28.0, warm=[24.0] * 3)}))
 
     def test_private_text_is_refused(self) -> None:
-        """A home folder or an address may stand in none of the public files."""
+        """Keep both records portable, with the verifier for each filing and no private paths."""
         for text in ('/Users/someone/plan.xlsm', '/home/runner/work', 'C:\\Users\\someone', 'someone@example.com', 'someone@host',
                      'studio.local', '/Volumes/Plans', '/private/var/folders/x1'):
             self.refused('private path or address', lambda e, _, text=text: e.update(chip=text))
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, 'notes.md holds a private'):
                 rows.refuse_private('notes.md', f'Checked in {text}.')
-        self.refused("without this Mac's paths", lambda _, s: s.update(self.staged))
+        self.refused('staged spec', lambda e, _: e.pop('spec_sha256'))
+        self.refused('staged spec', lambda e, _: e.update(spec_sha256='bad'))
+        self.refused('staged spec', lambda e, _: e.update(portable_spec='other.json'))
+        self.refused('staged spec', lambda e, _: e.pop('portable_spec_note'))
+        self.refused('recognized shared-state', lambda _, s: s.update(fixture_mode='other'))
+        self.refused('private path or address|expected the portable verifier', lambda _, s: s.update(self.staged))
+        self.refused('ca-joint: expected', lambda _, s: s['cases']['ca-joint']['verify'].__setitem__(-1, 'Single'))
+        self.refused('independent verifier', lambda _, s: s['cases']['fl-single'].update(verify=[]))
         self.refused('private path or address', lambda _, s: s['cases']['ca-joint'].update(note='/Users/someone'))
 
     def test_a_case_uses_only_the_files_its_audit_read(self) -> None:

@@ -122,6 +122,14 @@ def read_git(root: Path, *args: str) -> bytes:
         raise ValueError(f'Cannot verify release history: {args}') from error
 
 
+def require_no_build_records(root: Path) -> None:
+    """Keep all four v1.8 records outside the build commit so the artifact commit can add them."""
+    records = [name for name, kind in RELEASE_ARTIFACTS.items() if kind == 'record']
+    present = read_git(root, 'ls-tree', '-r', '--name-only', 'HEAD', '--', *records)
+    if present:
+        raise ValueError('Keep drafts outside Git before the artifact commit: ' + ', '.join(present.decode().splitlines()))
+
+
 def check_delta(root: Path, start: str, end: str, expected: set[str]) -> None:
     """Require exact paths, statuses and regular file modes on each side of the manifest."""
     read_git(root, 'merge-base', '--is-ancestor', start, end)
