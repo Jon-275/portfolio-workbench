@@ -4,9 +4,11 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import replace
 from decimal import Decimal
+from functools import cache
 from math import nextafter, inf, isfinite
 from pathlib import Path
 import time
+from types import MappingProxyType
 from typing import Any
 from unittest import TestCase
 
@@ -14,12 +16,16 @@ import engine_fixture as io
 import engine_parity as parity
 import engine_quote_fixture as quote
 import engine_year_opening as opening
-import saved_ledger
 import test_risk_conversion_grid as controls
+import v170_surcharge
+from input_order import CLAIM_AGE_ROW, YOUNGEST_CLAIM
 from parity_fields import CONVERSION_FIELDS as FIELDS, fields_digest
 from risk_engine import conversion as cv
+from risk_engine.facts import plan_facts
 from risk_engine.money_cap import InputAboveCap, MONEY_CAP
+from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.quote import quote_facts
+from risk_engine.scenario import claim_age_allowed
 
 ENTRY = 'Standard.ParityConversion.ParityConversion_Run'
 STATUS = ('Funded', 'Cash shortfall', 'Request not fully funded', 'Check funding calculation')
@@ -114,12 +120,24 @@ def expected(n: int, model: Any, inputs: Request, *, reverse: bool = False,
     return cells, [*active, *vector]
 
 
-def supplied(name: str) -> opening.Household:
-    """Run a recorded household on the inputs its Python model has, so both engines price one plan (cp5-h7-a).
+@cache
+def compared(name: str) -> Any:
+    """Return the Python model of a recorded household for a comparison with VBA.
 
-    One was recorded with a claim age this release refuses. Its model keeps that age, so the run takes it too."""
-    with saved_ledger.any_claim_age():
-        return opening.run_household(name, controls.household(name).plan_inputs)
+    One household was recorded with a claim age of 45. Both engines refuse it since cp5-h1-1, so it claims at 62 here."""
+    model = controls.household(name)
+    held = model.plan_inputs
+    if claim_age_allowed(held.values[CLAIM_AGE_ROW]):
+        return model
+    lawful = replace(held, values=MappingProxyType({**held.values, CLAIM_AGE_ROW: YOUNGEST_CLAIM}))
+    twin = NativeAnnualModel.from_facts(lawful, plan_facts(lawful))
+    v170_surcharge.put_back(twin)
+    return twin
+
+
+def supplied(name: str) -> opening.Household:
+    """Run a recorded household on the inputs its Python model has, so both engines price one plan (cp5-h7-a)."""
+    return opening.run_household(name, compared(name).plan_inputs)
 
 
 def examples(name: str, model: Any) -> list[Request]:
@@ -302,8 +320,8 @@ def run(test: TestCase, profile: Path, folder: Path, *, limit: float = 950.,
     negative_zeros = []
     h = 0
     for pos, name in enumerate(controls.names(), 1):
-        model = controls.household(name)
-        a = controls.default_opening(name)
+        model = compared(name)
+        a = cv.opening_of(model)
         if len(a.active.walk) != 1 or a.cash.conversion_allowed != (not a.working and a.sepp == 0):
             apart.add(name)
         path = folder / str(pos)
