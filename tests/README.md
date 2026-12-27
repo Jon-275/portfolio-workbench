@@ -1788,24 +1788,36 @@ in the new folder. To inspect those records without opening Excel, use
 
 The release is qualified by 12 [shared ordinary plans](../docs/development/shared-state-fixture-design.md), Single and Joint for each state, run in Excel for Mac with 1,000 pairs and 33 stresses. Write the spec for the exact release workbook, then stage one input per case. Staging checks the shared editor, including that every scenario's state dropdown lists the state table header `Tax_Tables!$B$282:$G$282`, and that each profile's household matches across states.
 
+Set `book` to the absolute path of the reviewed release build. At this stage the tracked workbook may still be the previous release. Use fresh absolute paths outside the checkout for `spec` and `bundle`. Keep the raw Excel saves private.
+
 ```sh
 cd tests
 export PYTHONPATH=../tools:.
-python3 six_state_release_matrix.py spec ../workbook/retirement-model.xlsm "$spec"
-python3 six_state_release_matrix.py stage ../workbook/retirement-model.xlsm "$spec" "$bundle"
+python3 six_state_release_matrix.py spec "$book" "$spec" &&
+python3 six_state_release_matrix.py stage "$book" "$spec" "$bundle"
 ```
 
 Run each case in an Excel session with no open workbooks, one case at a time. The [Mac session command](shared_state_mac.py) first runs the case with the selected scenario's retirement spending raised by 1,000 and saves `first.xlsm`. It restores the staged amount, requires Excel to mark that result stale, and saves `stale.xlsm`. It then reruns, saves, closes and reopens `reopened.xlsm` and records `before.txt`, `reopened.txt` and `native.json`.
 
 The audit checks the saved files and runs the case's verifier, [shared_state_verify.py](shared_state_verify.py). The verifier builds an independent reference from the staged input in LibreOffice, then compares the saved base projection, every outcome and the three ranked funding histories with it. Its last line reports `outcomes`, `ranked_histories`, `compared_fields`, `base_years` (43), `base_compared_fields` and the two market tape hashes, which must agree across states within each profile. The Python annual model prices all six states, so the verifier checks every case.
 
+Audit California Single first so a problem with the shared inputs or verifier stops the run early. Let LibreOffice exit before timing the other eleven plans. Run their audits after the last capture. Reserve the local calculation lock during each audit phase. Stop on the first failure and keep the failed case for diagnosis.
+
 ```sh
-for case in ca-single ca-joint fl-single fl-joint tx-single tx-joint \
-            ks-single ks-joint or-single or-joint mo-single mo-joint; do
-  python3 shared_state_mac.py "$bundle" "$case" &&
-  python3 six_state_release_matrix.py audit "$bundle" "$case" || break
-done
-python3 six_state_release_matrix.py verify-matrix "$bundle"
+(
+  set -e
+  python3 shared_state_mac.py "$bundle" ca-single
+  python3 six_state_release_matrix.py audit "$bundle" ca-single
+  set -- ca-joint fl-single fl-joint tx-single tx-joint \
+         ks-single ks-joint or-single or-joint mo-single mo-joint
+  for plan in "$@"; do
+    python3 shared_state_mac.py "$bundle" "$plan"
+  done
+  for plan in "$@"; do
+    python3 six_state_release_matrix.py audit "$bundle" "$plan"
+  done
+  python3 six_state_release_matrix.py verify-matrix "$bundle"
+)
 ```
 
 After every case passes, prepare the public workbook and its tagged PDF as described in [Audit an updated workbook](#audit-an-updated-workbook) and [Prepare a tagged fictional example PDF](#prepare-a-tagged-fictional-example-pdf). Windows remains unverified.
