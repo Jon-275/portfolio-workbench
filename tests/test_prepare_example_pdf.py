@@ -2,6 +2,7 @@
 
 from contextlib import nullcontext
 from copy import deepcopy
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -15,6 +16,7 @@ from pypdf import PdfWriter
 import input_record
 from prepare_example_pdf import attach, data_table, element, kids, verify_age_axis
 import prepare_report_print
+import release_workbook
 from prepare_report_print import CHART, DRAWING, sparse_age_labels, verify_report_source
 
 
@@ -252,29 +254,46 @@ class ReleasePdfTieTests(unittest.TestCase):
                               ('Report_Data', 'AE2', '43,010.50', '43,000.00')])
             self.assertEqual(h2_moved_figures(undone, undone), [])
 
-    def test_the_pdf_is_held_to_the_run_with_h2_undone(self) -> None:
-        """The PDF is held to the run with H2 undone, H2's moves are listed, and a tie on no plan cell says so."""
+    def test_the_tracked_release_selects_the_pdf_comparison(self) -> None:
+        """Only the old PDF uses H2 undone. The workflow supplies a fresh engine build in both cases."""
         import example_pdf_acceptance
 
         moved = [('Summary', 'E72', '$2,463,967', '$2,463,935')]
-        with patch.object(example_pdf_acceptance, 'check_run_of_release', side_effect=[5, 0]) as tie, \
-                patch.object(example_pdf_acceptance, 'h2_moved_figures', return_value=moved), \
-                patch.object(example_pdf_acceptance, 'check') as compare, \
-                patch('builtins.print') as printed:
-            example_pdf_acceptance.main(['release.xlsm', 'example.pdf', '--run', 'h2.xlsx',
-                                         '--run-h2-undone', 'undone.xlsx'])
-        self.assertEqual([call.args for call in tie.call_args_list],
-                         [(Path('release.xlsm'), Path('h2.xlsx')), (Path('release.xlsm'), Path('undone.xlsx'))])
-        compare.assert_called_once_with(Path('undone.xlsx'), Path('example.pdf'), volatile=True)
-        report = '\n'.join(str(call.args[0]) for call in printed.call_args_list)
-        self.assertIn('PASS the run matches the release on 5 plan cells and uses its assumption record.', report)
-        self.assertIn('PASS the run with H2 undone uses the release\'s assumption record, pair count and seed. '
-                      'No plan cell is compared', report)
-        self.assertNotIn('on 0 plan cells', report)
-        self.assertIn('1 market figure differs between the run with H2 and the run with H2 undone. '
-                      'The PDF was printed from the v1.7.0 workbook, so it is held to the run with H2 undone:', report)
-        self.assertNotIn('until the VBA engine carries H2', report)
-        self.assertIn('Summary!E72 $2,463,967 with H2, $2,463,935 with H2 undone', report)
+        fresh = Path('fresh.xlsm')
+        argv = [str(fresh), 'example.pdf', '--run', 'h2.xlsx', '--run-h2-undone', 'undone.xlsx']
+        with TemporaryDirectory() as folder, patch('builtins.print') as printed:
+            tracked = Path(folder) / 'tracked.xlsm'
+            tracked.write_bytes(b'fictional published release')
+            digest = sha256(tracked.read_bytes()).hexdigest()
+            for receipt, expected in (
+                (release_workbook.ReleaseWorkbookReceipt(False, state_catalog_preflight=True), 'undone.xlsx'),
+                (release_workbook.EngineReleaseReceipt('v1.8.0'), 'h2.xlsx'),
+            ):
+                printed.reset_mock()
+                with self.subTest(expected=expected), patch.object(release_workbook, 'WORKBOOK', str(tracked)), \
+                        patch.dict(release_workbook.APPROVED_WORKBOOKS, {digest: receipt}), \
+                        patch.object(example_pdf_acceptance, 'check_run_of_release', side_effect=[5, 0]) as tie, \
+                        patch.object(example_pdf_acceptance, 'h2_moved_figures', return_value=moved), \
+                        patch.object(example_pdf_acceptance, 'check') as compare:
+                    example_pdf_acceptance.main(argv)
+                    self.assertEqual([call.args for call in tie.call_args_list],
+                                     [(fresh, Path('h2.xlsx')), (fresh, Path('undone.xlsx'))])
+                    self.assertEqual([call.kwargs['rules_undone'] for call in tie.call_args_list], [False, True])
+                    compare.assert_called_once_with(Path(expected), Path('example.pdf'), volatile=True)
+                    report = '\n'.join(str(call.args[0]) for call in printed.call_args_list)
+                    self.assertIn('PASS the run matches the release on 5 plan cells and uses its assumption record.', report)
+                    self.assertIn("PASS the run with H2 undone uses the release's assumption record, pair count and seed. "
+                                  "No plan cell is compared", report)
+                    self.assertNotIn('on 0 plan cells', report)
+                    self.assertIn('1 market figure differs between the run with H2 and the run with H2 undone.', report)
+                    self.assertIn('Summary!E72 $2,463,967 with H2, $2,463,935 with H2 undone', report)
+                    self.assertEqual('v1.7.0 workbook' in report, expected == 'undone.xlsx')
+                    self.assertIn('held to the run with H2' + (' undone' if expected == 'undone.xlsx' else '') + '.', report)
+            with patch.object(release_workbook, 'WORKBOOK', str(tracked)), \
+                    patch.object(example_pdf_acceptance, 'check_run_of_release') as tie:
+                with self.assertRaisesRegex(ValueError, 'approved synthetic artifact'):
+                    example_pdf_acceptance.main(argv)
+                tie.assert_not_called()
 
     def test_identical_runs_are_refused(self) -> None:
         """Passing the H2-undone run as both runs would hide every figure H2 moves, so it is refused."""

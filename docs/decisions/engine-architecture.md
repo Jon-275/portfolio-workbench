@@ -1622,7 +1622,7 @@ formula records and check map for comparing the new engine. Git history and
 published release records stay intact. Recovery from an interrupted calculation
 in the new workbook remains required.
 
-**K9 cutover invariant I1.** Freeze each reference population, input, path and expected count at the pre-cutover state C0. Compare each family against its own reference on the same host. Match the Mac recording machine by macOS version and build, architecture and Python version. Run the Mac Python and ordinary VBA comparisons at every state gate. At P1 and P6 also require the complete Mac nightly receipt and the separate 13-plan, 1,000-pair market proof. On Linux, pin Python only. List each omitted VBA leg as `not taken (I1)` with its count. The other same-host VBA parity checks still run. Preserve all named exclusions and their exact counts.
+**K9 cutover invariant I1.** Freeze each reference population, input, path and expected count at the pre-cutover state C0. Compare each family against its own reference on the same host. Match the Mac recording machine by macOS version and build, architecture and Python version. Run the Mac Python and ordinary VBA comparisons at every state gate. At P1 and P6 require the complete Mac nightly receipt and the market evidence specified in B3 below. On Linux, pin Python only. List each omitted VBA leg as `not taken (I1)` with its count. The other same-host VBA parity checks still run. Preserve all named exclusions and their exact counts.
 
 | Host | Reference and required checks |
 | --- | --- |
@@ -1631,7 +1631,9 @@ in the new workbook remains required.
 
 On the Mac and on local ARM Linux, an unavailable reference, missing key or value difference fails by name. Report the affected host, families and counts. Never promote the target’s answers, copy values between platforms, rewrite a pin on mismatch or skip an unknown host.
 
-**Mac market comparison (B3).** At P1 and P6 the [phase run](../../tests/README.md#mac-cutover-checks-at-p1-and-p6) combines the ordinary nightly with independent replay of all 26 retained market captures. Each phase covers 26,429 outcomes and 39 ranked histories across 13 plans. Reconcile the original and observed runs before comparing financial values, inputs and ordered return streams across phases. Keep the twelve-household native Excel release proof separate. The existing Kansas workflow check and five-pair nightly stay in place.
+**Mac market comparison (B3).** The retained P1 [pilot receipt](../../tests/README.md#mac-cutover-checks-at-p1-and-p6) documents the method only. It covers 26 captures, 26,429 outcomes and 39 ranked histories across 13 plans. It cannot qualify a later workbook.
+
+For v1.8 at P6, require the full Mac nightly, the twelve Excel for Mac household captures and the separate Example run. Each of the 13 plans needs 1,000 pairs and 33 stresses, for 26,429 outcomes in all. The release captures exercise the workbook people will use, and the nightly independently checks the engine across the plans. Together they replace a second 26-session pilot. Keep the Kansas workflow check, the five-pair nightly checks and the full Texas blocks. Record failures and missing comparisons by name.
 
 **Local workflow checks (B4).** At P1 and P6 run the engine step of `structure_and_reports` and the `cutover` step of `engine_base_calc`. At P2 and P4 run the changed steps, and do the same at any other intermediate state that changes a workflow step. At P6 also run `fresh_workbooks`, `published_workbook_calc` and `release_workbook` in full. Retain both artifact transfers, the exact tested commit and tree, selectors, counts, timings and failures. A setup probe or a packaging check alone cannot satisfy these steps.
 

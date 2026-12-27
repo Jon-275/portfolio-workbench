@@ -464,7 +464,7 @@ class Results(unittest.TestCase):
         expected = {
             'release_workbook': '34e1afb59df33bba29ce4b08c3c2df4385ca34051f86ac618b41698d39ff6ea0',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
-            'structure_and_reports': '6ae58b93088ea7b7e28690b3959a398628009de7c6638bd3a9116580ea85d7a9',
+            'structure_and_reports': '5909fc31cfafde23036fb7a09b312fdd75222fff37ebbb05547efc5d1e22498f',
             'engine_base_calc': '066cdb24a33b19f936b342202a9204f6d804e29c08466bbddcbc2a1372657ed8',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}

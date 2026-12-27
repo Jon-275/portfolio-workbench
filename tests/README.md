@@ -624,11 +624,11 @@ cent-level comparison still runs.
   prices 432.25 where the chart prints 432; since unit OR-2 the source table prices 432
   (row 407, modelled by the comparison), and the entry also closes with the rebuild.
 
-The public example PDF is unchanged since v1.7.0: `docs/examples/retirement-plan-example.pdf`
-has the SHA-256 it had at the v1.7.0 tag
-(`770a27671b7c912428167d0b2a302165274fcbabef11a831ee501afb3cc0d453`), has six pages, and is
-checked by `tests/example_pdf_acceptance.py` in the `release_workbook` job against a run of the
-current build under the v1.7.0 rules (`tests/release_example_run.py --h2-undone`).
+The `release_workbook` job checks all six pages of `docs/examples/retirement-plan-example.pdf`.
+It passes a fresh build and two independent runs to `tests/example_pdf_acceptance.py`.
+The approved receipt for the tracked workbook selects the comparison. The v1.7.0 PDF uses
+`--run-h2-undone`. The engine release PDF uses `--run`. Both runs must match the build’s
+assumption record, pair count and seed. An unapproved tracked file stops the check.
 
 ```sh
 PYTHONPATH=tools:tests python3 -m unittest test_audit_cases test_audit_record_figures test_baseline_diff test_python_baseline test_reference_tables
@@ -1287,12 +1287,15 @@ PYTHONPATH=tools:tests python tests/nightly_parity.py --verify ../nightly-receip
 
 #### Mac cutover checks at P1 and P6
 
-Keep the standard 63 nightly jobs, including five pairs per plan and all 20 Texas blocks.
-At each of these two checkpoints also capture the 13 plans with 1,000 pairs and 33 stresses
-each. Use the original and observed loaders in separate fresh profiles on the approved Mac
-checkout. Keep the full pilot directory, including unsuccessful attempts. Review the worker
-logs and archive digest independently before starting the nightly. Neither command below
-starts a new pilot session.
+For v1.8 at P6, run all 62 nightly jobs, including five pairs per plan and all 20 Texas
+blocks. Use the ordinary nightly commands above. Also capture the twelve Excel for Mac
+households and the Example, each with 1,000 pairs and 33 stresses. See the
+[market evidence decision](../docs/decisions/engine-architecture.md#native-arm64-qualification).
+
+The remaining instructions describe the historical B3 pilot. Keep the P1 receipt as a
+record of the method only. The v1.8 release needs no second pilot. For a historical replay,
+keep the full pilot directory, including unsuccessful attempts. Review the worker logs and
+archive digest independently. Neither command below starts a new pilot session.
 
 Use one reviewed JSON manifest per phase with these exact fields.
 
@@ -1321,9 +1324,9 @@ the retained captures. It never writes a phase pin.
 python tests/nightly_parity.py --verify "$NIGHTLY" --b3-phase "$MANIFEST" --b3-sha256 "$REVIEWED" --b3-result-sha256 "$RESULT"
 ```
 
-Require both successful exits. A green ordinary nightly alone gives no phase credit.
-Keep the P1 manifest, nightly, pilot and result files in place through P6. Preserve
-unsuccessful attempts and investigate before using a fresh destination.
+A historical phase comparison requires both successful exits. Keep the original manifest,
+nightly, pilot and result files together. Preserve unsuccessful attempts and investigate
+before using a fresh destination.
 
 #### Texas checks
 
