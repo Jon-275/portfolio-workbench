@@ -60,6 +60,9 @@ Public Sub SetOpeningProbe(ByRef v() As Double)
     For i = 1 To mVectorTotal
         mVector(i) = v(i)
     Next i
+    ' An open year always holds its opening amounts and its layers of Roth access. These are 0.
+    ReDim mOpened(1 To YO_TOTAL)
+    ReDim mAccess(1 To ACCESS_LAYER_COUNT)
     mYear = 1
     mRateYear = 1
 End Sub
@@ -282,7 +285,9 @@ End Sub
         facts[62], facts[70], facts[72], facts[74] = 5., 10., 2., 1.
         facts[0], facts[51], facts[124] = 2., 1., 1.
         facts.extend([45., 0., 0., 0., 0.])
-        for method, args in (('SchPiece', [1, 0, -0., -0.]), ('SchAnchor', [1, 0, -0.]),
+        for method, args in (('SchPiece', [1, 0, -0., -0.]),
+                             ('SchChart', [1, 1, vector([0.]), vector([-0.]), vector([-0.])]),
+                             ('SchFill', [1, 0, vector([-0.]), 1, 1, 1, 1, 1]),
                              ('SchKnot', [1, 1, 1., 1]),
                              ('EngineSchedule_Seal', []), ('EngineSchedule_ClearSchedules', []),
                              ('SchBegin', [1, 1, False]), ('EngineSchedule_SetConstants', [1., 1., 1., 1.])):

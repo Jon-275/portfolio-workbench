@@ -327,10 +327,10 @@ Private Function InvestedOpening() As Double
     Dim roth(1 To 4) As Double
     Dim j As Long
     For j = 1 To 4
-        roth(j) = EngineYear_State(YS_ROTH_1 + j - 1)
+        roth(j) = EngineYear.mState(YS_ROTH_1 + j - 1)
     Next j
-    InvestedOpening = EngineYear_State(YS_TAXABLE) + EngineYear_State(YS_TRADITIONAL) + _
-                      EngineMath_Sum(roth, 1, 4) + EngineYear_State(YS_HSA)
+    InvestedOpening = EngineYear.mState(YS_TAXABLE) + EngineYear.mState(YS_TRADITIONAL) + _
+                      EngineMath_Sum(roth, 1, 4) + EngineYear.mState(YS_HSA)
 End Function
 
 ' The year's spending cut under the guardrail, or an error for amounts it cannot use.
@@ -355,13 +355,13 @@ Private Function OpeningCut(ByVal k As Long, ByVal actual As Double, ByVal plann
                             ByRef valid As Boolean) As Double
     Dim living As Double
     valid = False
-    living = EngineFacts_Year(k, FACT_FLEXIBLE_BASE)
+    living = EngineFacts.mFact(k, FACT_FLEXIBLE_BASE)
     If Not EngineMath_Finite(actual) Or Not EngineMath_Finite(planned) Or Not EngineMath_Finite(living) _
             Or actual < 0 Or planned < 0 Or living < 0 Then
         Exit Function
     End If
     valid = True
-    If EngineFacts_Year(k, FACT_WORKING) = 0 And actual < trigger * planned Then
+    If EngineFacts.mFact(k, FACT_WORKING) = 0 And actual < trigger * planned Then
         OpeningCut = living * flexibleShare * cutRate
     End If
 End Function
@@ -403,6 +403,10 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
     ReDim mDeposits(0 To 2 * years)
     For k = 1 To years
         activePeriod = k
+        ' The annual loop reads the year's stores directly, so their owners are asked here, once a year.
+        If Not (EngineFacts_Ready() And EnginePolicy_Ready() And EngineStatePolicy_Ready()) Then
+            Err.Raise ENGINE_ERROR, "EngineKernel", "Rebuild projection inputs."
+        End If
         If supplied Then
             If flexible Then
                 EngineYear_Cancel
@@ -416,7 +420,7 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
         If ended <> 0 Then
             ProjectRows = ended
             If ended = 1 Then
-                mDetail(k, FUNDING_DETAIL_YEAR) = EngineFacts_Year(k, FACT_YEAR)
+                mDetail(k, FUNDING_DETAIL_YEAR) = EngineFacts.mFact(k, FACT_YEAR)
                 mDetail(k, FUNDING_DETAIL_STATUS) = 3
                 If EngineWalk_ReviewConvert() Then mDetail(k, FUNDING_DETAIL_CONVERSION_PASS) = 1
                 mDetail(k, FUNDING_DETAIL_REVIEW_RULE) = EngineFunding_Code()
@@ -428,26 +432,21 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
             Exit Function
         End If
         If Not supplied And EngineFacts_BasePrices() Then SaveOpening k, years
-        If flexible Then mExtras(k, 24) = reduction / EngineFacts_Year(k, FACT_CPI)
-        mExtras(k, 18) = EngineYear_Opened(YO_SEASONED_1)
-        mExtras(k, 19) = EngineYear_Opened(YO_SEASONED_2)
-        mExtras(k, 25) = EngineYear_Opened(YO_SURCHARGE_TIER)
-        mExtras(k, 26) = EngineYear_Opened(YO_SURCHARGE_INCOME)
+        If flexible Then mExtras(k, 24) = reduction / EngineFacts.mFact(k, FACT_CPI)
+        mExtras(k, 18) = EngineYear.mOpened(YO_SEASONED_1)
+        mExtras(k, 19) = EngineYear.mOpened(YO_SEASONED_2)
+        mExtras(k, 25) = EngineYear.mOpened(YO_SURCHARGE_TIER)
+        mExtras(k, 26) = EngineYear.mOpened(YO_SURCHARGE_INCOME)
         For j = 1 To 4
             mExtras(k, 19 + j) = EngineYear_Rate(k, j)
         Next j
         EngineSettle_Post k
         For j = QO_ORDINARY_BEFORE_SS To QO_CALIFORNIA_EXEMPTION_CREDIT
-            mExtras(k, j - QO_ORDINARY_BEFORE_SS + 1) = EngineQuote_Out(j)
+            mExtras(k, j - QO_ORDINARY_BEFORE_SS + 1) = EngineQuote.mOut(j)
         Next j
-        For j = 1 To ANNUAL_TOTAL
-            If EngineSettle_Read(k, j, value) Then
-                mEntries(k, j) = value
-                mPresent(k, j) = True
-            End If
-        Next j
+        EngineSettle_CopyYear k, mEntries, mPresent
         For j = 1 To YS_TOTAL
-            mCloses(k, j) = EngineYear_State(j)
+            mCloses(k, j) = EngineYear.mState(j)
         Next j
         mDeposits(2 * k - 1) = EngineYear_History(2 * k - 1)
         mDeposits(2 * k) = EngineYear_History(2 * k)
@@ -459,6 +458,21 @@ Private Function ProjectRows(ByVal years As Long, ByVal supplied As Boolean, ByR
     mBaseline = Not supplied And EngineFacts_BasePrices()
     mAvailable = True
 End Function
+
+' Copy the first amounts of years 1 to n, all of which must be present.
+' Rule: a missing amount stops the run; nothing is filled in for it.
+' Source: record:the-year-opening-in-vba
+Public Sub EngineKernel_CopyAmounts(ByVal n As Long, ByVal last As Long, ByRef amounts() As Double)
+    Dim k As Long
+    Dim j As Long
+    If n > EngineKernel_Posted() Or last > ANNUAL_TOTAL Then Err.Raise ENGINE_ERROR, "EngineKernel", "Invalid projection entry."
+    For k = 1 To n
+        For j = 1 To last
+            If Not mPresent(k, j) Then Err.Raise ENGINE_ERROR, "EngineKernel", "Missing annual amount."
+            amounts(k, j) = mEntries(k, j)
+        Next j
+    Next k
+End Sub
 
 ' How many years the last projection posted.
 ' Rule: read only the posted prefix of a complete or review path.
@@ -511,8 +525,8 @@ Private Sub CaptureDetail(ByVal k As Long)
     gap = mEntries(k, 11)
     cent = 1
     cent = cent / 100
-    mDetail(k, 1) = EngineFacts_Year(k, FACT_YEAR)
-    mDetail(k, 2) = EngineFacts_Year(k, FACT_AGE)
+    mDetail(k, 1) = EngineFacts.mFact(k, FACT_YEAR)
+    mDetail(k, 2) = EngineFacts.mFact(k, FACT_AGE)
     mDetail(k, 3) = 1
     If Not funded Then mDetail(k, 3) = 2
     mDetail(k, 4) = EngineFunding_Selected()
@@ -529,10 +543,7 @@ Private Sub CaptureDetail(ByVal k As Long)
         mDetail(k, 14) = 2
         If EngineFunding_Counter(6, False) > 0 Then mDetail(k, 14) = 1
     End If
-    For j = 1 To 15
-        mDetail(k, 14 + j) = EngineFunding_Counter(j, True)
-        mDetail(k, 29 + j) = EngineFunding_Counter(j, False)
-    Next j
+    EngineFunding_CopyCounters k, mDetail
 End Sub
 
 ' Read one funding detail of a year; False when it has none.
@@ -756,7 +767,7 @@ Public Function EngineKernel_NoPairCuts(ByRef fields() As Double, ByRef planned(
     ' The sign of a zero product survives into the audit. Recompute ambiguous zeros.
     If cutRate = 0 Or flexibleShare = 0 Then Exit Function
     For k = 1 To UBound(planned)
-        If EngineFacts_Year(k, FACT_CORE_SPENDING) = 0 Or EngineFacts_Year(k, FACT_FLEXIBLE_BASE) = 0 Then Exit Function
+        If EngineFacts.mFact(k, FACT_CORE_SPENDING) = 0 Or EngineFacts.mFact(k, FACT_FLEXIBLE_BASE) = 0 Then Exit Function
         cut = OpeningCut(k, fields(160 + k - 1), planned(k), trigger, cutRate, flexibleShare, valid)
         If Not valid Or cut <> 0 Then Exit Function
     Next k
@@ -1100,24 +1111,24 @@ Private Sub SaveOpening(ByVal k As Long, ByVal years As Long)
     End If
     mQuestions(k, 0) = total
     For j = 1 To total
-        mQuestions(k, j) = EngineYear_Vector(j)
+        mQuestions(k, j) = EngineYear.mVector(j)
     Next j
-    mActive(k, CV_YEAR) = EngineFacts_Year(k, FACT_YEAR)
-    mActive(k, CV_AGE) = EngineFacts_Year(k, FACT_AGE)
-    mActive(k, CV_WORKING) = EngineFacts_Year(k, FACT_WORKING)
-    mActive(k, CV_SEPP) = EngineYear_Opened(YO_SEPP)
-    mActive(k, CV_GROSS) = EngineYear_Opened(YO_HEALTHCARE)
+    mActive(k, CV_YEAR) = EngineFacts.mFact(k, FACT_YEAR)
+    mActive(k, CV_AGE) = EngineFacts.mFact(k, FACT_AGE)
+    mActive(k, CV_WORKING) = EngineFacts.mFact(k, FACT_WORKING)
+    mActive(k, CV_SEPP) = EngineYear.mOpened(YO_SEPP)
+    mActive(k, CV_GROSS) = EngineYear.mOpened(YO_HEALTHCARE)
     If EngineFunding_Funded() Then mActive(k, CV_PAID) = 1
-    mActive(k, CV_CONVERTED) = EngineQuote_Out(QO_CONVERSION)
-    mActive(k, CV_TAX) = EngineQuote_Out(QO_TOTAL_TAX)
-    mActive(k, CV_CREDIT) = EngineQuote_Out(QO_PREMIUM_CREDIT)
-    mActive(k, CV_MARGIN) = EngineQuote_Out(QO_MARGIN)
+    mActive(k, CV_CONVERTED) = EngineQuote.mOut(QO_CONVERSION)
+    mActive(k, CV_TAX) = EngineQuote.mOut(QO_TOTAL_TAX)
+    mActive(k, CV_CREDIT) = EngineQuote.mOut(QO_PREMIUM_CREDIT)
+    mActive(k, CV_MARGIN) = EngineQuote.mOut(QO_MARGIN)
     mActive(k, CV_PASSES) = EngineFunding_Passes()
     For j = 0 To 2
-        mActive(k, CV_DRAW + j) = EngineQuote_Out(QO_TAXABLE_DRAW + j)
+        mActive(k, CV_DRAW + j) = EngineQuote.mOut(QO_TAXABLE_DRAW + j)
     Next j
     For j = 1 To EngineYear_Layers()
-        mActive(k, CV_PASSES + j) = EngineYear_Access(j)
+        mActive(k, CV_PASSES + j) = EngineYear.mAccess(j)
     Next j
 End Sub
 

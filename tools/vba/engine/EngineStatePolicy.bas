@@ -160,10 +160,12 @@ Private mCode As Long
 Private mLaw(1 To 90) As Double
 Private mLawSet As Boolean
 Private mYearTotal As Long
-Private mValue() As Double
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+' EngineStatePolicy_Reset erases it, and mRows below, with mPrepared.
+Public mValue() As Double
 Private mCaBase() As Long
 Private mStatus() As Long
-Private mRows() As Double
+Public mRows() As Double
 Private mRowTotal As Long
 
 ' Stop with an internal fault: a use out of order. Never a refusal of a year.
@@ -325,8 +327,8 @@ End Sub
 ' Rule: law is data in Tax_Tables; a blank cell refuses the year and is not a figure of 0.
 ' Source: record:engine-modules
 Private Function LawCell(ByVal k As Long, ByVal r As Long, ByVal c As Long) As Double
-    If EnginePlan_LawHas(r, c) Then
-        LawCell = EnginePlan_Law(r, c)
+    If EnginePlan.mLawHeld(r, c) Then
+        LawCell = EnginePlan.mLaw(r, c)
     Else
         Refuse k, PS_LAW_MISSING
         LawCell = 0
@@ -346,11 +348,15 @@ Private Sub FromSlopes(ByVal k As Long, ByVal floorPlace As Long, ByVal length A
     Dim running As Double
     For j = 1 To length
         If fromPolicy Then
-            floorValues(j) = EnginePolicy_Value(k, floorPlace + j - 1)
+            floorValues(j) = EnginePolicy.mPolicy(k, floorPlace + j - 1)
         Else
             floorValues(j) = mValue(k, floorPlace + j - 1)
         End If
-        slopes(j) = LawCell(k, firstRow + j - 1, COLUMN_D)
+        If EnginePlan.mLawHeld(firstRow + j - 1, COLUMN_D) Then
+            slopes(j) = EnginePlan.mLaw(firstRow + j - 1, COLUMN_D)
+        Else
+            slopes(j) = LawCell(k, firstRow + j - 1, COLUMN_D)
+        End If
     Next j
     If floorValues(1) <> 0 Then Refuse k, PS_FLOORS
     For j = 2 To length
@@ -494,9 +500,9 @@ Private Sub CaliforniaPolicy(ByVal k As Long, ByVal calendarYear As Double, ByVa
     mValue(k, SPV_CA_CREDIT) = credit
     mValue(k, SPV_CA_CREDIT_THRESHOLD) = threshold
     If singleFiler Then
-        mValue(k, SPV_CA_CREDIT_COUNT) = 1 + EnginePolicy_Value(k, POLICY_SENIOR_DEDUCTION_COUNT)
+        mValue(k, SPV_CA_CREDIT_COUNT) = 1 + EnginePolicy.mPolicy(k, POLICY_SENIOR_DEDUCTION_COUNT)
     Else
-        mValue(k, SPV_CA_CREDIT_COUNT) = 2 + EnginePolicy_Value(k, POLICY_SENIOR_DEDUCTION_COUNT)
+        mValue(k, SPV_CA_CREDIT_COUNT) = 2 + EnginePolicy.mPolicy(k, POLICY_SENIOR_DEDUCTION_COUNT)
     End If
     mValue(k, SPV_CA_CREDIT_REDUCTION) = LawCell(k, 195, COLUMN_B)
     mValue(k, SPV_CA_CREDIT_STEP) = LawCell(k, 194, COLUMN_B)
@@ -535,8 +541,8 @@ Private Sub SharedState(ByVal k As Long, ByVal calendarYear As Double, ByVal inf
     mValue(k, SPV_STATE_SPOUSE_AGE) = spouseAge
     mValue(k, SPV_STATE_TAX_INDEX) = taxIndex
     mValue(k, SPV_STATE_INFLATION) = inflation
-    mValue(k, SPV_STATE_FEDERAL_DEDUCTION) = EnginePolicy_Value(k, POLICY_FEDERAL_DEDUCTION)
-    mValue(k, SPV_STATE_WAGE_BASE) = EnginePolicy_Value(k, POLICY_PAYROLL_WAGE_CAP)
+    mValue(k, SPV_STATE_FEDERAL_DEDUCTION) = EnginePolicy.mPolicy(k, POLICY_FEDERAL_DEDUCTION)
+    mValue(k, SPV_STATE_WAGE_BASE) = EnginePolicy.mPolicy(k, POLICY_PAYROLL_WAGE_CAP)
     amounts = SL_KS_SINGLE_DEDUCTION
     If Not singleFiler Then amounts = SL_KS_JOINT_DEDUCTION
     aged = 0
@@ -583,12 +589,12 @@ Private Sub YearState(ByVal k As Long)
         mValue(k, j) = 0
     Next j
     mStatus(k) = PS_PRICED
-    calendarYear = EngineFacts_Year(k, FACT_YEAR)
-    inflation = EngineFacts_Year(k, FACT_DATING_RATE)
-    taxIndex = EngineFacts_Year(k, FACT_TAX_INDEX)
-    age = EngineFacts_Year(k, FACT_AGE)
-    spouseAge = EngineFacts_Year(k, FACT_SPOUSE_AGE)
-    singleFiler = (EngineFacts_Year(k, FACT_FILING_STATUS) = CODE_FILING_STATUS_SINGLE)
+    calendarYear = EngineFacts.mFact(k, FACT_YEAR)
+    inflation = EngineFacts.mFact(k, FACT_DATING_RATE)
+    taxIndex = EngineFacts.mFact(k, FACT_TAX_INDEX)
+    age = EngineFacts.mFact(k, FACT_AGE)
+    spouseAge = EngineFacts.mFact(k, FACT_SPOUSE_AGE)
+    singleFiler = (EngineFacts.mFact(k, FACT_FILING_STATUS) = CODE_FILING_STATUS_SINGLE)
     published = (LawCell(k, 219, COLUMN_B) = 1)
     If mCode = SP_KANSAS_CANDIDATE Or mCode = SP_KANSAS_PLANNING Then
         If Not KansasYear(k, calendarYear, published, inflation, taxIndex, age, spouseAge, singleFiler) Then Exit Sub
@@ -698,20 +704,25 @@ Private Sub ChartRows(ByVal rule As Long, ByVal length As Long, ByRef floorValue
     Dim j As Long
     BeginRows rule, length - 1
     For j = 2 To length
-        AddRow floorValues(j)
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = floorValues(j)
     Next j
     For j = 1 To length
-        AddRow bases(j)
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = bases(j)
     Next j
     For j = 1 To length
-        AddRow rates(j)
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = rates(j)
     Next j
     For j = 2 To length
-        AddRow owner
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = owner
     Next j
     AddRow 1
     For j = 1 To length
-        AddRow floorValues(j)
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = floorValues(j)
     Next j
 End Sub
 
@@ -730,6 +741,7 @@ Private Sub CaliforniaRows(ByVal k As Long, ByVal s As Long)
     Dim reduction As Double
     Dim first As Double
     Dim interval As Double
+    Dim height As Double
     Dim stepNumber As Long
     If s = 1 Then
         For j = 1 To 9
@@ -761,16 +773,22 @@ Private Sub CaliforniaRows(ByVal k As Long, ByVal s As Long)
     stepCount = CLng(steps)
     BeginRows RULE_CALIFORNIA_EXEMPTION_STEPS, stepCount
     For stepNumber = 0 To stepCount - 1
-        AddRow first + stepNumber * interval + 0.5
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = first + stepNumber * interval + 0.5
     Next stepNumber
     For stepNumber = 0 To stepCount
-        AddRow mValue(k, SPV_CA_CREDIT_COUNT) * MaxOf(0, credit - reduction * stepNumber)
+        mRowTotal = mRowTotal + 1
+        height = credit - reduction * stepNumber
+        If Not height > 0 Then height = 0
+        mRows(mRowTotal) = mValue(k, SPV_CA_CREDIT_COUNT) * height
     Next stepNumber
     For stepNumber = 0 To stepCount
-        AddRow 0
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = 0
     Next stepNumber
     For stepNumber = 1 To stepCount
-        AddRow OWNER_RIGHT_CODE
+        mRowTotal = mRowTotal + 1
+        mRows(mRowTotal) = OWNER_RIGHT_CODE
     Next stepNumber
     AddRow 0
 End Sub
@@ -830,16 +848,20 @@ Private Sub OregonRows(ByVal k As Long, ByVal s As Long)
     If s = 1 Then
         BeginRows RULE_OREGON_CAP_TIER, 5
         For j = 0 To 4
-            AddRow mLaw(SL_OR_CAP_TIER_1 + j) * filers
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = mLaw(SL_OR_CAP_TIER_1 + j) * filers
         Next j
         For j = 0 To 5
-            AddRow FloorMultiple(mLaw(SL_OR_CAP_STEP_1 + j) * index, mLaw(SL_OR_BRACKET_MULTIPLE))
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = FloorMultiple(mLaw(SL_OR_CAP_STEP_1 + j) * index, mLaw(SL_OR_BRACKET_MULTIPLE))
         Next j
         For j = 0 To 5
-            AddRow 0
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = 0
         Next j
         For j = 0 To 4
-            AddRow OWNER_RIGHT_CODE
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = OWNER_RIGHT_CODE
         Next j
         AddRow 0
     ElseIf s = 2 Then
@@ -888,31 +910,39 @@ Private Sub MissouriRows(ByVal s As Long)
     If s = 1 Then
         BeginRows RULE_MISSOURI_FEDERAL_DEDUCTION_TIER, 4
         For j = 0 To 3
-            AddRow mLaw(SL_MO_TIER_BOUND_1 + j)
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = mLaw(SL_MO_TIER_BOUND_1 + j)
         Next j
         For j = 0 To 4
-            AddRow mLaw(SL_MO_TIER_RATE_1 + j)
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = mLaw(SL_MO_TIER_RATE_1 + j)
         Next j
         For j = 0 To 4
-            AddRow 0
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = 0
         Next j
         For j = 0 To 3
-            AddRow OWNER_LEFT_CODE
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = OWNER_LEFT_CODE
         Next j
         AddRow 0
     ElseIf s = 2 Then
         BeginRows RULE_MISSOURI_OWNER_SHARE, 100
         For j = 0 To 99
-            AddRow (2 * j + 1) / 200
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = (2 * j + 1) / 200
         Next j
         For j = 0 To 100
-            AddRow j
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = j
         Next j
         For j = 0 To 100
-            AddRow 0
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = 0
         Next j
         For j = 0 To 99
-            AddRow OWNER_RIGHT_CODE
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = OWNER_RIGHT_CODE
         Next j
         AddRow 0
     Else
@@ -920,21 +950,26 @@ Private Sub MissouriRows(ByVal s As Long)
         If s = 4 Then rule = RULE_MISSOURI_CHART_SPOUSE
         BeginRows rule, 7
         For j = 0 To 6
-            AddRow mLaw(SL_MO_BOUND_1 + j)
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = mLaw(SL_MO_BOUND_1 + j)
         Next j
         For j = 0 To 7
-            AddRow mLaw(SL_MO_BASE_1 + j)
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = mLaw(SL_MO_BASE_1 + j)
         Next j
         For j = 0 To 7
-            AddRow mLaw(SL_MO_RATE_1 + j)
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = mLaw(SL_MO_RATE_1 + j)
         Next j
         For j = 0 To 6
-            AddRow OWNER_LEFT_CODE
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = OWNER_LEFT_CODE
         Next j
         AddRow 1
         AddRow 0
         For j = 0 To 6
-            AddRow mLaw(SL_MO_BOUND_1 + j)
+            mRowTotal = mRowTotal + 1
+            mRows(mRowTotal) = mLaw(SL_MO_BOUND_1 + j)
         Next j
     End If
 End Sub
@@ -984,6 +1019,10 @@ End Function
 ' Source: record:the-year-opening-in-vba
 Public Sub EngineStatePolicy_Reset()
     mPrepared = False
+    mYearTotal = 0
+    mRowTotal = 0
+    Erase mValue
+    Erase mRows
     EngineKernel_Invalidate
 End Sub
 

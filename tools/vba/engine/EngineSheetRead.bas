@@ -1388,6 +1388,7 @@ End Sub
 
 ' Calculate the report sheets, or only check that they can calculate.
 ' Resolve indicators before their consumers. The plan and conversion summaries read detail back.
+' The two sheets that keep a market run repeat the message of Risk Results, so they are calculated after it.
 ' Rule: the named destinations are checked again after calculation.
 ' Source: record:product-base-transaction
 Private Sub RefreshReports(ByVal refresh As Boolean)
@@ -1411,6 +1412,8 @@ Private Sub RefreshReports(ByVal refresh As Boolean)
     RefreshSheet "Summary", refresh
     RefreshSheet "Annual Detail", refresh
     RefreshSheet "Risk Results", refresh
+    RefreshSheet "Risk_Trials", refresh
+    RefreshSheet "Funding_Path_Data", refresh
     RefreshSheet "Income_Targeting", refresh
     RefreshSheet "Conversion Detail", refresh
     RefreshSheet "Conversion Detail", refresh

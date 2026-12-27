@@ -723,6 +723,10 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          # Milestone L07: the headers of the VBA procedures and the register of their steps.
          "structure_and_reports: python -m unittest discover -s tests -p 'test_vba_declarations.py'",
          "structure_and_reports: python -m unittest discover -s tests -p 'test_engine_step_names.py'",
+         # Task cp6-speed: the stored numbers the annual loop reads without a call.
+         "structure_and_reports: python -m unittest discover -s tests -p 'test_engine_storage.py'",
+         # Task cp6-speed: the short calculations of the Missouri owner's percent.
+         "structure_and_reports: python -m unittest discover -s tests -p 'test_engine_owner_share.py'",
          # Milestone L07: what Summary says of its result, and what a stopped run says.
          "release_workbook: python -m unittest discover -s tests -p 'test_summary_assumptions.py'",
          # Milestone L07: the units, ages and limits of Plan Inputs.
@@ -1955,13 +1959,25 @@ CP6_U1 = TaskCount('cp6-u1', added=13, modules=('test_plan_inputs_layout',), tes
 CP6_U4 = TaskCount('cp6-u4', added=15, modules=('test_docs_guides',), tests=(
     'test_docs_figures.QuotedFigures.test_no_guide_quotes_a_figure_before_its_first_section',))
 CP6_FRESHNESS = TaskCount('cp6-freshness', added=3, modules=('test_public_freshness',))
+CP6_LOOK_FIXES = TaskCount('cp6-look-fixes', added=3, tests=_tests(
+    'test_sheet_layers.Looks', 'each_row_height_is_kept', 'the_links_of_risk_results_have_room',
+    'the_title_of_the_age_axis_is_as_large_as_its_labels'))
+CP6_SPEED = TaskCount('cp6-speed', added=26, modules=('test_engine_storage', 'test_engine_owner_share'), tests=(
+    'test_base_transaction.BaseTransaction.test_the_sheets_that_repeat_the_risk_message_are_calculated_after_it',
+    'test_vba_lint.StorageRuleTests.test_a_bare_name_outside_the_owner_is_a_finding_unless_the_module_has_its_own',
+    'test_vba_lint.StorageRuleTests.test_a_write_from_another_module_is_a_finding',
+    'test_vba_lint.StorageRuleTests.test_storage_given_to_a_parameter_that_can_change_it_is_a_finding',
+    'test_vba_lint.StorageRuleTests.test_the_owner_writes_and_the_others_read_with_the_module_in_front',
+    'test_california_schedule_capacity.CompactCalifornia.test_a_negative_zero_in_a_dense_vector_is_not_kept',
+    'test_base_transaction.BaseTransaction.test_a_message_names_the_sheet_and_the_button_as_the_workbook_shows_them'))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
                                        CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5,
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE, CP6_U3,
-                                       CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS)
+                                       CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_LOOK_FIXES,
+                                       CP6_SPEED)
 
 
 def tests_now() -> int:

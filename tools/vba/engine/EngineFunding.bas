@@ -71,28 +71,26 @@ End Sub
 ' In Python: sys.float_info.max
 ' Rule: a number is finite when it lies within the largest double (Python's math.isfinite).
 ' Source: record:vba-port-rules
-Private Function FiniteBound() As Double
+Private Sub SetLargest()
     Dim k As Long
     Dim unit As Double
-    If mLargest = 0 Then
-        mLargest = 1
-        For k = 1 To 1023
-            mLargest = mLargest * 2
-        Next k
-        unit = 1
-        For k = 1 To 52
-            unit = unit / 2
-        Next k
-        mLargest = mLargest * (2 - unit)
-    End If
-    FiniteBound = mLargest
-End Function
+    mLargest = 1
+    For k = 1 To 1023
+        mLargest = mLargest * 2
+    Next k
+    unit = 1
+    For k = 1 To 52
+        unit = unit / 2
+    Next k
+    mLargest = mLargest * (2 - unit)
+End Sub
 
 ' Whether x is finite: NaN and both infinities lie outside the largest double.
 ' Rule: a number is finite when it lies within the largest double (Python's math.isfinite).
 ' Source: record:vba-port-rules
 Private Function Finite(ByVal x As Double) As Boolean
-    Finite = (x >= -FiniteBound() And x <= FiniteBound())
+    If mLargest = 0 Then SetLargest
+    Finite = (Abs(x) <= mLargest)
 End Function
 
 ' Whether x is finite and not below 0.
@@ -100,7 +98,8 @@ End Function
 ' Rule: an amount that cannot be negative is refused when it is, or when it is not finite.
 ' Source: record:the-walk-in-vba
 Private Function NonNegative(ByVal x As Double) As Boolean
-    NonNegative = (Finite(x) And x >= 0)
+    If mLargest = 0 Then SetLargest
+    NonNegative = (x >= 0 And x <= mLargest)
 End Function
 
 ' Check a year's facts vector values(1 To QF_TOTAL) before it is loaded; returns 0 when the facts are valid and the
@@ -201,7 +200,7 @@ Public Function EngineFunding_NextPass() As Boolean
         mConvert = EngineQuote_Conversion()
     Else
         For j = 1 To 15
-            mEarlier(j) = EngineWalk_Counter(j)
+            mEarlier(j) = EngineWalk.mCounters(j)
         Next j
         mConvert = False
     End If
@@ -271,13 +270,13 @@ Public Sub EngineFunding_Settle()
     request = EngineWalk_Selection(1)
     QuoteAt request
     For k = 1 To CASH_FIELDS
-        cash(k) = EngineQuote_Out(k)
+        cash(k) = EngineQuote.mOut(k)
     Next k
     QuoteAt request
     For k = 1 To CASH_FIELDS
-        If EngineQuote_Out(k) <> cash(k) Then Fault FUNDING_SETTLEMENT, "The settlement does not match the funding walk."
+        If EngineQuote.mOut(k) <> cash(k) Then Fault FUNDING_SETTLEMENT, "The settlement does not match the funding walk."
     Next k
-    mFunded = (EngineQuote_Out(QO_MARGIN) >= EngineQuote_Fact(QF_PAYING))
+    mFunded = (EngineQuote.mOut(QO_MARGIN) >= EngineQuote.mF(QF_PAYING))
     If mFunded <> EngineWalk_Funded() Then Fault FUNDING_SETTLEMENT, "The settlement does not match the funding walk."
     mandatory = EngineQuote_Allocation(QA_MANDATORY)
     total = EngineLegal_Exhaustion(mandatory, EngineQuote_Allocation(QA_BROKER_LOW), _
@@ -286,8 +285,8 @@ Public Sub EngineFunding_Settle()
                                    EngineQuote_Allocation(QA_ROTH), mLimits, mLayers, points)
     For k = 1 To total
         listed = False
-        For j = 1 To EngineLegal_PointCount()
-            If EngineLegal_Point(j) = points(k) Then listed = True
+        For j = 1 To EngineLegal.mCount
+            If EngineLegal.mPoints(j) = points(k) Then listed = True
         Next j
         If Not listed Then Fault FUNDING_NOT_LISTED, "The funding walk did not list every exhaustion point of the year."
     Next k
@@ -295,7 +294,7 @@ Public Sub EngineFunding_Settle()
         Fault FUNDING_NOT_LEGAL, "The selected request is not a legal request."
     End If
     kind = LegalKindOf(request, mandatory, points, total)
-    If mFunded And EngineQuote_Out(QO_MARGIN) < 0 Then EngineWalk_CountAllowance
+    If mFunded And EngineQuote.mOut(QO_MARGIN) < 0 Then EngineWalk_CountAllowance
     mLower = EngineWalk_Selection(2)
     If mLower = mandatory Then mLower = 0
     mRequested = request
@@ -306,7 +305,7 @@ Public Sub EngineFunding_Settle()
         End If
     End If
     For k = 1 To 15
-        mLast(k) = EngineWalk_Counter(k)
+        mLast(k) = EngineWalk.mCounters(k)
     Next k
     mSelectedDraw = request
     mKind = kind
@@ -359,7 +358,7 @@ Public Function EngineFunding_SelectAnnual() As Long
         Exit Function
     End If
     For j = 1 To ACCESS_LAYER_COUNT
-        limits(j) = EngineYear_Access(j)
+        limits(j) = EngineYear.mAccess(j)
     Next j
     EngineFunding_SelectAnnual = EngineFunding_Solve(False, limits, ACCESS_LAYER_COUNT)
     If mEnd = FUNDING_END_POSTED And mSettlement = SETTLEMENT_CHECKED Then mSettlement = SETTLEMENT_ANNUAL
@@ -382,13 +381,13 @@ Public Function EngineFunding_RepriceAnnual() As Long
     mSettlement = SETTLEMENT_CHECKED
     If Not EngineQuote_Pure() Then Fault FUNDING_SETTLEMENT, "Annual quote inputs changed."
     For k = 1 To QO_TOTAL
-        original(k) = EngineQuote_Out(k)
+        original(k) = EngineQuote.mOut(k)
     Next k
     EngineFunding_RepriceAnnual = EngineQuote_Plain(mRequested, mConvert)
     If EngineFunding_RepriceAnnual <> QS_PRICED Then Exit Function
     If Not EngineQuote_Pure() Then Fault FUNDING_SETTLEMENT, "Annual repricing changed inputs."
     For k = 1 To QO_TOTAL
-        If original(k) <> EngineQuote_Out(k) Then Fault FUNDING_SETTLEMENT, "Annual repricing changed the quote."
+        If original(k) <> EngineQuote.mOut(k) Then Fault FUNDING_SETTLEMENT, "Annual repricing changed the quote."
     Next k
     mSettlement = SETTLEMENT_ANNUAL
 End Function
@@ -457,8 +456,8 @@ Private Function LegalKindOf(ByVal request As Double, ByVal mandatory As Double,
                 Exit Function
             End If
         Next j
-        For j = 1 To EngineLegal_PointCount()
-            If request = EngineLegal_Point(j) Then
+        For j = 1 To EngineLegal.mCount
+            If request = EngineLegal.mPoints(j) Then
                 LegalKindOf = 4
                 Exit Function
             End If
@@ -475,6 +474,18 @@ Public Function EngineFunding_LegalKind() As Long
     If mSettlement = SETTLEMENT_NONE Then Fault FUNDING_SETTLEMENT, "No settled funding detail."
     EngineFunding_LegalKind = mKind
 End Function
+
+' Copy the 15 counters of the year into row k of the funding detail: all passes from column 15, the last pass from 30.
+' Rule: the counters exist only after a settlement.
+' Source: record:the-walk-in-vba
+Public Sub EngineFunding_CopyCounters(ByVal k As Long, ByRef detail() As Double)
+    Dim j As Long
+    If mSettlement = SETTLEMENT_NONE Then Fault FUNDING_SETTLEMENT, "No such funding counter."
+    For j = 1 To 15
+        detail(k, 14 + j) = mLast(j) + mEarlier(j)
+        detail(k, 29 + j) = mLast(j)
+    Next j
+End Sub
 
 ' One of the 15 search counters of the settled year.
 ' Rule: the first pass contributes to totals only when the year needed a second pass.

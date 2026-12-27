@@ -214,17 +214,30 @@ class Reading(TestCase):
         self.assertLessEqual(sum(built().heights[row] for row in range(161, 193)), TALLEST)
 
     def test_nothing_else_on_summary_looks_different(self) -> None:
-        """Take the new cells out of the authored sheet: its looks are those of the end of L06, but for the tab color."""
+        """Take out the new cells and the size of the age title: the looks are those of the end of L06, but for the tab color."""
         with TemporaryDirectory() as scratch:
             book = Path(scratch) / 'before.xlsx'
             with FormulaView(gate.authored()) as view, ZipFile(book, 'w', ZIP_DEFLATED) as output:
                 for part in view.archive.namelist():
                     data = view.archive.read(part)
-                    output.writestr(part, without_the_task(data) if part == view.parts['Summary'] else data)
+                    if part == view.parts['Summary']:
+                        data = without_the_task(data)
+                    elif part == 'xl/charts/chart1.xml':
+                        data = without_the_title_size(data)
+                    output.writestr(part, data)
             found = gate.looks_of(book)['Summary']
         held = {name: steps[''] for name, steps in chain.chain()['looks']['Summary'].items()}
         self.assertEqual({name: look for name, look in found.items() if held.get(name) != look and name != 'sheetPr'}, {})
         self.assertEqual(held.keys() - found.keys(), set())
+
+
+def without_the_title_size(data: bytes) -> bytes:
+    """Take the size and font of the age title out of the chart of Summary (cp6-look-fixes)."""
+    root = etree.fromstring(data)
+    chart, drawing = '{http://schemas.openxmlformats.org/drawingml/2006/chart}', '{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    run = root.find(f'.//{chart}catAx/{chart}title//{drawing}r')
+    run.remove(run.find(drawing + 'rPr'))
+    return etree.tostring(root)
 
 
 def without_the_task(data: bytes) -> bytes:

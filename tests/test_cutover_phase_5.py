@@ -85,6 +85,8 @@ REFRESH_MODULE = ('EngineSheetRead', 'de0ad64178bca87a4314fdc0fc6aff69af610c985e
 # The procedure without its comments, since cp6-d2b wrote its header (with them the digest was bd922452...).
 REFRESH_PART = ('RefreshReports', '27c2cb914fbcc83f7646ca91291a3804f8c4de0629ff1224a5321c1428d6da5e')
 REFRESH_LINE = '    RefreshSheet "Targeting_Calc", refresh\n'
+# Task cp6-speed added two visits after Risk Results: line A3 of the two stored sheets repeats its message.
+MESSAGE_LINES = '    RefreshSheet "Risk_Trials", refresh\n    RefreshSheet "Funding_Path_Data", refresh\n'
 # The build of before: formula cells in all, and on the sheet this unit removes.
 BEFORE_FORMULAS, MODEL_FORMULAS = 291712, 263638
 # Task cp4-l1a1 placed 11 input rows: three links and an active value on Inputs and one on Plan Inputs for each.
@@ -148,7 +150,7 @@ class Sources(unittest.TestCase):
         sources = {module.name: module.path.read_text('ascii') for module in ENGINE}
         visited = [sheet for text in sources.values() for sheet in re.findall(r'^\s*RefreshSheet "([^"]+)"', text, re.M)]
         # Engine_Inputs is the sheet of the small test fixture; the product's branch never visits it.
-        self.assertEqual((len(visited), sorted(set(visited) - set(SHEETS))), (36, [FIXTURE_SHEET]))
+        self.assertEqual((len(visited), sorted(set(visited) - set(SHEETS))), (38, [FIXTURE_SHEET]))
         self.assertEqual([(name, sheet) for name, text in sources.items() for sheet in REMOVED if sheet in text], [])
         recorded = dict(line.split('\t') for line in cp4_gate.recorded_engine())
         lines = [f'{name}\t{held}' for name, held in recorded.items() if name != REFRESH_MODULE[0]]
@@ -157,7 +159,8 @@ class Sources(unittest.TestCase):
         now = sources[REFRESH_MODULE[0]]
         self.assertEqual(now.count(after), 1)
         edited = dict(cp4_gate.module_parts(now))[REFRESH_PART[0]]
-        self.assertEqual(code_digest(edited.replace(after, REFRESH_LINE + after)), REFRESH_PART[1])
+        self.assertEqual(edited.count(MESSAGE_LINES), 1)
+        self.assertEqual(code_digest(edited.replace(MESSAGE_LINES, '').replace(after, REFRESH_LINE + after)), REFRESH_PART[1])
         # The whole module of before can be made only from the CP3 text, so not once a task declares an edit of it.
         if cp4_gate.text_digest(now) == recorded[REFRESH_MODULE[0]]:
             self.assertEqual(cp4_gate.text_digest(now.replace(after, REFRESH_LINE + after)), REFRESH_MODULE[1])

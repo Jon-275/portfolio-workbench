@@ -119,7 +119,8 @@ class ContinuousContract(unittest.TestCase):
         with self.subTest('returns'):
             self.assertIn('If rate < -1 Or Not EngineMath_Finite(rate)', year)
         with self.subTest('cash'):
-            self.assertIn('Abs(EngineYear_Vector(QF_CASH_INCOME) + EngineQuote_Out(QO_PREMIUM_CREDIT))', settle)
+            self.assertIn('sizes(7) = EngineYear.mVector(QF_CASH_INCOME) + EngineQuote.mOut(QO_PREMIUM_CREDIT)', settle)
+            self.assertIn('If Abs(sizes(j)) > biggest Then biggest = Abs(sizes(j))', settle)
         with self.subTest('HSA'):
             start = settle.index('retained = closing(YS_HSA)')
             self.assertIn('"S8"', settle[start:settle.index('closing(YS_HSA) = PyMax', start)])
@@ -198,7 +199,7 @@ class ContinuousContract(unittest.TestCase):
         sources = parity.loader_sources()
         self.assertIn('EngineFunding_LegalKind()', sources['EngineFunding'])
         self.assertIn('EngineKernel_Detail(', sources['ParityFunding'])
-        self.assertIn('mDetail(k, 2) = EngineFacts_Year(k, FACT_AGE)', sources['EngineKernel'])
+        self.assertIn('mDetail(k, 2) = EngineFacts.mFact(k, FACT_AGE)', sources['EngineKernel'])
         self.assertIn('Already settled', sources['EngineFunding'])
         self.assertIn('Another pass is due', sources['EngineFunding'])
         source = sources['EngineFunding']

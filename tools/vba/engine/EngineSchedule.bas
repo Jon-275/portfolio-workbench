@@ -56,24 +56,38 @@ Private Const SLOT_LIMIT As Long = 8192
 Private Const CHANGE_LIMIT As Long = 1024
 Private Const SCHEDULE_LIMIT As Long = 64
 
-Private mV(1 To 8192) As Double
-Private mS(1 To 8192) As Double
-Private mQ(1 To 8192) As Double
+' The three parts of a slot: a local value is LV + LS*t + LQ*t*t. A slot is written once, where it is made.
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+Public mV(1 To 8192) As Double
+Public mS(1 To 8192) As Double
+Public mQ(1 To 8192) As Double
+' Two slots every quote starts with: the values 0 and 1, which no draw moves.
+Public Const SLOT_ZERO As Long = 1
+Public Const SLOT_ONE As Long = 2
+' Which of its two slots Extreme gives.
+Public Const WANT_LARGER As Long = 1
+Public Const WANT_SMALLER As Long = -1
 Private mUsed As Long
-Private mPlain As Boolean
-Private mStatus As Long
+' True in plain mode, and the status of the quote so far: QS_PRICED, or the first reason found.
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+Public mPlain As Boolean
+Public mStatus As Long
 
 Private mBig As Double
-Private mT0 As Double
+' The probe offset T0, and the distance within which two changes are at one place (schedule.T0 and NEAR).
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+Public mT0 As Double
+Public mNear As Double
 Private mJump As Double
-Private mNear As Double
 
 Private mSide As Long
-Private mChDistance(1 To 1024) As Double
-Private mChRule(1 To 1024) As Long
-Private mChJump(1 To 1024) As Boolean
-Private mChOwner(1 To 1024) As Long
-Private mChTotal As Long
+' The changes the trace noted: how many, and of each the distance, rule, jump flag and owner.
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+Public mChTotal As Long
+Public mChDistance(1 To 1024) As Double
+Public mChRule(1 To 1024) As Long
+Public mChJump(1 To 1024) As Boolean
+Public mChOwner(1 To 1024) As Long
 Private mQuadratic As Boolean
 
 ' A compact California forecast keeps six scalars and one physical placeholder piece.
@@ -114,6 +128,13 @@ Private Sub Fault(ByVal reason As String)
     Err.Raise SCHEDULE_FAULT, "EngineSchedule", reason
 End Sub
 
+' Stop when a quote needs more slots than there are.
+' Rule: a bound of the kernel is a fault of the program, so it stops the run and changes no result.
+' Source: record:run-states-and-invariants
+Private Sub SlotsFull()
+    Fault "A quote used more local slots than the kernel holds."
+End Sub
+
 ' Set the four constants of the walk. In Python: schedule.BIG, T0, JUMP and NEAR.
 ' Rule: the probe offset and the jump size are search tolerances, the same in both engines.
 ' Source: record:search-tolerances
@@ -126,13 +147,6 @@ Public Sub EngineSchedule_SetConstants(ByVal big As Double, ByVal t0 As Double, 
     mNear = near
 End Sub
 
-' The probe offset T0. In Python: schedule.T0.
-' Rule: "just after" a point means 1e-6 dollars of draw beyond it, and "just before" 1e-6 short of it.
-' Source: record:schedule-format
-Public Function EngineSchedule_T0() As Double
-    EngineSchedule_T0 = mT0
-End Function
-
 ' The distance that means no further change. In Python: schedule.BIG.
 ' Rule: "no further change" is a valid answer, given as a large finite number, never infinity.
 ' Source: record:schedule-format, record:vba-port-rules
@@ -144,7 +158,13 @@ End Function
 ' Rule: a quote is a pure function, so nothing of the last quote is left.
 ' Source: record:engine-modules
 Public Sub EngineSchedule_Reset(ByVal side As Long)
-    mUsed = 0
+    mV(SLOT_ZERO) = 0
+    mS(SLOT_ZERO) = 0
+    mQ(SLOT_ZERO) = 0
+    mV(SLOT_ONE) = 1
+    mS(SLOT_ONE) = 0
+    mQ(SLOT_ONE) = 0
+    mUsed = SLOT_ONE
     mChTotal = 0
     mQuadratic = False
     mStatus = QS_PRICED
@@ -158,13 +178,6 @@ End Sub
 Public Sub EngineSchedule_SetPlain(ByVal plain As Boolean)
     mPlain = plain
 End Sub
-
-' True in plain mode.
-' Rule: the price at one point and the traced schedule are the same arithmetic.
-' Source: record:s3-one-state-form
-Public Function EngineSchedule_Plain() As Boolean
-    EngineSchedule_Plain = mPlain
-End Function
 
 ' Keep the first reason a request is refused; a later one is ignored, as Python stops at the first.
 ' Rule: the first reason stands, because Python stops at the first.
@@ -191,7 +204,7 @@ End Function
 ' Rule: on each piece a value is a line, or a quadratic where a registered rule makes it so.
 ' Source: record:schedule-format
 Public Function LNew(ByVal v As Double, ByVal s As Double, ByVal q As Double) As Long
-    If mUsed >= SLOT_LIMIT Then Fault "A quote used more local slots than the kernel holds."
+    If mUsed >= SLOT_LIMIT Then SlotsFull
     mUsed = mUsed + 1
     mV(mUsed) = v
     mS(mUsed) = s
@@ -204,7 +217,12 @@ End Function
 ' Source: record:schedule-format
 ' Python: risk_engine.state_schedules:_const
 Public Function LConst(ByVal x As Double) As Long
-    LConst = LNew(x, 0, 0)
+    If mUsed >= SLOT_LIMIT Then SlotsFull
+    mUsed = mUsed + 1
+    mV(mUsed) = x
+    mS(mUsed) = 0
+    mQ(mUsed) = 0
+    LConst = mUsed
 End Function
 
 ' The value part of a slot.
@@ -228,16 +246,37 @@ Public Function LQ(ByVal a As Long) As Double
     LQ = mQ(a)
 End Function
 
+' Put values(1) to values(count) in new slots, one after the other, and return the first: LConst for each.
+' Rule: a constant slot has no slope and no curvature.
+' Source: record:s3-one-state-form
+Public Function LConstRun(ByRef values() As Double, ByVal count As Long) As Long
+    Dim k As Long
+    If mUsed + count > SLOT_LIMIT Then SlotsFull
+    For k = 1 To count
+        mV(mUsed + k) = values(k)
+        mS(mUsed + k) = 0
+        mQ(mUsed + k) = 0
+    Next k
+    LConstRun = mUsed + 1
+    mUsed = mUsed + count
+End Function
+
 ' a + b, part by part. In Python: schedule.add, or _Ops.add in plain mode.
 ' Rule: a sum is linear in both values, so it adds no rule change.
 ' Source: record:schedule-format
 ' Python: risk_engine.schedule:add
 Public Function LAdd(ByVal a As Long, ByVal b As Long) As Long
+    If mUsed >= SLOT_LIMIT Then SlotsFull
+    mUsed = mUsed + 1
+    mV(mUsed) = mV(a) + mV(b)
     If mPlain Then
-        LAdd = LConst(mV(a) + mV(b))
+        mS(mUsed) = 0
+        mQ(mUsed) = 0
     Else
-        LAdd = LNew(mV(a) + mV(b), mS(a) + mS(b), mQ(a) + mQ(b))
+        mS(mUsed) = mS(a) + mS(b)
+        mQ(mUsed) = mQ(a) + mQ(b)
     End If
+    LAdd = mUsed
 End Function
 
 ' a - b, part by part. In Python: schedule.sub, or _Ops.sub in plain mode.
@@ -245,11 +284,68 @@ End Function
 ' Source: record:schedule-format
 ' Python: risk_engine.schedule:sub
 Public Function LSub(ByVal a As Long, ByVal b As Long) As Long
+    If mUsed >= SLOT_LIMIT Then SlotsFull
+    mUsed = mUsed + 1
+    mV(mUsed) = mV(a) - mV(b)
     If mPlain Then
-        LSub = LConst(mV(a) - mV(b))
+        mS(mUsed) = 0
+        mQ(mUsed) = 0
     Else
-        LSub = LNew(mV(a) - mV(b), mS(a) - mS(b), mQ(a) - mQ(b))
+        mS(mUsed) = mS(a) - mS(b)
+        mQ(mUsed) = mQ(a) - mQ(b)
     End If
+    LSub = mUsed
+End Function
+
+' The slot a plus the number x: LAdd(a, LConst(x)) in one step.
+' Rule: the same slot as with a constant slot, whose slope and curvature are 0 (the 0 stays: it turns -0 into 0).
+' Source: record:s3-one-state-form
+Public Function LPlus(ByVal a As Long, ByVal x As Double) As Long
+    If mUsed >= SLOT_LIMIT Then SlotsFull
+    mUsed = mUsed + 1
+    mV(mUsed) = mV(a) + x
+    If mPlain Then
+        mS(mUsed) = 0
+        mQ(mUsed) = 0
+    Else
+        mS(mUsed) = mS(a) + 0#
+        mQ(mUsed) = mQ(a) + 0#
+    End If
+    LPlus = mUsed
+End Function
+
+' The slot a less the number x: LSub(a, LConst(x)) in one step.
+' Rule: the same slot as with a constant slot, whose slope and curvature are 0 (LSub takes 0 away too: a -0 stays -0).
+' Source: record:s3-one-state-form
+Public Function LMinus(ByVal a As Long, ByVal x As Double) As Long
+    If mUsed >= SLOT_LIMIT Then SlotsFull
+    mUsed = mUsed + 1
+    mV(mUsed) = mV(a) - x
+    If mPlain Then
+        mS(mUsed) = 0
+        mQ(mUsed) = 0
+    Else
+        mS(mUsed) = mS(a) - 0#
+        mQ(mUsed) = mQ(a) - 0#
+    End If
+    LMinus = mUsed
+End Function
+
+' The number x less the slot a: LSub(LConst(x), a) in one step.
+' Rule: the same slot as with a constant slot, whose slope and curvature are 0 (0 less the slope: a slope of 0 or -0 gives 0).
+' Source: record:s3-one-state-form
+Public Function LFrom(ByVal x As Double, ByVal a As Long) As Long
+    If mUsed >= SLOT_LIMIT Then SlotsFull
+    mUsed = mUsed + 1
+    mV(mUsed) = x - mV(a)
+    If mPlain Then
+        mS(mUsed) = 0
+        mQ(mUsed) = 0
+    Else
+        mS(mUsed) = 0# - mS(a)
+        mQ(mUsed) = 0# - mQ(a)
+    End If
+    LFrom = mUsed
 End Function
 
 ' k * a, part by part. In Python: schedule.scale, or _Ops.scale in plain mode.
@@ -257,11 +353,17 @@ End Function
 ' Source: record:schedule-format
 ' Python: risk_engine.schedule:scale
 Public Function LScale(ByVal k As Double, ByVal a As Long) As Long
+    If mUsed >= SLOT_LIMIT Then SlotsFull
+    mUsed = mUsed + 1
+    mV(mUsed) = k * mV(a)
     If mPlain Then
-        LScale = LConst(k * mV(a))
+        mS(mUsed) = 0
+        mQ(mUsed) = 0
     Else
-        LScale = LNew(k * mV(a), k * mS(a), k * mQ(a))
+        mS(mUsed) = k * mS(a)
+        mQ(mUsed) = k * mQ(a)
     End If
+    LScale = mUsed
 End Function
 
 ' a / k, each part divided. In Python: _Ops.div. The caller guarantees k is not zero.
@@ -288,32 +390,22 @@ Public Function LMul(ByVal a As Long, ByVal b As Long) As Long
     LMul = LNew(mV(a) * mV(b), mV(a) * mS(b) + mS(a) * mV(b), mV(a) * mQ(b) + mS(a) * mS(b) + mQ(a) * mV(b))
 End Function
 
-' -1, 0 or 1 for a negative, zero or positive number.
-' Rule: a zero is told apart from both signs, because a tie is decided just past the point.
-' Source: record:schedule-format
-' Python: risk_engine.schedule:_sign
-Private Function SignOf(ByVal x As Double) As Long
-    If x > 0 Then
-        SignOf = 1
-    ElseIf x < 0 Then
-        SignOf = -1
-    Else
-        SignOf = 0
-    End If
-End Function
-
 ' Whether v + s*t + q*t*t is above (1) or below (-1) zero T0 past the position.
 ' Rule: "just after" and "just before" are read at the probe offset, not at the point itself.
 ' Source: record:schedule-format
 ' Python: risk_engine.schedule:_standing
 Private Function Standing(ByVal v As Double, ByVal s As Double, ByVal q As Double) As Long
     Dim t As Double
-    Dim found As Long
+    Dim at As Double
     t = CDbl(mSide) * mT0
-    found = SignOf(v + s * t + (q * t) * t)
-    If found = 0 Then found = SignOf(CDbl(mSide) * (s + (2 * q) * t))
-    If found = 0 Then found = SignOf(q)
-    Standing = found
+    at = v + s * t + (q * t) * t
+    If at = 0 Then at = CDbl(mSide) * (s + (2 * q) * t)
+    If at = 0 Then at = q
+    If at > 0 Then
+        Standing = 1
+    ElseIf at < 0 Then
+        Standing = -1
+    End If
 End Function
 
 ' The smallest t > after with v + s*t + q*t*t = 0. Sets found to False when there is none.
@@ -418,24 +510,35 @@ End Sub
 ' Rule: every min and max of two amounts that move with the draw registers its own switch point.
 ' Source: record:schedule-format
 ' Python: risk_engine.schedule:_extreme
-Private Function Extreme(ByVal rule As Long, ByVal a As Long, ByVal b As Long, ByVal want As Long) As Long
+Public Function Extreme(ByVal rule As Long, ByVal a As Long, ByVal b As Long, ByVal want As Long) As Long
     Dim v As Double
     Dim s As Double
     Dim q As Double
-    Dim stand As Long
+    Dim t As Double
+    Dim at As Double
     Dim crossing As Double
     Dim found As Boolean
     v = mV(a) - mV(b)
     s = mS(a) - mS(b)
     q = mQ(a) - mQ(b)
-    stand = Standing(v, s, q)
-    If stand = 0 Then
+    ' The standing of v + s*t + q*t*t, in place: this is the most used step of a traced quote (Standing; its sign is schedule._sign).
+    t = CDbl(mSide) * mT0
+    at = v + s * t + (q * t) * t
+    If at = 0 Then at = CDbl(mSide) * (s + (2 * q) * t)
+    If at = 0 Then at = q
+    If at = 0 Then
         Extreme = a
         Exit Function
     End If
-    crossing = FirstRootAfter(v, CDbl(mSide) * s, q, mT0, found)
+    s = CDbl(mSide) * s
+    If q <> 0 Then
+        crossing = FirstRootAfter(v, s, q, mT0, found)
+    ElseIf s <> 0 Then
+        crossing = -v / s
+        found = (crossing > mT0)
+    End If
     If found Then NoteChange crossing, rule, False, OWNER_NONE
-    If stand = want Then
+    If (at > 0) = (want > 0) Then
         Extreme = a
     Else
         Extreme = b
@@ -448,13 +551,14 @@ End Function
 ' Python: risk_engine.schedule:max2
 Public Function Max2(ByVal rule As Long, ByVal a As Long, ByVal b As Long) As Long
     If mPlain Then
+        ' A slot is never written again, so the larger one stands for its own value.
         If mV(b) > mV(a) Then
-            Max2 = LConst(mV(b))
+            Max2 = b
         Else
-            Max2 = LConst(mV(a))
+            Max2 = a
         End If
     Else
-        Max2 = Extreme(rule, a, b, 1)
+        Max2 = Extreme(rule, a, b, WANT_LARGER)
     End If
 End Function
 
@@ -465,12 +569,12 @@ End Function
 Public Function Min2(ByVal rule As Long, ByVal a As Long, ByVal b As Long) As Long
     If mPlain Then
         If mV(b) < mV(a) Then
-            Min2 = LConst(mV(b))
+            Min2 = b
         Else
-            Min2 = LConst(mV(a))
+            Min2 = a
         End If
     Else
-        Min2 = Extreme(rule, a, b, -1)
+        Min2 = Extreme(rule, a, b, WANT_SMALLER)
     End If
 End Function
 
@@ -528,6 +632,45 @@ Public Sub SchKnot(ByVal sch As Long, ByVal k As Long, ByVal x As Double, ByVal 
     mKnotOwner(mSchKnotFirst(sch) + k - 1) = owner
 End Sub
 
+' Write a schedule's knots, owners, intercepts and slopes, and its anchors when anchorAt is not 0, from a facts vector:
+' each argument is the place of its first number. The caller has checked the numbers.
+' Rule: the wire order of a schedule is knots, intercepts, slopes, owners, anchor flag, anchors (EngineStatePolicy).
+' Source: record:s3-one-state-form
+Public Sub SchFill(ByVal sch As Long, ByVal knotTotal As Long, ByRef values() As Double, ByVal knotAt As Long, _
+                   ByVal pieceAt As Long, ByVal slopeAt As Long, ByVal ownerAt As Long, ByVal anchorAt As Long)
+    Dim k As Long
+    Dim first As Long
+    If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
+    first = mSchKnotFirst(sch)
+    For k = 0 To knotTotal - 1
+        mKnot(first + k) = values(knotAt + k)
+        mKnotOwner(first + k) = CLng(values(ownerAt + k))
+    Next k
+    first = mSchPieceFirst(sch)
+    For k = 0 To knotTotal
+        mPieceA(first + k) = values(pieceAt + k)
+        mPieceB(first + k) = values(slopeAt + k)
+        If anchorAt > 0 Then mAnchor(first + k) = values(anchorAt + k)
+    Next k
+End Sub
+
+' Write the knots and pieces of a tax chart: band k starts at bandFloors(k) and is bases(k) + (x - floor) * rates(k).
+' Rule: the band that starts at a knot owns it.
+' Source: record:s3-one-state-form
+Public Sub SchChart(ByVal sch As Long, ByVal itemCount As Long, ByRef bandFloors() As Double, ByRef rates() As Double, _
+                    ByRef bases() As Double)
+    Dim k As Long
+    If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
+    For k = 1 To itemCount - 1
+        mKnot(mSchKnotFirst(sch) + k - 1) = bandFloors(k + 1)
+        mKnotOwner(mSchKnotFirst(sch) + k - 1) = OWNER_RIGHT
+    Next k
+    For k = 1 To itemCount
+        mPieceA(mSchPieceFirst(sch) + k - 1) = bases(k) - bandFloors(k) * rates(k)
+        mPieceB(mSchPieceFirst(sch) + k - 1) = rates(k)
+    Next k
+End Sub
+
 ' Set piece p (0-based, as in Python) of a schedule: a + b * (measure - anchor).
 ' Rule: on each piece the rule is a line of its measure.
 ' Source: record:schedule-format
@@ -536,14 +679,6 @@ Public Sub SchPiece(ByVal sch As Long, ByVal p As Long, ByVal a As Double, ByVal
     If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
     mPieceA(mSchPieceFirst(sch) + p) = a
     mPieceB(mSchPieceFirst(sch) + p) = b
-End Sub
-
-' Set the anchor of piece p (0-based) of an anchored schedule.
-' Rule: a chart band is read from its floor, never as an intercept plus a slope.
-' Source: record:s3-one-state-form
-Public Sub SchAnchor(ByVal sch As Long, ByVal p As Long, ByVal x As Double)
-    If mSealSchTotal >= 0 Then EngineFunding_RevokeAnnual
-    mAnchor(mSchPieceFirst(sch) + p) = x
 End Sub
 
 ' Both the policy writer and quote reader validate the formula before sizing or looking up a step.
@@ -672,7 +807,31 @@ End Function
 ' Source: record:schedule-format
 ' Python: risk_engine.schedule:Schedule.value_at
 Public Function SchValueAt(ByVal sch As Long, ByVal x As Double) As Double
-    SchValueAt = SchPieceValue(sch, SchPieceAt(sch, x), x)
+    Dim index As Long
+    Dim first As Long
+    Dim last As Long
+    If mCa(sch, 1) > 0 Then
+        SchValueAt = SchPieceValue(sch, SchPieceAt(sch, x), x)
+        Exit Function
+    End If
+    ' The owning piece (SchPieceAt) and its value (SchPieceValue), in place.
+    first = mSchKnotFirst(sch)
+    last = first + mSchKnotCount(sch) - 1
+    index = first
+    Do While index <= last
+        If mKnot(index) >= x Then Exit Do
+        index = index + 1
+    Loop
+    Do While index <= last
+        If mKnot(index) <> x Or mKnotOwner(index) <> OWNER_RIGHT Then Exit Do
+        index = index + 1
+    Loop
+    index = mSchPieceFirst(sch) + index - first
+    If mSchAnchored(sch) Then
+        SchValueAt = mPieceA(index) + mPieceB(index) * (x - mAnchor(index))
+    Else
+        SchValueAt = mPieceA(index) + mPieceB(index) * x
+    End If
 End Function
 
 ' Whether the value jumps at knot k (1-based) by more than JUMP.
@@ -681,8 +840,21 @@ End Function
 ' Python: risk_engine.schedule:Schedule.jumps
 Private Function SchJumps(ByVal sch As Long, ByVal k As Double) As Boolean
     Dim knot As Double
-    knot = SchKnotAt(sch, k)
-    SchJumps = Abs(SchPieceValue(sch, k, knot) - SchPieceValue(sch, k - 1, knot)) > mJump
+    Dim at As Long
+    If mCa(sch, 1) > 0 Then
+        knot = SchKnotAt(sch, k)
+        SchJumps = Abs(SchPieceValue(sch, k, knot) - SchPieceValue(sch, k - 1, knot)) > mJump
+        Exit Function
+    End If
+    ' The two pieces of a stored knot, read in place (SchPieceValue).
+    knot = mKnot(mSchKnotFirst(sch) + CLng(k) - 1)
+    at = mSchPieceFirst(sch) + CLng(k)
+    If mSchAnchored(sch) Then
+        SchJumps = Abs((mPieceA(at) + mPieceB(at) * (knot - mAnchor(at))) - _
+                       (mPieceA(at - 1) + mPieceB(at - 1) * (knot - mAnchor(at - 1)))) > mJump
+    Else
+        SchJumps = Abs((mPieceA(at) + mPieceB(at) * knot) - (mPieceA(at - 1) + mPieceB(at - 1) * knot)) > mJump
+    End If
 End Function
 
 ' Count the prefix below a point (or at the point when requested). For a direct local lookup
@@ -746,7 +918,11 @@ Private Function ChoosePiece(ByVal sch As Long, ByVal num As Long, ByVal den As 
     Dim knot As Double
     Dim first As Long
     Dim knotTotal As Long
-    Dim stand As Long
+    Dim v As Double
+    Dim s As Double
+    Dim q As Double
+    Dim t As Double
+    Dim at As Double
     Dim lowBound As Double
     Dim highBound As Double
     Dim hasLow As Boolean
@@ -755,13 +931,19 @@ Private Function ChoosePiece(ByVal sch As Long, ByVal num As Long, ByVal den As 
     Dim found As Boolean
     first = mSchKnotFirst(sch)
     knotTotal = mSchKnotCount(sch)
+    t = CDbl(mSide) * mT0
     index = 0
     For k = 1 To knotTotal
         knot = mKnot(first + k - 1)
-        stand = Standing(mV(num) - knot * mV(den), mS(num) - knot * mS(den), mQ(num) - knot * mQ(den))
-        If stand > 0 Then
+        ' The standing of num - knot * den, in place (Standing).
+        s = mS(num) - knot * mS(den)
+        q = mQ(num) - knot * mQ(den)
+        at = mV(num) - knot * mV(den) + s * t + (q * t) * t
+        If at = 0 Then at = CDbl(mSide) * (s + (2 * q) * t)
+        If at = 0 Then at = q
+        If at > 0 Then
             index = index + 1
-        ElseIf stand = 0 And mKnotOwner(first + k - 1) = OWNER_RIGHT Then
+        ElseIf at = 0 And mKnotOwner(first + k - 1) = OWNER_RIGHT Then
             index = index + 1
         End If
     Next k
@@ -776,8 +958,16 @@ Private Function ChoosePiece(ByVal sch As Long, ByVal num As Long, ByVal den As 
     For k = 1 To knotTotal
         knot = mKnot(first + k - 1)
         If (hasLow And knot = lowBound) Or (hasHigh And knot = highBound) Then
-            crossing = FirstRootAfter(mV(num) - knot * mV(den), CDbl(mSide) * (mS(num) - knot * mS(den)), _
-                                      mQ(num) - knot * mQ(den), mT0, found)
+            v = mV(num) - knot * mV(den)
+            s = CDbl(mSide) * (mS(num) - knot * mS(den))
+            q = mQ(num) - knot * mQ(den)
+            found = False
+            If q <> 0 Then
+                crossing = FirstRootAfter(v, s, q, mT0, found)
+            ElseIf s <> 0 Then
+                crossing = -v / s
+                found = (crossing > mT0)
+            End If
             If found Then NoteChange crossing, mSchRule(sch), SchJumps(sch, k), mKnotOwner(first + k - 1)
         End If
     Next k
@@ -804,9 +994,19 @@ Public Function Lookup(ByVal sch As Long, ByVal x As Long) As Long
         Lookup = LNew(SchPieceValue(sch, piece, mV(x)), 0# * mS(x), 0# * mQ(x))
         Exit Function
     End If
-    index = ChoosePiece(sch, x, LNew(1, 0, 0))
-    b = mPieceB(mSchPieceFirst(sch) + index)
-    Lookup = LNew(SchPieceValue(sch, index, mV(x)), b * mS(x), b * mQ(x))
+    index = mSchPieceFirst(sch) + ChoosePiece(sch, x, SLOT_ONE)
+    b = mPieceB(index)
+    If mUsed >= SLOT_LIMIT Then SlotsFull
+    mUsed = mUsed + 1
+    ' The piece's value at the measure, in place (SchPieceValue).
+    If mSchAnchored(sch) Then
+        mV(mUsed) = mPieceA(index) + b * (mV(x) - mAnchor(index))
+    Else
+        mV(mUsed) = mPieceA(index) + b * mV(x)
+    End If
+    mS(mUsed) = b * mS(x)
+    mQ(mUsed) = b * mQ(x)
+    Lookup = mUsed
 End Function
 
 ' Whether a denominator is not below zero at the position and is above it T0 past, where a piece is chosen.
@@ -945,13 +1145,6 @@ Public Function EngineSchedule_Nearest() As Double
         If mChDistance(k) < distance Then distance = mChDistance(k)
     Next k
     EngineSchedule_Nearest = distance
-End Function
-
-' Whether change k is within NEAR of the nearest. In Python: Trace.nearest (second part).
-' Rule: two rule changes at one place are both kept, each under its own rule name.
-' Source: record:jump-sources
-Public Function EngineSchedule_IsNear(ByVal k As Long, ByVal nearest As Double) As Boolean
-    EngineSchedule_IsNear = (mChDistance(k) - nearest <= mNear)
 End Function
 
 ' The number of changes noted.

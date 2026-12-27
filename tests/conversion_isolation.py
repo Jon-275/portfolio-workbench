@@ -38,7 +38,7 @@ def prepare(folder: Path) -> Ledger:
     """Use Python's selected opening and numerical requests. Send no answer file to the host."""
     ledger: Ledger = {}
     for n, (name, limit) in enumerate(CASES, 1):
-        model = fixture.controls.household(name)
+        model = fixture.compared(name)
         plan = replace(fixture.supplied(name), name='record')
         values, held = fixture.expected(n, model, (0., 12345.67, limit), reverse=True)
         ledger.update(values)
@@ -108,7 +108,7 @@ def run(test: TestCase, folder: Path) -> None:
     test.assertRegex(identity['tools_tree'], r'^[a-f0-9]{40}$')
     modules = parity.loader_sources()
     census = conversion_state.check(modules)
-    test.assertEqual(census, (241, 212))
+    test.assertEqual(census, (223, 213))
     patched = sources(modules)
     conversion_state.check_fresh(patched)
     digest = sha256(patched['ParityConversion'].encode()).hexdigest()

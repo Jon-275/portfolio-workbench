@@ -324,7 +324,7 @@ Private Function StateArea() As Range
 End Function
 
 ' The review year and rule, the row count and the first and last age of a base result.
-' Funding Detail starts with decision one. Projection starts with opening balances.
+' Funding_Detail starts with decision one. Projection starts with opening balances.
 ' Rule: a normal result clears the year and rule; a review records the next decision.
 ' Source: record:product-base-transaction
 Private Function ReportMetadata(ByRef ledgers() As Variant) As Variant
@@ -695,9 +695,9 @@ Private Function WriteFailureText(ByVal ended As Long, ByVal stored As Boolean, 
             Case PRIOR_RESTORED
                 WriteFailureText = "The path could not be written. The prior display was restored."
             Case PRIOR_CLEARED
-                WriteFailureText = "The prior path could not be restored. Its key is blank. Run ViewPath again."
+                WriteFailureText = "The prior path could not be restored. Its key is blank. Run View path again."
             Case Else
-                WriteFailureText = "The path could not be restored or marked stale. Do not use it. Run ViewPath again."
+                WriteFailureText = "The path could not be restored or marked stale. Do not use it. Run View path again."
         End Select
     ElseIf ended = PRIOR_RESTORED Then
         WriteFailureText = "The results could not be written, and the prior results were restored."

@@ -204,6 +204,21 @@ class CompactCalifornia(unittest.TestCase):
             vector.set([i], value)
         self.call('EngineQuote_Load', [vector, len(values)])
 
+    def test_a_negative_zero_in_a_dense_vector_is_not_kept(self) -> None:
+        """The reader keeps the amounts it computes. A -0 equals 0, so the check passes it, and it must stop there."""
+        rows = self.rows(12.)
+        self.assertEqual(rows[:2], [42., 2.])
+        # Two knots, three heights of which the last is 0, three slopes, two owners and the mark of no anchors.
+        self.assertEqual((len(rows), rows[6], rows[7:10]), (13, 0., [0.] * 3))
+        rows[6:10] = [-0.] * 4
+        self.load(self.vector(2.)[:-8] + rows)
+        module = self.vm.module('EngineSchedule')
+        first = module.variables['mschpiecefirst'].get().get([2])
+        for name, expected in (('mpiecea', (24., 12., 0.)), ('mpieceb', (0., 0., 0.))):
+            with self.subTest(name=name):
+                pieces = module.variables[name].get()
+                self.assertEqual([float(pieces.get([first + k])).hex() for k in range(3)], [value.hex() for value in expected])
+
     def test_writer_threshold_and_large_logical_indices(self) -> None:
         """Only storage switches at 4,096. A logical index is never narrowed to a Long."""
         self.assertEqual(len(self.rows(0.)), 5)

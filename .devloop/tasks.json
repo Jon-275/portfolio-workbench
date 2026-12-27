@@ -1584,6 +1584,25 @@
       "timeout": 3600
     },
     {
+      "id": "cp6-speed",
+      "title": "Speed of the market run in Excel for Mac: storage read without a call, and the Missouri percent on short exact routes",
+      "tier": 1,
+      "files": [
+        "docs/**",
+        "tools/**",
+        "tests/**",
+        "contracts/**",
+        "workbook/**",
+        "changes/cp6-speed*.md",
+        ".devloop/tasks.json"
+      ],
+      "acceptance": "ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests /Users/jon/Documents/projects/financial-model/.venv/bin/python -m unittest test_engine_storage test_engine_owner_share test_vba_lint test_engine_quote_parity test_engine_kernel_parity test_engine_opening test_engine_state_policy test_engine_funding_parity",
+      "depends_on": [
+        "cp6-d2b"
+      ],
+      "timeout": 3600
+    },
+    {
       "id": "cp6-freshness",
       "title": "Cover saved and stale results through charts, protected reports and print",
       "depends_on": [
@@ -1620,6 +1639,7 @@
         "cp6-u3",
         "cp6-u4",
         "cp6-d2b",
+        "cp6-speed",
         "cp5-m1",
         "cp6-freshness"
       ],

@@ -473,11 +473,10 @@ class InCalc(unittest.TestCase):
     def test_a_different_order_of_arithmetic_is_seen(self) -> None:
         """The comparison sees one changed rounding: the rate taken of the income and of the start, then subtracted."""
         text = VBA.read_text(encoding='ascii')
-        old = ('mF(QF_SENIOR_PEOPLE) * PyMax(0, mF(QF_SENIOR_AMOUNT) _\n'
-               '            - mF(QF_SENIOR_PHASEOUT_RATE) * PyMax(0, agi - mF(QF_SENIOR_PHASEOUT_START)))')
+        old = 'x = mF(QF_SENIOR_AMOUNT) - mF(QF_SENIOR_PHASEOUT_RATE) * over'
         self.assertEqual(text.count(old), 1)
-        new = ('mF(QF_SENIOR_PEOPLE) * PyMax(0, mF(QF_SENIOR_AMOUNT) _\n            - PyMax(0, mF(QF_SENIOR_PHASEOUT_RATE) * agi '
-               '- mF(QF_SENIOR_PHASEOUT_RATE) * mF(QF_SENIOR_PHASEOUT_START)))')
+        new = ('x = mF(QF_SENIOR_AMOUNT) - PyMax(0, mF(QF_SENIOR_PHASEOUT_RATE) * agi '
+               '- mF(QF_SENIOR_PHASEOUT_RATE) * mF(QF_SENIOR_PHASEOUT_START))')
         _, found = self.report(text.replace(old, new))
         self.assertGreater(len(found.differing), 0)
 

@@ -38,8 +38,10 @@ Private mLoaded As Boolean
 Private mPlanKind(1 To 153) As Long
 Private mPlanNumber(1 To 153) As Double
 Private mPlanText(1 To 153) As String
-Private mLawHeld(1 To 265, 1 To 8) As Boolean
-Private mLaw(1 To 265, 1 To 8) As Double
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+' EnginePlan_Reset clears both, so a reader finds no held cell and asks EnginePlan_Law, which refuses.
+Public mLawHeld(1 To 265, 1 To 8) As Boolean
+Public mLaw(1 To 265, 1 To 8) As Double
 Private mSourceHeld(1 To 129, 1 To 8) As Boolean
 Private mSource(1 To 129, 1 To 8) As Double
 Private mAssetTotal As Long
@@ -362,6 +364,8 @@ Public Sub EnginePlan_Reset()
     mBaseOnly = False
     mSampleTotal = 0
     mPayrollTotal = 0
+    Erase mLawHeld
+    Erase mLaw
     Erase mSample
     Erase mPayrollKind
     Erase mPayrollNumber
@@ -426,7 +430,7 @@ End Sub
 ' Rule: a row outside the 153 rows of the Plan block is refused.
 ' Source: record:inputs-that-v180-adds
 Private Function PlanRow(ByVal r As Double) As Long
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     If r < 1 Then Refuse "An Inputs row is outside the Plan block."
     If r > PLAN_ROW_TOTAL Then Refuse "An Inputs row is outside the Plan block."
     PlanRow = EnginePlan_Count(r)
@@ -445,7 +449,9 @@ End Function
 ' Python: risk_engine.facts:_number
 Public Function EnginePlan_Number(ByVal r As Double) As Double
     Dim k As Long
-    k = PlanRow(r)
+    ' The row number's checks, in place (PlanRow): this is the engine's most used reader.
+    If Not mLoaded Or r < 1 Or r > PLAN_ROW_TOTAL Or Fix(r) <> r Then k = PlanRow(r)
+    k = CLng(r)
     If mPlanKind(k) <> ENGINE_CELL_NUMBER Then Refuse "An Inputs row that must be a number is not one."
     EnginePlan_Number = mPlanNumber(k)
 End Function
@@ -464,7 +470,7 @@ End Function
 ' Rule: law is data in Tax_Tables, and a blank there is not a figure of 0.
 ' Source: record:engine-modules
 Public Function EnginePlan_LawHas(ByVal r As Long, ByVal c As Long) As Boolean
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     EnginePlan_LawHas = mLawHeld(r, c)
 End Function
 
@@ -473,7 +479,7 @@ End Function
 ' Source: record:engine-modules
 ' Python: risk_engine.facts:_law
 Public Function EnginePlan_Law(ByVal r As Long, ByVal c As Long) As Double
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     If Not mLawHeld(r, c) Then Refuse "A law cell that must be a number is not one."
     EnginePlan_Law = mLaw(r, c)
 End Function
@@ -484,7 +490,7 @@ End Function
 ' Python: risk_engine.facts:_source
 Public Function EnginePlan_Source(ByVal r As Long, ByVal c As Long) As Double
     Dim k As Long
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     k = r - SOURCE_FIRST_ROW + 1
     If Not mSourceHeld(k, c) Then Refuse "A law cell that must be a number is not one."
     EnginePlan_Source = mSource(k, c)
@@ -495,7 +501,7 @@ End Function
 ' Source: record:written-rows-close-the-display-boundary
 Public Sub EnginePlan_SetLaw(ByVal r As Long, ByVal c As Long, ByVal x As Double)
     EngineMarket_InputsChanged True
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     EngineFacts_Reset
     mLawHeld(r, c) = True
     mLaw(r, c) = x
@@ -506,7 +512,7 @@ End Sub
 ' Rule: the count is read only from a plan that has loaded in full.
 ' Source: record:written-rows-close-the-display-boundary
 Public Function EnginePlan_AssetTotal() As Long
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     EnginePlan_AssetTotal = mAssetTotal
 End Function
 
@@ -515,7 +521,7 @@ End Function
 ' Rule: the mix is read only from a plan that has loaded in full.
 ' Source: record:written-rows-close-the-display-boundary
 Public Function EnginePlan_Mix(ByVal r As Long, ByVal c As Long) As Double
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     EnginePlan_Mix = mMix(r, c)
 End Function
 
@@ -524,7 +530,7 @@ End Function
 ' Source: record:written-rows-close-the-display-boundary
 Public Function EnginePlan_OneOff(ByVal calendarYear As Double) As Double
     Dim r As Long
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     EnginePlan_OneOff = 0
     For r = 1 To mOneOffTotal
         If mOneOffYear(r) = calendarYear Then
@@ -539,7 +545,7 @@ End Function
 ' Rule: the four Rules are logical values, so the answer is True or False and nothing else.
 ' Source: record:written-rows-close-the-display-boundary
 Public Function EnginePlan_Rule(ByVal k As Long) As Boolean
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     EnginePlan_Rule = mRule(k)
 End Function
 
@@ -548,7 +554,7 @@ End Function
 ' Rule: a base plan has no sample path, so the read is refused there.
 ' Source: record:written-rows-close-the-display-boundary
 Public Function EnginePlan_SampleTotal() As Long
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     If mBaseOnly Then Refuse "A base plan has no sample path."
     EnginePlan_SampleTotal = mSampleTotal
 End Function
@@ -558,7 +564,7 @@ End Function
 ' Rule: a base plan has no sample path, and a year outside the path is refused.
 ' Source: record:written-rows-close-the-display-boundary
 Public Function EnginePlan_Sample(ByVal k As Long) As Double
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     If mBaseOnly Or k < 1 Or k > mSampleTotal Then Refuse "No such sample rate."
     EnginePlan_Sample = mSample(k)
 End Function
@@ -568,7 +574,7 @@ End Function
 ' Rule: a plan without the block has no confirmed year.
 ' Source: record:confirmed-payroll-results-k-3p
 Public Function EnginePlan_PayrollTotal() As Long
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     EnginePlan_PayrollTotal = mPayrollTotal
 End Function
 
@@ -576,7 +582,7 @@ End Function
 ' Rule: a blank payroll cell is told apart from 0 cents.
 ' Source: record:confirmed-payroll-results-k-3p
 Public Function EnginePlan_PayrollHas(ByVal r As Long, ByVal c As Long) As Boolean
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     If r < 1 Or r > mPayrollTotal Or c < 1 Or c > PAYROLL_COLUMN_TOTAL Then Refuse "No such payroll cell."
     EnginePlan_PayrollHas = (mPayrollKind(r, c) <> ENGINE_CELL_BLANK)
 End Function
@@ -603,7 +609,7 @@ End Function
 ' Rule: a payroll amount is read in whole cents, never rounded here.
 ' Source: record:confirmed-payroll-results-k-3p
 Public Function EnginePlan_PayrollWhole(ByVal r As Long, ByVal c As Long) As Double
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     If r < 1 Or r > mPayrollTotal Or c < 1 Or c > PAYROLL_COLUMN_TOTAL Then Refuse "No such payroll cell."
     EnginePlan_PayrollWhole = PayrollWholeAt(r, c)
 End Function
@@ -613,7 +619,7 @@ End Function
 ' Rule: whether a person has a plan or an account is a flag of the receipt, not an amount above 0.
 ' Source: record:confirmed-payroll-results-k-3p
 Public Function EnginePlan_PayrollFlag(ByVal r As Long, ByVal c As Long) As Boolean
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     If r < 1 Or r > mPayrollTotal Or c < 1 Or c > PAYROLL_COLUMN_TOTAL Then Refuse "No such payroll cell."
     If mPayrollKind(r, c) <> ENGINE_CELL_FLAG Then Refuse "A payroll cell that must be a logical value is not one."
     EnginePlan_PayrollFlag = (mPayrollNumber(r, c) = 1)
@@ -623,7 +629,7 @@ End Function
 ' Rule: a receipt that names another state or filing status than the year's is refused.
 ' Source: record:confirmed-payroll-results-k-3p
 Public Function EnginePlan_PayrollIsText(ByVal r As Long, ByVal c As Long, ByVal content As String) As Boolean
-    NeedLoaded
+    If Not mLoaded Then NeedLoaded
     If r < 1 Or r > mPayrollTotal Or c < 1 Or c > PAYROLL_COLUMN_TOTAL Then Refuse "No such payroll cell."
     EnginePlan_PayrollIsText = False
     If mPayrollKind(r, c) = ENGINE_CELL_TEXT Then
@@ -647,7 +653,7 @@ End Function
 ' Rule: CLng is used only on a value that is already whole and that a Long can hold.
 ' Source: record:vba-port-rules
 Public Function EnginePlan_Count(ByVal x As Double) As Long
-    If EnginePlan_Whole(x) <> x Then Refuse "A count must be a whole number."
+    If Fix(x) <> x Then Refuse "A count must be a whole number."
     If x > LONG_LIMIT Then Refuse "A count is too large."
     If x < -LONG_LIMIT Then Refuse "A count is too large."
     EnginePlan_Count = CLng(x)

@@ -17,13 +17,15 @@ Option Explicit
 ' lookup or a switch notes a change) run one by one in Python's order.
 
 Private mScheduleCount As Long
-Private mPlainAgi As Double
-Private mPlainTaxable As Double
-Private mPlainCredit As Double
-Private mPlainCapital As Double
+' The results of the last plain price.
+' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
+Public mPlainAgi As Double
+Public mPlainTaxable As Double
+Public mPlainCredit As Double
+Public mPlainCapital As Double
 Private mPlainBefore As Double
-Private mPlainTax As Double
-Private mPlainPayroll As Double
+Public mPlainTax As Double
+Public mPlainPayroll As Double
 Private mHasCapital As Boolean
 
 ' The local measures the federal steps filled, as slots.
@@ -64,7 +66,7 @@ End Function
 ' Source: record:s3-one-state-form
 Private Function IsShared() As Boolean
     Dim kind As Long
-    kind = EngineQuote_StateKind()
+    kind = EngineQuote.mStateKind
     IsShared = (kind = STATE_KANSAS Or kind = STATE_OREGON Or kind = STATE_MISSOURI)
 End Function
 
@@ -75,20 +77,12 @@ End Function
 ' Python: risk_engine.quote_local:_state_payroll
 Public Function EngineState_PayrollCharge() As Double
     Dim kind As Long
-    kind = EngineQuote_StateKind()
+    kind = EngineQuote.mStateKind
     If kind = STATE_CALIFORNIA Then
-        If EngineQuote_Fact(QF_CA_HAS_SDI_RATE) <> 0 Then EngineState_PayrollCharge = EngineQuote_Fact(QF_SDI)
+        If EngineQuote.mF(QF_CA_HAS_SDI_RATE) <> 0 Then EngineState_PayrollCharge = EngineQuote.mF(QF_SDI)
     ElseIf IsShared() Then
-        EngineState_PayrollCharge = EngineQuote_Fact(QF_SDI)
+        EngineState_PayrollCharge = EngineQuote.mF(QF_SDI)
     End If
-End Function
-
-' The part of a sale-zero income amount that what stays invested earns.
-' Rule: retained interest and dividends are the share kept times the amount.
-' Source: record:s3-one-state-form, record:h2-brokerage-income-on-what-a-sale-leaves-invested
-' Python: risk_engine.state_schedules:_kept
-Private Function KeptSlot(ByVal amount As Double) As Long
-    KeptSlot = LScale(amount, mSlotShare)
 End Function
 
 ' A local value of zero.
@@ -98,26 +92,6 @@ Private Function ZeroSlot() As Long
     ZeroSlot = LConst(0)
 End Function
 
-' Keep one line of the return; the value at the point is the slot's value.
-' Rule: the posted year reads the same lines the quote made, so a quote equals its posting.
-' Source: record:s3-one-state-form
-Private Sub NoteLine(ByVal lineName As String, ByVal a As Long)
-    Select Case lineName
-        Case "state_agi"
-            mNoteAgi = LV(a)
-        Case "taxable"
-            mNoteTaxable = LV(a)
-            mHasTaxableNote = True
-        Case "credit"
-            mNoteCredit = LV(a)
-            mHasCreditNote = True
-        Case "capital"
-            mNoteCapital = LV(a)
-        Case "before_credit"
-            mNoteBefore = LV(a)
-    End Select
-End Sub
-
 ' A California formula exemption credit at one AGI, by the return's formula.
 ' Rule: the credit falls by a step for each started interval of rounded AGI above the threshold.
 ' Source: doc:docs/development/model-contracts.md#california-exemption-credit-steps, record:s3-one-state-form
@@ -126,16 +100,18 @@ Private Function FormulaCredit(ByVal federalAgi As Double) As Double
     Dim reduction As Double
     Dim excess As Double
     Dim steps As Double
-    If EngineQuote_Fact(QF_CA_POLICY_V1) <> 0 Then
-        reduction = (EngineQuote_Fact(QF_CA_CREDIT_REDUCTION) * PyMax(0, federalAgi - EngineQuote_Fact(QF_CA_CREDIT_THRESHOLD))) _
-            / EngineQuote_Fact(QF_CA_CREDIT_STEP)
-        FormulaCredit = PyMax(0, EngineQuote_Fact(QF_CA_CREDIT_COUNT) * (EngineQuote_Fact(QF_CA_CREDIT) - reduction))
+    If EngineQuote.mF(QF_CA_POLICY_V1) <> 0 Then
+        reduction = (EngineQuote.mF(QF_CA_CREDIT_REDUCTION) * PyMax(0, federalAgi - EngineQuote.mF(QF_CA_CREDIT_THRESHOLD))) _
+            / EngineQuote.mF(QF_CA_CREDIT_STEP)
+        FormulaCredit = PyMax(0, EngineQuote.mF(QF_CA_CREDIT_COUNT) * (EngineQuote.mF(QF_CA_CREDIT) - reduction))
         Exit Function
     End If
-    excess = PyMax(0, Int(federalAgi + 0.5) - EngineQuote_Fact(QF_CA_CREDIT_THRESHOLD))
-    steps = -Int(-(excess / EngineQuote_Fact(QF_CA_CREDIT_STEP)))
-    FormulaCredit = EngineQuote_Fact(QF_CA_CREDIT_COUNT) * PyMax(0, EngineQuote_Fact(QF_CA_CREDIT) - _
-        EngineQuote_Fact(QF_CA_CREDIT_REDUCTION) * steps)
+    excess = Int(federalAgi + 0.5) - EngineQuote.mF(QF_CA_CREDIT_THRESHOLD)
+    If Not excess > 0 Then excess = 0
+    steps = -Int(-(excess / EngineQuote.mF(QF_CA_CREDIT_STEP)))
+    reduction = EngineQuote.mF(QF_CA_CREDIT) - EngineQuote.mF(QF_CA_CREDIT_REDUCTION) * steps
+    If Not reduction > 0 Then reduction = 0
+    FormulaCredit = EngineQuote.mF(QF_CA_CREDIT_COUNT) * reduction
 End Function
 
 ' California (state_plain.py:52-66): its own loss limit, chart, surcharge and credit.
@@ -152,39 +128,41 @@ Private Function PriceCalifornia() As Long
     Dim before As Long
     Dim credit As Long
     Dim excess As Long
-    capital = Max2(RULE_CALIFORNIA_LOSS_LIMIT, LConst(-EngineQuote_Fact(QF_LOSS_LIMIT)), _
-                   LSub(mSlotRealized, LConst(EngineQuote_Fact(QF_OPENING_CA_LOSS))))
-    beforeSs = LAdd(LAdd(LAdd(LConst(EngineQuote_Fact(QF_ORDINARY_INCOME)), mSlotTraditional), mSlotConversion), _
-                    KeptSlot(EngineQuote_Fact(QF_INVESTMENT_INTEREST)))
-    NoteLine "capital", capital
-    agi = LAdd(LAdd(LAdd(beforeSs, LConst(EngineQuote_Fact(QF_HSA_CONTRIBUTION))), capital), _
-               KeptSlot(EngineQuote_Fact(QF_QUALIFIED_DIVIDENDS)))
-    NoteLine "state_agi", agi
-    taxable = Max2(RULE_CALIFORNIA_DEDUCTION, ZeroSlot(), LSub(agi, LConst(EngineQuote_Fact(QF_CA_DEDUCTION))))
-    NoteLine "taxable", taxable
-    surcharge = Max2(RULE_CALIFORNIA_SURCHARGE, ZeroSlot(), LSub(taxable, LConst(EngineQuote_Fact(QF_CA_SURTAX_THRESHOLD))))
+    ' What stays invested keeps its income: state_schedules._kept is the scale by mSlotShare, in place.
+    capital = Max2(RULE_CALIFORNIA_LOSS_LIMIT, LConst(-EngineQuote.mF(QF_LOSS_LIMIT)), _
+                   LMinus(mSlotRealized, EngineQuote.mF(QF_OPENING_CA_LOSS)))
+    beforeSs = LAdd(LAdd(LPlus(mSlotTraditional, EngineQuote.mF(QF_ORDINARY_INCOME)), mSlotConversion), _
+                    LScale(EngineQuote.mF(QF_INVESTMENT_INTEREST), mSlotShare))
+    mNoteCapital = EngineSchedule.mV(capital)
+    agi = LAdd(LAdd(LPlus(beforeSs, EngineQuote.mF(QF_HSA_CONTRIBUTION)), capital), _
+               LScale(EngineQuote.mF(QF_QUALIFIED_DIVIDENDS), mSlotShare))
+    mNoteAgi = EngineSchedule.mV(agi)
+    taxable = Max2(RULE_CALIFORNIA_DEDUCTION, SLOT_ZERO, LMinus(agi, EngineQuote.mF(QF_CA_DEDUCTION)))
+    mNoteTaxable = EngineSchedule.mV(taxable)
+    mHasTaxableNote = True
+    surcharge = Max2(RULE_CALIFORNIA_SURCHARGE, SLOT_ZERO, LMinus(taxable, EngineQuote.mF(QF_CA_SURTAX_THRESHOLD)))
     charted = Lookup(1, taxable)
-    before = LAdd(charted, LScale(EngineQuote_Fact(QF_CA_SURTAX_RATE), surcharge))
-    NoteLine "before_credit", before
-    If EngineSchedule_Plain() Then
-        credit = LConst(FormulaCredit(LV(mSlotAgi)))
-    ElseIf EngineQuote_Fact(QF_CA_POLICY_V1) = 0 Then
-        If EngineQuote_Fact(QF_CA_STEPS_REVIEW) <> 0 Or mScheduleCount < 2 Then
+    before = LAdd(charted, LScale(EngineQuote.mF(QF_CA_SURTAX_RATE), surcharge))
+    mNoteBefore = EngineSchedule.mV(before)
+    If EngineSchedule.mPlain Then
+        credit = LConst(FormulaCredit(EngineSchedule.mV(mSlotAgi)))
+    ElseIf EngineQuote.mF(QF_CA_POLICY_V1) = 0 Then
+        If EngineQuote.mF(QF_CA_STEPS_REVIEW) <> 0 Or mScheduleCount < 2 Then
             EngineSchedule_Refuse QS_REVIEW_CALIFORNIA_STEPS
-            credit = ZeroSlot()
+            credit = SLOT_ZERO
         Else
             credit = Lookup(2, mSlotAgi)
         End If
     Else
-        excess = Max2(RULE_CALIFORNIA_PHASE_OUT_START, ZeroSlot(), _
-                      LSub(mSlotAgi, LConst(EngineQuote_Fact(QF_CA_CREDIT_THRESHOLD))))
-        credit = Max2(RULE_CALIFORNIA_PHASE_OUT_END, ZeroSlot(), LSub( _
-            LConst(EngineQuote_Fact(QF_CA_CREDIT_COUNT) * EngineQuote_Fact(QF_CA_CREDIT)), _
-            LScale((EngineQuote_Fact(QF_CA_CREDIT_COUNT) * EngineQuote_Fact(QF_CA_CREDIT_REDUCTION)) / _
-                   EngineQuote_Fact(QF_CA_CREDIT_STEP), excess)))
+        excess = Max2(RULE_CALIFORNIA_PHASE_OUT_START, SLOT_ZERO, _
+                      LMinus(mSlotAgi, EngineQuote.mF(QF_CA_CREDIT_THRESHOLD)))
+        credit = Max2(RULE_CALIFORNIA_PHASE_OUT_END, SLOT_ZERO, LFrom(EngineQuote.mF(QF_CA_CREDIT_COUNT) * EngineQuote.mF(QF_CA_CREDIT), _
+            LScale((EngineQuote.mF(QF_CA_CREDIT_COUNT) * EngineQuote.mF(QF_CA_CREDIT_REDUCTION)) / _
+                   EngineQuote.mF(QF_CA_CREDIT_STEP), excess)))
     End If
-    NoteLine "credit", credit
-    PriceCalifornia = Max2(RULE_CALIFORNIA_CREDIT_FLOOR, ZeroSlot(), LSub(before, credit))
+    mNoteCredit = EngineSchedule.mV(credit)
+    mHasCreditNote = True
+    PriceCalifornia = Max2(RULE_CALIFORNIA_CREDIT_FLOOR, SLOT_ZERO, LSub(before, credit))
 End Function
 
 ' Kansas (kansas_tax.py:158-171) for the shared quote: Kansas AGI on one chart.
@@ -194,7 +172,7 @@ End Function
 Private Function PriceKansas() As Long
     Dim agi As Long
     agi = LSub(mSlotAgi, mSlotTaxableSs)
-    NoteLine "state_agi", agi
+    mNoteAgi = EngineSchedule.mV(agi)
     PriceKansas = Lookup(1, agi)
 End Function
 
@@ -210,18 +188,20 @@ Private Function PriceOregon() As Long
     Dim taxable As Long
     Dim charted As Long
     Dim credit As Long
-    eligible = Max2(RULE_OREGON_ELIGIBLE_TAX_FLOOR, ZeroSlot(), mSlotEligible)
+    eligible = Max2(RULE_OREGON_ELIGIBLE_TAX_FLOOR, SLOT_ZERO, mSlotEligible)
     tier = Lookup(1, mSlotAgi)
     subtraction = Min2(RULE_OREGON_SUBTRACTION_CAP, eligible, tier)
     agi = LSub(mSlotAgi, mSlotTaxableSs)
-    NoteLine "state_agi", agi
-    taxable = Max2(RULE_OREGON_TAXABLE_FLOOR, ZeroSlot(), _
-                   LSub(LSub(agi, LConst(EngineQuote_Fact(QF_OR_DEDUCTION))), subtraction))
-    NoteLine "taxable", taxable
+    mNoteAgi = EngineSchedule.mV(agi)
+    taxable = Max2(RULE_OREGON_TAXABLE_FLOOR, SLOT_ZERO, _
+                   LSub(LMinus(agi, EngineQuote.mF(QF_OR_DEDUCTION)), subtraction))
+    mNoteTaxable = EngineSchedule.mV(taxable)
+    mHasTaxableNote = True
     charted = Lookup(2, taxable)
     credit = Lookup(3, mSlotAgi)
-    NoteLine "credit", credit
-    PriceOregon = Max2(RULE_OREGON_CREDIT_FLOOR, ZeroSlot(), LSub(charted, credit))
+    mNoteCredit = EngineSchedule.mV(credit)
+    mHasCreditNote = True
+    PriceOregon = Max2(RULE_OREGON_CREDIT_FLOOR, SLOT_ZERO, LSub(charted, credit))
 End Function
 
 ' One owner's federal AGI, floored at zero and capped at the return's, less the owner's share of
@@ -232,9 +212,9 @@ Private Function MissouriOwner(ByVal owner As Long, ByVal gain As Long, ByVal po
     Dim inner As Long
     Dim capped As Long
     Dim outer As Long
-    inner = Max2(RULE_MISSOURI_OWNER_AGI_FLOOR, ZeroSlot(), owner)
+    inner = Max2(RULE_MISSOURI_OWNER_AGI_FLOOR, SLOT_ZERO, owner)
     capped = Min2(RULE_MISSOURI_OWNER_AGI_CAP, mSlotAgi, inner)
-    outer = Max2(RULE_MISSOURI_OWNER_AGI_FLOOR, ZeroSlot(), capped)
+    outer = Max2(RULE_MISSOURI_OWNER_AGI_FLOOR, SLOT_ZERO, capped)
     MissouriOwner = LSub(outer, LScale(portion, gain))
 End Function
 
@@ -273,27 +253,27 @@ Private Function PriceMissouri() As Long
     Dim firstTaxable As Long
     Dim primaryTax As Long
     Dim spouseTax As Long
-    If EngineQuote_Fact(QF_HAS_HOUSEHOLD) = 0 Then
+    If EngineQuote.mF(QF_HAS_HOUSEHOLD) = 0 Then
         EngineSchedule_Refuse QS_REVIEW_MISSOURI_HOUSEHOLD
-        PriceMissouri = ZeroSlot()
+        PriceMissouri = SLOT_ZERO
         Exit Function
     End If
-    gain = Max2(RULE_MISSOURI_GAIN_SUBTRACTION, ZeroSlot(), mSlotCapital)
-    joint = (EngineQuote_Fact(QF_STATE_JOINT) <> 0)
+    gain = Max2(RULE_MISSOURI_GAIN_SUBTRACTION, SLOT_ZERO, mSlotCapital)
+    joint = (EngineQuote.mF(QF_STATE_JOINT) <> 0)
     ' Taxable benefits belong to whoever receives them. Each person's part is exempt from that person's own 62.
-    primaryExempt = (EngineQuote_Fact(QF_STATE_PRIMARY_AGE) >= 62)
-    If primaryExempt Then exempt = mSlotTaxableSs Else exempt = ZeroSlot()
+    primaryExempt = (EngineQuote.mF(QF_STATE_PRIMARY_AGE) >= 62)
+    If primaryExempt Then exempt = mSlotTaxableSs Else exempt = SLOT_ZERO
     If joint Then
-        ownBenefits = LScale(EngineQuote_Fact(QF_HH_PRIMARY_BENEFIT_SHARE), mSlotTaxableSs)
-        If primaryExempt <> (EngineQuote_Fact(QF_STATE_SPOUSE_AGE) >= 62) Then
+        ownBenefits = LScale(EngineQuote.mF(QF_HH_PRIMARY_BENEFIT_SHARE), mSlotTaxableSs)
+        If primaryExempt <> (EngineQuote.mF(QF_STATE_SPOUSE_AGE) >= 62) Then
             If primaryExempt Then exempt = ownBenefits Else exempt = LSub(mSlotTaxableSs, ownBenefits)
         End If
-        sharedHalf = LScale(0.5, LAdd(LAdd(LAdd(LConst(EngineQuote_Fact(QF_HH_OTHER_INCOME)), _
-            KeptSlot(EngineQuote_Fact(QF_INVESTMENT_INTEREST))), KeptSlot(EngineQuote_Fact(QF_QUALIFIED_DIVIDENDS))), _
+        sharedHalf = LScale(0.5, LAdd(LAdd(LPlus( _
+            LScale(EngineQuote.mF(QF_INVESTMENT_INTEREST), mSlotShare), EngineQuote.mF(QF_HH_OTHER_INCOME)), LScale(EngineQuote.mF(QF_QUALIFIED_DIVIDENDS), mSlotShare)), _
             mSlotCapital))
-        first = LConst(EngineQuote_Fact(QF_HH_PRIMARY_WAGES) - EngineQuote_Fact(QF_HH_PRIMARY_DEFERRAL) _
-            - EngineQuote_Fact(QF_HH_PRIMARY_HSA))
-        If EngineQuote_Fact(QF_HH_ACCOUNT_OWNER) = 1 Then first = LAdd(first, LAdd(mSlotTraditional, mSlotConversion))
+        first = LConst(EngineQuote.mF(QF_HH_PRIMARY_WAGES) - EngineQuote.mF(QF_HH_PRIMARY_DEFERRAL) _
+            - EngineQuote.mF(QF_HH_PRIMARY_HSA))
+        If EngineQuote.mF(QF_HH_ACCOUNT_OWNER) = 1 Then first = LAdd(first, LAdd(mSlotTraditional, mSlotConversion))
         first = LAdd(LAdd(first, sharedHalf), ownBenefits)
         owner2 = LSub(mSlotAgi, first)
         owner1 = MissouriOwner(first, gain, 0.5)
@@ -303,36 +283,37 @@ Private Function PriceMissouri() As Long
         owner1 = MissouriOwner(mSlotAgi, gain, 1)
         agi = owner1
     End If
-    NoteLine "state_agi", agi
-    phaseOut = Max2(RULE_MISSOURI_PENSION_PHASE_OUT, ZeroSlot(), _
-                    LSub(LSub(agi, mSlotTaxableSs), LConst(EngineQuote_Fact(QF_MO_PENSION_LIMIT))))
-    capped = Min2(RULE_MISSOURI_PENSION_CAP, LConst(EngineQuote_Fact(QF_MO_PENSION_CAP)), mSlotTraditional)
-    pension = Max2(RULE_MISSOURI_PENSION_FLOOR, ZeroSlot(), LSub(capped, phaseOut))
-    eligible = Max2(RULE_MISSOURI_ELIGIBLE_TAX_FLOOR, ZeroSlot(), mSlotEligible)
+    mNoteAgi = EngineSchedule.mV(agi)
+    phaseOut = Max2(RULE_MISSOURI_PENSION_PHASE_OUT, SLOT_ZERO, _
+                    LMinus(LSub(agi, mSlotTaxableSs), EngineQuote.mF(QF_MO_PENSION_LIMIT)))
+    capped = Min2(RULE_MISSOURI_PENSION_CAP, LConst(EngineQuote.mF(QF_MO_PENSION_CAP)), mSlotTraditional)
+    pension = Max2(RULE_MISSOURI_PENSION_FLOOR, SLOT_ZERO, LSub(capped, phaseOut))
+    eligible = Max2(RULE_MISSOURI_ELIGIBLE_TAX_FLOOR, SLOT_ZERO, mSlotEligible)
     tier = Lookup(1, agi)
-    deduction = Min2(RULE_MISSOURI_FEDERAL_DEDUCTION_CAP, LConst(EngineQuote_Fact(QF_MO_DEDUCTION_CAP)), _
+    deduction = Min2(RULE_MISSOURI_FEDERAL_DEDUCTION_CAP, LConst(EngineQuote.mF(QF_MO_DEDUCTION_CAP)), _
                      LMul(tier, eligible))
     remaining = LSub(LSub(LSub(agi, exempt), pension), deduction)
-    taxable = Max2(RULE_MISSOURI_TAXABLE_FLOOR, ZeroSlot(), _
-                   LSub(remaining, LConst(EngineQuote_Fact(QF_STATE_FEDERAL_DEDUCTION))))
-    NoteLine "taxable", taxable
-    factor = EngineQuote_Fact(QF_STATE_TAX_INDEX) / (1 + EngineQuote_Fact(QF_STATE_INFLATION))
+    taxable = Max2(RULE_MISSOURI_TAXABLE_FLOOR, SLOT_ZERO, _
+                   LMinus(remaining, EngineQuote.mF(QF_STATE_FEDERAL_DEDUCTION)))
+    mNoteTaxable = EngineSchedule.mV(taxable)
+    mHasTaxableNote = True
+    factor = EngineQuote.mF(QF_STATE_TAX_INDEX) / (1 + EngineQuote.mF(QF_STATE_INFLATION))
     If Not joint Then
         PriceMissouri = OwnerTax(3, taxable, factor)
         Exit Function
     End If
-    If EngineSchedule_Plain() Then
-        percent = LConst(CDbl(EngineDecimal_OwnerPercent(LV(owner1), LV(owner2))))
+    If EngineSchedule.mPlain Then
+        percent = LConst(CDbl(EngineDecimal_OwnerPercent(EngineSchedule.mV(owner1), EngineSchedule.mV(owner2))))
     ElseIf AboveZero(agi) Then
         percent = RatioLookup(2, owner1, agi)
     Else
         ' No income above zero, exactly or by a rounding: there is no taxable income to split.
         percent = LConst(SchValueAt(2, 0))
     End If
-    If LV(percent) >= 100 Then
+    If EngineSchedule.mV(percent) >= 100 Then
         firstTaxable = taxable
-    ElseIf LV(percent) <= 0 Then
-        firstTaxable = ZeroSlot()
+    ElseIf EngineSchedule.mV(percent) <= 0 Then
+        firstTaxable = SLOT_ZERO
     Else
         firstTaxable = LDiv(LMul(taxable, percent), 100)
     End If
@@ -353,7 +334,7 @@ Private Function Compose() As Long
     mNoteCredit = 0
     mNoteCapital = 0
     mNoteBefore = 0
-    Select Case EngineQuote_StateKind()
+    Select Case EngineQuote.mStateKind
         Case STATE_CALIFORNIA
             Compose = PriceCalifornia()
         Case STATE_OREGON
@@ -374,23 +355,22 @@ End Function
 Private Sub RefuseRequest(ByVal agi As Double, ByVal taxableSs As Double, ByVal traditional As Double, _
                           ByVal conversion As Double, ByVal realized As Double, ByVal capital As Double, _
                           ByVal eligible As Double, ByVal share As Double)
-    Dim low As Double
-    If Not (IsFiniteNumber(agi) And IsFiniteNumber(taxableSs) And IsFiniteNumber(traditional) And _
-            IsFiniteNumber(conversion) And IsFiniteNumber(realized) And IsFiniteNumber(capital) And _
-            IsFiniteNumber(eligible) And IsFiniteNumber(share)) Then
+    ' Each number is finite (IsFiniteNumber), in place.
+    If Not (agi - agi = 0 And taxableSs - taxableSs = 0 And traditional - traditional = 0 And _
+            conversion - conversion = 0 And realized - realized = 0 And capital - capital = 0 And _
+            eligible - eligible = 0 And share - share = 0) Then
         EngineSchedule_Refuse QS_STATE_NOT_FINITE
         Exit Sub
     End If
-    low = PyMin(PyMin(traditional, conversion), taxableSs)
-    If low < 0 Then
+    If traditional < 0 Or conversion < 0 Or taxableSs < 0 Then
         EngineSchedule_Refuse QS_STATE_NEGATIVE
         Exit Sub
     End If
     If IsShared() Then
-        If EngineQuote_Fact(QF_STATE_YEAR) < EngineQuote_Fact(QF_STATE_FIRST_YEAR) Then
+        If EngineQuote.mF(QF_STATE_YEAR) < EngineQuote.mF(QF_STATE_FIRST_YEAR) Then
             EngineSchedule_Refuse QS_SHARED_FIRST_YEAR
-        ElseIf Not (IsFiniteNumber(EngineQuote_Fact(QF_STATE_TAX_INDEX)) And _
-                    IsFiniteNumber(EngineQuote_Fact(QF_STATE_INFLATION))) Then
+        ElseIf Not (IsFiniteNumber(EngineQuote.mF(QF_STATE_TAX_INDEX)) And _
+                    IsFiniteNumber(EngineQuote.mF(QF_STATE_INFLATION))) Then
             EngineSchedule_Refuse QS_SHARED_NOT_FINITE
         End If
     End If
@@ -404,6 +384,7 @@ End Sub
 Public Sub EngineState_PricePoint(ByVal agi As Double, ByVal taxableSs As Double, ByVal traditional As Double, _
                                   ByVal conversion As Double, ByVal realized As Double, ByVal capital As Double, _
                                   ByVal eligible As Double, ByVal share As Double)
+    Dim measures(1 To 8) As Double
     Dim found As Long
     Dim wasPlain As Boolean
     Dim kind As Long
@@ -415,27 +396,35 @@ Public Sub EngineState_PricePoint(ByVal agi As Double, ByVal taxableSs As Double
     mPlainTax = 0
     mPlainPayroll = 0
     mHasCapital = False
-    kind = EngineQuote_StateKind()
+    kind = EngineQuote.mStateKind
     If kind = STATE_NONE Then Exit Sub
-    If IsShared() And EngineQuote_Fact(QF_HAS_HOUSEHOLD) = 0 Then
+    If IsShared() And EngineQuote.mF(QF_HAS_HOUSEHOLD) = 0 Then
         EngineSchedule_Refuse QS_SHARED_NO_HOUSEHOLD
         Exit Sub
     End If
     RefuseRequest agi, taxableSs, traditional, conversion, realized, capital, eligible, share
-    If EngineSchedule_Status() <> QS_PRICED Then Exit Sub
-    wasPlain = EngineSchedule_Plain()
+    If EngineSchedule.mStatus <> QS_PRICED Then Exit Sub
+    wasPlain = EngineSchedule.mPlain
     EngineSchedule_SetPlain True
-    mSlotAgi = LConst(agi)
-    mSlotTaxableSs = LConst(taxableSs)
-    mSlotTraditional = LConst(traditional)
-    mSlotConversion = LConst(conversion)
-    mSlotRealized = LConst(realized)
-    mSlotCapital = LConst(capital)
-    mSlotEligible = LConst(eligible)
-    mSlotShare = LConst(share)
+    measures(1) = agi
+    measures(2) = taxableSs
+    measures(3) = traditional
+    measures(4) = conversion
+    measures(5) = realized
+    measures(6) = capital
+    measures(7) = eligible
+    measures(8) = share
+    mSlotAgi = LConstRun(measures, 8)
+    mSlotTaxableSs = mSlotAgi + 1
+    mSlotTraditional = mSlotAgi + 2
+    mSlotConversion = mSlotAgi + 3
+    mSlotRealized = mSlotAgi + 4
+    mSlotCapital = mSlotAgi + 5
+    mSlotEligible = mSlotAgi + 6
+    mSlotShare = mSlotAgi + 7
     found = Compose()
     EngineSchedule_SetPlain wasPlain
-    mPlainTax = LV(found)
+    mPlainTax = EngineSchedule.mV(found)
     mPlainAgi = mNoteAgi
     If mHasTaxableNote Then mPlainTaxable = mNoteTaxable
     If mHasCreditNote Then mPlainCredit = mNoteCredit
@@ -445,59 +434,17 @@ Public Sub EngineState_PricePoint(ByVal agi As Double, ByVal taxableSs As Double
         mHasCapital = True
         mPlainBefore = mNoteBefore
     ElseIf kind = STATE_KANSAS Then
-        mPlainTaxable = PyMax(0, (mPlainAgi - EngineQuote_Fact(QF_KS_DEDUCTION)) - EngineQuote_Fact(QF_KS_EXEMPTION))
+        mPlainTaxable = PyMax(0, (mPlainAgi - EngineQuote.mF(QF_KS_DEDUCTION)) - EngineQuote.mF(QF_KS_EXEMPTION))
     End If
 End Sub
-
-' The state income tax of the last point. In Python: StateQuoteResult.income_tax.
-' Rule: the posted year takes the tax that the quote priced.
-' Source: record:s3-one-state-form
-Public Function EngineState_IncomeTax() As Double
-    EngineState_IncomeTax = mPlainTax
-End Function
-
-' The state payroll of the last point. In Python: StateQuoteResult.payroll.
-' Rule: the posted year takes the state payroll charge that the quote priced.
-' Source: record:s3-one-state-form
-Public Function EngineState_Payroll() As Double
-    EngineState_Payroll = mPlainPayroll
-End Function
-
-' The state AGI of the last point. In Python: StateQuoteResult.state_agi.
-' Rule: the posted year takes the state AGI that the quote priced.
-' Source: record:s3-one-state-form
-Public Function EngineState_Agi() As Double
-    EngineState_Agi = mPlainAgi
-End Function
-
-' The state taxable income of the last point. In Python: StateQuoteResult.taxable.
-' Rule: the posted year takes the taxable income that the quote priced.
-' Source: record:s3-one-state-form
-Public Function EngineState_Taxable() As Double
-    EngineState_Taxable = mPlainTaxable
-End Function
-
-' The exemption credit of the last point. In Python: StateQuoteResult.exemption_credit.
-' Rule: the posted year takes the credit that the quote priced.
-' Source: record:s3-one-state-form
-Public Function EngineState_Credit() As Double
-    EngineState_Credit = mPlainCredit
-End Function
-
-' California's capital income of the last point, zero elsewhere. In Python: StateQuoteResult.capital_income.
-' Rule: California's own loss carryforward applies only to California.
-' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits
-Public Function EngineState_Capital() As Double
-    EngineState_Capital = mPlainCapital
-End Function
 
 ' California's closing loss carry of the last point, zero elsewhere. In Python: price_state with detail.
 ' Rule: California's own loss carryforward applies only to California.
 ' Source: doc:docs/model-methods.md#tax-rates-and-healthcare-credits
 Public Function EngineState_ClosingLoss(ByVal realized As Double) As Double
     If Not mHasCapital Then Exit Function
-    EngineState_ClosingLoss = ClosingLoss(realized, EngineQuote_Fact(QF_OPENING_CA_LOSS), mPlainCapital, mPlainAgi, _
-                                          EngineQuote_Fact(QF_CA_DEDUCTION))
+    EngineState_ClosingLoss = ClosingLoss(realized, EngineQuote.mF(QF_OPENING_CA_LOSS), mPlainCapital, mPlainAgi, _
+                                          EngineQuote.mF(QF_CA_DEDUCTION))
 End Function
 
 ' Hand over the local measures the federal steps filled. In Python: the measures quote_local passes to state_local.
@@ -520,7 +467,7 @@ End Sub
 ' Rule: a measure that is not finite is refused, in its value, slope and curvature.
 ' Source: record:s3-one-state-form
 Private Function SlotFinite(ByVal a As Long) As Boolean
-    SlotFinite = IsFiniteNumber(LV(a)) And IsFiniteNumber(LS(a)) And IsFiniteNumber(LQ(a))
+    SlotFinite = (EngineSchedule.mV(a) - EngineSchedule.mV(a) = 0) And (EngineSchedule.mS(a) - EngineSchedule.mS(a) = 0) And (EngineSchedule.mQ(a) - EngineSchedule.mQ(a) = 0)
 End Function
 
 ' The state income tax near the position as a slot.

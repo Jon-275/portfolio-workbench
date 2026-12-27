@@ -9,6 +9,8 @@ Option Explicit
 
 ' A value outside a procedure's domain: an internal fault, never a refusal of a request.
 Private Const MATH_FAULT As Long = 20723
+' The largest finite double, kept after its first building.
+Private mLargest As Double
 
 ' Stop with an internal fault that names the rule broken.
 ' Rule: a value outside a procedure's domain ends the run with a named fault, never a wrong answer.
@@ -36,12 +38,17 @@ End Function
 Public Function EngineMath_LargestDouble() As Double
     Dim top As Double
     Dim k As Long
+    If mLargest <> 0 Then
+        EngineMath_LargestDouble = mLargest
+        Exit Function
+    End If
     top = 1
     For k = 1 To 10
         top = top * top
         top = top * 2
     Next k
-    EngineMath_LargestDouble = top * (2 - UnitRoundoff())
+    mLargest = top * (2 - UnitRoundoff())
+    EngineMath_LargestDouble = mLargest
 End Function
 
 ' Whether a number is finite.
