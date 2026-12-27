@@ -712,6 +712,7 @@ def build(draft: Path, destination: Path, *, distinguish_unrun: bool = False) ->
                     if sheet == 'Risk_Data':
                         _market_status(root, distinguish_unrun=distinguish_unrun)
                         engine_market_ranks.apply(root)
+                        _low_record_row(root)
                     if sheet in engine_market_layout.INHERITED:
                         _repoint_market(root, sheet, report)
                     if distinguish_unrun and sheet in ('Summary', 'Risk Results'):
@@ -930,6 +931,13 @@ def _app(data: bytes, order: Sequence[str]) -> bytes:
         if counts:
             counts[0].text = str(len(order))
     return etree.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
+
+
+def _low_record_row(root: etree._Element) -> None:
+    """Fix the height of the row that keeps the market run's record, or Excel makes it as high as the wrapped text."""
+    row = next(row for row in root.iter(x('row')) if row.get('r') == '8')
+    row.set('ht', '16')
+    row.set('customHeight', '1')
 
 
 def _action_panel(root: etree._Element) -> None:

@@ -1975,6 +1975,8 @@ CP6_GATE = TaskCount('cp6-gate', added=1, tests=(
 
 CP6_STATUS_BAR = TaskCount('cp6-status-bar', added=1, tests=(
     'test_engine_skeleton.Sources.test_a_run_returns_the_status_bar_to_excel_or_restores_custom_text',))
+CP6_SHOWN_SHEET = TaskCount('cp6-shown-sheet', added=1, tests=(
+    'test_engine_skeleton.Sources.test_a_write_ends_on_the_sheet_that_was_shown',))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
@@ -1982,7 +1984,8 @@ LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_
                                        CP5_C1, CP5_H5A, CP5_H5B, CP5_H4_1, CP5_H4_2, CP5_H4_3, CP5_H4_4, CP5_H4_5,
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE, CP6_U3,
                                        CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_LOOK_FIXES,
-                                       CP6_SPEED, CP6_STATUS_BAR, CP6_GATE)
+                                       CP6_SPEED, CP6_STATUS_BAR, CP6_SHOWN_SHEET,
+                                       CP6_GATE)
 
 
 def tests_now() -> int:

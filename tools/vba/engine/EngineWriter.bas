@@ -58,6 +58,7 @@ Private mRowTotal(1 To 11) As Long
 Private mColumnTotal(1 To 11) As Long
 Private mPriorContext As Variant
 Private mPrepared(1 To 12) As Boolean
+Private mShown As Worksheet
 Private mDetailed(1 To 12) As Boolean
 Private mGuard(1 To 12, 0 To 14) As Boolean
 Private mSelection(1 To 12) As Long
@@ -512,6 +513,7 @@ Private Sub PrepareSheets()
     For k = 1 To SHEET_LIMIT
         mPrepared(k) = False
     Next k
+    Set mShown = ThisWorkbook.ActiveSheet
     For k = mFirst To mLast
         PrepareSheet k, SheetOf(k)
     Next k
@@ -540,6 +542,12 @@ Private Function RestoreSheets() As String
             mPrepared(k) = False
         End If
     Next k
+    ' In Excel for Mac, a run started from its button shows each sheet that it unprotects.
+    If Not mShown Is Nothing Then
+        If ThisWorkbook.ActiveSheet.index <> mShown.index Then mShown.Activate
+        Set mShown = Nothing
+        Err.Clear
+    End If
     On Error GoTo 0
     If lost > 0 Then RestoreSheets = "The protection of " & CStr(lost) & " sheets could not be restored."
     If plain > 0 Then

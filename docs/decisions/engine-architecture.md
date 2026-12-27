@@ -623,6 +623,8 @@ Cancel is disabled from step 2 to step 4, as it is today. Before step 2, Cancel 
 
 Calculation sheets are protected (`tools/workbook_protection.py`). Today's runner unprotects the sheets it writes and restores their protection on every exit. The Writer must do the same for every ledger sheet, on success and on failure.
 
+Excel for Mac 16.118.1 shows a sheet when a macro that was started from a button unprotects it. A macro that AppleScript starts does not show this. So the Writer remembers the shown sheet before it unprotects any, and shows it again after the last one is protected (`RestoreSheets`).
+
 ### Shipped values and decision A10
 
 Decision A10 says the shipped workbook holds example values written by the Python engine. No VBA run produced them. Invariant 3 therefore lets the release build set `current`, and only for values whose fingerprint matches the shipped inputs. Mac qualification then proves that a VBA run reproduces them.
