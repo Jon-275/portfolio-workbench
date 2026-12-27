@@ -3,19 +3,19 @@ from lxml import etree as E
 from openpyxl.utils.cell import get_column_letter as L,column_index_from_string as C
 from report_layout import X,_columns,_rows,_merges,_stripe,_link
 from native_risk import TRIAL
-from native_capture import COLUMN_STYLES,LAST,SIGNATURE_COLUMN
+from native_capture import ASSUMPTION_STYLE,COLUMN_STYLES,LAST,SIGNATURE_COLUMN,StyleKey
 import native_results
 import native_funding_paths
 
 
-def _column_styles(root: E._Element, styles: dict[str, int], overrides: dict[int, str]) -> None:
+def _column_styles(root: E._Element, styles: dict[StyleKey, str], overrides: dict[int, StyleKey]) -> None:
     """Give each column its number format, money unless listed."""
     for column in root.find(X+'cols'):
         number=int(column.get('min'))
         column.set('style',styles[overrides.get(number,'report_money')])
 
 
-def apply(name: str, root: E._Element, styles: dict[str, int], numbers: dict[str, int], active_fill: int) -> None:
+def apply(name: str, root: E._Element, styles: dict[StyleKey, str], numbers: dict[str, int], active_fill: int) -> None:
     """Lay out one market sheet: widths, merges, row heights, stripes and frozen panes."""
     if name==native_results.SHEET:
         widths=[20]*C('BN')
@@ -59,8 +59,8 @@ def apply(name: str, root: E._Element, styles: dict[str, int], numbers: dict[str
         return
     if name==native_funding_paths.DATA_SHEET:
         _columns(root,[12,28,14,*([20]*(native_funding_paths.SIGNATURE_COLUMN-3))])
-        _column_styles(root,styles,{1:'whole',2:'report_caption',3:'whole',
-                                   native_funding_paths.SIGNATURE_COLUMN:'report_caption'})
+        _column_styles(root,styles,{1:'whole',2:ASSUMPTION_STYLE,3:'whole',
+                                   native_funding_paths.SIGNATURE_COLUMN:ASSUMPTION_STYLE})
         for elapsed in range(126):
             for offset,(_,_,unit) in enumerate(native_funding_paths.FIELDS):
                 if unit=='money':continue
@@ -83,7 +83,7 @@ def apply(name: str, root: E._Element, styles: dict[str, int], numbers: dict[str
     _columns(root,[12,28,*([20]*SIGNATURE_COLUMN)])
     _rows(root,7,22,{1:32,2:36,4:32,6:85,7:30})
     # Every result row keeps the sheet's default height, set on the row. A completed run stores its assumption
-    # record, some 15,000 characters, in two wrapped columns of each of these rows, and Calc lays out the text
+    # record, some 15,000 characters, twice in each of these rows, and Calc lays out the text
     # of a row with no set height to choose one when it opens the file: 971 seconds on a Mac for the 2,033 rows.
     _rows(root,LAST,16,{},first=8)
     # The packager stated the sheet's range before these rows were added: it ends at the last result row now.

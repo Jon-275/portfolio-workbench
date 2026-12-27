@@ -327,7 +327,7 @@ class ReportStructureTests(unittest.TestCase):
                 self.assertEqual(table[address], style, address)
 
     def test_saved_trial_columns_keep_their_display_units(self) -> None:
-        """The eleven saved columns the live trial row shared its units with keep those number formats."""
+        """Saved columns keep their number formats and show each assumption record on one line."""
         with ZipFile(fresh_risk_workbook()) as archive:
             parts = sheet_parts(archive)
             styles = etree.fromstring(archive.read('xl/styles.xml'))
@@ -361,10 +361,18 @@ class ReportStructureTests(unittest.TestCase):
             with archive.open(parts[native_funding_paths.DATA_SHEET]) as sheet:
                 for _, cols in etree.iterparse(sheet, events=('end',), tag=X+'cols'):
                     source = column_styles(cols)
-                    self.assertEqual(source['B'], source[get_column_letter(native_funding_paths.SIGNATURE_COLUMN)])
                     break
                 else:
                     self.fail('Missing funding path column formats')
+
+            # Excel clips a wrapped assumption record vertically in a fixed-height row.
+            for sheet, saved, last in (('Risk_Trials', columns, 'JZ'), ('Funding_Path_Data', source, 'GBH')):
+                with self.subTest(sheet=sheet):
+                    self.assertEqual(saved['B'], saved[last])
+                    self.assertEqual(shown(saved['B']), 0)
+                    alignment = formats[int(saved['B'])].find(X+'alignment')
+                    self.assertEqual(alignment.get('vertical'), 'center')
+                    self.assertIn(alignment.get('wrapText', '0'), ('0', 'false'))
 
     def test_date_formula_cache_uses_destination_workbook_epoch(self):
         expected = datetime(2026, 11, 17, 9, 30)

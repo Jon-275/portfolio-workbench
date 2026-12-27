@@ -1,0 +1,1 @@
+**Saved market assumptions now show a single line in Excel.** In Risk_Trials and Funding_Path_Data the start of each assumption record fits the fixed row height. The full text remains in the cell. Only the display of columns B and JZ on Risk_Trials and B and GBH on Funding_Path_Data changes.
