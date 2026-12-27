@@ -24,7 +24,7 @@ SHORTFALL_THRESHOLD = 0.01
 # formula_split.HELPER_CELLS names. It is written out here because this script runs before the job installs
 # anything, and that module needs openpyxl; the script's test holds the first cell to that module. The release
 # check holds the run to the build: a helper more or fewer there fails it until this range follows.
-SUMMARY_HELPERS = 'O1:O7'
+SUMMARY_HELPERS = 'O1:O15'
 
 REQUIRED_CASH_HEADERS = {
     "cash income", "required spending", "hsa paid", "opening tax payable", "current tax", "tax paid",
@@ -251,7 +251,7 @@ def check_plan_print_layout(workbook: Path) -> None:
             assert [(point.get('id'), point.get('man')) for point in input_breaks] == [('162', '1')]
         summary_root=ET.fromstring(archive.read(parts['Summary']))
         six_pages=summary_root.find(f".//{q('c')}[@r='B162']") is not None
-        report_last=189 if six_pages else 157 if consolidated else 92
+        report_last=192 if six_pages else 157 if consolidated else 92
         assert names.get(('Summary', '_xlnm.Print_Area')) == f'Summary!$B$2:$I${report_last}'
         assert names.get(('Annual Detail', '_xlnm.Print_Titles')) == "'Annual Detail'!$5:$5"
         root = summary_root
