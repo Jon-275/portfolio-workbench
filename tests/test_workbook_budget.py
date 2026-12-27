@@ -72,6 +72,18 @@ class MeasureTests(TestCase):
         self.assertEqual((measured.formula_cells, measured.longest_formula, measured.longest_cell), (3, 4, 'A1'))
         self.assertEqual((measured.xml_bytes, measured.compressed_bytes, measured.long_formulas), (len(xml), 10, 0))
 
+    def test_the_build_machine_is_no_part_of_the_size(self) -> None:
+        """The stamp's description of the machine is left out of the bytes, and nothing beside it is."""
+        def stamped(host: str, tree: str = '2' * 40) -> int:
+            text = f'{{"commit":"{"1" * 40}","host_key":{{{host}}},"schema":1,"status":"not for release","tree":"{tree}"}}'
+            return measure_sheet(sheet(f'<c r="B12" t="inlineStr"><is><t>{text}</t></is></c>'), 0).xml_bytes
+
+        mac = stamped('"build":"26C91","machine":"arm64","macos":"27.3.1","python":"3.12.16"')
+        self.assertEqual(mac, stamped('"asimd":true,"fp":true,"glibc":"2.39","machine":"aarch64","python":"3.12.3"'))
+        self.assertEqual(stamped('"machine":"arm64"', '2' * 41), mac + 1)
+        plain = sheet('<c r="A1" t="inlineStr"><is><t>host_key</t></is></c>')
+        self.assertEqual(measure_sheet(plain, 0).xml_bytes, len(plain))
+
     def test_length_is_the_formula_text_not_its_xml_escapes(self) -> None:
         measured = measure_sheet(sheet('<c r="B2"><f>IF(A1&lt;&gt;&quot;&quot;,1,0)</f></c>'), 0)
         self.assertEqual(measured.longest_formula, len('IF(A1<>"",1,0)'))
