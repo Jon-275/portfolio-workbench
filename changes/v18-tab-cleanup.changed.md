@@ -1,4 +1,4 @@
-**The workbook has fewer tabs, in a clearer order.** You see 20 of them. **Summary** is the second tab, before **Plan Inputs**. **Appendix** comes right after **Plan Inputs** and has a link to every tab that follows it.
+**The workbook has fewer tabs, in a clearer order.** You see 20 of them. **Summary** is the second tab, before **Plan Inputs**. **Appendix** comes right after **Plan Inputs** and has a link to every tab you can see after it.
 
 **The sheets that only hold data are hidden.** They are **Report_Data**, **Risk_Data**, **Funding_Path_Data**, **Risk_Trials** and **Engine_State**, next to **Inputs**, which was hidden before. The calculation still uses them. To look at one, choose Unhide from the menu of any tab.
 
