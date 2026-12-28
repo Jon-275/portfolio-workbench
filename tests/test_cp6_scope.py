@@ -87,7 +87,10 @@ LOOKS: dict[str, tuple[str, ...]] = {
     'Tax_Tables': ('sheetData', 'mergeCells'),
     'Risk_Settings': ('conditionalFormatting',),
     # cp6-shown-sheet: the row that keeps the run's record has a set height. test_engine_cutover holds it.
-    'Risk_Data': ('sheetData',),
+    # tab cleanup: the columns of the paths with spending cuts are gone from the widths, the stripes, the merged titles and the links.
+    'Risk_Data': ('sheetData', 'cols', 'conditionalFormatting', 'dimension', 'hyperlinks', 'mergeCells'),
+    # tab cleanup: the grey of a result that is not current names only the cells that are left.
+    'Report_Data': ('sheetData', 'conditionalFormatting'),
 }
 # Column layouts of L06 with the General schedule style on B and JZ or GBH. test_report_structure checks the alignment.
 COLUMN_LOOKS = {

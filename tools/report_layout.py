@@ -582,7 +582,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         _merges(root, ['A1:I1', 'A2:I2', 'A3:C3', 'D3:E3', 'F3:G3', 'H3:I3', 'K1:O1', 'AF1:AX1'])
         _rows(root, 4, 20, {1: 33, 2: 26, 3: 24, 4: 37})
         _link(root, {'A3': "'Risk Results'!B2", 'D3': 'Risk_Data!K1',
-                     'F3': 'Risk_Data!AA1', 'H3': 'Risk_Data!AF1'})
+                     'F3': 'Risk_Data!AA1'})
         for area, key in (('A5:I130', '$A5'), ('K5:O17', '$K5'),
                           ('AF5:AX7', '$AG5'), ('AA2:AD2476', '$AD2')):
             _stripe(root, area, key, active_fill + 2)

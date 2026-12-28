@@ -286,6 +286,7 @@ def check_schedule_layout(archive, parts):
     if engine_layout(parts):
         for name in OLD_SOLVER:
             del sheets[name]
+        sheets['Risk_Data'] = ('A5:F130', '$A5', 'C130')  # The tab cleanup took out the columns after F.
     cash = ET.fromstring(archive.read(parts['Cash_Flow']))
     if cash.find(f".//{q('c')}[@r='AR4']") is not None:
         sheets['Cash_Flow'] = ('A5:AW130', '$A5', 'C130')

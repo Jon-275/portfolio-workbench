@@ -18,17 +18,17 @@ def _column_styles(root: E._Element, styles: dict[StyleKey, str], overrides: dic
 def apply(name: str, root: E._Element, styles: dict[StyleKey, str], numbers: dict[str, int], active_fill: int) -> None:
     """Lay out one market sheet: widths, merges, row heights, stripes and frozen panes."""
     if name==native_results.SHEET:
-        widths=[20]*C('BN')
+        widths=[20]*C('BK')
         for address,width in {'A':11,'B':10,'K':29,'Z':28,'AA':38,'AB':30,'AD':4,'AE':4,
                               'AF':14,'BA':34,'BB':32,'BC':4,'BD':4,'BE':4,'BF':4,'BG':4,'BH':4}.items():
             widths[C(address)-1]=width
         for number in range(C('S'),C('Y')+1):widths[number-1]=4
         _columns(root,widths)
-        _merges(root,['A1:I1','A2:I2','A3:C3','D3:E3','F3:G3','H3:I3',
+        _merges(root,['A1:F1','A2:F2','A3:C3','D3:E3',
                       'K1:Q1','K20:R20','AF1:AZ1','AA4:AD4'])
         for block in root.findall(X+'conditionalFormatting'):root.remove(block)
-        for area,key in (('A5:I130','$A5'),('K5:Q17','$K5'),('K23:R29','$K23'),
-                         ('AF5:AZ7','$AF5'),('BI5:BN130','$A5')):
+        for area,key in (('A5:F130','$A5'),('K5:Q17','$K5'),('K23:R29','$K23'),
+                         ('AF5:AZ7','$AF5'),('BI5:BK130','$A5')):
             _stripe(root,area,key,active_fill+2)
         _rows(root,4,21,{1:33,2:30,3:24,4:70,20:30,22:60})
         # The annual source tables use conditional formatting, so rows after

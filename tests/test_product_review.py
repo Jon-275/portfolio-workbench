@@ -17,11 +17,14 @@ def report_formulas() -> dict[str, dict[str, Cell]]:
     """Recreate the pre-denominator report gates from the tracked workbook in memory."""
     from lxml import etree
     import conversion_layout
+    import cp4_gate
     import dashboard
     import engine_candidate as candidate
     import engine_context
     import python_baseline
     import report_census
+    import risk_presentation
+    import tab_cleanup
     from workbook_formulas import X
 
     tables: dict[str, dict[str, Cell]] = {}
@@ -54,6 +57,15 @@ def report_formulas() -> dict[str, dict[str, Cell]]:
     for address in ('Q7', 'Q8', 'Q9', 'Q10'):
         text = authored[f'{dashboard.SHEET}!{address}'].removeprefix('=')
         tables[dashboard.SHEET][address] = Cell(f'IF(Engine_BaseStatus="current",{text},"")', None, 'f')
+    # The tab cleanup took cells and a sheet out of the build and added the codes of three paths to Risk Results.
+    for sheet, (ranges, _) in tab_cleanup.REMOVED.items():
+        for address in cp4_gate.addresses(ranges):
+            tables.get(sheet, {}).pop(address, None)
+    for sheet in tab_cleanup.REMOVED_SHEETS:
+        tables.pop(sheet, None)
+    for column, (_, case) in zip('FHJ', risk_presentation.CASES, strict=True):
+        text = risk_presentation.display(risk_presentation.result(f'AX{case}')).removeprefix('=')
+        tables[risk_presentation.SHEET][f'{column}31'] = Cell(f'IF(Engine_BaseStatus="current",{text},"")', None, 'f')
     return tables
 
 
@@ -87,7 +99,7 @@ class ReviewControls(unittest.TestCase):
                 review.gates(python_baseline.published_workbook())
             metrics['B8'] = Cell(target, None, 'f')
             cells = review.gates(python_baseline.published_workbook())
-            self.assertEqual(len(cells), 4445)
+            self.assertEqual(len(cells), 4061)
             self.assertEqual(cells['Planning Metrics!B8'], 'blank')
             self.assertEqual(cells['Summary!B4'], 'line')
             metrics['XFD1'] = metrics.pop('B8')

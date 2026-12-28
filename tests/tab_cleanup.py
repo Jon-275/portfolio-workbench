@@ -22,6 +22,11 @@ REMOVED_SHEETS = {'Funding_Paths': (15121, 44)}
 REMOVED: dict[str, tuple[tuple[str, ...], int]] = {
     # Rows 67 to 69 held 8 cells, the joint surcharge table 37 and the single one 13.
     'Tax_Tables': (('A67:B69', 'D67:D68', 'A87', 'A88:E94', 'A95', 'A181', 'A182:B187'), 58),
+    # The marks and guide lines of a chart that was replaced, and the position of a year: three columns of 127 and four of 3.
+    'Report_Data': (('C1:D127', 'J1:J127', 'AA1:AD3'), 393),
+    # The market balances of the paths with spending cuts, in today's and in future dollars: six columns of 127. No page showed them.
+    # With them goes the link that stood over the columns.
+    'Risk_Data': (('G4:I130', 'BL4:BN130', 'H3'), 763),
 }
 
 

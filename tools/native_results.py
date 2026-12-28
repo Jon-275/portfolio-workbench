@@ -126,7 +126,7 @@ def configure(m: ModuleType, *, with_state_policy: bool = False, with_filing_ide
         ('A1','Market balances by age','detail_title'),
         ('A2','Real and nominal percentiles are calculated separately from the captured market paths.','report_caption'),
         ('A3','Back to risk results','report_link'),('D3','Open early-loss tests','report_link'),
-        ('F3','Inspect market trials','report_link'),('H3','Open funding examples','report_link'),
+        ('F3','Inspect market trials','report_link'),
         ('K1','Early retirement stock tests','detail_title'),('AF1','Three complete market paths','detail_title'),
         ('AA1','Risk refresh checks','detail_title'),('AA2','Assumption check','report_caption'),
         ('AB2','=Market_Paths!AL3','report_caption'),('AA3','Valid captured paths and stresses','report_caption'),
@@ -164,22 +164,19 @@ def configure(m: ModuleType, *, with_state_policy: bool = False, with_filing_ide
     for row,(label,value,style) in enumerate(zip(labels,meta,meta_styles,strict=True),2):
         put(f'BA{row}',label,'report_caption')
         put(f'BB{row}',f'=IF({current},{value},"")',style)
-    for col,label in zip('ABCDEFGHI',('Year','Age','Base balance, real','Fixed low, real','Fixed median, real',
-                                      'Fixed high, real','Flexible low, real','Flexible median, real','Flexible high, real')):
+    for col,label in zip('ABCDEF',('Year','Age','Base balance, real','Fixed low, real','Fixed median, real','Fixed high, real')):
         put(f'{col}4',label,'header')
-    for col,label in zip(('BI','BJ','BK','BL','BM','BN'),('Fixed low, nominal','Fixed median, nominal','Fixed high, nominal',
-                                                        'Flexible low, nominal','Flexible median, nominal','Flexible high, nominal')):
+    for col,label in zip(('BI','BJ','BK'),('Fixed low, nominal','Fixed median, nominal','Fixed high, nominal')):
         put(f'{col}4',label,'header')
     for row in range(5,131):
         on=f'AND({current},{row-4}<=Inputs!$B$70)'
         for col,expression in (('A',f'Projection!B{row}'),('B',f'Projection!C{row}'),('C',f'Projection!BN{row}')):
             put(f'{col}{row}',f'=IF({on},{expression},"")','whole' if col!='C' else 'report_money')
-        for flexible in (False,True):
-            for offset,percentile in enumerate((.1,.5,.9)):
-                for nominal in (False,True):
-                    source=L(ANNUAL_FIRST+row-5+int(nominal)*ANNUAL_CAPACITY)
-                    target=L((61 if nominal else 4)+int(flexible)*3+offset)
-                    put(f'{target}{row}',f'=IF({on},PERCENTILE({_trial_range(source,flexible)},{percentile}),"")')
+        for offset,percentile in enumerate((.1,.5,.9)):
+            for nominal in (False,True):
+                source=L(ANNUAL_FIRST+row-5+int(nominal)*ANNUAL_CAPACITY)
+                target=L((61 if nominal else 4)+offset)
+                put(f'{target}{row}',f'=IF({on},PERCENTILE({_trial_range(source)},{percentile}),"")')
     for col,label in zip('KLMNOPQ',('Stock return','Fixed shortfall age','Fixed unpaid, real','Flexible shortfall age',
                                   'Flexible unpaid, real','Fixed shortfall price index','Flexible shortfall price index')):
         put(f'{col}4',label,'header')

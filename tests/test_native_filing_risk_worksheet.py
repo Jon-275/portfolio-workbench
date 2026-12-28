@@ -55,10 +55,11 @@ class NativeFilingRiskWorksheetTests(unittest.TestCase):
         """Pin the complete compiler output without filing identity, including the spouse credit start age."""
         # The rank formulas compare ending balances in whole cents since the residue fix. Cutover unit K9-4 took
         # the trial model out of this output and nothing else: the 286 row 7 templates of Risk_Trials, the 254
-        # cells written to Trial_Projection and the name RiskTrialCurrent.
+        # cells written to Trial_Projection and the name RiskTrialCurrent. The tab cleanup of v1.8.0 took out the 763 cells of
+        # Risk_Data that ``tab_cleanup.REMOVED`` names, with their styles, and nothing else.
         previous = (
-            (False, '1bd0a1e6c3c43197c929aa86a656becf4777c34bff9f8643fb63a6f8ab502ef4'),
-            (True, 'b8087a64f0d091148ba711c67121676e067452a956b00851df771c725b7d80e3'),
+            (False, '9b4a9e24fa1321be2e419c4d8f228df6ebd7911397e5e800f2aa72b8d668f499'),
+            (True, '464c73d5ed9d69bd916e8f39a7be049f69b890b214f6de0134bd3fac2b9b129f'),
         )
         for california, digest in previous:
             with self.subTest(california=california):
