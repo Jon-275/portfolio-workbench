@@ -196,6 +196,7 @@ class LiveMarketFreshness(TestCase):
                     self.assertEqual(cells[key], snapshots['priced'][1][key], tag)
                 current = market_state == 'current'
                 self.assertEqual(('Risk_Data', 'AG5') in cells, current, tag)
+                self.assertEqual(('Risk Results', 'F31') in cells, current, tag)
                 messages = {'current': 'Risk results are current.',
                             'stale': 'Risk results are out of date. Run market risk to update them.',
                             'invalid': 'Risk results are unavailable. Review the plan and risk assumptions.'}

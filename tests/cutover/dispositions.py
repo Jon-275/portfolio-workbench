@@ -2024,7 +2024,7 @@ CP7_R1 = TaskCount('cp7-r1', added=12, gone=1, modules=('test_rc_identity',), te
 
 PRODUCT_NAME = TaskCount('product-name', added=5, modules=('test_product_name',))
 # The tab cleanup of v1.8.0. Unit B takes out the ten columns of Cash_Flow that repeated Checks.
-TAB_CLEANUP_LEDGER = TaskCount('tab-cleanup-ledger', added=17, modules=('test_tab_cleanup_ledger',), tests=(
+TAB_CLEANUP_LEDGER = TaskCount('tab-cleanup-ledger', added=18, modules=('test_tab_cleanup_ledger',), tests=(
     'test_risk_ledger_fields.RegistryTests.test_a_retired_field_keeps_its_v170_address',))
 # The tab cleanup of v1.8.0. Unit A takes out the sheets, rows and columns that nothing uses.
 TAB_CLEANUP = TaskCount('tab-cleanup', added=18, gone=3, modules=('test_tab_cleanup',), tests=(

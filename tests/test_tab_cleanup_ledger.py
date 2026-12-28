@@ -336,6 +336,20 @@ class Reader(TestCase):
             with self.assertRaisesRegex(scenario.ScenarioError, f'^{place(FLOW, "AR", 4)}: workbook layout is incompatible'):
                 scenario.load_scenario(lost)
 
+    def test_the_old_columns_in_an_engine_workbook_are_refused(self) -> None:
+        """An earlier build of this release has the engine's sheet and the v1.7.0 columns. Its columns are never read as the present ones."""
+        with TemporaryDirectory() as folder:
+            earlier = Path(folder) / 'earlier.xlsm'
+            with ZipFile(self.old) as original, ZipFile(earlier, 'x') as changed:
+                for entry in original.infolist():
+                    payload = original.read(entry)
+                    if entry.filename == 'xl/workbook.xml':
+                        self.assertEqual(payload.count(b'name="Trial_Funding_Calc"'), 1)
+                        payload = payload.replace(b'name="Trial_Funding_Calc"', b'name="Engine_State"')
+                    changed.writestr(entry, payload)
+            with self.assertRaisesRegex(scenario.ScenarioError, f'^{place(FLOW, "AH", 4)}: workbook layout is incompatible'):
+                scenario.load_scenario(earlier)
+
 
 class Authored(TestCase):
     """C6: the workbook this tree authors."""

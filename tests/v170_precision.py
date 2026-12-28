@@ -115,8 +115,9 @@ def saved_budget_by_tier(inputs: PlanInputs, year: YearFacts) -> tuple[tuple[flo
     if saved_cell(index) != year.tax_index or saved_cell(budget + 0 + care) != year.medical:
         return None
     costs = []
+    older = v170_surcharge.with_older_table(inputs.law)
     for row in v170_surcharge.ROWS:
-        surcharge = ((facts._law(inputs, f'C{row}') + facts._law(inputs, f'D{row}')) * 12 * index
+        surcharge = ((older[f'C{row}'] + older[f'D{row}']) * 12 * index
                      * year.legacy_irmaa_count)
         costs.append((saved_cell(budget + surcharge + care) - saved_cell(surcharge), saved_cell(surcharge)))
     return tuple(costs)
@@ -197,8 +198,9 @@ def reapplied() -> Iterator[None]:
         for start, length in facts.BRACKET_TABLES:
             for row in range(start + 1, start + length):
                 cells[f'D{row}'] = saved_cell(facts._real(cells[f'D{row}'], f'Tax_Tables!D{row}'))
+        older = v170_surcharge.with_older_table(inputs.law)
         for row in v170_surcharge.ROWS:
-            cells[f'E{row}'] = saved_cell((facts._law(inputs, f'C{row}') + facts._law(inputs, f'D{row}')) * 12)
+            cells[f'E{row}'] = saved_cell((older[f'C{row}'] + older[f'D{row}']) * 12)
         return cells
 
     def watched_calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: int | None) -> Any:

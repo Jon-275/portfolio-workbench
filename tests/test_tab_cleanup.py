@@ -164,7 +164,11 @@ class Hidden(TestCase):
             self.assertIs(bool(NAMED.search(text)), named, text)
 
     def test_no_message_names_a_hidden_sheet(self) -> None:
-        """The code opens a sheet by its name. In any longer text, and in what a refusal says, the name would reach a person."""
+        """The code opens a sheet by its name. In any longer text, and in what a refusal says, the name would reach a person.
+
+        Two texts put a name together and are left as they are, because each means a damaged file: a sheet whose calculation
+        was switched off by code (``RefreshSheet``) and an input area with another address (``ReadBaseArea``).
+        """
         said, opened = [], Counter[str]()
         for module in ENGINE:
             for number, line in enumerate(module.path.read_text('ascii').splitlines(), 1):
