@@ -25,7 +25,7 @@ RESTORED = 'restored base inputs'
 # and the restored inputs' assumption record.
 WITHHELD = {
     'Risk_Data': {'Z1': 'stale'}, 'Engine_State': {'BB3': NEW_RECORD, 'B2': 'stale', LIVE: RESTORED},
-    'Summary': {'F12': '', 'K24': ''}, 'Risk Results': {'B7': '', 'F7': ''}, 'Funding_Paths': {'A6': '', 'B6': ''},
+    'Summary': {'F12': '', 'K24': ''}, 'Risk Results': {'B7': '', 'F7': ''},
     'Report_Data': dict.fromkeys(CHART_SOURCES, '#N/A'),
 }
 

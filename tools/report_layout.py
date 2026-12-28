@@ -556,7 +556,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         _merges(root, policy_merge + [f'B{row}:I{row}' for row in (2, 3, 4, 5, 10, 11, 30, 32, 33, 34, 36, 37, 54, 55)]
                 + [f'{left}{row}:{right}{row}' for row in (6, 7, 8)
                    for left, right in (('B', 'E'), ('F', 'I'))]
-                + [f'{left}{row}:{right}{row}' for row in range(12, 30)
+                + [f'{left}{row}:{right}{row}' for row in (*range(12, 30), 31)
                    for left, right in (('B', 'E'), ('F', 'G'), ('H', 'I'), ('J', 'K'))]
                 + [f'{left}{row}:{right}{row}' for row in (*range(39, 53), *range(57, risk.LAST_BALANCE_ROW + 1))
                    for left, right in (('B', 'C'), ('D', 'E'), ('F', 'G'), ('H', 'I'), ('J', 'K'))])

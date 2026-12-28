@@ -1,7 +1,7 @@
 """Use the workbook's shared design for the market settings and the saved market result sheets."""
 from lxml import etree as E
 from openpyxl.utils.cell import get_column_letter as L,column_index_from_string as C
-from report_layout import X,_columns,_rows,_merges,_stripe,_link
+from report_layout import X,_columns,_rows,_merges,_stripe
 from native_risk import TRIAL
 from native_capture import ASSUMPTION_STYLE,COLUMN_STYLES,LAST,SIGNATURE_COLUMN,StyleKey
 import native_results
@@ -45,17 +45,6 @@ def apply(name: str, root: E._Element, styles: dict[StyleKey, str], numbers: dic
             if area not in areas:areas.append(area)
         _merges(root,areas)
         _rows(root,44,24,{1:33,2:36,4:35,13:36,28:29,38:29,39:36,40:36,42:29,43:29,44:55})
-        return
-    if name==native_funding_paths.SHEET:
-        _columns(root,[15,12,12,10,18,*([21]*(native_funding_paths.FIELD_COUNT-3)),*([4]*(C('AS')-native_funding_paths.FIELD_COUNT-3)),27])
-        _merges(root,['A1:O1','A2:O2','A3:O3'])
-        _rows(root,5,22,{1:33,2:30,3:34,5:70})
-        _stripe(root,f'A6:{L(native_funding_paths.FIELD_COUNT+2)}{5+3*126}','$A6',active_fill+2)
-        _link(root,{'AS1':'Summary!B3','AS2':TRIAL+'!A1'})
-        view=root.find(f'{X}sheetViews/{X}sheetView')
-        for item in view.findall(X+'pane')+view.findall(X+'selection'):view.remove(item)
-        E.SubElement(view,X+'pane',xSplit='4',ySplit='5',topLeftCell='E6',activePane='bottomRight',state='frozen')
-        E.SubElement(view,X+'selection',pane='bottomRight',activeCell='E6',sqref='E6')
         return
     if name==native_funding_paths.DATA_SHEET:
         _columns(root,[12,28,14,*([20]*(native_funding_paths.SIGNATURE_COLUMN-3))])

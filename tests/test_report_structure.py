@@ -423,7 +423,6 @@ class ReportStructureTests(unittest.TestCase):
             for offset, (target, _, _) in enumerate(schedules, 1)
         ]
         self.assertEqual(len(items), len({target for target, _ in items}))
-        self.assertIn(('Funding_Paths', 'Funding paths'), items)
         self.assertIn(('Funding_Path_Data', 'Funding path source data'), items)
 
 

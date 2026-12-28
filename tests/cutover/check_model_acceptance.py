@@ -31,12 +31,12 @@ class ReleaseStructure(TestCase):
     def test_sheet_families(self) -> None:
         """Each engine-only sheet must be present and the formula solver must be absent."""
         tabs = {'Engine_State', 'Year_Policy', 'Funding_Detail', 'Path_Ledger', 'Plan Inputs', 'Inputs',
-                'Risk_Data', 'Risk_Trials', 'Conversion Detail', 'Funding_Path_Data', 'Funding_Paths',
+                'Risk_Data', 'Risk_Trials', 'Conversion Detail', 'Funding_Path_Data',
                 'Projection', 'Roth_Access', 'Checks', 'Cash_Flow', 'Healthcare'}
         self.assertTrue(engine_layout(tabs))
         self.assertFalse(engine_layout({'Inputs', 'Funding_Calc'}))
         self.assertFalse(engine_layout({'Inputs', 'Funding_Calc', 'Targeting_Calc'}))
-        for bad in [tabs | {'Funding_Calc'}, tabs | {'Targeting_Calc'}, *(tabs - {name} for name in tabs)]:
+        for bad in [tabs | {'Funding_Calc'}, tabs | {'Targeting_Calc'}, tabs | {'Funding_Paths'}, *(tabs - {name} for name in tabs)]:
             with self.subTest(change=tabs ^ bad), self.assertRaises(AssertionError):
                 engine_layout(bad)
 

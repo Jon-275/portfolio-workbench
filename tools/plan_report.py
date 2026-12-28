@@ -53,7 +53,6 @@ DETAIL_GROUPS = (
         ('Engine_State', 'Calculation status', 'Whether the results match the current inputs.'),
     )),
     ('Market trial calculations', (
-        ('Funding_Paths', 'Funding paths', 'Annual income, withdrawals and unpaid costs for the low, median and high paths.'),
         ('Funding_Path_Data', 'Funding path source data', 'Saved annual values for the three paths. Money is in each year’s dollars.'),
         ('Risk_Trials','Market trials','Native Excel results for paired market paths and stresses.'),
         ('Path_Ledger', 'One market path', 'Yearly balances of one path, for the code you enter on that sheet.'),

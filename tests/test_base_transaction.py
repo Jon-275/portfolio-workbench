@@ -67,7 +67,7 @@ class BaseTransaction(unittest.TestCase):
         self.assertLess(visits.index('Risk_Trials'), message)
         for sheet in ('Risk_Trials', 'Funding_Path_Data'):
             with self.subTest(sheet=sheet):
-                self.assertIn(sheet, visits[message + 1:visits.index('Funding_Paths')])
+                self.assertIn(sheet, visits[message + 1:visits.index('Income_Targeting')])
         # The first pass over the sheets still refuses a stored sheet that cannot calculate.
         self.assertIn('RefreshSheet "Funding_Path_Data", False', reports)
 

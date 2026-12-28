@@ -68,7 +68,7 @@ OPTION = '--test-ordered-state-catalog-runtime'
 REMOVED = ('Targeting_Calc', 'Funding_Calc')
 SHEETS = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Planning Metrics', 'Asset_Allocation', 'Income_Targeting',
           'Risk_Settings', 'Tax_Tables', 'Appendix', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection',
-          'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data', 'Funding_Paths',
+          'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data',
           'Funding_Path_Data', 'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State', 'Path_Ledger')
 # The source files deleted whole.
 DELETED = ('tools/funding_search.py', 'tools/run_risk.py', 'tools/prepare_native_cache.py', 'tools/state_rules.py',
@@ -87,6 +87,8 @@ REFRESH_PART = ('RefreshReports', '27c2cb914fbcc83f7646ca91291a3804f8c4de0629ff1
 REFRESH_LINE = '    RefreshSheet "Targeting_Calc", refresh\n'
 # Task cp6-speed added two visits after Risk Results: line A3 of the two stored sheets repeats its message.
 MESSAGE_LINES = '    RefreshSheet "Risk_Trials", refresh\n    RefreshSheet "Funding_Path_Data", refresh\n'
+# The tab cleanup of v1.8.0 took out the last visit, to a sheet it removed.
+LAST_VISIT = '    RefreshSheet "Funding_Paths", refresh\n'
 # The build of before: formula cells in all, and on the sheet this unit removes.
 BEFORE_FORMULAS, MODEL_FORMULAS = 291712, 263638
 # Task cp4-l1a1 placed 11 input rows: three links and an active value on Inputs and one on Plan Inputs for each.
@@ -150,17 +152,17 @@ class Sources(unittest.TestCase):
         sources = {module.name: module.path.read_text('ascii') for module in ENGINE}
         visited = [sheet for text in sources.values() for sheet in re.findall(r'^\s*RefreshSheet "([^"]+)"', text, re.M)]
         # Engine_Inputs is the sheet of the small test fixture; the product's branch never visits it.
-        self.assertEqual((len(visited), sorted(set(visited) - set(SHEETS))), (38, [FIXTURE_SHEET]))
+        self.assertEqual((len(visited), sorted(set(visited) - set(SHEETS))), (37, [FIXTURE_SHEET]))
         self.assertEqual([(name, sheet) for name, text in sources.items() for sheet in REMOVED if sheet in text], [])
         recorded = dict(line.split('\t') for line in cp4_gate.recorded_engine())
         lines = [f'{name}\t{held}' for name, held in recorded.items() if name != REFRESH_MODULE[0]]
         self.assertEqual((len(lines), digest(lines)), OTHER_MODULES)
-        after = '    RefreshSheet "Conversion Detail", refresh\n    RefreshSheet "Income_Targeting", refresh\n    RefreshSheet "Funding_Paths", refresh\n'
+        after = '    RefreshSheet "Conversion Detail", refresh\n    RefreshSheet "Income_Targeting", refresh\nEnd Sub\n'
         now = sources[REFRESH_MODULE[0]]
         self.assertEqual(now.count(after), 1)
         edited = dict(cp4_gate.module_parts(now))[REFRESH_PART[0]]
         self.assertEqual(edited.count(MESSAGE_LINES), 1)
-        self.assertEqual(code_digest(edited.replace(MESSAGE_LINES, '').replace(after, REFRESH_LINE + after)), REFRESH_PART[1])
+        self.assertEqual(code_digest(edited.replace(MESSAGE_LINES, '').replace(after, REFRESH_LINE + after.replace('End Sub', LAST_VISIT + 'End Sub'))), REFRESH_PART[1])
         # The whole module of before can be made only from the CP3 text, so not once a task declares an edit of it.
         if cp4_gate.text_digest(now) == recorded[REFRESH_MODULE[0]]:
             self.assertEqual(cp4_gate.text_digest(now.replace(after, REFRESH_LINE + after)), REFRESH_MODULE[1])

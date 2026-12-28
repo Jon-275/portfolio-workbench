@@ -16,6 +16,8 @@ import policy_moves
 CLEARED_ROWS = (*range(67, 70), *range(87, 96), *range(181, 188))
 # The formulas among them: the yearly sums of the joint surcharge table. A reader of the inputs never held them.
 CLEARED_SUMS = tuple(f'E{row}' for row in range(89, 95))
+# The sheets that left the workbook, and how many cells of each held something: a formula or a value.
+REMOVED_SHEETS = {'Funding_Paths': (15121, 44)}
 # What was cleared on a sheet that stays: the cells, and how many held something.
 REMOVED: dict[str, tuple[tuple[str, ...], int]] = {
     # Rows 67 to 69 held 8 cells, the joint surcharge table 37 and the single one 13.

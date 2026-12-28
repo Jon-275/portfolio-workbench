@@ -72,7 +72,7 @@ REMOVED = ('Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 
 SHEETS = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Planning Metrics', 'Asset_Allocation', 'Income_Targeting',
           'Risk_Settings', 'Tax_Tables', 'Appendix', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection',
           'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data',
-          'Funding_Paths', 'Funding_Path_Data', 'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State',
+          'Funding_Path_Data', 'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State',
           'Path_Ledger')
 # The 14 source files deleted whole.
 DELETED = ('tools/vba/RunMarketRisk.bas', 'tools/vba/RunnerFilingPreflight.fragment',

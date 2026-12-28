@@ -96,6 +96,7 @@ def check_chart_structure(workbook: Path) -> None:
 ENGINE_TABS = frozenset(('Engine_State', 'Year_Policy', 'Funding_Detail', 'Path_Ledger'))
 # The formula workbook's two search sheets, which no engine workbook holds (cutover units K-6 and K9-5).
 OLD_SOLVER = ('Funding_Calc', 'Targeting_Calc')
+OLD_VIEW = 'Funding_Paths'  # The view of the three saved paths, which the engine workbook has no more (tab cleanup).
 # The formula workbook's trial model, which no engine workbook holds (cutover unit K9-4).
 TRIAL_MODEL = frozenset(('Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 'Trial_Projection',
                          'Trial_Roth_Access', 'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc'))
@@ -107,11 +108,10 @@ def engine_layout(sheets: Iterable[str]) -> bool:
     if not names.intersection(ENGINE_TABS):
         return False
     required = ENGINE_TABS.union(('Plan Inputs', 'Inputs', 'Risk_Data', 'Risk_Trials', 'Conversion Detail',
-                                  'Funding_Path_Data', 'Funding_Paths', 'Projection', 'Roth_Access',
-                                  'Checks', 'Cash_Flow', 'Healthcare'))
-    if required - names or names.intersection(OLD_SOLVER) or names & TRIAL_MODEL:
+                                  'Funding_Path_Data', 'Projection', 'Roth_Access', 'Checks', 'Cash_Flow', 'Healthcare'))
+    if required - names or names.intersection((*OLD_SOLVER, OLD_VIEW)) or names & TRIAL_MODEL:
         raise AssertionError(f'Inconsistent engine layout: missing {sorted(required - names)}, '
-                             f'old solver present {sorted(names.intersection(OLD_SOLVER))}, '
+                             f'old solver or view present {sorted(names.intersection((*OLD_SOLVER, OLD_VIEW)))}, '
                              f'trial model present {sorted(names & TRIAL_MODEL)}.')
     return True
 
@@ -226,7 +226,7 @@ def check_plan_print_layout(workbook: Path) -> None:
                          'Market_Paths', 'Random_Numbers', 'Funding_Path_Data', 'Funding_Paths')
             if engine_layout(tabs):
                 technical = tuple(name for name in technical
-                                  if name not in OLD_SOLVER and name not in TRIAL_MODEL) + tuple(ENGINE_TABS)
+                                  if name not in (*OLD_SOLVER, OLD_VIEW) and name not in TRIAL_MODEL) + tuple(ENGINE_TABS)
             assert all(tabs.index(name) > tabs.index('Appendix') for name in technical)
         elif 'Conversion Detail' in parts:
             expected_tabs = ['Start Here', 'Inputs', 'Summary', 'Asset_Allocation', 'Income_Targeting',

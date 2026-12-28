@@ -38,9 +38,7 @@ AREAS = ('?Engine_State!B2:B3', 'Engine_State!B6:B10', '?Engine_State!B101:B102'
 GATE_DIGEST = 'c3f5813733829a488f197d7b7283f4035c1ff4c661866dd82051a3d1f5d90e35'
 COUNTS = {'blank': 3797, 'zero': 1, 'chart': 630, 'banner': 16, 'line': 1}
 # The market pages that take their text of state from Risk Results!B3, on sheets the census does not read otherwise.
-PAGES = {'Risk_Trials!A3': "'Risk Results'!$B$3", 'Funding_Path_Data!A3': "'Risk Results'!$B$3",
-         'Funding_Paths!A2': 'IF(Risk_Data!$Z$1="current",IF(Summary!$K$18="Future dollars","Future dollars","Today’s dollars")&" from Summary. '
-                             'Each path keeps its own annual prices.",\'Risk Results\'!$B$3)'}
+PAGES = {'Risk_Trials!A3': "'Risk Results'!$B$3", 'Funding_Path_Data!A3': "'Risk Results'!$B$3"}
 # The cells that show the banner: the first row of each sheet that has one, and the market texts of a plan that is not current.
 BANNERS = {*(f'{name}!B1' for name in engine_candidate.SHOWN_BANNERS), 'Risk Results!B3', 'Risk_Settings!A43', *PAGES}
 # What the first page of Summary says of the plan, by the reading: the changed entry, then the review.

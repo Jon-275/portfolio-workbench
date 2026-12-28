@@ -5,6 +5,7 @@
 - C3. The cells of ``REMOVED`` are gone, each one named and counted, and no other cell of the build at the close of L06 is.
   The empty rows of Tax_Tables are hidden.
 - C4. The lists of entries on Engine_State keep every other entry in its order.
+- C5. Risk Results gives the code of each of its three paths, and nothing while the batch is not current.
 
     PYTHONPATH=tools:tests python -m unittest test_tab_cleanup
 """
@@ -26,6 +27,7 @@ import base_population
 import cp4_gate as gate
 import engine_fields
 import policy_moves as chain
+import risk_presentation
 import tab_cleanup as cleanup
 import test_cp6_scope as scope
 from fresh_risk_fixture import published_workbook
@@ -85,6 +87,18 @@ class Removed(TestCase):
                          {sheet: sorted(cells((*named.get(sheet, ()), *EARLIER.get(sheet, ())))) for sheet in {**named, **EARLIER}})
         self.assertEqual({sheet: len(cells(ranges)) for sheet, (ranges, _) in REMOVED.items()}, {sheet: count for sheet, (_, count) in REMOVED.items()})
 
+    def test_no_part_names_a_removed_sheet(self) -> None:
+        held = chain.chain()
+        self.assertEqual({sheet: (len(held['formulas'][sheet]), len(held['literals'][sheet])) for sheet in cleanup.REMOVED_SHEETS}, cleanup.REMOVED_SHEETS)
+        with FormulaView(gate.authored()) as view:
+            self.assertEqual(set(cleanup.REMOVED_SHEETS) & set(view.sheetnames), set())
+            named = [(part, sheet) for part in view.archive.namelist() for sheet in cleanup.REMOVED_SHEETS
+                     if re.search(rf'(?<![A-Za-z_]){sheet}(?![A-Za-z_])', view.archive.read(part).decode('utf-8', 'replace'))]
+            broken = [part for part in view.archive.namelist() if b'#REF!' in view.archive.read(part)]
+        self.assertEqual((named, broken), ([], []))
+        self.assertEqual([(module.name, sheet) for module in ENGINE for sheet in cleanup.REMOVED_SHEETS
+                          if sheet in module.path.read_text('ascii')], [])
+
     def test_the_cleared_rows_of_the_tax_tables_are_empty_and_hidden(self) -> None:
         root = sheet_root('Tax_Tables')
         rows = {int(row.get('r')): row for row in root.find(X + 'sheetData')}
@@ -95,6 +109,24 @@ class Removed(TestCase):
         self.assertEqual(over, [])
         # The titles of the two tables beside them stay.
         self.assertEqual({row: rows[row].get('hidden') for row in (66, 70, 73, 86, 96, 180, 189)}, dict.fromkeys((66, 70, 73, 86, 96, 180, 189)))
+
+
+class PathCodes(TestCase):
+    """C5."""
+
+    def test_risk_results_shows_the_code_of_each_of_the_three_paths(self) -> None:
+        """Row 31 gives what a person types in Path_Ledger!B3, while the plan and the batch are current. The column heads did not move."""
+        with FormulaView(gate.authored()) as view:
+            page = view.sheet('Risk Results')
+            heads = view.sheet('Risk_Data')
+        self.assertEqual((page['B31'].value, page['B31'].formula), ('Path code', None))
+        self.assertEqual({address: page[address].formula for address in ('F31', 'H31', 'J31')}, {
+            address: f'IF(Engine_BaseStatus="current",IF(Risk_Data!$Z$1="current",Risk_Data!AX{row},""),"")'
+            for address, row in (('F31', 5), ('H31', 6), ('J31', 7))})
+        self.assertEqual([page[address].value for address in ('F12', 'H12', 'J12')], [label for label, _ in risk_presentation.CASES])
+        self.assertEqual((heads['AX4'].value, heads['AG4'].value), ('Trial', 'Ending balance, real'))
+        merged = {node.get('ref') for node in sheet_root('Risk Results').iter(X + 'mergeCell')}
+        self.assertLessEqual({'B31:E31', 'F31:G31', 'H31:I31', 'J31:K31'}, merged)
 
 
 class Lists(TestCase):

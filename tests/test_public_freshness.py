@@ -59,12 +59,11 @@ LINE = 'Summary!B4'
 LIMITS = ('Plan Inputs!H32', 'Plan Inputs!H34')
 BALANCE = 'Summary!B12'
 PLAN_FIGURES = (BALANCE, 'Planning Metrics!B29', *(f'Annual Detail!{column}7' for column in 'BCDEFGHIJ'), 'Report_Data!AE3', *LIMITS)
-MARKET_FIGURES = ('Risk Results!B7', 'Report_Data!AF3')
+MARKET_FIGURES = ('Risk Results!B7', 'Risk Results!F31', 'Report_Data!AF3')
 RUN_TEXTS = ('Summary!F13', 'Risk_Settings!A43', 'Risk_Settings!A44')
-# The three pages that say the same of the batch, and Funding_Paths, which names its dollars instead while the batch is current.
+# The three pages that say the same of the batch.
 PAGES = ('Risk Results!B3', 'Risk_Trials!A3', 'Funding_Path_Data!A3')
-VIEW = 'Funding_Paths!A2'
-MARKET_TEXTS = (*RUN_TEXTS, *PAGES, VIEW)
+MARKET_TEXTS = (*RUN_TEXTS, *PAGES)
 CELLS = (*STATES, *BANNERS, LINE, *PLAN_FIGURES, *MARKET_FIGURES, *MARKET_TEXTS)
 SHEETS, PRINTED = 'protected', 'printed'
 L07 = (LINE, *LIMITS, 'Report_Data!AE3', 'Report_Data!AF3')
@@ -75,7 +74,6 @@ BANNER = {
     'stale': 'Results are out of date. Calculate.',
     'invalid': summary.INVALID_BANNER,
 }
-DOLLARS = 'Today?s dollars from Summary. Each path keeps its own annual prices.'
 # What the market texts say of each batch while the plan is current: Summary, the pages, then the status and message of the last run.
 SAID = {
     'missing': ('Run market risk', 'Market risk has not been run. Run market risk to include results.', 'No completed workbook run', ''),
@@ -215,7 +213,6 @@ def expected(step: Step) -> Look:
         look[cell] = '*' if current and step.batch == 'current' else '#N/A' if cell.startswith('Report_Data') and not current else ''
     short, page, status, message = SAID[step.batch] if current else ('', *(BANNER[step.plan],) * 2, '')
     look |= dict(zip(RUN_TEXTS, (short, status, REFUSED.get(step.tag, message)), strict=True)) | dict.fromkeys(PAGES, page)
-    look[VIEW] = DOLLARS if current and step.batch == 'current' else page
     return look | {PRINTED: '1 1 1 8 191'}
 
 
@@ -274,7 +271,7 @@ class Judge(TestCase):
                 ('F1', 'calculated again', 'Report_Data!AE3', '$1'), ('F1', 'second batch', 'Report_Data!AF3', '$1'),
                 ('F1', 'entry changed', 'Risk_Trials!A3', 'Scenario 1'), ('F1', 'setting changed', 'Funding_Path_Data!A3', 'Scenario 1'),
                 ('F1', 'opened', 'Funding_Path_Data!A3', ''), ('F4', 'trial altered', 'Risk_Trials!A3', 'Scenario 1'),
-                ('F1', 'entry changed', VIEW, 'Run market risk on Summary'), ('F1', 'setting changed', VIEW, DOLLARS),
+                ('F1', 'entry changed', 'Risk Results!F31', '12'), ('F1', 'setting changed', 'Risk Results!F31', '12'),
                 ('F1', 'stale copy opened', 'Risk Results!B3', ''), ('F1', 'entry changed', 'Risk_Settings!A43', 'complete'),
                 ('F1', 'setting changed', 'Risk_Settings!A43', 'complete'), ('F1', 'calculated again', 'Risk_Settings!A44', 'Updated 1'),
                 ('F1', 'setting refused', 'Risk_Settings!A43', 'complete'), ('F1', 'opened', 'Risk Results!B3', ''),

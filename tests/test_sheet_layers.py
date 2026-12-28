@@ -34,12 +34,12 @@ GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
     'law': ('7A5C1E', ('Tax_Tables',)),
     'map': ('718090', ('Appendix',)),
     'year by year': ('48617A', ('Cash_Flow', 'Projection', 'Roth_Access', 'Healthcare', 'Checks', 'Year_Policy', 'Funding_Detail')),
-    'supporting data': ('B8C2CC', ('Conversion Detail', 'Report_Data', 'Risk_Data', 'Funding_Paths', 'Funding_Path_Data',
+    'supporting data': ('B8C2CC', ('Conversion Detail', 'Report_Data', 'Risk_Data', 'Funding_Path_Data',
                                    'Risk_Trials', 'Engine_State', 'Path_Ledger')),
 }
 ORDER = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Planning Metrics', 'Asset_Allocation', 'Income_Targeting',
          'Risk_Settings', 'Tax_Tables', 'Appendix', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection', 'Roth_Access',
-         'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data', 'Funding_Paths', 'Funding_Path_Data',
+         'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data', 'Funding_Path_Data',
          'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State', 'Path_Ledger')
 HIDDEN = ('Inputs',)
 # Three tables of the engine take the height Excel gives a row.

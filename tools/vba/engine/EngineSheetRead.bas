@@ -1416,7 +1416,6 @@ Private Sub RefreshReports(ByVal refresh As Boolean)
     RefreshSheet "Conversion Detail", refresh
     RefreshSheet "Conversion Detail", refresh
     RefreshSheet "Income_Targeting", refresh
-    RefreshSheet "Funding_Paths", refresh
 End Sub
 
 ' Calculate the whole workbook when it is the only one open; otherwise the sheets that a run reads, and the

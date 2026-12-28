@@ -61,11 +61,11 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     'Annual Detail': ('B3',),
     # cp6-freshness: what the market pages say when the plan or the last run is out of date.
     # cp6-look-fixes: three links stand one column to the left, where they have room.
-    'Risk Results': ('B3', 'J2:J4', 'K2:K4'),
+    # tab cleanup: row 31 has the code of each path (test_tab_cleanup).
+    'Risk Results': ('B3', 'J2:J4', 'K2:K4', 'B31:J31'),
     'Risk_Settings': ('A43:A44',),
     'Risk_Trials': ('A3',),
-    'Funding_Path_Data': ('A3',),
-    'Funding_Paths': ('A2',),
+    'Funding_Path_Data': ('A2:A3',),  # tab cleanup: A2 no longer names the sheet that went.
     'Tax_Tables': ('D76',),
     'names': ('Summary!_xlnm.Print_Area', 'Engine_InputErrors'),
 }
@@ -80,7 +80,8 @@ LOOKS: dict[str, tuple[str, ...]] = {
     # cp6-signature-display: only the two assumption columns per sheet change style. COLUMN_LOOKS holds the entire column list.
     'Risk_Trials': ('sheetData', 'mergeCells', 'conditionalFormatting', 'cols'),
     'Funding_Path_Data': ('sheetData', 'mergeCells', 'conditionalFormatting', 'cols'),
-    'Risk Results': ('conditionalFormatting', 'sheetData', 'hyperlinks'),
+    # tab cleanup: the merged cells of row 31.
+    'Risk Results': ('conditionalFormatting', 'sheetData', 'hyperlinks', 'mergeCells'),
     # cp6-look-fixes: each row height is marked as set, and the longest note has a taller row. test_sheet_layers holds both.
     # tab cleanup: the cleared rows are hidden and have no merged ranges. test_tab_cleanup holds them.
     'Tax_Tables': ('sheetData', 'mergeCells'),
@@ -122,7 +123,7 @@ CODE: dict[str, str] = {
     'EngineSocialSecurity': '3af8f67fc8ff9a4cabee9546939337008346a5e0fc9872569ad0ca7f10ffc63b',
     'EngineMarketRows': '8ffd611009e76cf3ee4d3dc933d3ff4ea6de3e65c8f2411b18955e53833b10ed',
     'EngineMarketNotice': '1612f326624c18894f2725e5a2646dfcaa01d2b986419ac867ed6f38f099b2d4',
-    'EngineSheetRead': '91a21d1807c1fb4e7ae4bb497572b30474ab5a0433a9f0d48ec9f0a3ab4ec1cc',  # cp6-u2: message text; cp6-speed: two sheets are calculated once more; tab cleanup: no surcharge sums, no cleared cells
+    'EngineSheetRead': '62b96a52d073602b79e5649197decacf3d4c998f3e84b079a4d808af4b87f330',  # cp6-u2: message text; cp6-speed: two sheets are calculated once more; tab cleanup: no surcharge sums, no cleared cells; tab cleanup: one visit less
     'EngineCompare': 'f5b7efc0d882da12ab96f31f43899c64d43aa361ada0575ee36c7da6be2443e8',
     'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
     'EngineRunner': '4af7d9bada91701018e35232a780cbc8d99d4b27775bab5ff2ee82bd42f09a0f',  # cp6-u2, cp6-speed: message text; cp6-status-bar
@@ -167,9 +168,9 @@ def allowed(part: str, sheet: str) -> set[str]:
 
 
 def not_named(moved: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> dict[str, dict[str, Any]]:
-    """Return the moved cells of the build that no row names."""
+    """Return the moved cells of the build that no row names. A sheet the tab cleanup removed is not looked at: test_tab_cleanup is for it."""
     return {part: {sheet: {**entry, 'fields': {field: steps for field, steps in entry['fields'].items() if field not in allowed(part, sheet)}}
-                   for sheet, entry in own.items() if sheet not in TEXT_SHEETS} for part, own in moved.items()}
+                   for sheet, entry in own.items() if sheet not in (*TEXT_SHEETS, *tab_cleanup.REMOVED_SHEETS)} for part, own in moved.items()}
 
 
 def beside_the_notes(moved: Mapping[str, Mapping[str, Mapping[str, Any]]], readings: Iterable[str]) -> list[str]:

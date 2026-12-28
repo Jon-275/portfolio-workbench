@@ -201,6 +201,9 @@ def configure(put, display_dollars, price_index_at, future_view):
             style = 'report_row' if field == 'AH' else 'report_cost' if field in ('AJ', 'AK') else 'report_money'
             cell(f'{col}{row}', display(value), f'{style}_alt' if row % 2 else style)
     cell('B30', '"None" means the path paid every year’s required spending and taxes.', 'report_caption')
+    cell('B31', 'Path code', 'report_row')
+    for col, (_, case) in zip('FHJ', CASES):
+        cell(f'{col}31', display(result(f'AX{case}')), 'report_row')
 
     cell('B32', 'Spending flexibility', 'report_section')
     cuts, trials, median = (result(address) for address in ('AF10', 'AF5', 'AF11'))
