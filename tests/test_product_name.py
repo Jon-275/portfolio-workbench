@@ -23,7 +23,7 @@ SHOWN = ('tools/start_here.py', 'tools/vba/engine/EngineRunner.bas', 'README.md'
 OLD_NAMES = re.compile(r'retirement-model\\?\.xlsm|Jon-275/financial-model|jon-275\.github\.io/financial-model')
 # Dated records, and the code that reads the v1.7.0 publication from Git or names it in a record.
 RECORDS = re.compile(r'(CHANGELOG\.md|changes/|docs/releases/|docs/development/|contracts/fixtures/|tests/golden/'
-                     r'|tests/(prepare_history|fresh_risk_fixture|python_baseline|cutover/dispositions|test_product_name)\.py'
+                     r'|tests/(prepare_history|fresh_risk_fixture|python_baseline|cutover/dispositions|test_cutover_phase_3|test_product_name)\.py'
                      r'|tests/reference/table_differences\.json|\.devloop/)')
 
 
