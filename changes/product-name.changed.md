@@ -1,0 +1,1 @@
+**The planner is now called PortfolioWorkbench.** The new name heads Start Here, the message boxes of the buttons, the README and the website. The file is still `retirement-model.xlsm`, and nothing in the calculation changes.

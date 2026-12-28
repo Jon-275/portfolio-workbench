@@ -3,7 +3,7 @@
 from input_order import START_HERE
 
 CONTENT = {
-    'B3': ('Retirement planner', 'report_title'),
+    'B3': ('PortfolioWorkbench', 'report_title'),
     'B5': ('Use the fictional plan to see whether income and savings cover costs through the plan’s end age.', 'report_body'),
     'B7': ('Try the example', 'report_section'),
     'B8': (START_HERE['B8'], 'report_body'),

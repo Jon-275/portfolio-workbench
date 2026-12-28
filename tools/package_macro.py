@@ -30,7 +30,7 @@ def _reject_mfs_diagnostic(book: etree._Element) -> None:
     sheets = {sheet.get('name', '').casefold() for sheet in book.findall('{*}sheets/{*}sheet')}
     markers = {name.get('name', '').casefold() for name in book.findall('{*}definedNames/{*}definedName')}
     if MFS_DIAGNOSTIC_SHEETS.intersection(sheets) or MFS_DIAGNOSTIC_MARKER in markers:
-        raise ValueError('The one-year MFS diagnostic cannot take the Retirement Planner macros.')
+        raise ValueError('The one-year MFS diagnostic cannot take the PortfolioWorkbench macros.')
 
 
 def audit_project_metadata(payload: bytes, module_names: set[str], *, excel_saved: bool = False) -> None:

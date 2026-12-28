@@ -1,6 +1,6 @@
-# Retirement planner
+# PortfolioWorkbench
 
-Test whether income and savings can cover spending and taxes through retirement. Compare retirement ages, budgets and market returns.
+A retirement planner for Excel. Test whether income and savings can cover spending and taxes through retirement. Compare retirement ages, budgets and market returns.
 
 Plan as a Single or Joint filer living all year in California, Florida, Texas, Kansas, Oregon or Missouri. Every state uses the same inputs and can run market risk. [Check what the workbook covers before entering figures](docs/model-guide.md#state-choices)
 

@@ -1,6 +1,6 @@
 # Shared plan contract
 
-[`plan.schema.json`](plan.schema.json) defines **PlanHandoff/v1**, a calculated snapshot for passing annual funding and allocation from the Retirement Planner to portfolio tools. Pin the public Git revision and SHA-256 of the schema and fixtures. Record the source model and policy identity with the imported snapshot.
+[`plan.schema.json`](plan.schema.json) defines **PlanHandoff/v1**, a calculated snapshot for passing annual funding and allocation from PortfolioWorkbench to portfolio tools. Pin the public Git revision and SHA-256 of the schema and fixtures. Record the source model and policy identity with the imported snapshot.
 
 - Money uses integer minor units in the declared ISO currency. Opening balances refer to the opening year. Annual savings and withdrawals are separate nonnegative flows in nominal units for their stated calendar year. The receiving portfolio tool maps these flows to dated cash events with user approval.
 - Allocation profiles use whole basis points. Each profile covers the same declared accounts, and each account's weights sum to 10,000. The retirement profile applies from the retirement year onward, including plans already retired at opening.
