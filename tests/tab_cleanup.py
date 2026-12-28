@@ -14,6 +14,8 @@ import policy_moves
 # The rows of Tax_Tables that were cleared: three poverty guideline amounts with their notes, and the two halves of the 2026 Medicare
 # surcharge table that no plan year used.
 CLEARED_ROWS = (*range(67, 70), *range(87, 96), *range(181, 188))
+# The sheets nobody has to look at. They are hidden, not very hidden: Excel's Unhide shows them.
+HIDDEN = ('Inputs', 'Report_Data', 'Risk_Data', 'Funding_Path_Data', 'Risk_Trials', 'Engine_State')
 # The formulas among them: the yearly sums of the joint surcharge table. A reader of the inputs never held them.
 CLEARED_SUMS = tuple(f'E{row}' for row in range(89, 95))
 # The sheets that left the workbook, and how many cells of each held something: a formula or a value.
@@ -24,11 +26,12 @@ REMOVED: dict[str, tuple[tuple[str, ...], int]] = {
     'Tax_Tables': (('A67:B69', 'D67:D68', 'A87', 'A88:E94', 'A95', 'A181', 'A182:B187'), 58),
     # The title, the two notes, the links and the hints of the hidden sheet: Plan Inputs has its own.
     'Inputs': (('A1:A3', 'G4', 'J4:J13', 'J15:J16', 'J25:J28'), 20),
-    # The marks and guide lines of a chart that was replaced, and the position of a year: three columns of 127 and four of 3.
-    'Report_Data': (('C1:D127', 'J1:J127', 'AA1:AD3'), 393),
+    # The marks and guide lines of a chart that was replaced, and the position of a year: three columns of 127 and four of 3. Then the
+    # two links of its guide.
+    'Report_Data': (('C1:D127', 'J1:J127', 'AA1:AD3', 'AK7:AK8'), 395),
     # The market balances of the paths with spending cuts, in today's and in future dollars: six columns of 127. No page showed them.
-    # With them goes the link that stood over the columns.
-    'Risk_Data': (('G4:I130', 'BL4:BN130', 'H3'), 763),
+    # With them go three links that led to hidden cells.
+    'Risk_Data': (('G4:I130', 'BL4:BN130', 'D3', 'F3', 'H3'), 765),
 }
 
 

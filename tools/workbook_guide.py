@@ -12,7 +12,7 @@ TABLE_GUIDES = {
         'These values feed the Summary chart and cash-flow table.',
         'The source values use opening-year dollars. Chart values follow the Dollar view.',
         'Each modeled year has one row, including the opening year.',
-    ), 'Summary!B3'),
+    )),
 }
 
 TAX_LINKS = {
@@ -29,12 +29,10 @@ TAX_LINKS = {
 def configure(put: Callable[[str, str, str, str], None], *, with_state_filing: bool = False,
               with_state_catalog: bool = False) -> None:
     """Write guidance for the workbook's decision and calculation sheets."""
-    for sheet, (column, title, notes, _) in TABLE_GUIDES.items():
+    for sheet, (column, title, notes) in TABLE_GUIDES.items():
         put(sheet, f'{column}1', title, 'detail_title')
         for row, note in enumerate(notes, 2):
             put(sheet, f'{column}{row}', note, 'report_caption')
-        put(sheet, f'{column}7', 'See results', 'report_link')
-        put(sheet, f'{column}8', 'View calculation table', 'report_link')
 
     put('Projection', 'A1', 'Year-by-year projection', 'detail_title')
     put('Projection', 'A2', 'The annual balances feed Cash_Flow, Annual Detail and Summary. Most amounts use future dollars.', 'report_caption')

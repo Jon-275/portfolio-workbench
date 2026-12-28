@@ -16,9 +16,8 @@ HEADINGS = {
           'Print Summary for the six-page report. Print Annual Detail separately for the full timeline.',
     'B8': 'Report detail',
     'B12': 'Annual schedules',
-    'B19': 'Calculation checks',
-    'B23': 'Supporting data and calculations',
-    'B29': 'Market trial calculations',
+    'B18': 'Checks and comparisons',
+    'B22': 'Calculation detail',
 }
 
 # Reviewed E6 index. These expectations are independent of the current report generator. Cutover unit
@@ -26,9 +25,11 @@ HEADINGS = {
 # moved up from B42 to B33. Unit K9-5 removed the last entry to retire, the conversion calculation (B25 before
 # it), and the row above it that the build had blanked for the withdrawal calculation, so the entries below
 # moved up two rows and the link back to Summary was at B31. Nothing is left to retire. Task cp6-u3 added the four
-# engine sheets, each at the end of its group, and the link back to Summary is at B35.
+# engine sheets, each at the end of its group, and the link back to Summary
+# was at B35. The tab cleanup of v1.8.0 took out the entries of the hidden sheets and of the sheet that left, and put the rest in the order
+# of the tabs.
 RETIRE: set[str] = set()
-RETIRED_SHEETS = {'Funding_Calc', 'Targeting_Calc'}
+RETIRED_SHEETS = {'Funding_Calc', 'Targeting_Calc', 'Funding_Paths'}
 
 
 def _heading(name: str) -> str:
@@ -50,29 +51,17 @@ ROUTES = {
             'Balances and available withdrawals by owner.'),
     'B16': ("'Healthcare'!A1", 'Healthcare',
             'Coverage, premiums and credits by person.'),
-    'B17': (_heading('year_policy.year'), 'Rules by year',
-            'Tax brackets, limits and rates used in each year.'),
-    'B20': ("'Checks'!A1", 'Model checks',
+    'B19': ("'Checks'!A1", 'Model checks',
             'Reconcile cash, taxes, accounts and healthcare.'),
-    'B21': (_heading('funding_detail.year'), 'Withdrawal detail',
-            'How each year’s withdrawal was found, and any year that needs review.'),
-    'B24': ("'Conversion Detail'!A1", 'Conversion detail',
+    'B20': ("'Conversion Detail'!A1", 'Conversion detail',
             'Tax, healthcare costs and withdrawals for each tested conversion.'),
-    'B25': ("'Report_Data'!AK1", 'Report data',
-            'Source values for the plan and its chart.'),
-    'B26': ("'Risk_Data'!A1", 'Market risk data',
-            'Saved simulation results and their input comparison.'),
-    'B27': ("'Engine_State'!A1", 'Calculation status',
-            'Whether the results match the current inputs.'),
-    'B30': ("'Funding_Paths'!A1", 'Funding paths',
-            'Annual income, withdrawals and unpaid costs for the low, median and high paths.'),
-    'B31': ("'Funding_Path_Data'!A1", 'Funding path source data',
-            'Saved annual values for the three paths. Money is in each year’s dollars.'),
-    'B32': ("'Risk_Trials'!A1", 'Market trials',
-            'Native Excel results for paired market paths and stresses.'),
-    'B33': ("'Path_Ledger'!A1", 'One market path',
+    'B23': (_heading('year_policy.year'), 'Rules by year',
+            'Tax brackets, limits and rates used in each year.'),
+    'B24': (_heading('funding_detail.year'), 'Withdrawal detail',
+            'How each year’s withdrawal was found, and any year that needs review.'),
+    'B25': ("'Path_Ledger'!A1", 'One market path',
             'Yearly balances of one path, for the code you enter on that sheet.'),
-    'B35': ('Summary!B3', 'Back to Summary',
+    'B27': ('Summary!B3', 'Back to Summary',
             ''),
 }
 
@@ -153,7 +142,7 @@ def _landing(archive: ZipFile, part: str, address: str) -> None:
 
 
 def inventory(path: Path, *, removed: bool = False) -> dict:
-    """Bind the 18 routes to the bytes read from this package; ``removed`` also requires each landing cell."""
+    """Bind the 12 routes to the bytes read from this package; ``removed`` also requires each landing cell."""
     routes = {ref: entry for ref, entry in ROUTES.items() if not removed or ref not in RETIRE}
     targets = {}
     for location, _, _ in routes.values():

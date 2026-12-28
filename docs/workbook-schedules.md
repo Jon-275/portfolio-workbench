@@ -6,7 +6,7 @@
 <a id="risk_settings-and-risk-results"></a>
 <a id="tax_tables"></a>
 
-These sheets stand after **Appendix**. The groups below are those of **Appendix**, which links to each sheet. In the row of tabs, **Year_Policy**, **Funding_Detail**, **Engine_State** and **Path_Ledger** are the last four. For the earlier tabs and the [tab colors](model-guide.md#sheets-and-tab-colors), see the [workbook guide](model-guide.md).
+These sheets stand after **Appendix**. The groups below are those of **Appendix**, which links to each sheet a person can see. In the row of tabs, **Year_Policy**, **Funding_Detail** and **Path_Ledger** are the last three. For the earlier tabs and the [tab colors](model-guide.md#sheets-and-tab-colors), see the [workbook guide](model-guide.md).
 
 You do not enter anything on these sheets, except a path code on **Path_Ledger**. **Calculate plan** and **Run market risk** fill them. If the figures of a year-by-year sheet are gray, they are out of date.
 
@@ -39,7 +39,6 @@ The sheet list below shows where to inspect each calculation in Excel.
 | Projection | Follow account balances and returns after deposits and withdrawals. Columns CE–CF track taxable cost basis removed and added. |
 | Roth_Access | Check each owner's Roth contributions, conversions, earnings and available withdrawals. |
 | Healthcare | Review premiums, Marketplace credits, Medicare surcharges, HSA payments and long-term care costs. |
-| Year_Policy | Look up the tax brackets, limits and rates used in one year. |
 
 ### Cash_Flow and Projection
 
@@ -53,18 +52,30 @@ On **Projection**, a sale removes the same share of taxable cost basis as the sh
 
 The opening Roth balance uses one account type, chosen under **Account access, withdrawals and taxes** on **Plan Inputs**. One owner's pre-tax IRA and 401(k) savings also share a balance and withdrawal rules. [Ownership and access settings](input-reference.md#account-access-withdrawals-and-taxes)
 
+<a id="calculation-checks"></a>
+<a id="checks-and-report_data"></a>
+<a id="funding_calc-and-targeting_calc"></a>
+
+## Checks and comparisons
+
+| Tab | Use it to |
+| --- | --- |
+| Checks | Reconcile cash, tax, accounts, cost basis, healthcare and HSA use. A **Review** status flags a difference or funding calculation to inspect. Balanced totals do not prove that all bills were paid. |
+| Conversion Detail | Compare the conversion amounts tested for the year selected on Income_Targeting. |
+
+## Calculation detail
+
+| Tab | Use it to |
+| --- | --- |
+| Year_Policy | Look up the tax brackets, limits and rates used in one year. |
+| Funding_Detail | See how the withdrawal of each year was found, and any year that needs review. |
+| Path_Ledger | See one path year by year. Check **Displayed code** and **View status** before using the figures. |
+
 ### Year_Policy
 
 Each row is one plan year. The first row is the year after the opening year. **Deferral limit**, for example, is the most a person can save before tax in a 401(k) that year, before any catch-up. Amounts are in that year's dollars.
 
 Published amounts are used where the workbook has them, up to 2027. Later amounts are estimates. Those the law indexes rise with your inflation input, and the others stay the same. The published tables and their sources are on **Tax_Tables**.
-
-## Calculation checks
-
-| Tab | Use it to |
-| --- | --- |
-| Checks | Reconcile cash, tax, accounts, cost basis, healthcare and HSA use. A **Review** status flags a difference or funding calculation to inspect. Balanced totals do not prove that all bills were paid. |
-| Funding_Detail | See how the withdrawal of each year was found, and any year that needs review. |
 
 ### Funding_Detail
 
@@ -75,39 +86,24 @@ Each row is one year. You need this sheet in two cases:
 
 **Selected draw** is the withdrawal the plan chose for the year. The other columns count the steps of the search. [How a withdrawal is found](model-methods.md#how-a-withdrawal-is-found)
 
-<a id="checks-and-report_data"></a>
-<a id="funding_calc-and-targeting_calc"></a>
-
-## Supporting data and calculations
-
-| Tab | Use it to |
-| --- | --- |
-| Conversion Detail | Compare the conversion amounts tested for the year selected on Income_Targeting. |
-| Report_Data | Trace the values and chart data shown on Summary in its selected dollar view. |
-| Risk_Data | Review saved market statistics and whether the completed run matches the current assumptions. |
-| Engine_State | See whether the results match the current inputs. |
-
-### Engine_State
-
-This sheet compares your present entries with those of the last calculation. **Base status** gives the answer in one word. The line under the title of **Summary** says the same in a sentence, so you rarely need this sheet. [What each state means](model-guide.md#is-the-result-up-to-date)
-
-| Base status | The line on Summary |
-| --- | --- |
-| `current` | **Up to date with the inputs.** |
-| `none` | **Not calculated yet. Choose Calculate plan.** |
-| `stale` | **Out of date. Choose Calculate plan.** |
-| `review` | **Needs review from** and a year |
-| `invalid` | **An entry needs attention. Choose Calculate plan to see which one.** |
-
+<a id="supporting-data-and-calculations"></a>
+<a id="engine_state"></a>
 <a id="funding_paths-and-the-trial-schedules"></a>
+<a id="market-trial-calculations"></a>
 
-## Market trial calculations
+### Path_Ledger
 
-| Tab | Use it to |
+The run calculates every trial with the base plan's annual rules and saves its results. **Path code** on **Risk Results** gives the codes of the low, median and high paths. Enter one of them in **B3**, or the code of any other trial, then choose **View path** on **Summary**. [Runner checks and saved data](macro-runner.md)
+
+## Hidden sheets
+
+Six sheets are hidden, because you do not need them to use the workbook. To look at one, choose Unhide from the menu of any tab. They are protected.
+
+| Tab | What it holds |
 | --- | --- |
-| Funding_Paths | Follow annual income, withdrawals, balances and unpaid costs in the low, median and high paths. It follows Summary's dollar view. |
-| Funding_Path_Data | Match a saved trial number and year to its source values in that year's dollars. |
-| Risk_Trials | Read the saved result of every trial. Saved trials start in row 8. |
-| Path_Ledger | See one path year by year: enter its code in **B3**, then choose **View path** on **Summary**. Check **Displayed code** and **View status** before using the figures. |
-
-The run calculates every trial with the base plan's annual rules and saves its results. [Runner checks and saved data](macro-runner.md)
+| Inputs | Your entries as the calculation reads them, with the checks of each. |
+| Report_Data | The values and chart data shown on Summary, in its selected dollar view. |
+| Risk_Data | Market statistics, and whether the completed run matches the current assumptions. |
+| Funding_Path_Data | The saved annual values of the low, median and high paths, in each year's dollars. |
+| Risk_Trials | The saved result of every trial, from row 8. |
+| Engine_State | Your entries at the last calculation, to tell whether the results are up to date. [What each state means](model-guide.md#is-the-result-up-to-date) |

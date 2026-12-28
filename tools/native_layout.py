@@ -24,7 +24,7 @@ def apply(name: str, root: E._Element, styles: dict[StyleKey, str], numbers: dic
             widths[C(address)-1]=width
         for number in range(C('S'),C('Y')+1):widths[number-1]=4
         _columns(root,widths)
-        _merges(root,['A1:F1','A2:F2','A3:C3','D3:E3',
+        _merges(root,['A1:F1','A2:F2','A3:C3',
                       'K1:Q1','K20:R20','AF1:AZ1','AA4:AD4'])
         for block in root.findall(X+'conditionalFormatting'):root.remove(block)
         for area,key in (('A5:F130','$A5'),('K5:Q17','$K5'),('K23:R29','$K23'),
@@ -33,9 +33,6 @@ def apply(name: str, root: E._Element, styles: dict[StyleKey, str], numbers: dic
         _rows(root,4,21,{1:33,2:30,3:24,4:70,20:30,22:60})
         # The annual source tables use conditional formatting, so rows after
         # the selected end age remain blank and unshaded.
-        links=root.find(X+'hyperlinks')
-        for link in links:
-            if link.get('ref')=='F3':link.set('location',TRIAL+'!A1')
         return
     if name=='Risk_Settings':
         merged=root.find(X+'mergeCells')

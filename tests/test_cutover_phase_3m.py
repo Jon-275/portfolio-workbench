@@ -74,7 +74,7 @@ NAMES = {'Engine_LiveMarketContext': 'Engine_State!$BB$3', 'Engine_MarketReady':
 # The market input message is always shown; only the run's message is withheld with the reports.
 MESSAGE = ('IF(Engine_State!AL3<>"OK",Engine_State!AL3,'
            'IF(Risk_Data!Z1="current",Risk_Data!Z9&"",""))')
-REFUSAL = 'Refuse "Check the market assumption record at Engine_State!BB3."'
+REFUSAL = 'Refuse "The market assumption record has the wrong form."'
 BASE_VISITS = ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State']
 # The saved selections the readiness script lays over Inputs!B12, and what the formula workbook's reader
 # does with each. The engine reader reads no saved cell, so all four load as the entered values; the

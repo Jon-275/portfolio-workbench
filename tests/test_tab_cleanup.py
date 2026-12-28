@@ -6,12 +6,15 @@
   The empty rows of Tax_Tables are hidden.
 - C4. The lists of entries on Engine_State keep every other entry in its order.
 - C5. Risk Results gives the code of each of its three paths, and nothing while the batch is not current.
+- C6. Six of the 26 sheets are hidden. Each can be shown and read and is protected. No link leads to one, no text a person can see
+  names one, and no message of the engine does.
 
     PYTHONPATH=tools:tests python -m unittest test_tab_cleanup
 """
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import replace
 from functools import cache
@@ -35,12 +38,18 @@ from risk_engine import fact_fields, facts, ledger_view, plan_inputs, scenario
 from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.plan_inputs import PlanInputs
 from tab_cleanup import CLEARED_ROWS, REMOVED
+from test_plan_inputs_layout import seen_texts
+from test_sheet_layers import built
 from vba_modules import ENGINE
 from workbook_formulas import FormulaView, X
 
 # What tasks before the cleanup took from its place since L06 closed: three links that moved one column to the left, and one note.
 EARLIER = {'Plan Inputs': ('C11',), 'Risk Results': ('K2:K4',)}
 HOME = 'Engine_State'
+# A hidden sheet by its name. Inputs is not here: the word also means the entries, and the engine turns Inputs! into Plan Inputs!.
+NAMED = re.compile(rf"(?<![\w])({'|'.join(sheet for sheet in cleanup.HIDDEN if sheet != 'Inputs')})(?![\w])")
+# The start of a formula the engine compares with. No message holds it.
+COMPARED = ('=Engine_State!', "='Engine_State'!")
 
 
 def priced(inputs: PlanInputs) -> dict[str, object]:
@@ -127,6 +136,47 @@ class PathCodes(TestCase):
         self.assertEqual((heads['AX4'].value, heads['AG4'].value), ('Trial', 'Ending balance, real'))
         merged = {node.get('ref') for node in sheet_root('Risk Results').iter(X + 'mergeCell')}
         self.assertLessEqual({'B31:E31', 'F31:G31', 'H31:I31', 'J31:K31'}, merged)
+
+
+class Hidden(TestCase):
+    """C6."""
+
+    def test_six_sheets_are_hidden_and_twenty_are_not(self) -> None:
+        states = built().states
+        self.assertEqual((len(states), Counter(states.values())), (26, {'visible': 20, 'hidden': 6}))
+        self.assertEqual([sheet for sheet, state in states.items() if state == 'hidden'], list(cleanup.HIDDEN))
+        for sheet in cleanup.HIDDEN:
+            with self.subTest(sheet=sheet):
+                self.assertTrue(built().cells[sheet])
+                self.assertEqual(sheet_root(sheet).find(X + 'sheetProtection').get('sheet'), '1')
+
+    def test_no_link_leads_to_a_hidden_sheet(self) -> None:
+        links = [(sheet, ref, target) for sheet, own in built().links.items() for ref, (target, _) in own.items()]
+        self.assertGreater(len(links), 40)
+        self.assertEqual([link for link in links if link[2] in cleanup.HIDDEN], [])
+
+    def test_no_text_a_person_can_see_names_a_hidden_sheet(self) -> None:
+        """``test_plan_inputs_layout`` looks for Inputs, a word that also means the entries."""
+        with FormulaView(gate.authored()) as view:
+            texts = seen_texts(view)
+        self.assertEqual({place: text for place, text in texts.items() if NAMED.search(text)}, {})
+        for text, named in (('See Risk_Data.', True), ('Risk_Trials row 8', True), ('Engine_Out_Risk_Data', False), ('Risk_Settings', False)):
+            self.assertIs(bool(NAMED.search(text)), named, text)
+
+    def test_no_message_names_a_hidden_sheet(self) -> None:
+        """The code opens a sheet by its name. In any longer text, and in what a refusal says, the name would reach a person."""
+        said, opened = [], Counter[str]()
+        for module in ENGINE:
+            for number, line in enumerate(module.path.read_text('ascii').splitlines(), 1):
+                message = re.search(r'\b(Refuse|Err\.Raise|MarketAmount)\b', line)
+                for found in re.finditer('"([^"]*)"', line.split(" '", 1)[0]):
+                    text = found[1]
+                    if text in cleanup.HIDDEN and (message is None or found.start() < message.start()):
+                        opened[text] += 1
+                    elif NAMED.search(text) and text not in COMPARED:
+                        said.append(f'{module.name} {number}: {line.strip()}')
+        self.assertEqual(said, [])
+        self.assertEqual(set(opened), set(cleanup.HIDDEN))
 
 
 class Lists(TestCase):

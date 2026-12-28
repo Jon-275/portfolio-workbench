@@ -404,14 +404,13 @@ class ReportStructureTests(unittest.TestCase):
                              ['sheets','externalReferences','definedNames',*trailing])
             self.assertEqual([el.text for el in book.find(x+'definedNames')], ["'Risk_Trials'!$B$7"])
 
-    def test_appendix_links_each_funding_path_view_once(self):
-        items = [
-            (target, self.cells['Appendix'][f'B{row + offset}'])
-            for row, _, schedules in plan_report.index_rows()
-            for offset, (target, _, _) in enumerate(schedules, 1)
-        ]
-        self.assertEqual(len(items), len({target for target, _ in items}))
-        self.assertIn(('Funding_Path_Data', 'Funding path source data'), items)
+    def test_appendix_has_one_row_for_each_sheet_and_none_for_a_data_sheet(self) -> None:
+        """The hidden sheets have no row, so a link cannot lead to one."""
+        rows = {target: self.cells['Appendix'][f'B{row + offset}'] for row, _, schedules in plan_report.index_rows()
+                for offset, (target, _, _) in enumerate(schedules, 1)}
+        self.assertEqual(len(rows), sum(len(schedules) for _, schedules in plan_report.DETAIL_GROUPS))
+        self.assertEqual(rows['Path_Ledger'], 'One market path')
+        self.assertEqual(set(rows) & {'Inputs', *plan_report.DATA_SHEETS}, set())
 
 
 if __name__=='__main__':unittest.main()

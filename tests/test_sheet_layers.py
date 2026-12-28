@@ -2,8 +2,8 @@
 
 - L1. Every sheet is in one group, and its tab has the colour of that group. The table below is typed by hand.
 - L2. The tabs stand in the order typed below: the one of before, but for Summary, which the tab cleanup of v1.8.0 put second.
-- L3. Every sheet a person can see has a link on Start Here, Appendix or Summary, and Appendix links to each sheet that stands
-  after it. A link lands on a cell that holds something.
+- L3. Every sheet a person can see has a link on Start Here, Appendix or Summary, and Appendix links to each of those
+  that stands after it, once, in the order of the tabs. A link lands on a cell that holds something.
 - L4. The two pages of text say what the product does: the names of buttons, rows and colours are the built ones.
 - L5. What a person reads is not cut or out of scale: a row height is kept by Excel, a note and a link have room, and the title of
   an axis is as large as its labels (cp6-look-fixes).
@@ -41,9 +41,10 @@ ORDER = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Planning Metrics', '
          'Risk_Settings', 'Tax_Tables', 'Appendix', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection', 'Roth_Access',
          'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data', 'Funding_Path_Data',
          'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State', 'Path_Ledger')
-HIDDEN = ('Inputs',)
-# Three tables of the engine take the height Excel gives a row.
-NO_HEIGHTS = {'Year_Policy', 'Funding_Detail', 'Engine_State'}
+# Nobody has to look at these. test_tab_cleanup holds what a hidden sheet must be.
+HIDDEN = ('Inputs', 'Report_Data', 'Risk_Data', 'Funding_Path_Data', 'Risk_Trials', 'Engine_State')
+# Two tables of the engine take the height Excel gives a row.
+NO_HEIGHTS = {'Year_Policy', 'Funding_Detail'}
 CHART = '{http://schemas.openxmlformats.org/drawingml/2006/chart}'
 DRAWING = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
 # What a sheet's properties hold beside the tab colour: how it prints, and where its outline has its totals.
@@ -54,7 +55,7 @@ PROPERTIES = {
 }
 MAPS = ('Start Here', 'Appendix', 'Summary')
 # The links this task adds to Appendix.
-ADDED = {'Year_Policy': 'A4', 'Funding_Detail': 'A4', 'Engine_State': 'A1', 'Path_Ledger': 'A1'}
+ADDED = {'Year_Policy': 'A4', 'Funding_Detail': 'A4', 'Path_Ledger': 'A1'}
 # The colour words of Appendix!B6, in its order.
 WORDS = {'Blue: your entries.': 'enter', 'Navy: results.': 'results', 'Brown: tax rules.': 'law',
          'Slate: year by year.': 'year by year', 'Gray: supporting data.': 'supporting data'}
@@ -121,8 +122,9 @@ class Map(TestCase):
         links = built().links
         linked = {target for sheet in MAPS for target, _ in links[sheet].values()}
         self.assertEqual(set(ORDER) - linked - set(HIDDEN), {'Start Here'})
-        after = ORDER[ORDER.index('Appendix') + 1:]
-        self.assertEqual(Counter(target for target, _ in links['Appendix'].values()), Counter((*after, 'Summary')))
+        after = [sheet for sheet in ORDER[ORDER.index('Appendix') + 1:] if sheet not in HIDDEN]
+        rows = sorted(links['Appendix'].items(), key=lambda item: int(item[0][1:]))
+        self.assertEqual([target for _, (target, _) in rows], [*after, 'Summary'])
         self.assertEqual({target: address for target, address in links['Appendix'].values() if target in ADDED}, ADDED)
 
     def test_no_link_is_dead(self) -> None:

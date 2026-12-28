@@ -78,8 +78,9 @@ LOOKS: dict[str, tuple[str, ...]] = {
     # cp6-freshness: a text of state above the stored rows, which turn grey when they are old, and no grey on a text of state.
     # test_public_freshness holds the rules.
     # cp6-signature-display: only the two assumption columns per sheet change style. COLUMN_LOOKS holds the entire column list.
-    'Risk_Trials': ('sheetData', 'mergeCells', 'conditionalFormatting', 'cols'),
-    'Funding_Path_Data': ('sheetData', 'mergeCells', 'conditionalFormatting', 'cols'),
+    # tab cleanup: these two, Risk_Data and Report_Data are hidden.
+    'Risk_Trials': ('sheetData', 'mergeCells', 'conditionalFormatting', 'cols', 'visibility'),
+    'Funding_Path_Data': ('sheetData', 'mergeCells', 'conditionalFormatting', 'cols', 'visibility'),
     # tab cleanup: the merged cells of row 31.
     'Risk Results': ('conditionalFormatting', 'sheetData', 'hyperlinks', 'mergeCells'),
     # cp6-look-fixes: each row height is marked as set, and the longest note has a taller row. test_sheet_layers holds both.
@@ -88,9 +89,9 @@ LOOKS: dict[str, tuple[str, ...]] = {
     'Risk_Settings': ('conditionalFormatting',),
     # cp6-shown-sheet: the row that keeps the run's record has a set height. test_engine_cutover holds it.
     # tab cleanup: the columns of the paths with spending cuts are gone from the widths, the stripes, the merged titles and the links.
-    'Risk_Data': ('sheetData', 'cols', 'conditionalFormatting', 'dimension', 'hyperlinks', 'mergeCells'),
-    # tab cleanup: the grey of a result that is not current names only the cells that are left.
-    'Report_Data': ('sheetData', 'conditionalFormatting'),
+    'Risk_Data': ('sheetData', 'cols', 'conditionalFormatting', 'dimension', 'hyperlinks', 'mergeCells', 'visibility'),
+    # tab cleanup: its two links are gone, and the grey of a result that is not current names only the cells that are left.
+    'Report_Data': ('sheetData', 'conditionalFormatting', 'hyperlinks', 'mergeCells', 'visibility'),
 }
 # Column layouts of L06 with the General schedule style on B and JZ or GBH. test_report_structure checks the alignment.
 COLUMN_LOOKS = {
@@ -124,13 +125,13 @@ CODE: dict[str, str] = {
     'EngineMarket': '212e6caa10c71ccd1fb551f6d69bc01028079b51ed5a8024b3b06bb10bc1b940',  # cp7-r1: every argument is passed
     'EngineConversion': '28b12655849b6593e4a11e527d9ef203fec711f877fbb1e2cb27166ffb3a65f3',
     'EngineSocialSecurity': '3af8f67fc8ff9a4cabee9546939337008346a5e0fc9872569ad0ca7f10ffc63b',
-    'EngineMarketRows': '8ffd611009e76cf3ee4d3dc933d3ff4ea6de3e65c8f2411b18955e53833b10ed',
+    'EngineMarketRows': '548e90f4f871afdf85374673fdde0e4b82a7b19cb2db835fbc33c50b876575cb',  # tab cleanup: messages name no hidden sheet
     'EngineMarketNotice': '1612f326624c18894f2725e5a2646dfcaa01d2b986419ac867ed6f38f099b2d4',
-    'EngineSheetRead': '62b96a52d073602b79e5649197decacf3d4c998f3e84b079a4d808af4b87f330',  # cp6-u2: message text; cp6-speed: two sheets are calculated once more; tab cleanup: no surcharge sums, no cleared cells; tab cleanup: one visit less
+    'EngineSheetRead': 'ab691a00407eef3a0c14b1ea075f06c843bde5e608c91a8936e1d9ab276d8e44',  # cp6-u2: message text; cp6-speed: two sheets are calculated once more; tab cleanup: no surcharge sums, no cleared cells; tab cleanup: one visit less; tab cleanup: messages name no hidden sheet
     'EngineCompare': 'f5b7efc0d882da12ab96f31f43899c64d43aa361ada0575ee36c7da6be2443e8',
     'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
     'EngineRunner': '4af7d9bada91701018e35232a780cbc8d99d4b27775bab5ff2ee82bd42f09a0f',  # cp6-u2, cp6-speed: message text; cp6-status-bar
-    'EngineWriter': 'd336b797321121a848424f3650be0df031af1338e301494f3836c42d4b56cde1',  # cp6-speed: message text; cp6-shown-sheet
+    'EngineWriter': 'fe704423ccb5bed1b209d8260852f84dd9ab0e634c1a3cf891da1b81bec10247',  # cp6-speed: message text; cp6-shown-sheet; tab cleanup: messages name no hidden sheet
     'ParityCodec': '759431207a25b52a5f1a6e944c5d0014baa4e114c586c7b5ae22deee490f458c',
     'ParityHarness': '4082f06e217ddb69e3d826e4bc9e32a2cf7a5cc15e7dd4093e0dbc3d5d16f8e8',  # tab cleanup: no surcharge sums, no cleared cells
     'ParityLoader': '4dcadf62b92f521f759da35b34140990b2a8122eeb22484ba541d8153c68bda5',

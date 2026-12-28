@@ -25,9 +25,9 @@ The color of a tab says what the sheet is for. **Appendix** repeats this list an
 | Navy | Results | **Summary**, **Planning Metrics**, **Annual Detail**, **Risk Results** |
 | Brown | Tax rules | **Tax_Tables** |
 | Slate | Year by year | **Cash_Flow**, **Projection**, **Roth_Access**, **Healthcare**, **Checks**, **Year_Policy**, **Funding_Detail** |
-| Gray | Supporting data | **Conversion Detail**, **Report_Data**, **Risk_Data**, **Funding_Paths**, **Funding_Path_Data**, **Risk_Trials**, **Engine_State**, **Path_Ledger** |
+| Gray | Supporting data | **Conversion Detail**, **Path_Ledger** |
 
-**Start Here** and **Appendix** have colors of their own.
+**Start Here** and **Appendix** have colors of their own. Six sheets hold only data for these pages and are [hidden](workbook-schedules.md#hidden-sheets).
 
 <a id="enter-income-spending-and-savings"></a>
 <a id="enter-retirement-account-details"></a>
@@ -183,13 +183,13 @@ Set the spending-cut rule and simulation assumptions here. Start the run from **
 
 Review the years and values used for federal, state, payroll, retirement-account and healthcare calculations. **Summary** and **Annual Detail** record the opening filing status, state and state tax rules version. In Florida and Texas scenarios, federal taxes apply and the estimate has zero state individual income tax and employee state payroll tax. Use the links under **On this sheet** to reach a table.
 
-Medicare income surcharges come from the 2027 column of **Medicare income-related monthly adjustment amounts**. The 2026 figures, there and in the older table further up the sheet, are for reference. If you change a figure the plan uses, the results show as out of date until you calculate again. **Year_Policy** shows the figure used in each year.
+Medicare income surcharges come from the 2027 column of **Medicare income-related monthly adjustment amounts**. The 2026 figures there are for reference. If you change a figure the plan uses, the results show as out of date until you calculate again. **Year_Policy** shows the figure used in each year.
 
 Future values may be estimates. Check the year and source before changing a value. Maintainers should follow the [annual tax review](annual-tax-review.md).
 
 ## Appendix
 
-This page explains the tab colors and links to every sheet after it. Start with **Annual Detail** for the yearly plan or **Risk Results** for market outcomes. Use **Cash_Flow** to investigate a shortfall and **Checks** to investigate a calculation message.
+This page explains the tab colors and links to every sheet you can see after it. Start with **Annual Detail** for the yearly plan or **Risk Results** for market outcomes. Use **Cash_Flow** to investigate a shortfall and **Checks** to investigate a calculation message.
 
 The [calculation-sheet guide](workbook-schedules.md) explains every tab after Appendix and links to the calculation rules, including [how the Monte Carlo simulation works](model-methods.md#how-the-monte-carlo-simulation-works). Select a formula cell to read its calculation. To change a formula in your own copy, choose **Review → Unprotect Sheet**; no password is needed.
 

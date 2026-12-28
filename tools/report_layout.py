@@ -9,7 +9,7 @@ from openpyxl.utils.cell import coordinate_from_string, column_index_from_string
 import input_record
 from input_order import SHEET as INPUT_SHEET
 from workbook_guide import TABLE_GUIDES, TAX_LINKS
-from plan_report import APPENDIX, CONVERSION_DETAIL, DECISION_TABS, DETAIL_GROUPS, DOLLAR_VIEW_CELL, FUTURE_DOLLARS, INDEX, INDEX_LINK_ROW, METRICS, METRICS_REF, METRIC_SECTIONS, REPORT_PAGE_BREAKS, TODAY_DOLLARS, index_rows
+from plan_report import APPENDIX, CONVERSION_DETAIL, DATA_SHEETS, DECISION_TABS, DETAIL_GROUPS, DOLLAR_VIEW_CELL, FUTURE_DOLLARS, INDEX, INDEX_LINK_ROW, METRICS, METRICS_REF, METRIC_SECTIONS, REPORT_PAGE_BREAKS, TODAY_DOLLARS, index_rows
 import risk_presentation as risk
 
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
@@ -19,16 +19,16 @@ ACCENT = '126761'
 BLUE = '135A9C'
 PALE = 'E9F2F8'
 LINE = 'C9D9E4'
-# A tab's color says what its sheet is for. Appendix!B6 (plan_report.TAB_KEY) names the colors. A sheet that Appendix
-# links to is supporting data unless a later line says otherwise.
+# A tab's color says what its sheet is for. Appendix!B6 (plan_report.TAB_KEY) names the colors. A hidden data
+# sheet, and a sheet that Appendix links to, is supporting data unless a later line says otherwise.
 TAB_COLORS = {
-    **dict.fromkeys((name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules), 'B8C2CC'),
+    **dict.fromkeys((*DATA_SHEETS, *(name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules)), 'B8C2CC'),
     **dict.fromkeys(('Cash_Flow', 'Projection', 'Roth_Access', 'Healthcare', 'Checks', 'Year_Policy', 'Funding_Detail'), '48617A'),
     **dict.fromkeys(('Summary', METRICS, APPENDIX, risk.SHEET), INK),
     **dict.fromkeys((INPUT_SHEET, 'Inputs', 'Asset_Allocation', 'Income_Targeting', 'Risk_Settings'), BLUE),
     'README': ACCENT, INDEX: '718090', 'Tax_Tables': '7A5C1E',
 }
-DETAIL_SHEETS = {*DECISION_TABS, *(name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules)}
+DETAIL_SHEETS = {*DECISION_TABS, *DATA_SHEETS, *(name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules)}
 ANNUAL_TABLES = {'Cash_Flow': 'AW', 'Projection': 'CG', 'Roth_Access': 'AP',
                  'Healthcare': 'AF', 'Checks': 'M'}
 FORMATS = {
@@ -532,9 +532,8 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         _merges(root, [f'B{row}:I{row}' for row in (3, 5, 6, *sections)]
                 + [f'{left}{row}:{right}{row}' for row in (INDEX_LINK_ROW, *(row for row, _ in items))
                    for left, right in (('B', 'D'), ('E', 'I'))])
-        targets = {sheet: guide[0]+'1' for sheet, guide in TABLE_GUIDES.items()}
         # The first text of the two engine tables is their header row.
-        targets.update({APPENDIX: 'B2', risk.SHEET: 'B2', 'Year_Policy': 'A4', 'Funding_Detail': 'A4'})
+        targets = {APPENDIX: 'B2', risk.SHEET: 'B2', 'Year_Policy': 'A4', 'Funding_Detail': 'A4'}
         _link(root, {**{f'B{row}': f"'{sheet}'!{targets.get(sheet, 'A1')}" for row, sheet in items},
                      f'B{INDEX_LINK_ROW}': 'Summary!B3'})
         _select_top(root, 'B3')
@@ -559,7 +558,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
             for cell in row:
                 if (style := styles.get(cell.get('r').rstrip('0123456789'))) is not None:
                     cell.set('s', style_ids[style + suffix])
-        _link(root, {'J2': 'Summary!B3', 'J3': 'Risk_Settings!A1', 'J4': 'Risk_Data!A1'})
+        _link(root, {'J2': 'Summary!B3', 'J3': 'Risk_Settings!A1'})
         _stripe(root, f'B58:K{risk.LAST_BALANCE_ROW}', '$B58', active_fill + 2)
         _select_top(root, 'B2')
     elif name == risk.DATA_SHEET:
@@ -571,8 +570,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         _columns(root, widths)
         _merges(root, ['A1:I1', 'A2:I2', 'A3:C3', 'D3:E3', 'F3:G3', 'H3:I3', 'K1:O1', 'AF1:AX1'])
         _rows(root, 4, 20, {1: 33, 2: 26, 3: 24, 4: 37})
-        _link(root, {'A3': "'Risk Results'!B2", 'D3': 'Risk_Data!K1',
-                     'F3': 'Risk_Data!AA1'})
+        _link(root, {'A3': "'Risk Results'!B2"})
         for area, key in (('A5:I130', '$A5'), ('K5:O17', '$K5'),
                           ('AF5:AX7', '$AG5'), ('AA2:AD2476', '$AD2')):
             _stripe(root, area, key, active_fill + 2)
@@ -623,11 +621,10 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
             _stripe(root, 'A2:N127', '$A2', active_fill + 2)
             _stripe(root, 'AE2:AH127', '$AE2', active_fill + 2)
         if name in TABLE_GUIDES:
-            first, _, notes, results = TABLE_GUIDES[name]
+            first, _, notes = TABLE_GUIDES[name]
             start = column_index_from_string(first)
             end = get_column_letter(start + 4)
-            _merges(root, [f'{first}{row}:{end}{row}' for row in (1, *range(2, len(notes) + 2), 7, 8)])
-            _link(root, {f'{first}7': results, f'{first}8': f'{name}!A1'})
+            _merges(root, [f'{first}{row}:{end}{row}' for row in range(1, len(notes) + 2)])
             root.find(X + 'dimension').set('ref', f'A1:{end}{int(data[-1].get("r"))}')
         if name in ANNUAL_TABLES:
             column = ANNUAL_TABLES[name]

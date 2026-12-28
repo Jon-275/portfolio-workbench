@@ -72,18 +72,18 @@ class Navigation(TestCase):
     def test_approved_records(self) -> None:
         """Use independent digests of the reviewed JSON, including every caption."""
         before = inventory(self.package())
-        self.assertEqual(before['links'], 18)
+        self.assertEqual(before['links'], 12)
         self.assertEqual(before['retire'], {})
         # The pin moved with cutover unit K9-4 (the nine entries of the trial model left the reviewed index) and
         # with unit K9-5 (the conversion calculation left it and the entries below moved up two rows), and with task
-        # cp6-u3 (the four engine sheets joined it).
-        pin = 'dc74bf8b25f61daa5936f33bac73a9de8900af81a07ba0294869f7683c7a5259'
+        # cp6-u3 (the four engine sheets joined it). The tab cleanup of v1.8.0 took out six entries and put the rest in the order of the tabs.
+        pin = 'b2573f47c2edcaec24f341cd31c095b8b19a7c5554217b6058856caa6bdf5dfe'
         self.assertEqual(sha256(json.dumps(before['all_entries'], sort_keys=True).encode()).hexdigest(), pin)
         after = inventory(self.package(), removed=True)
-        self.assertEqual((after['links'], after['all_entries'], after['retire']), (18, before['all_entries'], {}))
+        self.assertEqual((after['links'], after['all_entries'], after['retire']), (12, before['all_entries'], {}))
         self.assertEqual(json.loads(json.dumps(after)), after)
         # A package that still holds a retired sheet is refused, linked or not.
-        for sheet in ('Targeting_Calc', 'Funding_Calc'):
+        for sheet in ('Targeting_Calc', 'Funding_Calc', 'Funding_Paths'):
             self.targets[sheet] = 'A1'
             with self.subTest(sheet=sheet), self.assertRaisesRegex(ValueError, 'retired worksheet'):
                 inventory(self.package())
@@ -91,17 +91,17 @@ class Navigation(TestCase):
 
     def test_drift_and_orphans(self) -> None:
         """Refuse changed titles, explanations, missing links, moved captions and dangling labels."""
-        for ref in ('B26', 'E32', 'B35', 'B3', 'E25', 'B59'):
+        for ref in ('B20', 'E25', 'B27', 'B3', 'E24', 'B59'):
             original = self.labels.copy()
             with self.subTest(ref=ref), self.assertRaises(ValueError):
                 self.labels[ref] = 'Drift'
                 inventory(self.package())
             self.labels = original
-        for target in ("'Risk_Trials'!B1", "Summary!B3", ''):
-            self.links['B32'] = target
+        for target in ("'Path_Ledger'!B1", "Summary!B3", ''):
+            self.links['B25'] = target
             with self.subTest(target=target), self.assertRaises(ValueError):
                 inventory(self.package())
-        del self.links['B32']
+        del self.links['B25']
         with self.assertRaises(ValueError):
             inventory(self.package())
 

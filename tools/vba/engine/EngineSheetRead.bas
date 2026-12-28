@@ -1581,7 +1581,7 @@ Private Function MarketIdentity(ByRef failedCheck As Boolean) As String
     If VarType(area.Value2) <> vbString Then Refuse "Check the market assumption record."
     keyText = area.Value2
     If Len(keyText) <= 15 Or Len(keyText) > 32767 Or Mid$(keyText, 1, 15) <> "native-risk-v6|" Then
-        Refuse "Check the market assumption record at Engine_State!BB3."
+        Refuse "The market assumption record has the wrong form."
     End If
     MarketIdentity = keyText
 End Function

@@ -93,12 +93,12 @@ This is the second tab after **Appendix**. Use it for funding outcomes, early st
 
 <a id="repeat-and-inspect-a-run"></a>
 
-## Funding_Paths
+<a id="funding_paths"></a>
 
-Follow the low, median and high paths year by year. **Funding_Path_Data** holds their saved source values in each year's dollars.
+## Follow one path
 
-The saved rows on **Risk_Trials** and **Funding_Path_Data** stay when you change the plan. While they are out of date they are gray, and the line above the table says what to do.
+**Path code** on **Risk Results** gives the codes of the low, median and high paths. To see one of them year by year, enter its code on **Path_Ledger** in **B3**, then choose **View path** on **Summary**. The codes show only while the market results are up to date.
 
-Summary's dollar view also applies to **Risk Results**, **Annual Detail** and **Funding_Paths**. Input decision records keep opening-year amounts. [Print the report](model-guide.md#print-your-plan)
+Summary's dollar view also applies to **Risk Results** and **Annual Detail**. Input decision records keep opening-year amounts. [Print the report](model-guide.md#print-your-plan)
 
-To inspect an individual trial or check saved data, use the [trial-sheet guide](workbook-schedules.md#market-trial-calculations) and [runner reference](macro-runner.md#inspect-a-trial).
+To inspect an individual trial or check saved data, use the [calculation-sheet guide](workbook-schedules.md#path_ledger) and [runner reference](macro-runner.md#inspect-a-trial).

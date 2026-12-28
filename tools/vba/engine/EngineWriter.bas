@@ -1204,12 +1204,16 @@ Private Function MarketSheet(ByVal k As Long) As String
     End Select
 End Function
 
-' The sheet and address of one market cell, as text.
-' Label exceptional numbers by their actual worksheet address, including columns past ZZ.
-' Rule: a refused value is named with its sheet and address.
+' The address and table of one market cell, as text.
+' Label exceptional numbers by their actual worksheet address, including columns past ZZ. The sheets are hidden, so words name the table.
+' Rule: a refused value is named with its address and table.
 ' Source: record:written-rows-close-the-display-boundary
 Private Function MarketPlace(ByVal k As Long, ByVal r As Long, ByVal c As Long) As String
-    MarketPlace = MarketSheet(k) & "!" & LedgerArea(k).Cells(r, c).Address(False, False)
+    Dim table As String
+    table = "the market trials"
+    If MarketSheet(k) = "Risk_Data" Then table = "the saved market results"
+    If MarketSheet(k) = "Funding_Path_Data" Then table = "the saved market paths"
+    MarketPlace = LedgerArea(k).Cells(r, c).Address(False, False) & " of " & table
 End Function
 
 ' Refuse when a ranked trial in the output is not the one that the batch chose.

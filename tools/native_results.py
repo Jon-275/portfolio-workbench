@@ -125,8 +125,7 @@ def configure(m: ModuleType, *, with_state_policy: bool = False, with_filing_ide
     for a,v,s in (
         ('A1','Market balances by age','detail_title'),
         ('A2','Real and nominal percentiles are calculated separately from the captured market paths.','report_caption'),
-        ('A3','Back to risk results','report_link'),('D3','Open early-loss tests','report_link'),
-        ('F3','Inspect market trials','report_link'),
+        ('A3','Back to risk results','report_link'),
         ('K1','Early retirement stock tests','detail_title'),('AF1','Three complete market paths','detail_title'),
         ('AA1','Risk refresh checks','detail_title'),('AA2','Assumption check','report_caption'),
         ('AB2','=Market_Paths!AL3','report_caption'),('AA3','Valid captured paths and stresses','report_caption'),

@@ -56,7 +56,7 @@ Keep Excel's calculation set to **Automatic**. Excel can switch to manual when a
 
 ## Inspect a trial
 
-On **Path_Ledger**, enter a path code in **B3**, then choose **View path** on **Summary**. The sheet shows that path year by year: age, year, opening and closing balances, any shortfall and any spending cut. Check **Displayed code** and **View status** before using the figures. Saved results for every trial start in row 8 of **Risk_Trials**.
+On **Path_Ledger**, enter a path code in **B3**, then choose **View path** on **Summary**. The sheet shows that path year by year: age, year, opening and closing balances, any shortfall and any spending cut. Check **Displayed code** and **View status** before using the figures. The low, median and high paths have their codes on **Risk Results**, in the row **Path code**. Saved results for every trial start in row 8 of **Risk_Trials**, a [hidden sheet](workbook-schedules.md#hidden-sheets).
 
 - For a random fixed-spending path, add **1,000** to select its flexible partner.
 - For early-loss tests **2001–2013**, add **100** for the flexible partner.
@@ -76,7 +76,7 @@ The runner checks that the assumptions still match before it replaces the saved 
 
 ## Saved results and maintainer checks
 
-The trial ranges below belong to **Risk_Trials**. The funding ranges point to **Funding_Path_Data**.
+The trial ranges below belong to **Risk_Trials**. The funding ranges point to **Funding_Path_Data**. Both sheets are hidden, and so is **Risk_Data**.
 
 | Data | Saved values | Saved IDs |
 | --- | --- | --- |
