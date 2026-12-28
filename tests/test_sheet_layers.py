@@ -1,7 +1,7 @@
 """The tabs of the workbook say what each sheet is for, and Appendix is the map to the detail behind the plan (cp6-u3).
 
 - L1. Every sheet is in one group, and its tab has the colour of that group. The table below is typed by hand.
-- L2. The order of the tabs is the one a person knew before. No sheet is added, moved, renamed or shown that was hidden.
+- L2. The tabs stand in the order typed below: the one of before, but for Summary, which the tab cleanup of v1.8.0 put second.
 - L3. Every sheet a person can see has a link on Start Here, Appendix or Summary, and Appendix links to each sheet that stands
   after it. A link lands on a cell that holds something.
 - L4. The two pages of text say what the product does: the names of buttons, rows and colours are the built ones.
@@ -37,7 +37,7 @@ GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
     'supporting data': ('B8C2CC', ('Conversion Detail', 'Report_Data', 'Risk_Data', 'Funding_Paths', 'Funding_Path_Data',
                                    'Risk_Trials', 'Engine_State', 'Path_Ledger')),
 }
-ORDER = ('Start Here', 'Plan Inputs', 'Inputs', 'Summary', 'Planning Metrics', 'Asset_Allocation', 'Income_Targeting',
+ORDER = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Planning Metrics', 'Asset_Allocation', 'Income_Targeting',
          'Risk_Settings', 'Tax_Tables', 'Appendix', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection', 'Roth_Access',
          'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data', 'Funding_Paths', 'Funding_Path_Data',
          'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State', 'Path_Ledger')
@@ -100,7 +100,7 @@ class Tabs(TestCase):
         found = {sheet: held.get('tabColor') for sheet, held in built().properties.items()}
         self.assertEqual(found, {sheet: {'rgb': 'FF' + colour} for colour, sheets in GROUPS.values() for sheet in sheets})
 
-    def test_the_order_and_the_names_are_those_of_before(self) -> None:
+    def test_the_order_and_the_names_are_those_typed_here(self) -> None:
         self.assertEqual(list(built().states.items()), [(sheet, 'hidden' if sheet in HIDDEN else 'visible') for sheet in ORDER])
 
     def test_nothing_else_in_the_sheet_properties_moved(self) -> None:

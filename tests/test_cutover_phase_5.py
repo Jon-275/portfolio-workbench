@@ -66,7 +66,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OPTION = '--test-ordered-state-catalog-runtime'
 # The formula model's two calculation sheets. The build of before held the first; neither is authored now.
 REMOVED = ('Targeting_Calc', 'Funding_Calc')
-SHEETS = ('Start Here', 'Plan Inputs', 'Inputs', 'Summary', 'Planning Metrics', 'Asset_Allocation', 'Income_Targeting',
+SHEETS = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Planning Metrics', 'Asset_Allocation', 'Income_Targeting',
           'Risk_Settings', 'Tax_Tables', 'Appendix', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection',
           'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data', 'Funding_Paths',
           'Funding_Path_Data', 'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State', 'Path_Ledger')

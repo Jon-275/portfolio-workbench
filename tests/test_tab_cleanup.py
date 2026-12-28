@@ -1,6 +1,7 @@
 """The workbook without the sheets, tables and columns that nothing uses (v1.8.0, tab cleanup).
 
 - C1. The six yearly sums of the older Medicare surcharge table left both engines. A plan prices the same without the table.
+- C2. Summary is the second tab. Start Here stays the first tab and the one a person sees on opening.
 
     PYTHONPATH=tools:tests python -m unittest test_tab_cleanup
 """
@@ -11,16 +12,18 @@ from dataclasses import replace
 from types import MappingProxyType
 from unittest import TestCase, main
 
+from lxml import etree
 from openpyxl import Workbook
 
 import base_population
+import cp4_gate as gate
 import engine_fields
 from fresh_risk_fixture import published_workbook
 from risk_engine import fact_fields, facts, ledger_view, scenario
 from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.plan_inputs import PlanInputs
 from vba_modules import ENGINE
-from workbook_formulas import FormulaView
+from workbook_formulas import FormulaView, X
 
 # The rows of Tax_Tables that were cleared: two amounts of the poverty guidelines with their notes, and the two halves of the 2026
 # Medicare surcharge table that no plan year used.
@@ -89,6 +92,31 @@ class LawCells(TestCase):
                                                 for held in (whole, literals)))
         # 8 cells in rows 67 to 69, 37 in the joint table and 13 in the single one, counted by hand.
         self.assertEqual(len(whole) - len(left), 8 + 37 + 13)
+
+
+class Order(TestCase):
+    """C2."""
+
+    FIRST = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Planning Metrics', 'Asset_Allocation')
+    # The names each sheet had before the move. RiskPath names reach Funding_Path_Data and belong to Risk_Trials.
+    SCOPED = {'Summary': ['_xlnm.Print_Area'], 'Annual Detail': ['_xlnm.Print_Area', '_xlnm.Print_Titles'],
+              'Conversion Detail': [f'RMChartConversion{column}' for column in 'ALSU'],
+              'Report_Data': ['RMChartPortfolioAge', 'RMChartPortfolioBalance', 'RMChartRiskBand', 'RMChartRiskFloor', 'RMChartRiskMedian'],
+              'Risk_Trials': ['RiskPathResults', 'RiskPathTrials', 'RiskTrialIDs', 'RiskTrialResults']}
+
+    def test_summary_is_the_second_tab_and_start_here_is_shown_first(self) -> None:
+        with FormulaView(gate.authored()) as view:
+            book = etree.fromstring(view.archive.read('xl/workbook.xml'))
+            selected = [sheet for sheet, part in view.parts.items()
+                        if etree.fromstring(view.archive.read(part)).find(f'{X}sheetViews/{X}sheetView').get('tabSelected') == '1']
+        tabs = [node.get('name') for node in book.find(X + 'sheets')]
+        self.assertEqual(tuple(tabs[:len(self.FIRST)]), self.FIRST)
+        self.assertEqual([(node.get('activeTab', '0'), node.get('firstSheet', '0')) for node in book.find(X + 'bookViews')], [('0', '0')])
+        self.assertEqual(selected, ['Start Here'])
+        # A name of one sheet is held by the sheet's place, so a move that forgets one gives it to another sheet.
+        scoped = {(tabs[int(node.get('localSheetId'))], node.get('name')): node.text
+                  for node in book.find(X + 'definedNames') if node.get('localSheetId') is not None}
+        self.assertEqual({sheet: sorted(name for home, name in scoped if home == sheet) for sheet, _ in scoped}, self.SCOPED)
 
 
 if __name__ == '__main__':

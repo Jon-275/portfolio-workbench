@@ -18,8 +18,8 @@ Use desktop Excel for Mac and keep a private `.xlsm` copy. Windows is unverified
 | Workbook tab | Guide |
 | --- | --- |
 | Start Here | [Save a workbook copy](getting-started.md#start-here-save-a-copy) |
-| Plan Inputs | [Find an input by section](input-reference.md) |
 | Summary | [Read the six-page report](model-guide.md#summary) · [Use the buttons](model-guide.md#start-here) |
+| Plan Inputs | [Find an input by section](input-reference.md) |
 | Planning Metrics | [Review the supporting figures](model-guide.md#planning-metrics) |
 | Asset_Allocation | [Review investment assumptions](model-guide.md#asset_allocation) |
 | Income_Targeting | [Compare Roth conversions](model-guide.md#income_targeting) |

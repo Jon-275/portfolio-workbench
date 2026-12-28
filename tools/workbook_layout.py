@@ -11,8 +11,8 @@ _MAIN = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 _PROPS = '{http://schemas.openxmlformats.org/officeDocument/2006/extended-properties}'
 _VT = '{http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes}'
 _TAB_ORDER = (
-    'Start Here', input_order.SHEET, 'Inputs',
-    'Summary', *DECISION_TABS, INDEX,
+    'Start Here', 'Summary', input_order.SHEET, 'Inputs',
+    *DECISION_TABS, INDEX,
     *(name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules),
 )
 _INPUT_GROUPS = ((55, 57), (59, 60), (102, 124))
