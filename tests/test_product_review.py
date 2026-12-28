@@ -99,7 +99,7 @@ class ReviewControls(unittest.TestCase):
                 review.gates(python_baseline.published_workbook())
             metrics['B8'] = Cell(target, None, 'f')
             cells = review.gates(python_baseline.published_workbook())
-            self.assertEqual(len(cells), 4061)
+            self.assertEqual(len(cells), 4060)
             self.assertEqual(cells['Planning Metrics!B8'], 'blank')
             self.assertEqual(cells['Summary!B4'], 'line')
             metrics['XFD1'] = metrics.pop('B8')

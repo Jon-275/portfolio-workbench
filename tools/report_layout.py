@@ -342,17 +342,14 @@ def _style_inputs(root, styles, number_formats, active_fill, *, with_state_filin
     view = root.find(f'{X}sheetViews/{X}sheetView')
     view.set('showGridLines', '0')
     _columns(root, (39, 16, 11, 15, 15, 17, 43, 10, 3, 29))
-    all_entries = {
-        'A1': 'report_title', 'A2': 'report_body', 'A3': 'report_caption', 'A4': 'report_section',
-        'B4': 'report_active', 'C4': 'report_caption', 'G4': 'report_link',
-    }
+    all_entries = {'A4': 'report_section', 'B4': 'report_active', 'C4': 'report_caption'}
     headers = {6, 74}
     sections = {7, 15, 25, 32, 36, 42, 44, 46, 53, 58, 70, 73, 85, 100, 130}
     editable = {}
     for row in root.find(X + 'sheetData'):
         row_index = int(row.get('r'))
         if row_index <= 135:
-            row.set('ht', str({1: 38, 2: 28, 4: 25, 6: 30}.get(row_index, 30 if row_index in sections else 27)))
+            row.set('ht', str({4: 25, 6: 30}.get(row_index, 30 if row_index in sections else 27)))
             row.set('customHeight', '1')
         elif with_state_filing and 136 <= row_index <= 142:
             row.set('ht', '34')
@@ -383,14 +380,7 @@ def _style_inputs(root, styles, number_formats, active_fill, *, with_state_filin
             if style:
                 cell.set('s', styles[style])
     _collapse_empty_return_rows(root)
-    _merges(root, ['A2:G2', 'A3:G3', 'C4:F4'])
-    _link(root, {
-        'G4': "'Summary'!B3", 'J5': 'Inputs!A8', 'J6': 'Inputs!A25',
-        'J7': 'Inputs!A36', 'J8': 'Inputs!A44', 'J9': 'Inputs!A53',
-        'J10': 'Inputs!A73', 'J11': 'Inputs!A85', 'J12': 'Inputs!A101',
-        'J13': 'Inputs!A130', 'J15': "'Summary'!B3",
-        'J16': f'Summary!B{input_record.FIRST_ROW + 1}',
-    })
+    _merges(root, ['C4:F4'])
     input_highlights(root, editable, active_fill)
 
 

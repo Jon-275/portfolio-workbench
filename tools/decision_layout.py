@@ -97,10 +97,6 @@ def configure(put):
         212: 'Poverty guidelines for Marketplace coverage',
     }.items():
         put('Tax_Tables', f'A{row}', title, 'detail_band')
-    put('Inputs', 'J25', 'How to edit', 'report_section')
-    put('Inputs', 'J26', 'Blue cells: enter your assumptions.', 'report_caption')
-    put('Inputs', 'J27', 'Active value: the scenario used by the plan.', 'report_caption')
-    put('Inputs', 'J28', 'Changing a scenario updates Summary. Rerun market risk to refresh simulations.', 'report_caption')
 
 
 def _content(cell):
@@ -201,9 +197,6 @@ def apply(name, root, styles, numbers, shared_strings=()):
         return
     if name == 'Inputs':
         _cell(root, 'B4').set('s', styles['input_value', '1'])
-        for index, height in ((25, 30), (26, 36), (27, 42), (28, 60)):
-            row = root.find(f"{X}sheetData/{X}row[@r='{index}']")
-            row.set('ht', str(height))
         return
     widths = {
         'Planning Metrics': (56, 24, 76, 4, 29),

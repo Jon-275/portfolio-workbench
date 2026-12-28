@@ -676,8 +676,6 @@ def _listed(sheet: str, address: str, before: object, after: object, columns: di
             return 'base verdict and gap' if [left.formula, right.formula] == METRICS[address] else None
         moved = left.formula
         if address in shape:
-            if (sheet, address) == ('Inputs', 'A3'):
-                moved = moved.replace('IF(B70=0,', 'IF(Engine_YearCount=0,')
             for row, name in ((70, 'YearCount'), (8, 'FirstAge'), (53, 'LastAge')):
                 moved = re.sub(rf"(?<![A-Za-z_])'?Inputs'?!\$?B\$?{row}(?![0-9])", 'Engine_' + name, moved)
         if address in census:

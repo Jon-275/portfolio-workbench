@@ -71,14 +71,6 @@ class ReportStructureTests(unittest.TestCase):
         self.assertIn('sheet tabs', start_here.CONTENT['B19'][0])
         self.assertEqual(start_here.LINKS['B12'], 'Inputs!A1')
         self.assertEqual(start_here.LINKS['B16'], 'Summary!B3')
-        with patch.object(model_plan, 'put') as put, patch.object(model_plan, 'styles', defaultdict(dict)):
-            model_plan.guidance(Workbook().active)
-        inputs = {call.args[1]: call.args[2] for call in put.call_args_list if call.args[0] == 'Inputs'}
-        self.assertIn('Example plan', inputs['A2'])
-        self.assertIn('B71<>"OK",B71', inputs['A3'])
-        self.assertIn("'Planning Metrics'!$B$25", inputs['A3'])
-        self.assertIn('choose 2 in B4', inputs['A3'])
-        self.assertEqual(inputs['G4'], 'Open Summary')
 
     def test_summary_prints_the_risk_status_and_uses_completed_counts(self) -> None:
         """Author a count-first result and also explain when there is no current batch."""
@@ -176,10 +168,6 @@ class ReportStructureTests(unittest.TestCase):
         workbook_guide.configure(put, with_state_filing=True)
         self.assertIn('Keep Example plan selected', self.cells['README']['B11'])
         self.assertIn('65 in D10', self.cells['README']['B11'])
-        self.assertIn('136–137', self.cells['Inputs']['A2'])
-        self.assertIn('B71<>"OK",B71', self.cells['Inputs']['A3'])
-        self.assertIn('change only D10', self.cells['Inputs']['A3'])
-        self.assertEqual(self.cells['Inputs']['J13'], 'Tax and shared settings')
 
     def test_combined_input_rows_leave_room_for_wrapped_notes(self) -> None:
         """Increase height for combined choices and dated-return guidance only."""
