@@ -268,8 +268,9 @@ class CandidateContextTest(unittest.TestCase):
 
         graph = order.precedents(self.view)
         helpers = long_formula_helpers(self.view)
+        # The tab cleanup took out 78 cells of the 39 law figures here, 93 of the market list and 6 sums of Tax_Tables.
         self.assertEqual(Counter(s for s, _ in set(graph) - helpers), {
-            'Inputs': 478, 'Asset_Allocation': 60, 'Tax_Tables': 46, 'Engine_State': 1138 + 797 + 42 + 1559 - 2})
+            'Inputs': 478, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6, 'Engine_State': 1138 + 797 + 42 + 1559 - 2 - 78 - 93})
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 91, 'Inputs': 65, 'Asset_Allocation': 4})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
@@ -316,12 +317,14 @@ class CandidateContextTest(unittest.TestCase):
         # Task cp5-h1-2 added three formulas and eight helpers of Summary!B58, and took out two (see test_cutover_phase_5).
         # Task cp5-h1-3 added one formula, the label of the primary's benefit on Summary (B145), and no helper.
         # Task cp5-h1-4 added six: the notice of withheld benefits and its parts, its cell of Plan Inputs, and two counts on Report_Data.
+        # The tab cleanup added the three path codes and took out what tab_cleanup.FORMULAS counts for the sheets of this graph.
         # Task cp6-u2 added the result line of Summary, and cp6-u1 two ages and two limits on Plan Inputs.
-        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10 + 3 - 2 + 1 + 6 + 1 + 4)
+        self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10 + 3 - 2 + 1 + 6 + 1 + 4
+                         - 78 - 93 - 6 - 386 - 1 + 3)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
                          {'Engine_State': 91, 'Inputs': 73, 'Summary': 5 + 8, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
-            'Risk_Data': {'Summary': 64, 'Risk Results': 768, 'Report_Data': 378, 'Risk_Settings': 2}})
+            'Risk_Data': {'Summary': 64, 'Risk Results': 768 + 3, 'Report_Data': 378, 'Risk_Settings': 2}})
         self.assertEqual({s: sorted(set(items) & helpers) for s, items in readers.items()}, {
             'Risk_Data': [('Summary', 'O12'), ('Summary', 'O13'), ('Summary', 'O3')]})
         self.assertFalse(order.unresolved(graph, first + later))
@@ -329,7 +332,7 @@ class CandidateContextTest(unittest.TestCase):
         controls = order.market_controls(self.view)
         self.assertEqual(Counter(s for s, _ in set(controls) - helpers), {
             # The check of a birth month reads the survivor's share of the benefit, Inputs!B55 (cp5-h1-4).
-            'Engine_State': 1544, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46})
+            'Engine_State': 1544 - 93, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6})
         self.assertEqual(Counter(s for s, _ in set(controls) & helpers), {'Engine_State': 35, 'Inputs': 65, 'Asset_Allocation': 4})
         self.assertFalse(order.unresolved(controls, first))
         for i in range(len(first)):
@@ -463,7 +466,8 @@ class CandidateContextTest(unittest.TestCase):
         source = entry_precision.READER.read_text(encoding='ascii')
         self.assertIn(entry_precision.render(found.entries), source)
         self.assertNotIn(('Inputs', 'B55'), found.entries)
-        self.assertEqual(len(found.entries), 967)
+        # The tab cleanup took 39 law figures out of the 967.
+        self.assertEqual(len(found.entries), 967 - 39)
         self.assertEqual(set(found.entries) & set(found.derived), set())
         self.assertNotIn(entry_precision.render(found.entries[1:]), source)
         base = source.split('Public Function EngineSheetRead_PrepareBase()', 1)[1].split('End Function', 1)[0]
