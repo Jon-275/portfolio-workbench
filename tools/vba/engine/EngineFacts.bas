@@ -1909,7 +1909,7 @@ End Sub
 
 ' Port of facts.plan_facts: every year's facts at full precision. With onSamples False every
 ' plan year has the entered inflation rate; with it True each has its rate in the Samples
-' block. The 44 computed law cells are put in place first (EnginePolicy_LawCells).
+' block. The 38 computed law cells are put in place first (EnginePolicy_LawCells).
 ' Rule: both engines build the same facts by the same arithmetic, in the same order.
 ' Source: record:parity-contract
 ' Python: risk_engine.facts:plan_facts

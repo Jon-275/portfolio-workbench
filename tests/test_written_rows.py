@@ -45,7 +45,7 @@ LABELS = {
     ('Projection', 'DA'): TIMING, ('Projection', 'DB'): TIMING,
     ('Healthcare', 'Z'): CODES['filing_status'],
     ('Healthcare', 'D'): COVER, ('Healthcare', 'E'): COVER, ('Healthcare', 'T'): HEALTH,
-    ('Cash_Flow', 'L'): STATUS, ('Cash_Flow', 'AM'): CHECK, ('Checks', 'I'): STATUS, ('Checks', 'J'): CHECK,
+    ('Cash_Flow', 'L'): STATUS, ('Checks', 'I'): STATUS, ('Checks', 'J'): CHECK,
 }
 
 
@@ -248,18 +248,18 @@ class ReportContract(unittest.TestCase):
         self.assertIn('If exponentBits = 0 Then', writer)
         self.assertIn('If words.lowPart <> 0 Or fractionBits <> 0 Then Refuse', writer)
         self.assertIn('If words.highPart < 0 Then', writer)
-        self.assertEqual(len(LABELS) + len(ledger.CODES), 24)
+        self.assertEqual(len(LABELS) + len(ledger.CODES), 23)
 
     def test_numeric_and_code_keys(self) -> None:
-        """All 252 opening values: no field of the release sheets is staged. Opening search width is zero, later width is absent."""
+        """All 242 opening values: no field of the release sheets is staged. Opening search width is zero, later width is absent."""
         name = 'tx-single'
         rows = expected(name, opening.opening_households()[name], (None,))
-        self.assertEqual(len(FIELDS), 478)
-        self.assertEqual(sum(r == 5 and j <= 252 for _, _, r, j in rows), 252)
+        self.assertEqual(len(FIELDS), 468)
+        self.assertEqual(sum(r == 5 and j <= 242 for _, _, r, j in rows), 242)
         self.assertFalse([key for key in rows if FIELDS[key[3] - 1].name in ledger.STAGED])
         self.assertEqual(rows[1, 1, 5, 140], 0.)
         self.assertNotIn((1, 1, 6, 140), rows)
-        self.assertEqual(rows[1, 2, 5, 328], 0.)
+        self.assertEqual(rows[1, 2, 5, 318], 0.)
         self.assertEqual(rows[1, 2, 5, 5], 1.)
         self.assertNotIn((1, 1, 6, 68), rows)
         self.assertIn('EngineLedger_Base', parity.loader_sources()['EngineLedger'])

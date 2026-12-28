@@ -29,8 +29,15 @@ DOLLAR_VIEW_CELL = 'K18'
 TODAY_DOLLARS = 'Today’s dollars'
 FUTURE_DOLLARS = 'Future dollars'
 FUTURE_VIEW = f'{SUMMARY}!$K$18="{FUTURE_DOLLARS}"'
-DECISION_TABS = (METRICS, 'Asset_Allocation', 'Income_Targeting', 'Risk_Settings', 'Tax_Tables')
+# The sheets Appendix links to, in the order of the tabs. Every sheet a person can see after Appendix has one row.
 DETAIL_GROUPS = (
+    ('Results and settings', (
+        (METRICS, 'Planning metrics', 'Savings benchmarks, retirement balances, taxes and healthcare.'),
+        ('Asset_Allocation', 'Investment mix', 'Expected returns, their variation and the mix of each account.'),
+        ('Income_Targeting', 'Roth conversion comparison', 'Compare one year’s taxes, healthcare and withdrawals with a conversion.'),
+        ('Risk_Settings', 'Risk settings', 'Spending cuts, early-loss tests and the number of market paths.'),
+        ('Tax_Tables', 'Tax rates and limits', 'Federal and state rates, limits and credits, with their sources.'),
+    )),
     ('Report detail', (
         (APPENDIX, 'Annual detail', 'Income, spending, withdrawals, taxes and unpaid costs for every year.'),
         (risk.SHEET, 'Market risk detail', 'Compare funding by path, early market losses and balances by age.'),
@@ -40,25 +47,19 @@ DETAIL_GROUPS = (
         ('Projection', 'Full projection', 'Year-by-year income, assets and portfolio balances.'),
         ('Roth_Access', 'Roth account access', 'Balances and available withdrawals by owner.'),
         ('Healthcare', 'Healthcare', 'Coverage, premiums and credits by person.'),
-        ('Year_Policy', 'Rules by year', 'Tax brackets, limits and rates used in each year.'),
     )),
-    ('Calculation checks', (
+    ('Checks and comparisons', (
         ('Checks', 'Model checks', 'Reconcile cash, taxes, accounts and healthcare.'),
-        ('Funding_Detail', 'Withdrawal detail', 'How each year’s withdrawal was found, and any year that needs review.'),
-    )),
-    ('Supporting data and calculations', (
         (CONVERSION_DETAIL, 'Conversion detail', 'Tax, healthcare costs and withdrawals for each tested conversion.'),
-        ('Report_Data', 'Report data', 'Source values for the plan and its chart.'),
-        (risk.DATA_SHEET, 'Market risk data', 'Saved simulation results and their input comparison.'),
-        ('Engine_State', 'Calculation status', 'Whether the results match the current inputs.'),
     )),
-    ('Market trial calculations', (
-        ('Funding_Paths', 'Funding paths', 'Annual income, withdrawals and unpaid costs for the low, median and high paths.'),
-        ('Funding_Path_Data', 'Funding path source data', 'Saved annual values for the three paths. Money is in each year’s dollars.'),
-        ('Risk_Trials','Market trials','Native Excel results for paired market paths and stresses.'),
+    ('Calculation detail', (
+        ('Year_Policy', 'Rules by year', 'Tax brackets, limits and rates used in each year.'),
+        ('Funding_Detail', 'Withdrawal detail', 'How each year’s withdrawal was found, and any year that needs review.'),
         ('Path_Ledger', 'One market path', 'Yearly balances of one path, for the code you enter on that sheet.'),
     )),
 )
+# The sheets that hold what the pages and the engine read. Nobody has to look at them, so they are hidden.
+DATA_SHEETS = ('Report_Data', risk.DATA_SHEET, 'Funding_Path_Data', 'Risk_Trials', 'Engine_State')
 # What each tab color stands for (report_layout.TAB_COLORS).
 TAB_KEY = 'Blue: your entries. Navy: results. Brown: tax rules. Slate: year by year. Gray: supporting data.'
 FIRST_TRANSITION_ROW = 41

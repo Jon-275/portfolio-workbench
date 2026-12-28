@@ -44,7 +44,6 @@ class ReleaseWorkbookReceipt:
 
 
 APPROVED_WORKBOOKS = {
-    '814de71d584f2130d7f769030b33bad979dea8702c4f42957d45b64720ba88b2': EngineReleaseReceipt('v1.8.0'),
     # The release: the plain six-state engine (model_plan --test-ordered-state-catalog-runtime) packaged
     # by build_model.sh with the state catalog runner and empty market results (R1).
     '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495': ReleaseWorkbookReceipt(
@@ -64,7 +63,7 @@ def approved_workbook_receipt(path: str | Path) -> ReleaseWorkbookReceipt | Engi
 
 # The reviewed receipt remains private. Hosted jobs can check the resulting
 # published digest without rerunning the owner's Mac or rebuilding the example.
-WORKBOOK = 'workbook/retirement-model.xlsm'
+WORKBOOK = 'workbook/portfolioworkbench-model.xlsm'
 APPROVAL = 'tools/release_workbook.py'
 MANIFEST = 'site/release-manifest.json'
 RELEASE_ARTIFACTS = {
@@ -156,7 +155,7 @@ def validate_artifacts(root: Path, release: str, receipt: bytes, receipt_sha256:
         raise ValueError('Mac qualification receipt differs from the reviewed digest.')
     record = json.loads(receipt)
     opening = record['first_open']
-    if (record['positions'] != 60_228 or record['differences'] != 0 or not record['excel_build']
+    if (record['positions'] != 58_968 or record['differences'] != 0 or not record['excel_build']
             or opening['base'] != 'current' or opening['market'] != 'none' or opening['equal'] is not True
             or not opening['stored'] or opening['stored'] != opening['live']):
         raise ValueError('Incomplete Mac qualification receipt.')

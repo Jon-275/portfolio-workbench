@@ -37,7 +37,7 @@ def validate_manifest(before: bytes, after: bytes, digest: str, artifacts: dict[
     for key in (*MAC_FIELDS, 'reconciled_runs', 'total_runs'):
         old_evidence[key] = new_evidence[key]
 
-    workbook = 'retirement-model.xlsm'
+    workbook = 'portfolioworkbench-model.xlsm'
     if actual['downloads'][workbook] != digest:
         raise ValueError(f'SHA-256 mismatch for {DOWNLOAD_SOURCES[workbook]}')
     expected['downloads'][workbook] = digest

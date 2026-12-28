@@ -9,7 +9,7 @@ from openpyxl.utils.cell import coordinate_from_string, column_index_from_string
 import input_record
 from input_order import SHEET as INPUT_SHEET
 from workbook_guide import TABLE_GUIDES, TAX_LINKS
-from plan_report import APPENDIX, CONVERSION_DETAIL, DECISION_TABS, DETAIL_GROUPS, DOLLAR_VIEW_CELL, FUTURE_DOLLARS, INDEX, INDEX_LINK_ROW, METRICS, METRICS_REF, METRIC_SECTIONS, REPORT_PAGE_BREAKS, TODAY_DOLLARS, index_rows
+from plan_report import APPENDIX, CONVERSION_DETAIL, DATA_SHEETS, DETAIL_GROUPS, DOLLAR_VIEW_CELL, FUTURE_DOLLARS, INDEX, INDEX_LINK_ROW, METRICS, METRICS_REF, METRIC_SECTIONS, REPORT_PAGE_BREAKS, TODAY_DOLLARS, index_rows
 import risk_presentation as risk
 
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
@@ -19,17 +19,17 @@ ACCENT = '126761'
 BLUE = '135A9C'
 PALE = 'E9F2F8'
 LINE = 'C9D9E4'
-# A tab's color says what its sheet is for. Appendix!B6 (plan_report.TAB_KEY) names the colors. A sheet that Appendix
-# links to is supporting data unless a later line says otherwise.
+# A tab's color says what its sheet is for. Appendix!B6 (plan_report.TAB_KEY) names the colors. A hidden data
+# sheet, and a sheet that Appendix links to, is supporting data unless a later line says otherwise.
 TAB_COLORS = {
-    **dict.fromkeys((name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules), 'B8C2CC'),
+    **dict.fromkeys((*DATA_SHEETS, *(name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules)), 'B8C2CC'),
     **dict.fromkeys(('Cash_Flow', 'Projection', 'Roth_Access', 'Healthcare', 'Checks', 'Year_Policy', 'Funding_Detail'), '48617A'),
     **dict.fromkeys(('Summary', METRICS, APPENDIX, risk.SHEET), INK),
     **dict.fromkeys((INPUT_SHEET, 'Inputs', 'Asset_Allocation', 'Income_Targeting', 'Risk_Settings'), BLUE),
     'README': ACCENT, INDEX: '718090', 'Tax_Tables': '7A5C1E',
 }
-DETAIL_SHEETS = {*DECISION_TABS, *(name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules)}
-ANNUAL_TABLES = {'Cash_Flow': 'AW', 'Projection': 'CG', 'Roth_Access': 'AP',
+DETAIL_SHEETS = {*DATA_SHEETS, *(name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules)}
+ANNUAL_TABLES = {'Cash_Flow': 'AM', 'Projection': 'CG', 'Roth_Access': 'AP',
                  'Healthcare': 'AF', 'Checks': 'M'}
 FORMATS = {
     'detail_title': (17, INK, True, None, None),
@@ -342,17 +342,14 @@ def _style_inputs(root, styles, number_formats, active_fill, *, with_state_filin
     view = root.find(f'{X}sheetViews/{X}sheetView')
     view.set('showGridLines', '0')
     _columns(root, (39, 16, 11, 15, 15, 17, 43, 10, 3, 29))
-    all_entries = {
-        'A1': 'report_title', 'A2': 'report_body', 'A3': 'report_caption', 'A4': 'report_section',
-        'B4': 'report_active', 'C4': 'report_caption', 'G4': 'report_link',
-    }
+    all_entries = {'A4': 'report_section', 'B4': 'report_active', 'C4': 'report_caption'}
     headers = {6, 74}
     sections = {7, 15, 25, 32, 36, 42, 44, 46, 53, 58, 70, 73, 85, 100, 130}
     editable = {}
     for row in root.find(X + 'sheetData'):
         row_index = int(row.get('r'))
         if row_index <= 135:
-            row.set('ht', str({1: 38, 2: 28, 4: 25, 6: 30}.get(row_index, 30 if row_index in sections else 27)))
+            row.set('ht', str({4: 25, 6: 30}.get(row_index, 30 if row_index in sections else 27)))
             row.set('customHeight', '1')
         elif with_state_filing and 136 <= row_index <= 142:
             row.set('ht', '34')
@@ -383,14 +380,7 @@ def _style_inputs(root, styles, number_formats, active_fill, *, with_state_filin
             if style:
                 cell.set('s', styles[style])
     _collapse_empty_return_rows(root)
-    _merges(root, ['A2:G2', 'A3:G3', 'C4:F4'])
-    _link(root, {
-        'G4': "'Summary'!B3", 'J5': 'Inputs!A8', 'J6': 'Inputs!A25',
-        'J7': 'Inputs!A36', 'J8': 'Inputs!A44', 'J9': 'Inputs!A53',
-        'J10': 'Inputs!A73', 'J11': 'Inputs!A85', 'J12': 'Inputs!A101',
-        'J13': 'Inputs!A130', 'J15': "'Summary'!B3",
-        'J16': f'Summary!B{input_record.FIRST_ROW + 1}',
-    })
+    _merges(root, ['C4:F4'])
     input_highlights(root, editable, active_fill)
 
 
@@ -542,9 +532,8 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         _merges(root, [f'B{row}:I{row}' for row in (3, 5, 6, *sections)]
                 + [f'{left}{row}:{right}{row}' for row in (INDEX_LINK_ROW, *(row for row, _ in items))
                    for left, right in (('B', 'D'), ('E', 'I'))])
-        targets = {sheet: guide[0]+'1' for sheet, guide in TABLE_GUIDES.items()}
         # The first text of the two engine tables is their header row.
-        targets.update({APPENDIX: 'B2', risk.SHEET: 'B2', 'Year_Policy': 'A4', 'Funding_Detail': 'A4'})
+        targets = {APPENDIX: 'B2', risk.SHEET: 'B2', 'Year_Policy': 'A4', 'Funding_Detail': 'A4'}
         _link(root, {**{f'B{row}': f"'{sheet}'!{targets.get(sheet, 'A1')}" for row, sheet in items},
                      f'B{INDEX_LINK_ROW}': 'Summary!B3'})
         _select_top(root, 'B3')
@@ -556,7 +545,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         _merges(root, policy_merge + [f'B{row}:I{row}' for row in (2, 3, 4, 5, 10, 11, 30, 32, 33, 34, 36, 37, 54, 55)]
                 + [f'{left}{row}:{right}{row}' for row in (6, 7, 8)
                    for left, right in (('B', 'E'), ('F', 'I'))]
-                + [f'{left}{row}:{right}{row}' for row in range(12, 30)
+                + [f'{left}{row}:{right}{row}' for row in (*range(12, 30), 31)
                    for left, right in (('B', 'E'), ('F', 'G'), ('H', 'I'), ('J', 'K'))]
                 + [f'{left}{row}:{right}{row}' for row in (*range(39, 53), *range(57, risk.LAST_BALANCE_ROW + 1))
                    for left, right in (('B', 'C'), ('D', 'E'), ('F', 'G'), ('H', 'I'), ('J', 'K'))])
@@ -569,7 +558,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
             for cell in row:
                 if (style := styles.get(cell.get('r').rstrip('0123456789'))) is not None:
                     cell.set('s', style_ids[style + suffix])
-        _link(root, {'J2': 'Summary!B3', 'J3': 'Risk_Settings!A1', 'J4': 'Risk_Data!A1'})
+        _link(root, {'J2': 'Summary!B3', 'J3': 'Risk_Settings!A1'})
         _stripe(root, f'B58:K{risk.LAST_BALANCE_ROW}', '$B58', active_fill + 2)
         _select_top(root, 'B2')
     elif name == risk.DATA_SHEET:
@@ -581,8 +570,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         _columns(root, widths)
         _merges(root, ['A1:I1', 'A2:I2', 'A3:C3', 'D3:E3', 'F3:G3', 'H3:I3', 'K1:O1', 'AF1:AX1'])
         _rows(root, 4, 20, {1: 33, 2: 26, 3: 24, 4: 37})
-        _link(root, {'A3': "'Risk Results'!B2", 'D3': 'Risk_Data!K1',
-                     'F3': 'Risk_Data!AA1', 'H3': 'Risk_Data!AF1'})
+        _link(root, {'A3': "'Risk Results'!B2"})
         for area, key in (('A5:I130', '$A5'), ('K5:O17', '$K5'),
                           ('AF5:AX7', '$AG5'), ('AA2:AD2476', '$AD2')):
             _stripe(root, area, key, active_fill + 2)
@@ -633,11 +621,10 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
             _stripe(root, 'A2:N127', '$A2', active_fill + 2)
             _stripe(root, 'AE2:AH127', '$AE2', active_fill + 2)
         if name in TABLE_GUIDES:
-            first, _, notes, results = TABLE_GUIDES[name]
+            first, _, notes = TABLE_GUIDES[name]
             start = column_index_from_string(first)
             end = get_column_letter(start + 4)
-            _merges(root, [f'{first}{row}:{end}{row}' for row in (1, *range(2, len(notes) + 2), 7, 8)])
-            _link(root, {f'{first}7': results, f'{first}8': f'{name}!A1'})
+            _merges(root, [f'{first}{row}:{end}{row}' for row in range(1, len(notes) + 2)])
             root.find(X + 'dimension').set('ref', f'A1:{end}{int(data[-1].get("r"))}')
         if name in ANNUAL_TABLES:
             column = ANNUAL_TABLES[name]
@@ -651,8 +638,8 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         if name == 'Income_Targeting':
             _link(root, {'A41': "'Conversion Detail'!A1"})
         if name == 'Cash_Flow':
-            _merges(root, ['A2:I2', 'AN1:AQ1', 'AN2:AQ2', 'AR1:AW1', 'AR2:AW2'])
-            _link(root, {'A3': 'Cash_Flow!AN1', 'AN3': 'Cash_Flow!A1'})
+            _merges(root, ['A2:I2', 'AD1:AG1', 'AD2:AG2', 'AH1:AM1', 'AH2:AM2'])
+            _link(root, {'A3': 'Cash_Flow!AD1', 'AD3': 'Cash_Flow!A1'})
         if name == 'Risk_Settings':
             _merges(root, ['A2:C2', 'A3:C3'])
         if name == 'Tax_Tables':

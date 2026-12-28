@@ -411,7 +411,7 @@ class JobTests(unittest.TestCase):
                 dict(download, env={}),
                 {'name': 'check', 'env': {}, 'run':
                  'test ! -e sentinel\ntest -z "$RELEASE_RUN"\n'
-                 'test -s "$RUNNER_TEMP/fresh-workbooks/plain/retirement-model.xlsm"'},
+                 'test -s "$RUNNER_TEMP/fresh-workbooks/plain/portfolioworkbench-model.xlsm"'},
                 {'name': 'fail', 'env': {}, 'run': 'exit 37'},
                 {'name': 'never', 'env': {}, 'run': 'exit 0'}], [])
             artifacts = {}

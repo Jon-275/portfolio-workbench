@@ -71,13 +71,13 @@ class Transactions(unittest.TestCase):
 
     def test_owner(self) -> None:
         """A process change, alternate file or unsolicited operation cannot send an event."""
-        book = Path('/tmp/session-test/retirement-model.xlsm')
+        book = Path('/tmp/session-test/portfolioworkbench-model.xlsm')
         excel = driver.Guarded('123', book)
         with patch.object(excel, 'pid', return_value='124') as pid, patch.object(driver, 'check_output') as event:
             with self.assertRaises(ValueError):
                 excel.call('close', book)
             pid.return_value = '123'
-            for action, target in (('save', book), ('close', Path('/tmp/retirement-model.xlsm'))):
+            for action, target in (('save', book), ('close', Path('/tmp/portfolioworkbench-model.xlsm'))):
                 with self.assertRaises(ValueError):
                     excel.call(action, target)
             event.assert_not_called()

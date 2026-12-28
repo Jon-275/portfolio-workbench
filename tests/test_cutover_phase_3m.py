@@ -74,7 +74,7 @@ NAMES = {'Engine_LiveMarketContext': 'Engine_State!$BB$3', 'Engine_MarketReady':
 # The market input message is always shown; only the run's message is withheld with the reports.
 MESSAGE = ('IF(Engine_State!AL3<>"OK",Engine_State!AL3,'
            'IF(Risk_Data!Z1="current",Risk_Data!Z9&"",""))')
-REFUSAL = 'Refuse "Check the market assumption record at Engine_State!BB3."'
+REFUSAL = 'Refuse "The market assumption record has the wrong form."'
 BASE_VISITS = ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State']
 # The saved selections the readiness script lays over Inputs!B12, and what the formula workbook's reader
 # does with each. The engine reader reads no saved cell, so all four load as the entered values; the
@@ -180,7 +180,8 @@ class Built(unittest.TestCase):
         formulas = [address for address in block_addresses() if address in old and old[address].is_formula]
         captions = [address for address in block_addresses()
                     if address in old and not old[address].is_formula and old[address].value not in (None, '')]
-        self.assertEqual((len(formulas), len(captions)), (1559, 749))
+        # Less the 45 law figures of the tab cleanup: a caption, a segment and a check of each, and 3 chunks.
+        self.assertEqual((len(formulas), len(captions)), (1559 - 93, 749 - 45))
         # Unit K9-6 moved arguments of AL4, AL5 and AL6 to helper cells: each text is read with its helpers put back.
         self.assertEqual([address for address in formulas if address not in home
                           or engine_candidate.whole_formula(self.view, HOME, address) != old[address].formula], [])
@@ -211,14 +212,15 @@ class Built(unittest.TestCase):
         self.assertEqual(self.view.cell('Risk_Settings', 'A44').formula, MESSAGE)
 
     def test_identity_closes_over_kept_sheets(self) -> None:
-        """BB3 and AL3 are settled by the base visits from the input sheets, in 721 segments over 26 settings."""
+        """BB3 and AL3 are settled by the base visits from the input sheets, in 676 segments over 26 settings."""
         controls = order.market_controls(self.view)
         # The helper cells of the long formulas (unit K9-6) are counted apart: the cells of before are unchanged.
         helpers = {(sheet, reference.replace('$', '')) for sheet in order.SHEETS
                    for reference in engine_candidate.formula_parts(self.view, sheet)}
+        # The tab cleanup took out a segment and a check of 45 law figures, 3 chunks and 6 sums of Tax_Tables.
         # Task cp5-h1-4 added one of Inputs: the check of a birth month reads the survivor's share of the benefit, B55.
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) - helpers),
-                         {HOME: 1544, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46})
+                         {HOME: 1544 - 93, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6})
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) & helpers),
                          {HOME: 35, 'Inputs': 65, 'Asset_Allocation': 4})
         direct = {item.sheet for sheet, address in controls if sheet == HOME
@@ -227,9 +229,9 @@ class Built(unittest.TestCase):
         self.assertEqual(self.view.cell(HOME, 'F3').formula, 'MAX(Inputs!B53,0)')
         inventory = market_controls.inventory(self.view, cutover_record.control)
         self.assertEqual((len(inventory['sources']), len(inventory['chunks']), len(inventory['settings'])),
-                         (721, 46, 26))
+                         (676, 43, 26))
         self.assertEqual(self.view.cell(HOME, 'BB3').formula,
-                         '"native-risk-v6|"&' + '&'.join(f'BD{row}' for row in range(5, 51)))
+                         '"native-risk-v6|"&' + '&'.join(f'BD{row}' for row in range(5, 48)))
         first, _ = visits()
         self.assertEqual(order.unresolved(controls, first), set())
         for index in range(len(first)):
@@ -242,7 +244,7 @@ class Built(unittest.TestCase):
             home, data = book[HOME], book['Risk_Data']
             record = home['BB3'].value
             self.assertTrue(isinstance(record, str) and record.startswith('native-risk-v6|'))
-            self.assertEqual((record.count('|'), len(record) < 32767), (722, True))
+            self.assertEqual((record.count('|'), len(record) < 32767), (677, True))
             self.assertEqual([home[address].value for address in READINESS], ['OK'] * 4)
             self.assertEqual((data['Z1'].value, data['Z5'].value, data['AB2'].value), ('none', 'incomplete', 'OK'))
             self.assertIn(data['Z8'].value, (None, ''))

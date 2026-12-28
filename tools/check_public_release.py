@@ -8,8 +8,8 @@ from tempfile import TemporaryDirectory
 
 from build_site import ROOT, checksum_bytes, read_manifest, verify_digest
 
-RELEASES = "https://github.com/Jon-275/financial-model/releases/download"
-PAGES = "https://jon-275.github.io/financial-model"
+RELEASES = "https://github.com/Jon-275/portfolio-workbench/releases/download"
+PAGES = "https://jon-275.github.io/portfolio-workbench"
 
 
 def verify_public_file(url: str, staged: Path) -> None:

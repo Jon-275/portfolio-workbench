@@ -13,7 +13,7 @@ def synthetic_rows(identity: site.MacIdentity) -> list[site.MacRun]:
                                for filing in ('single', 'joint'))]
     rows = []
     for name in cases:
-        sizes = dict(base=60228)
+        sizes = dict(base=58968)
         if name == 'shipped-base':
             sizes.update(comparison_blanks=1210)
         else:

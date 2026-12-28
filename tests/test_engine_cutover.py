@@ -69,7 +69,7 @@ class Cutover(TestCase):
     def test_shipped_values_equal_python(self) -> None:
         """Read the full saved opening, active years and unused tail against entered inputs."""
         receipt = inspect_example(fresh_risk_workbook())
-        self.assertEqual((receipt['positions'], receipt['differences']), (60_228, 0))
+        self.assertEqual((receipt['positions'], receipt['differences']), (58_968, 0))
         self.assertEqual((receipt['base'], receipt['market'], receipt['conversion']), ('current', 'none', 'none'))
         self.assertEqual(receipt['last_age'] - receipt['first_age'], receipt['years'])
 
@@ -127,7 +127,7 @@ class Cutover(TestCase):
 
         report = experiment(price, compare)
         self.assertEqual(report['fields'], ['Projection!A'])
-        self.assertEqual(report['positions'], 60_228)
+        self.assertEqual(report['positions'], 58_968)
         self.assertEqual(report['sites'][0]['first'][0]['cell'], 'Projection!A5')
 
     def test_shipped_requests_are_legal(self) -> None:

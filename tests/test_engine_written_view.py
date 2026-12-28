@@ -14,7 +14,7 @@ rule (the test-side oracle ``tests/workbook_cent_requests.py``), compared over t
 years before the first yielding sale. Where the oracle cannot reach a field, the field and the
 plan are counted and named, never dropped:
 
-- the Texas Example (``workbook/retirement-model.xlsm``) holds a saved value for every field,
+- the Texas Example (``workbook/portfolioworkbench-model.xlsm``) holds a saved value for every field,
   ``Checks`` included (read here from its own sheet, a test-side reader);
 - the 52 recorded plans (the Texas Example among them) hold every saved value of the five release
   ledgers in ``tests/golden/ledger_v170`` (v1.7.0 tree, recalculated in Calc; ``tests/ledger_v170_record.py``),
@@ -57,6 +57,7 @@ import engine_funding_export
 import engine_policy_fixture
 import ledger_v170_record
 import parity_fields
+import ledger_fields
 import python_baseline
 import python_baseline_model
 import review_seam
@@ -104,10 +105,17 @@ def agrees(unit: str, saved: Any, written: Any) -> tuple[bool, float]:
     return ratio <= RELATIVE, ratio
 
 
-def new_fields() -> tuple[ledger.Field, ...]:
-    """Return the v1.7.0 fields that ``annual``'s ``audit`` does not hold in every plan."""
-    return tuple(item for sheet in RELEASE_SHEETS for item in ledger.COLUMNS[sheet]
-                 if item.v170_column and ledger_view.field_source(item.name) != 'audit')
+def new_fields() -> tuple[ledger_fields.V170Field, ...]:
+    """Return the v1.7.0 fields that ``annual``'s ``audit`` does not hold in every plan.
+
+    Each has its v1.7.0 name, sheet and column, where a saved cell of it is, and ``field``, which holds its value now.
+    """
+    return tuple(item for item in ledger_fields.v170() if ledger_view.field_source(item.field.name) != 'audit')
+
+
+def written_at(item: ledger_fields.V170Field, row: int) -> tuple[str, int, str]:
+    """Return the key of the written cell that holds a v1.7.0 field's value in a row."""
+    return item.field.sheet, row, item.field.column
 
 
 @cache
@@ -157,16 +165,16 @@ class FieldSourceTests(unittest.TestCase):
     """The field-source table: each registered field has exactly one source, of a known kind."""
 
     def test_schema_two_assignments(self) -> None:
-        """Pin the reviewed registry of schema 4 including source, type, units and both column maps."""
+        """Pin the reviewed registry of schema 5 including source, type, units and both column maps."""
         rows = [(f.name, f.sheet, f.column, f.v170_column, f.index, f.unit, f.type, f.written_by,
                  ledger_view.field_source(f.name)) for f in ledger.BY_NAME.values()]
         self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
-                         'f5da6f3cb107d5805ad6fe41a30ba9cb2552d6be5fced9867196985c3ccf8f3b')
+                         'be0831d6444da2feeaf1a0cfc8d9e8912d42c4c313934895eedf90a4bb08e0c0')
 
     def test_every_field_has_one_known_source(self) -> None:
-        """Every one of the 478 registered fields names one source kind; the not-sourced and staged ones are named."""
+        """Every one of the 468 registered fields names one source kind; the not-sourced and staged ones are named."""
         sources = {name: ledger_view.field_source(name) for name in ledger.BY_NAME}
-        self.assertEqual(len(sources), 478)
+        self.assertEqual(len(sources), 468)
         unknown = {name: kind for name, kind in sources.items() if kind not in SOURCE_KINDS}
         self.assertEqual(unknown, {})
         self.assertEqual({name for name, kind in sources.items() if kind == 'not sourced'},
@@ -236,18 +244,17 @@ class FieldSourceTests(unittest.TestCase):
 
 
 class LedgerFieldsTests(unittest.TestCase):
-    """``parity_fields.LEDGER_FIELDS``: the registry's 478 fields in its order, and their pinned digest."""
+    """``parity_fields.LEDGER_FIELDS``: the registry's 468 fields in its order, and their pinned digest."""
 
-    DIGEST = '004969c7d30548bb3e3927cdca181c2c6c2d2ecda5b3adae81173b85054ca643'
+    DIGEST = 'a6f31d0572f8850352b93c95ec9ff26523dc043f36359190228b14d0669277b6'
 
     def test_ledger_fields_follow_the_registry(self) -> None:
         """The list is every registered field as ``sheet!column``, sheet by sheet in the registry's order."""
-        import ledger_fields
         self.assertEqual(tuple(ledger.COLUMNS), ledger_fields.SHEETS)
         self.assertEqual(parity_fields.LEDGER_FIELDS,
                          tuple(f'{item.sheet}!{item.column}' for item in ledger.BY_NAME.values()))
-        self.assertEqual(len(parity_fields.LEDGER_FIELDS), 478)
-        self.assertEqual(len(set(parity_fields.LEDGER_FIELDS)), 478)
+        self.assertEqual(len(parity_fields.LEDGER_FIELDS), 468)
+        self.assertEqual(len(set(parity_fields.LEDGER_FIELDS)), 468)
 
     def test_digest_is_pinned(self) -> None:
         """A change of the list changes the digest, which ParityLedger (K-6b) holds; this pin moves with it."""
@@ -275,15 +282,14 @@ class TexasExampleTests(unittest.TestCase):
             for row in rows:
                 if (item.name, row) == M2_FIRST_YEAR:
                     named[f'{item.name} (M2 first-year blank)'] += 1
-                    self.assertIsNone(view.values[item.sheet, row, item.column])
+                    self.assertIsNone(view.values[written_at(item, row)])
                     continue
-                ok, ratio = agrees(item.unit, saved.get((item.sheet, row, item.column)),
-                                   view.values[item.sheet, row, item.column])
-                compared[item.unit] += 1
+                ok, ratio = agrees(item.field.unit, saved.get((item.sheet, row, item.column)), view.values[written_at(item, row)])
+                compared[item.field.unit] += 1
                 worst[item.name] = max(worst.get(item.name, 0.0), ratio)
                 if not ok:
                     differing[item.name].append((row, saved.get((item.sheet, row, item.column)),
-                                                 view.values[item.sheet, row, item.column]))
+                                                 view.values[written_at(item, row)]))
             later += view.rows - prefix
         self.assertEqual(dict(differing), {})
         ratios = {name: ratio for name, ratio in worst.items() if ratio}
@@ -348,7 +354,7 @@ class RecordedPlanTests(unittest.TestCase):
                 if item is None:
                     continue
                 held.add(item.name)
-                ok, _ = agrees(item.unit, python_baseline.uncell(value), view.values[sheet, row, column])
+                ok, _ = agrees(item.field.unit, python_baseline.uncell(value), view.values[written_at(item, row)])
                 compared += 1
                 if not ok:
                     differing.append(f'{name} {sheet}!{column}{row}')
@@ -421,8 +427,7 @@ class RecordedFormulaTests(unittest.TestCase):
     def test_new_fields_equal_the_v170_saved_ledgers(self) -> None:
         """Each new field equals its v1.7.0 cell by unit in the opening row and every year the oracle compares."""
         new = new_fields()
-        audited = [item for sheet in RELEASE_SHEETS for item in ledger.COLUMNS[sheet]
-                   if ledger_view.field_source(item.name) == 'audit']
+        audited = [item for item in ledger_fields.v170() if ledger_view.field_source(item.field.name) == 'audit']
         compared: Counter[str] = Counter()
         nonzero: Counter[str] = Counter()
         differing: dict[str, list[str]] = defaultdict(list)
@@ -463,13 +468,13 @@ class RecordedFormulaTests(unittest.TestCase):
             view = recorded_view(model, held.years)
             for item in audited:
                 key0 = item.sheet, first, item.column
-                self.assertTrue(agrees(item.unit, saved.get(key0), view.values[key0])[0], (name, key0))
+                self.assertTrue(agrees(item.field.unit, saved.get(key0), view.values[written_at(item, first)])[0], (name, key0))
             reference = view
             for position in range(prefix):
                 row = first + 1 + position
                 off = [item.name for item in audited
-                       if not agrees(item.unit, saved.get((item.sheet, row, item.column)),
-                                     view.values[item.sheet, row, item.column])[0]]
+                       if not agrees(item.field.unit, saved.get((item.sheet, row, item.column)),
+                                     view.values[written_at(item, row)])[0]]
                 if off and name not in moved:
                     moved[name] = (held.years[position].year, off)
                 for field in off:
@@ -477,10 +482,9 @@ class RecordedFormulaTests(unittest.TestCase):
                     self.assertIn(key, approved)
                     actual.add(key)
                     old, active = approved[key]
-                    item = ledger.BY_NAME[field]
-                    cell = item.sheet, row, item.column
-                    self.assertEqual(saved[cell], old, key)
-                    self.assertTrue(agrees(item.unit, active, view.values[cell])[0], key)
+                    item = next(item for item in audited if item.name == field)
+                    self.assertEqual(saved[item.sheet, row, item.column], old, key)
+                    self.assertTrue(agrees(item.field.unit, active, view.values[written_at(item, row)])[0], key)
             if name in moved:
                 # Reprice the entire pre-sale interval on the old Oregon basis. A new
                 # discrepancy cannot be waived merely because the plan is in Oregon.
@@ -492,7 +496,7 @@ class RecordedFormulaTests(unittest.TestCase):
                     for row in range(first + 1, first + 1 + prefix):
                         for item in audited:
                             cell = item.sheet, row, item.column
-                            self.assertTrue(agrees(item.unit, saved.get(cell), reference.values[cell])[0],
+                            self.assertTrue(agrees(item.field.unit, saved.get(cell), reference.values[written_at(item, row)])[0],
                                             (name, cell, 'prior Oregon basis'))
             years_compared += prefix
             for item in new:
@@ -500,25 +504,25 @@ class RecordedFormulaTests(unittest.TestCase):
                     continue
                 for row in range(first, first + 1 + prefix):
                     cell = item.sheet, row, item.column
-                    value, current = saved.get(cell), view.values[cell]
-                    historical = reference.values[cell]
+                    value, current = saved.get(cell), view.values[written_at(item, row)]
+                    historical = reference.values[written_at(item, row)]
                     if (item.name, row) == M2_FIRST_YEAR or (
                             item.name == M2_FIRST_YEAR[0] and value == 0 and historical is None):
                         self.assertIsNone(historical, (name, cell))
                         self.assertIsNone(current, (name, cell))
                         m2[row == M2_FIRST_YEAR[1]] += 1
                         continue
-                    ok, ratio = agrees(item.unit, value, historical)
+                    ok, ratio = agrees(item.field.unit, value, historical)
                     if row == first:
-                        self.assertTrue(agrees(item.unit, value, current)[0], (name, cell, "active opening"))
-                    units[item.unit] += 1
-                    if item.unit in RELATIVE_UNITS:
+                        self.assertTrue(agrees(item.field.unit, value, current)[0], (name, cell, "active opening"))
+                    units[item.field.unit] += 1
+                    if item.field.unit in RELATIVE_UNITS:
                         worst[item.name] = max(worst[item.name], ratio)
-                    if name in moved and row > first and not agrees(item.unit, value, current)[0]:
+                    if name in moved and row > first and not agrees(item.field.unit, value, current)[0]:
                         key = name, held.years[row - first - 1].year, item.name
                         self.assertIn(key, approved, str(key))
                         self.assertEqual(approved[key][0], value, key)
-                        self.assertTrue(agrees(item.unit, approved[key][1], current)[0], key)
+                        self.assertTrue(agrees(item.field.unit, approved[key][1], current)[0], key)
                         actual.add(key)
                     compared[item.name] += 1
                     nonzero[item.name] += value not in (None, '', 0, 0.0)
@@ -535,7 +539,7 @@ class RecordedFormulaTests(unittest.TestCase):
         # moved by OR-2's counted Oregon change (tests/golden/expected_moves/oregon-dor-basis.json and -chart.json).
         self.assertEqual({plan: python_baseline.read(plan)['scenario']['state_policy']['jurisdiction'] for plan in moved},
                          dict.fromkeys(moved, 'OR'))
-        formula = [item.name for item in new if ledger_view.field_source(item.name) == 'formula']
+        formula = [item.name for item in new if ledger_view.field_source(item.field.name) == 'formula']
         never = sorted(field for field in formula if not nonzero[field])
         plans = len(python_baseline.households())
         print(f'\nledger_v170, {plans} plans: {sum(compared.values())} new-field cells compared, all within, over '
@@ -812,11 +816,10 @@ class FormulaBranchTests(unittest.TestCase):
 
     def test_reconciliation_flags_a_check_more_than_a_cent_off(self) -> None:
         """``Review`` when a check is more than $0.01 from 0, ``OK`` at $0.01."""
-        flow = {column: 0.0 for column in ('AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK', 'AL', 'AW')}
-        flow['L'] = 'Funded'
-        self.assertEqual(ledger_view._reconciliation({**flow, 'AD': 0.01}), 'OK')
-        self.assertEqual(ledger_view._reconciliation({**flow, 'AD': 0.0101}), 'Review')
-        self.assertEqual(ledger_view._reconciliation({**flow, 'AW': -0.0101}), 'Review')
+        errors = dict.fromkeys('CDEFGHKLM', 0.0)
+        self.assertEqual(ledger_view._reconciliation({**errors, 'C': 0.01}, 0.0, 'Funded'), 'OK')
+        self.assertEqual(ledger_view._reconciliation({**errors, 'C': 0.0101}, 0.0, 'Funded'), 'Review')
+        self.assertEqual(ledger_view._reconciliation(errors, -0.0101, 'Funded'), 'Review')
 
     def test_qualified_premiums_count_medicare_from_65(self) -> None:
         """The owner's Medicare premiums count from age 65: ``IF(owner age>=65, ...)``."""
@@ -861,7 +864,7 @@ class FormulaBranchTests(unittest.TestCase):
         self.assertIsNone(ledger_view._funding_row(result)['shortfall_reason'])
 
     def test_check_residuals_are_zero_when_each_account_earns_its_own_return(self) -> None:
-        """Every check of Cash_Flow is within $0.01 of 0 and reconciles, on every year of the 52 plans."""
+        """Every amount of Checks is within $0.01 of 0 and reconciles, on every year of the 52 plans."""
         years = roth_years = 0
         worst: dict[str, float] = {}
         for household in python_baseline.households():
@@ -872,11 +875,11 @@ class FormulaBranchTests(unittest.TestCase):
             view = ledger_view.written_view(model, run)
             for position in range(len(run)):
                 row = ledger.FIRST_ROW + 1 + position
-                for column in ('AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK', 'AL'):
-                    value = abs(float(view.values['Cash_Flow', row, column]))
+                for column in 'CDEFGHKLM':
+                    value = abs(float(view.values['Checks', row, column]))
                     worst[column] = max(worst.get(column, 0.0), value)
-                    self.assertLessEqual(value, annual.SHORTFALL, f'{household.name} Cash_Flow!{column}{row}')
-                self.assertEqual(view.values['Cash_Flow', row, 'AM'], 'OK')
+                    self.assertLessEqual(value, annual.SHORTFALL, f'{household.name} Checks!{column}{row}')
+                self.assertEqual(view.values['Checks', row, 'J'], 'OK')
                 roth_years += any(float(view.values['Roth_Access', row, column]) for column in 'UVWX')
                 years += 1
         self.assertGreater(roth_years, 0)

@@ -122,7 +122,7 @@ def outcomes(lines: Sequence[str]) -> None:
 
 
 def parse(lines: Sequence[str], areas: Sequence[str] = AREAS) -> tuple[str, Cells]:
-    """Expand each sparse rectangle, keeping literal text and exact binary numbers distinct."""
+    """Expand each sparse rectangle, keeping literal text and exact binary numbers distinct. A ~ in an area is a space."""
     iterator = iter(lines)
     protection = next(iterator, '')
     if not re.fullmatch(r'protected [01]+', protection):
@@ -132,7 +132,7 @@ def parse(lines: Sequence[str], areas: Sequence[str] = AREAS) -> tuple[str, Cell
     for area in areas:
         if header != area:
             raise ValueError(f'Expected {area}, got {header[:80]}.')
-        sheet, coordinates = area.lstrip('?-').split('!')
+        sheet, coordinates = area.lstrip('?-').replace('~', ' ').split('!')
         left, top, right, bottom = range_boundaries(coordinates)
         header = next(iterator, '')
         while header[:1].isdigit():
@@ -192,7 +192,7 @@ def reference(inputs: PlanInputs, seed: int, context: str, stamp: float) -> Cell
 def base_cells(inputs: PlanInputs, first: Cells) -> Cells:
     """Pin all seven base ledgers, summary, display count, and both rows of context."""
     view, _ = base_population.price(inputs)
-    if len(view.cells) != 60228 or view.rows != 1:
+    if len(view.cells) != 58968 or view.rows != 1:
         raise ValueError('Incomplete base coverage.')
     cells = {(s, f'{c}{r}'): v for (s, r, c), v in view.cells.items() if v is not None}
     cells.update({('Engine_State', 'B2'): 'current', ('Report_Data', 'Q2'): 2.,

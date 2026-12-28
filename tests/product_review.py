@@ -35,12 +35,12 @@ STOP = (2029, 'StepBudget', 13, True, 7)
 BANNER = 'The plan needs review from 2029 (StepBudget). Later years are not shown.'
 AREAS = ('?Engine_State!B2:B3', 'Engine_State!B6:B10', '?Engine_State!B101:B102')
 # The FI target at Planning Metrics!B8 is withheld along with ledger-dependent reports.
-GATE_DIGEST = 'c3f5813733829a488f197d7b7283f4035c1ff4c661866dd82051a3d1f5d90e35'
-COUNTS = {'blank': 3797, 'zero': 1, 'chart': 630, 'banner': 16, 'line': 1}
+GATE_DIGEST = 'c12eecdb04f43c387dab3d52b83e23007c3552e0cddf00125dcb04d9b33c1184'
+# The tab cleanup took out the 386 formulas of the cleared columns of Report_Data the note of Inputs and one text
+# of state, and added three path codes.
+COUNTS = {'blank': 3413, 'zero': 1, 'chart': 630, 'banner': 15, 'line': 1}
 # The market pages that take their text of state from Risk Results!B3, on sheets the census does not read otherwise.
-PAGES = {'Risk_Trials!A3': "'Risk Results'!$B$3", 'Funding_Path_Data!A3': "'Risk Results'!$B$3",
-         'Funding_Paths!A2': 'IF(Risk_Data!$Z$1="current",IF(Summary!$K$18="Future dollars","Future dollars","Today’s dollars")&" from Summary. '
-                             'Each path keeps its own annual prices.",\'Risk Results\'!$B$3)'}
+PAGES = {'Risk_Trials!A3': "'Risk Results'!$B$3", 'Funding_Path_Data!A3': "'Risk Results'!$B$3"}
 # The cells that show the banner: the first row of each sheet that has one, and the market texts of a plan that is not current.
 BANNERS = {*(f'{name}!B1' for name in engine_candidate.SHOWN_BANNERS), 'Risk Results!B3', 'Risk_Settings!A43', *PAGES}
 # What the first page of Summary says of the plan, by the reading: the changed entry, then the review.
@@ -60,7 +60,7 @@ def expected(model: annual.AnnualModel) -> ledger_view.View:
             model.run(model.baseline_returns, audit=True)
         except annual.YearNeedsReview as error:
             view = ledger_view.written_view(model, error.written, error)
-            if view.rows != 2 or view.review != 7 or len(view.cells) != 60228:
+            if view.rows != 2 or view.review != 7 or len(view.cells) != 58968:
                 raise ValueError('Unexpected review prefix.')
             return view
     raise ValueError('Review was not reached.')
@@ -321,7 +321,7 @@ def check_ledgers(folder: Path, view: ledger_view.View, comparison: base_populat
                 label = f'{key[0]}!{key[2]}{key[1]}'
                 changes.append({'cell': label, 'before': float(want).hex(), 'after': float(got).hex()})
             checked += 1
-    if checked != 60228 + 1210:
+    if checked != 58968 + 1210:
         raise ValueError(f'Wrong review population: {checked}')
     return {'base_cells_per_read': len(view.cells), 'comparison_cells_per_read': len(grid),
             'review_row': view.review, 'blank_base_cells': sum(x is None for x in view.cells.values()),

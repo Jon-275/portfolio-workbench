@@ -577,12 +577,18 @@ def registry() -> list[list[str]]:
 
 
 def stored_view(view: ledger_view.View) -> Record:
-    """Write a base view by field name: each field's values down the 126 ledger rows."""
+    """Write a base view by field name: each field's values down the 126 ledger rows.
+
+    A v1.7.0 field with no column of its own any more keeps its name here, with the values of the field that holds
+    them now. So the records still compare every field they name.
+    """
     rows = range(candidate_layout.FIRST_ROW, candidate_layout.LAST_ROW + 1)
     if view.review is not None or len(view.values) != len(registry()) * len(rows):
         raise ValueError('The base view is a review plan or does not hold every registered field.')
+    fields = {field.name: field for field in ledger_fields.load()}
+    places = [*registry(), *([item.name, fields[item.now].sheet, fields[item.now].column] for item in ledger_fields.retired())]
     return {'years': view.rows, 'values': {name: [stored(view.values[sheet, row, column]) for row in rows]
-                                           for name, sheet, column in registry()}}
+                                           for name, sheet, column in places}}
 
 
 def market_figures(inputs: PlanInputs) -> dict[str, Any]:

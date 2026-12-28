@@ -26,7 +26,7 @@ class ReleaseManifestDiff(TestCase):
         old = dict(schema_version=1, version='v1.7.0', source_commit='1' * 40, guides_revision='2' * 40,
                    compatibility={'mac': dict(status='supported', label='Excel for Mac', evidence=evidence),
                                   'windows': dict(status='unverified', label='Windows desktop Excel')},
-                   downloads={'LICENSE.txt': '3' * 64, 'retirement-model.xlsm': '4' * 64,
+                   downloads={'LICENSE.txt': '3' * 64, 'portfolioworkbench-model.xlsm': '4' * 64,
                               'retirement-plan-example.pdf': '5' * 64},
                    previews={'social-preview.png': '6' * 64, 'input-decisions.png': '7' * 64,
                              'market-risk.png': '8' * 64, 'summary.png': sha256(b'same page').hexdigest()})
@@ -35,7 +35,7 @@ class ReleaseManifestDiff(TestCase):
         self.new.update(version='v1.8.0', source_commit='a' * 40, guides_revision='b' * 40)
         self.new['compatibility']['mac']['evidence'].update(
             date='2026-12-21', excel_build='new', reconciled_runs=13, total_runs=13, record='new report')
-        self.new['downloads']['retirement-model.xlsm'] = self.digest
+        self.new['downloads']['portfolioworkbench-model.xlsm'] = self.digest
         for path, data in self.artifacts.items():
             group = 'previews' if path.endswith('.png') else 'downloads'
             self.new[group][path.split('/')[-1]] = sha256(data).hexdigest()
@@ -56,7 +56,7 @@ class ReleaseManifestDiff(TestCase):
                     assets[path] = replacement
                 with self.subTest(path=path, data=replacement), self.assertRaisesRegex(ValueError, path):
                     validate_manifest(self.before, self.after, self.digest, assets)
-        with self.assertRaisesRegex(ValueError, 'retirement-model.xlsm'):
+        with self.assertRaisesRegex(ValueError, 'portfolioworkbench-model.xlsm'):
             validate_manifest(self.before, self.after, 'f' * 64, self.artifacts)
 
     def test_refuses_other_fields_and_wrong_release(self) -> None:

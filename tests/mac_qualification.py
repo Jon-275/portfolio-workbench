@@ -89,7 +89,7 @@ def _source(book: Path, approved: dict) -> tuple[list[str], dict]:
 
 def _complete(result: dict) -> None:
     """Fail immediately after an incomplete or changed export, before another action."""
-    if result['positions'] != 60_228 or result['differences'] != 0:
+    if result['positions'] != 58_968 or result['differences'] != 0:
         raise ValueError(f'Base values differ: {result}')
 
 
@@ -120,7 +120,7 @@ def capture(book: Path, folder: Path, approved: dict, expected_build: str) -> No
     if not pid:
         raise ValueError('Start an empty Excel for Mac session.')
     folder.mkdir(parents=True)
-    working = excel_working_copy('retirement-model.xlsm')
+    working = excel_working_copy('portfolioworkbench-model.xlsm')
     copy_new(book, working)
     excel = Guarded(pid, working)
     with session(excel, working, owner=pid, pinned=approved['sha256']) as trial:
@@ -197,7 +197,7 @@ def verify(book: Path, folder: Path, approved: dict, build: str) -> dict:
         require_saved_state(restored, chunks)
         for (sheet, row, column), expected in models[95].cells.items():
             require_cell(sheet, restored[sheet][f'{column}{row}'], expected)
-    return dict(source=approved, excel_build=build, first_open=opening, positions=60_228,
+    return dict(source=approved, excel_build=build, first_open=opening, positions=58_968,
                 differences=0, elapsed_seconds=seconds, saved_sha256=info['saved_sha256'])
 
 

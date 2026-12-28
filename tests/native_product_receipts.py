@@ -123,7 +123,7 @@ def matrix(book: Path, folder: Path, identity: dict[str, Any]) -> None:
     checked = base.verify(folder, original, short, comparisons)
     if (read(folder / 'saved.json', {}) != checked or any(v.get('different') for v in checked.values())
             or any(v.get('comparison_cells') != 1210 for v in checked.values())
-            or any(checked[tag]['total'] != 60228 for tag in ('original', 'short', 'reopened'))):
+            or any(checked[tag]['total'] != 58968 for tag in ('original', 'short', 'reopened'))):
         raise ValueError('Saved Excel ledgers disagree with the independent Python calculation.')
 
 

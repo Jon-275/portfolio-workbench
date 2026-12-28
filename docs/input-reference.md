@@ -191,4 +191,4 @@ Copy the settings you changed on **Asset_Allocation**, **Income_Targeting** and 
 
 The results can differ from the earlier ones, because the plan now applies more rules. Keep the old workbook and its report.
 
-Guides for old workbooks stay with their release, for example [v1.3.0](https://github.com/Jon-275/financial-model/blob/v1.3.0/docs/input-reference.md) and [v1.7.0](https://github.com/Jon-275/financial-model/blob/v1.7.0/docs/input-reference.md).
+Guides for old workbooks stay with their release, for example [v1.3.0](https://github.com/Jon-275/portfolio-workbench/blob/v1.3.0/docs/input-reference.md) and [v1.7.0](https://github.com/Jon-275/portfolio-workbench/blob/v1.7.0/docs/input-reference.md).

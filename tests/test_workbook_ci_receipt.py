@@ -7,7 +7,7 @@ from workbook_ci_receipt import elapsed_seconds, require_workflow_provenance, ve
 
 
 COMMIT, TREE, WORKFLOW = 'a' * 40, 'b' * 40, 'c' * 40
-DOWNLOADS = {'retirement-model.xlsm': '1' * 64, 'retirement-plan-example.pdf': '2' * 64, 'LICENSE.txt': '3' * 64}
+DOWNLOADS = {'portfolioworkbench-model.xlsm': '1' * 64, 'retirement-plan-example.pdf': '2' * 64, 'LICENSE.txt': '3' * 64}
 
 
 class WorkbookCiReceiptTests(TestCase):
@@ -40,7 +40,7 @@ class WorkbookCiReceiptTests(TestCase):
         verify_receipt(run, receipt, COMMIT, TREE, DOWNLOADS)
         for key, value in (
             ('attempt', 1), ('route', 'docs'), ('tested_sha', WORKFLOW), ('tree', COMMIT),
-            ('ref', 'refs/heads/topic'), ('downloads', {**DOWNLOADS, 'retirement-model.xlsm': '4' * 64}),
+            ('ref', 'refs/heads/topic'), ('downloads', {**DOWNLOADS, 'portfolioworkbench-model.xlsm': '4' * 64}),
         ):
             with self.subTest(key=key):
                 with self.assertRaises(ValueError):

@@ -243,24 +243,24 @@ def cash_ledger() -> None:
     """Author the cash ledger's titles and headers; the engine writes its rows."""
     s='Cash_Flow'
     put(s,'A1','Annual cash flow','title')
-    put(s,'A2','Future dollars. Income and draws pay taxes, prior unpaid bills and current costs in that order. Income sources start in AN; unpaid bills start in AR.','report_caption')
+    put(s,'A2','Future dollars. Income and draws pay taxes, prior unpaid bills and current costs in that order. Income sources start in AD; unpaid bills start in AH.','report_caption')
     put(s,'A3','Open income sources','report_link')
-    put(s,'AN1','Cash income sources','detail_title')
-    put(s,'AN2','These amounts total cash income before any Marketplace credit.','report_caption')
-    put(s,'AN3','Back to cash flow','report_link')
+    put(s,'AD1','Cash income sources','detail_title')
+    put(s,'AD2','These amounts total cash income before any Marketplace credit.','report_caption')
+    put(s,'AD3','Back to cash flow','report_link')
     row(s,4,CASH_HEADERS,'header')
-    for col, label in zip(('AN','AO','AP','AQ'), ('Pay after pre-tax savings','Social Security',
+    for col, label in zip(('AD','AE','AF','AG'), ('Pay after pre-tax savings','Social Security',
                                                 'Other spendable income','Outside cash interest')):
         put(s,f'{col}4',label,'report_table_head')
-    put(s, 'AR1', 'Unpaid required spending', 'detail_title')
-    put(s, 'AR2', 'Prior unpaid bills are paid before current spending. Financing interest is zero.', 'report_caption')
-    for column, label in zip(('AR', 'AS', 'AT', 'AU', 'AV', 'AW'), (
+    put(s, 'AH1', 'Unpaid required spending', 'detail_title')
+    put(s, 'AH2', 'Prior unpaid bills are paid before current spending. Financing interest is zero.', 'report_caption')
+    for column, label in zip(('AH', 'AI', 'AJ', 'AK', 'AL', 'AM'), (
         'Opening unpaid spending', 'Prior spending repaid', 'Current spending paid',
         'Newly unpaid spending', 'Cumulative newly unpaid spending', 'Spending obligation reconciliation',
     )):
         put(s, f'{column}4', label, 'header')
-    blank_rows(s, {**{L(i): 'money' for i in range(1, len(CASH_HEADERS) + 1)}, **dict.fromkeys(('AN', 'AO', 'AP', 'AQ'), 'money'),
-                   **dict.fromkeys(('AR', 'AS', 'AT', 'AU', 'AV', 'AW'), 'cents')})
+    blank_rows(s, {**{L(i): 'money' for i in range(1, len(CASH_HEADERS) + 1)}, **dict.fromkeys(('AD', 'AE', 'AF', 'AG'), 'money'),
+                   **dict.fromkeys(('AH', 'AI', 'AJ', 'AK', 'AL', 'AM'), 'cents')})
 
 
 def roth() -> None:
@@ -306,7 +306,7 @@ def reporting() -> None:
         'B12':'=IF(AND(Inputs!$B$70>=2,Projection!E6="Working",SUM(Cash_Flow!C6,Projection!J6:L6)>0),(SUM(Projection!J6:M6)+MAX(0,Projection!BB6-Projection!V6))/SUM(Cash_Flow!C6,Projection!J6:L6),"")',
         'A19':'Available bridge assets at retirement','B19':f'=IF({eligible},{target},"")',
         'C19':'Opening brokerage balance plus Roth funds available in the first bridge year. See Roth_Access.',
-        'B25':'=IF(Inputs!$B$70=0,IF(Inputs!$B$71<>"OK",Inputs!$B$71,IF(Inputs!$B$84<>"OK",Inputs!$B$84,IF(Inputs!$B$99<>"OK",Inputs!$B$99,IF(Inputs!$B$125<>"OK","Check healthcare inputs",IF(Inputs!$B$129<>"OK",Inputs!$B$129,IF(Inputs!$B$133<>"OK",Inputs!$B$133,Inputs!$B$154)))))),IF(COUNTIF(Healthcare!$T$6:$T$130,"Missing*")+COUNTIF(Healthcare!$T$6:$T$130,"Confirm*")>0,"Check healthcare inputs",IF(COUNTIF(Cash_Flow!$AM$5:$AM$130,"OK")<>Inputs!$B$70,"Check funding calculation",IF(MAX(Projection!$BR$5:$BR$130)<0.01,"YES","NO - cash shortfall"))))',
+        'B25':'=IF(Inputs!$B$70=0,IF(Inputs!$B$71<>"OK",Inputs!$B$71,IF(Inputs!$B$84<>"OK",Inputs!$B$84,IF(Inputs!$B$99<>"OK",Inputs!$B$99,IF(Inputs!$B$125<>"OK","Check healthcare inputs",IF(Inputs!$B$129<>"OK",Inputs!$B$129,IF(Inputs!$B$133<>"OK",Inputs!$B$133,Inputs!$B$154)))))),IF(COUNTIF(Healthcare!$T$6:$T$130,"Missing*")+COUNTIF(Healthcare!$T$6:$T$130,"Confirm*")>0,"Check healthcare inputs",IF(COUNTIF(Checks!$J$5:$J$130,"OK")<>Inputs!$B$70,"Check funding calculation",IF(MAX(Projection!$BR$5:$BR$130)<0.01,"YES","NO - cash shortfall"))))',
         # No IF over the range: Excel would intersect it with this row in an ordinary formula.
         # ISNUMBER keeps blanks and text out; INDEX(...,0) makes Excel evaluate the whole range.
         'B26':('=IF(B25="YES","None",IF(B25="NO - cash shortfall",'
@@ -322,7 +322,7 @@ def reporting() -> None:
 
 
 def reconciliation() -> None:
-    """Author the headers of the reconciliation columns on Cash_Flow and of Checks; the engine writes their rows."""
+    """Author the titles and headers of Checks, the one place of the checks; the engine writes its rows."""
     sheet = 'Checks'
     put(sheet, 'A1', 'Model checks', 'title')
     put(sheet, 'A2', 'Review flags a difference above one cent or a funding calculation that needs checking.', 'report_caption')
@@ -334,11 +334,6 @@ def reconciliation() -> None:
     }
     row(sheet, 4, ['Year', 'Age', *(diagnostics[col] for col in 'CDEFGH'),
                    'Funding calculation', 'Reconciliation', *(diagnostics[col] for col in 'KLM')], 'header')
-    ledger_columns = {col: L(index) for index, col in enumerate(diagnostics, len(CASH_HEADERS) + 1)}
-    for col, label in diagnostics.items():
-        put('Cash_Flow', f'{ledger_columns[col]}4', label, 'header')
-    put('Cash_Flow', 'AM4', 'Reconciliation', 'header')
-    blank_rows('Cash_Flow', {**dict.fromkeys(ledger_columns.values(), 'cents'), 'AM': None})
     blank_rows(sheet, {**dict.fromkeys('ABIJ', 'money'), **dict.fromkeys('CDEFGHKLM', 'cents')})
 
 
@@ -354,13 +349,10 @@ def guidance(start_sheet):
     styles['Inputs'].update({f'G{row}': 'note' for row in (14, 55, 130, 131, 132)})
     notes = {
         'Inputs': {
-            'A1': 'Set up your plan',
-            'A2': 'Try the fictional Example plan first. Open Summary to see whether it pays spending and taxes through age 95.',
-            'A3': ('=IF(B71<>"OK",B71,IF(B70=0,\'Planning Metrics\'!$B$25,'
-                   '"For the example, choose 2 in B4 to compare retirement at 65. Edit shaded inputs for your own plan."))'),
+            # The sheet is hidden, so it has no title, note or link of its own.
+            **dict.fromkeys(('A1', 'A2', 'G4'), ''),
             'A4': 'Scenario to view or edit (1–3)',
             'C4': '=IFERROR(B7,"Choose a scenario")',
-            'G4': 'Open Summary',
             'G7': 'Rename the scenario if you change its purpose.',
             'G8': 'Your age in the opening year. Plan Inputs asks for your birth year.',
             'G9': 'Your spouse’s age in the opening year. Plan Inputs asks for the birth year.',
@@ -450,21 +442,6 @@ def guidance(start_sheet):
             'A2': 'Enter an age and a conversion amount to compare costs for one retirement year.',
         },
     }
-    for address, value in {
-        'J4': 'Jump to',
-        'J5': 'Ages and pay',
-        'J6': 'Savings and contributions',
-        'J7': 'Spending and healthcare',
-        'J8': 'Social Security and income',
-        'J9': 'End age and later-life costs',
-        'J10': 'One-time expenses · all scenarios',
-        'J11': 'Account access and taxes',
-        'J12': 'Healthcare details',
-        'J13': 'Settings for all scenarios',
-        'J15': 'Review your result',
-        'J16': 'View input decisions',
-    }.items():
-        put('Inputs', address, value, 'report_section' if address == 'J4' else 'report_link')
     for sheet, cells_by_address in notes.items():
         for address, text in cells_by_address.items():
             put(sheet, address, text)
@@ -566,7 +543,6 @@ def main() -> None:
     put('Summary', f'B{input_record.SECOND_ROW + 5}',
         'Input amounts use opening-year prices. See Plan Inputs for detailed healthcare settings.')
     put('Asset_Allocation', 'A2', 'Review the assumptions and choose both investment profiles on Plan Inputs.')
-    put('Tax_Tables', 'D68', 'Filing profile on Plan Inputs sets household size. See rows 213–215. Alaska and Hawaii are higher.')
     put('Tax_Tables', 'D76', 'Qualified dividends, including reinvested amounts, count for NIIT. '
         'Change their yields on Asset_Allocation, column E.')
     order = workbook_layout.sheet_order(

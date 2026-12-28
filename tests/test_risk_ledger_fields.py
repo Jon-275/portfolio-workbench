@@ -64,11 +64,11 @@ from xlsx_read import Workbook
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE_COUNTS = {'Projection': 86, 'Cash_Flow': 49, 'Healthcare': 32, 'Roth_Access': 42, 'Checks': 13}
-COUNTS = RELEASE_COUNTS | {'Projection': 114, 'Healthcare': 34, 'Year_Policy': 179, 'Funding_Detail': 47}
+COUNTS = RELEASE_COUNTS | {'Projection': 114, 'Cash_Flow': 39, 'Healthcare': 34, 'Year_Policy': 179, 'Funding_Detail': 47}
 # The hand-written coordinates counted when the census began (integration/1.8.0 at 464c026b); the pins never exceed it.
 CENSUS_START = 597
-# Name, sheet and v1.7.0 column of the 222 fields. A field added later has no v1.7.0 column and
-# is left out, so this value changes only if a v1.7.0 field is renamed, moved or removed.
+# Name, sheet and v1.7.0 column of the 222 fields, the retired ones among them. A field added later has no v1.7.0
+# column and is left out, so this value changes only if a v1.7.0 field is renamed or dropped from the registry.
 V170_NAMES = '2447eb257d1c603e7451729e8817682b1b43c38e9e7d3f1a7513ffb08b606452'
 # The naming rule: these parts of a header are rewritten, then every run of other characters
 # becomes one underscore. The first three put the person first or name the count of plan years;
@@ -156,13 +156,14 @@ class RegistryTests(TestCase):
         """Load the registry, the twelve records and the tracked workbook once."""
         cls.every = ledger_fields.load()
         cls.fields = tuple(field for field in cls.every if field.v170_column)
+        cls.gone, cls.frozen = ledger_fields.retired(), ledger_fields.v170()
         cls.records = {case.name: shared_state_baseline.read(case) for case in shared_state_baseline.CASES}
         cls.tracked = tracked_cells()
 
     def test_the_registry_holds_every_field_of_the_seven_sheets(self) -> None:
-        """Invariant 1: 252 release fields, 222 of them v1.7.0's and 28 new and written, and 226 engine fields, in sheet and column order."""
+        """Invariant 1: 242 release fields, 212 of them v1.7.0's and 30 new, and 226 engine fields, in order; ten v1.7.0 fields are retired."""
         self.assertEqual(dict(Counter(field.sheet for field in self.every)), COUNTS)
-        self.assertEqual((len(self.fields), len(self.every)), (222, 478))
+        self.assertEqual((len(self.fields), len(self.gone), len(self.frozen), len(self.every)), (212, 10, 222, 468))
         self.assertEqual(ledger_fields.problems(self.every), [])
         self.assertEqual([field.v170_column for field in self.every if field.sheet in ledger_fields.ENGINE_SHEETS],
                          [''] * 226)
@@ -231,13 +232,14 @@ class RegistryTests(TestCase):
 
     def test_the_release_fields_are_the_five_sheets(self) -> None:
         """Invariant 1 for the v1.7.0 fields: 222 on the five release sheets, first in sheet and column order."""
-        self.assertEqual(dict(Counter(field.sheet for field in self.fields)), RELEASE_COUNTS)
-        self.assertEqual(len(self.fields), 222)
+        self.assertEqual(dict(Counter(item.sheet for item in self.frozen)), RELEASE_COUNTS)
+        self.assertEqual(len(self.frozen), 222)
         self.assertEqual(ledger_fields.problems(self.fields), [])
         order = [(ledger_fields.SHEETS.index(field.sheet), field.index) for field in self.fields]
         self.assertEqual(order, sorted(order))
         for sheet, count in RELEASE_COUNTS.items():
-            self.assertEqual([field.index for field in self.fields if field.sheet == sheet], list(range(1, count + 1)))
+            self.assertEqual([ledger_fields.column_index(item.column) for item in self.frozen if item.sheet == sheet],
+                             list(range(1, count + 1)))
 
     def test_v170_columns_and_headers_are_row_4_of_the_twelve_frozen_records(self) -> None:
         """Invariant 2: each record's row 4 is the registry's v1.7.0 view, in both directions."""
@@ -248,18 +250,19 @@ class RegistryTests(TestCase):
             with self.subTest(record=name):
                 self.assertEqual(sorted(sheets), sorted(set(ledger_fields.RELEASE_SHEETS) - {'Checks'}))
                 rows = {sheet: header_row(cells) for sheet, cells in sheets.items()}
-                self.assertEqual(ledger_fields.header_problems(recorded, rows, v170=True, source=name), [])
+                self.assertEqual(ledger_fields.header_problems(recorded, rows, v170=True, source=name, gone=self.gone), [])
                 compared += sum(map(len, rows.values()))
         # 209 headers in each of twelve records; the 13 Checks fields are in no record.
-        self.assertEqual((compared, len(self.fields) - len(recorded)), (12 * 209, 13))
+        self.assertEqual((compared, sum(item.sheet == 'Checks' for item in self.frozen)), (12 * 209, 13))
 
     def test_current_columns_and_headers_are_row_4_of_the_tracked_workbook(self) -> None:
-        """Invariant 3: the tracked workbook, still v1.7.0, holds the 222 v1.7.0 headers, and none of them has moved."""
+        """Invariant 3: the tracked workbook, still v1.7.0, holds the 222 v1.7.0 headers, and none has moved but on Cash_Flow."""
         rows = {sheet: header_row(cells) for sheet, cells in self.tracked.items()}
         self.assertEqual(sum(map(len, rows.values())), 222)
         # The tracked workbook is the only frozen source for Checks.
-        self.assertEqual(ledger_fields.header_problems(self.every, rows, v170=True, source='tracked'), [])
-        self.assertEqual(ledger_fields.header_problems(self.fields, rows, v170=False, source='tracked'), [])
+        self.assertEqual(ledger_fields.header_problems(self.every, rows, v170=True, source='tracked', gone=self.gone), [])
+        still = [sheet for sheet in ledger_fields.RELEASE_SHEETS if sheet != 'Cash_Flow']
+        self.assertEqual(ledger_fields.header_problems(self.fields, rows, v170=False, source='tracked', sheets=still), [])
 
     def test_current_columns_and_headers_are_row_4_of_the_authored_workbook(self) -> None:
         """Invariant 3: row 4 of the seven ledger sheets this tree authors is the registry's current view, both ways."""
@@ -272,13 +275,13 @@ class RegistryTests(TestCase):
 
     def test_a_name_and_its_v170_column_never_change(self) -> None:
         """Invariant 4: the names, sheets and v1.7.0 columns of the v1.7.0 fields are pinned."""
-        lines = [f'{field.name}\t{field.sheet}\t{field.v170_column}' for field in self.fields if field.v170_column]
+        lines = [f'{item.name}\t{item.sheet}\t{item.column}' for item in self.frozen]
         self.assertEqual(len(lines), 222)
         self.assertEqual(sha256('\n'.join(lines).encode('ascii')).hexdigest(), V170_NAMES)
 
     def test_each_name_is_its_header_under_the_naming_rule(self) -> None:
         """Invariant 5: a name is the sheet in lower case, a dot and the header spelled out."""
-        for field in self.every:
+        for field in (*self.every, *self.gone):
             with self.subTest(field=field.name):
                 self.assertEqual(field.name, f'{field.sheet.lower()}.{named(field.header)}')
         used = {written for written, _ in SPELLED_OUT for field in self.every if written in field.header}
@@ -289,14 +292,15 @@ class RegistryTests(TestCase):
         allowed = {'text': {'text'}, 'integer': {'integer'}, 'number': {'integer', 'number'}}
         books = dict(self.records) | {'tracked': self.tracked}
         checked = 0
-        for field in self.fields:
+        for item in self.frozen:
+            field = item.field
             seen: Counter[str] = Counter()
             for cells in books.values():
                 for row in range(ledger_fields.FIRST_ROW, ledger_fields.LAST_ROW + 1):
-                    value = cells.get(field.sheet, {}).get(f'{field.v170_column}{row}')
+                    value = cells.get(item.sheet, {}).get(f'{item.column}{row}')
                     if value is not None and value != '':
                         seen[kind(value)] += 1
-            with self.subTest(field=field.name):
+            with self.subTest(field=item.name):
                 self.assertTrue(seen, 'a field has saved values to compare')
                 self.assertLessEqual(set(seen), allowed[field.type], dict(seen))
                 self.assertEqual(field.type == 'integer', field.unit in ('age', 'year', 'count', 'flag'))
@@ -335,9 +339,16 @@ class RegistryTests(TestCase):
         """``header_problems`` names a moved field, a changed header, an unregistered one and a missing sheet."""
         rows: Rows = {sheet: header_row(cells) for sheet, cells in self.tracked.items()}
 
-        def found(changed: Rows, *, v170: bool = False) -> list[str]:
+        def found(changed: Rows, *, v170: bool = True) -> list[str]:
             """Compare the registry with changed header rows."""
-            return ledger_fields.header_problems(self.fields, changed, v170=v170, source='case')
+            return ledger_fields.header_problems(self.fields, changed, v170=v170, source='case', gone=self.gone)
+
+        self.assertEqual(found(rows), [])
+        shifted = found(rows, v170=False)
+        # The columns of today against the v1.7.0 workbook: ten hold another field there, and ten have none.
+        self.assertEqual(len(shifted), 20)
+        self.assertEqual(shifted[0], f"case: {at('Cash_Flow', 'AD4')} is 'Cash balance error', not 'Pay after pre-tax savings' "
+                                   '(cash_flow.pay_after_pre_tax_savings)')
 
         renamed = rows | {'Projection': rows['Projection'] | {'I': 'Pay'}}
         self.assertEqual(found(renamed),
@@ -351,8 +362,8 @@ class RegistryTests(TestCase):
         # A field that moved keeps its v1.7.0 column: the old record still matches, the new workbook must too.
         moved = [replace(field, column='CI', index=87) if field.name == 'projection.gross_wages' else field
                  for field in self.fields]
-        self.assertEqual(ledger_fields.header_problems(moved, rows, v170=True, source='case'), [])
-        self.assertEqual(len(ledger_fields.header_problems(moved, rows, v170=False, source='case')), 2)
+        self.assertEqual(ledger_fields.header_problems(moved, rows, v170=True, source='case', gone=self.gone), [])
+        self.assertEqual(len(ledger_fields.header_problems(moved, rows, v170=False, source='case')), 2 + len(shifted))
 
     def test_a_registry_file_that_breaks_a_rule_does_not_load(self) -> None:
         """``load`` refuses a wrong layout row, a missing key and a broken field, naming each."""
@@ -363,7 +374,7 @@ class RegistryTests(TestCase):
                 ('header_row is 3, not 4', lambda r: r.update(header_row=3)),
                 ('field 1 must hold exactly the text keys', lambda r: r['fields'][0].pop('unit')),
                 ('codes must be an object of code tables', lambda r: r.pop('codes')),
-                ('schema is 1, not 4', lambda r: r.update(schema=1)),
+                ('schema is 1, not 5', lambda r: r.update(schema=1)),
                 ("column 'a' is not a column letter", lambda r: r['fields'][0].update(column='a')),
                 ('unknown writer', lambda r: r['fields'][0].update(written_by='quote')),
             ):
@@ -372,6 +383,44 @@ class RegistryTests(TestCase):
                 path.write_text(json.dumps(broken))
                 with self.subTest(message=message), self.assertRaisesRegex(ValueError, re.escape(message)):
                     ledger_fields.load(path)
+
+
+    def test_a_retired_field_keeps_its_v170_address(self) -> None:
+        """A column taken away stays known by its old name and place, with the field that holds its value; a broken entry is refused."""
+        record = json.loads(ledger_fields.REGISTRY.read_text(encoding='ascii'))
+        gone = next(entry for entry in record['fields'] if entry['name'] == 'healthcare.year')
+        kept = {key: gone[key] for key in ('name', 'sheet', 'v170_column', 'header', 'unit', 'type')} | {'now': 'roth_access.year'}
+        record['fields'].remove(gone)
+        before = [(item.name, item.sheet, item.column, item.header) for item in ledger_fields.v170()]
+        self.assertEqual(len(before), 222)
+        cases: tuple[tuple[Any, str], ...] = (
+            (None, 'retired must be a list of v1.7.0 fields'),
+            ([{**kept, 'now': 'checks.nothing'}], "'checks.nothing', which is not a v1.7.0 field"),
+            ([{**kept, 'now': 'projection.rmd_start_age_used'}], 'which is not a v1.7.0 field'),
+            ([{**kept, 'now': 'healthcare.primary_age'}], 'which has another header, unit or type'),
+            ([{**kept, 'type': 'number'}], 'which has another header, unit or type'),
+            ([{**kept, 'v170_column': 'B'}], f'v1.7.0 column {at("Healthcare", "B")} is used 2 times'),
+            ([{**kept, 'v170_column': '9'}], "'9' is not a column letter"),
+            ([kept, {**kept, 'v170_column': 'BB'}], 'name healthcare.year is used 2 times'),
+            ([{**kept, 'name': 'healthcare.primary_age'}], 'healthcare.primary_age is a field of the registry'),
+            ([{**kept, 'name': 'checks.other'}], 'checks.other is not named by the rule'),
+            ([{**kept, 'sheet': 'Year_Policy', 'name': 'year_policy.other'}], 'is not on a sheet of v1.7.0'),
+            ([{key: value for key, value in kept.items() if key != 'now'}], 'must hold exactly the text keys'))
+        with TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'ledger_fields.json'
+            others = [entry for entry in record['retired']]
+            path.write_text(json.dumps(record | {'retired': [*others, kept]}), encoding='ascii')
+            self.assertNotIn('healthcare.year', {field.name for field in ledger_fields.load(path)})
+            after = ledger_fields.v170(path)
+            self.assertEqual([(item.name, item.sheet, item.column, item.header) for item in after], before)
+            self.assertEqual({item.field.name for item in after if item.name == 'healthcare.year'}, {'roth_access.year'})
+            for changed, message in cases:
+                path.write_text(json.dumps(record | {'retired': changed if changed is None else [*others, *changed]}), encoding='ascii')
+                with self.subTest(message=message), self.assertRaisesRegex(ValueError, re.escape(message)):
+                    ledger_fields.load(path)
+            path.write_text(json.dumps({key: value for key, value in record.items() if key != 'retired'}), encoding='ascii')
+            with self.assertRaisesRegex(ValueError, 'retired must be a list'):
+                ledger_fields.load(path)
 
 
 class GeneratedTests(TestCase):
@@ -502,8 +551,8 @@ class GeneratedTests(TestCase):
                                  for name, table in ledger_fields.codes().items()})
         expected |= {f'{ledger_fields.constant(name)}_CODE_BASE': str(base)
                      for name, base in ledger_fields.code_bases().items()}
-        expected |= {'FLOW_AT': '114', 'CARE_AT': '163', 'ROTH_AT': '197', 'CHECKS_AT': '239',
-                     'POLICY_AT': '252', 'DETAIL_AT': '431', 'LEDGER_WIDTH': '478'}
+        expected |= {'FLOW_AT': '114', 'CARE_AT': '153', 'ROTH_AT': '187', 'CHECKS_AT': '229',
+                     'POLICY_AT': '242', 'DETAIL_AT': '421', 'LEDGER_WIDTH': '468'}
         expected |= {'LEDGER_CONVERSION_FIRST_ROW': '5', 'LEDGER_CONVERSION_LAST_ROW': '59',
                      'LEDGER_CONVERSION_BLANK_ROW': '56', 'LEDGER_CONVERSION_CUSTOM_ROW': '57'}
         for field in ledger_fields.comparison_fields():
@@ -512,7 +561,7 @@ class GeneratedTests(TestCase):
             if field.row:
                 expected[symbol + '_ROW'] = str(field.row)
         self.assertEqual(constants, expected)
-        self.assertEqual(len({name.lower() for name in [*constants, *texts]}), 481 + 6 + 6 + 7 + 78, 'VBA names ignore case')
+        self.assertEqual(len({name.lower() for name in [*constants, *texts]}), 471 + 6 + 6 + 7 + 78, 'VBA names ignore case')
         for name in [*constants, *texts]:
             self.assertRegex(name, r'^[A-Z][A-Z0-9_]{0,254}$')
             self.assertNotIn(name.lower(), RESERVED)
@@ -532,8 +581,8 @@ class GeneratedTests(TestCase):
                 ledger_fields.ref('projection.gross_wages', row)
 
     def test_the_command_prints_and_rejects(self) -> None:
-        """``--names`` lists all 526 fields, ``--vba`` the module, and an unknown option is refused."""
-        for option, lines in (('--names', 526), ('--vba', len(ledger_fields.emit_vba(self.fields).splitlines()))):
+        """``--names`` lists all 516 fields, ``--vba`` the module, and an unknown option is refused."""
+        for option, lines in (('--names', 516), ('--vba', len(ledger_fields.emit_vba(self.fields).splitlines()))):
             output = io.StringIO()
             with redirect_stdout(output):
                 self.assertEqual(ledger_fields.main([option]), 0)

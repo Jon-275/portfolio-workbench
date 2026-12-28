@@ -20,10 +20,10 @@ class Population(unittest.TestCase):
 
     def test_checks_detect_missing_cases_and_bad_cells(self) -> None:
         """A complete run covers every ledger and loaded field, including the opening."""
-        reports = [dict(name=name, cells=60228, years={'ks': 4, 'or': 36}.get(name[:2], 60),
+        reports = [dict(name=name, cells=58968, years={'ks': 4, 'or': 36}.get(name[:2], 60),
                         loaded=3401, comparison_cells=1210 if population.compares() else 0,
                         by_sheet={s: 126 * len(c) for s, c in population.candidate_layout.headers().items()},
-                        types={'n': 60228}, differing=0) for name in population.cases()]
+                        types={'n': 58968}, differing=0) for name in population.cases()]
         population.require_full(reports)
         for changed in (reports[:-1], [*reports[:-1], reports[0]],
                         *([dict(reports[0], **patch), *reports[1:]] for patch in (

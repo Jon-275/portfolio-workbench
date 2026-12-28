@@ -36,12 +36,14 @@ import engine_context
 import engine_fixture as fixture
 from filing_profile import SINGLE_DORMANT_INPUTS
 import input_order
+import ledger_layouts
 import law_sources
 from openpyxl import load_workbook
 import python_baseline as baseline
 import python_baseline_model
 import saved_ledger
 import shared_state_baseline
+import tab_cleanup
 from risk_engine import scenario as reader
 from risk_engine.facts import plan_facts
 from risk_engine.native_annual import NativeAnnualModel
@@ -219,8 +221,12 @@ class Wired(TestCase):
         # The start age of required withdrawals is blank in a new build, and v1.7.0 filled in 75 (cp5-h7-a).
         before, after = older.pop('inputs'), newer.pop('inputs')
         self.assertEqual({row: (before[row], after[row]) for row in before if before[row] != after[row]}, {67: (75.0, None)})
-        # The Part B amount of tier 4 in the older 2026 table is the published one (cp5-h5a). No rule reads it.
-        self.assertEqual((older['tax'].pop('C93'), newer['tax'].pop('C93')), (446.4, 446.3))
+        # The tab cleanup cleared 39 numbers that no rule reads, and with them the yearly sums of the older surcharge table.
+        gone = older['tax'].keys() - newer['tax'].keys()
+        self.assertEqual(gone, {cell for cell, value in tab_cleanup.cleared_values().items() if type(value) in (int, float)})
+        self.assertEqual(len(gone), 39)
+        for cell in gone:
+            del older['tax'][cell]
         self.assertEqual({**newer, 'schema': 'risk-scenario-v6'}, older)
 
     def test_blank_is_not_zero(self) -> None:
@@ -282,8 +288,13 @@ class Wired(TestCase):
 
     def test_a_saved_value_that_differs_is_refused(self) -> None:
         """A saved workbook whose active cell differs from its entry is refused, but for a spouse row of a Single plan."""
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        # The build has the shorter Cash_Flow, so the saved cells are put in its columns.
+        example = Path(temporary.name) / 'example.xlsm'
+        ledger_layouts.present_layout(baseline.published_workbook(), example)
         with (closing(load_workbook(cp4_gate.authored(), read_only=True)) as entries,
-              closing(load_workbook(baseline.published_workbook(), read_only=True, data_only=True)) as saved):
+              closing(load_workbook(example, read_only=True, data_only=True)) as saved):
             def load(entered: Mapping[str, Any], active: Mapping[int, Any]) -> dict[int, Any]:
                 """Read the example as a saved workbook with some entries and some active cells replaced."""
                 cells = {'B67': '', 'B144': 0, 'B145': 0, 'B146': 0, 'B147': 67, 'B148': 1, **{f'B{row}': value for row, value in active.items()}}
@@ -322,9 +333,9 @@ class Wired(TestCase):
         self.assertEqual([staged.row for staged in input_order.STAGED if staged.used], list(range(143, 154)))
         self.assertEqual(python.pop('facts.py'), {143, 144, 145, 152, 153})
         self.assertEqual({name for name, found in python.items() if found}, {'plan_inputs.py', 'scenario.py'})
-        # EnginePlan has the length of its block and the rows of the money cap, and EngineWriter a report column.
+        # EnginePlan has the length of its block and the rows of the money cap.
         self.assertEqual({name: found for name, found in vba.items() if found}, {
-            'EngineFacts': {'143', '144', '145', '152', '153'}, 'EngineSheetRead': {str(row) for row in STAGED}, 'EnginePlan': {'146', '152', '153'}, 'EngineWriter': {'153'}})
+            'EngineFacts': {'143', '144', '145', '152', '153'}, 'EngineSheetRead': {str(row) for row in STAGED}, 'EnginePlan': {'146', '152', '153'}})
 
     def test_replaced_caches_load_the_same(self) -> None:
         """A saved value of a formula cell is never read: the draft, which has none, loads the same with one in each."""
@@ -338,7 +349,7 @@ class Wired(TestCase):
                         count += data.count(b'</f>')
                         data = data.replace(b'</f>', b'</f><v>5</v>')
                     output.writestr(item, data)
-            self.assertGreater(count, 28000)
+            self.assertGreater(count, 28_000 + sum(tab_cleanup.FORMULAS.values()))
             self.assertEqual(load_plan_inputs(book, overrides=entered), load_plan_inputs(cp4_gate.authored(), overrides=entered))
 
 

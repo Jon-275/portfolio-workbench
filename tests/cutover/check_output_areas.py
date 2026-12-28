@@ -20,7 +20,7 @@ class EmptyOutputs(TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / 'areas.zip'
-        ends = dict(Projection='DJ', Cash_Flow='AW', Healthcare='AH', Roth_Access='AP', Checks='M',
+        ends = dict(Projection='DJ', Cash_Flow='AM', Healthcare='AH', Roth_Access='AP', Checks='M',
                     Year_Policy='FW', Funding_Detail='AU')
         outputs = {name: f'{name}!A5:{end}130' for name, end in ends.items()}
         outputs.update(Conversion_Detail="'Conversion Detail'!A5:V59", Path_Ledger='Path_Ledger!A7:H131',
@@ -66,7 +66,7 @@ class EmptyOutputs(TestCase):
         """Implicit blanks count toward full rectangles without absorbing the adjacent signatures."""
         record = self.inspect()
         self.assertEqual(json.loads(json.dumps(record)), record)
-        self.assertEqual((record['output_positions'], record['context_positions']), (658260, 18))
+        self.assertEqual((record['output_positions'], record['context_positions']), (657000, 18))
         self.assertEqual((len(record['outputs']), len(record['contexts'])), (15, 4))
         self.assertEqual((len(record['output_sheets']), len(record['protected_sheets'])), (12, 13))
         got = record['outputs'] | record['contexts']

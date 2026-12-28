@@ -7,11 +7,12 @@ every block has a rule. The checks stay, and the controls plant a staged field (
 
 Invariants:
 
-- F1. Registry schema 4: a field keeps its 8 keys, and ``staged`` maps a field name to a task id. A staged
+- F1. Registry schema 5: a field keeps its 8 keys, and ``staged`` maps a field name to a task id. A staged
   field is registered and has no v1.7.0 column. Here every one of them also comes after the last CP3 column
   of its sheet, and its task is in ``.devloop/tasks.json`` and is the one ``WRITTEN_BY_TASK`` lists. No key of
   the registry is repeated.
-- F2. The 414 fields of CP3 keep their name, sheet and column.
+- F2. The 404 fields of CP3 keep their name, sheet and column. CP3 had 414. The tab cleanup took away ten columns of
+  Cash_Flow that repeated Checks and moved the ten after them left, and nothing else.
 - F3. Both engines write a staged field blank in every row of every plan. In Python the view holds ``None``
   and refuses a value; in VBA a generated procedure sets the cell kinds back to blank after ``RowKinds``
   has made each release sheet's columns numbers. ``EngineLedger`` sets a kind by a column's name only, or by a
@@ -64,11 +65,13 @@ import engine_context
 import input_order
 import law_sources
 import ledger_fields
+import ledger_layouts
 from ledger_fields import Field
 import precision_moves
 import python_baseline
 import python_baseline_model
 import report_tables
+import tab_cleanup
 from risk_engine import ledger, ledger_view, scenario as reader
 from risk_engine.plan_inputs import PlanInputs, _Book, load_plan_inputs
 from risk_engine.scenario import Scenario, ScenarioError
@@ -79,7 +82,7 @@ from xlsx_values import sheet_parts
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / 'tools' / 'vba' / 'engine'
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
-CP3_WIDTHS = {'Projection': 86, 'Cash_Flow': 49, 'Healthcare': 32, 'Roth_Access': 42, 'Checks': 13,
+CP3_WIDTHS = {'Projection': 86, 'Cash_Flow': 39, 'Healthcare': 32, 'Roth_Access': 42, 'Checks': 13,
               'Year_Policy': 145, 'Funding_Detail': 47}
 STAGED_WIDTHS: dict[str, int] = {}
 # The fields that were staged at CP4 and that a task has written since, in the registry's order.
@@ -128,13 +131,14 @@ WRITTEN = {
 WRITTEN_NAMES = frozenset(name for names in WRITTEN.values() for name in names.split())
 # The last column the grey rule for old results covers: the last one that is written.
 GREYED_TO = {'Projection': 'DJ', 'Healthcare': 'AH', 'Year_Policy': 'FW'}
-# Name, sheet and column of the 414 fields of CP3, a line each, in the registry's order.
+# Name, sheet and column of the 414 fields of CP3, a line each, in the registry's order, and of the 404 that are left.
 CP3_FIELDS = 'cd4e54a6ee4c9d02d1255f043807b7b454e9ba220da72b8bd4f5459e2ce5a5b8'
+CP3_FIELDS_LEFT = '9ca9f7b298f641d81302d08b147b22f0d6882f12bb8f09190cb54abfd3029042'
 # The task that will write each staged field, held apart from the registry. A task takes its own fields out.
 WRITTEN_BY_TASK: dict[str, str] = {}
 # Two fields the controls stage again: the last column of each sheet that had one.
 PLANTED = {'projection.senior_deduction': 'cp5-m1', 'year_policy.senior_deduction_qualified_count': 'cp5-m1'}
-AREAS = {'Projection': '$A$5:$DJ$130', 'Cash_Flow': '$A$5:$AW$130', 'Healthcare': '$A$5:$AH$130', 'Roth_Access': '$A$5:$AP$130',
+AREAS = {'Projection': '$A$5:$DJ$130', 'Cash_Flow': '$A$5:$AM$130', 'Healthcare': '$A$5:$AH$130', 'Roth_Access': '$A$5:$AP$130',
          'Checks': '$A$5:$M$130', 'Year_Policy': '$A$5:$FW$130', 'Funding_Detail': '$A$5:$AU$130'}
 MARKER = 'Not used yet'
 USED = {'contribution_limits': 'cp5-h4-1', 'medicare_surcharge': 'cp5-h5a', 'social_security_claim_factors': 'cp5-h1-3',
@@ -148,12 +152,10 @@ LAST_CP3_ROW = 407  # The last row of the state tax table.
 # Every cell of Tax_Tables to row 407 as cp4-l2a left it: address, value and formula, a line each, in their order.
 LAW_AND_STATE_CELLS = '5ed9d7c93b87fb520db616a2165ff30c6215509f305dfa6448b843b1e09749a4'
 # What task cp5-h5a changed there, before and after: the amount CMS published, and that no plan year uses the 2026 table.
-# Task cp6-u1 changed two notes, which sent people to the hidden Inputs sheet.
+# Task cp6-u1 changed the note D76, which sent people to the hidden Inputs sheet. The tab cleanup then cleared the first three.
 CORRECTED = {'C93': (446.4, 446.3),
              'A87': ('Medicare income surcharges · 2026', 'Medicare income surcharges · 2026 · not used by the plan'),
              'A181': ('Medicare income thresholds · Single · 2026', 'Medicare income thresholds · Single · 2026 · not used by the plan'),
-             'D68': ('Adjust on the Inputs sheet for your household size; Alaska and Hawaii are higher',
-                     'Filing profile on Plan Inputs sets household size. See rows 213–215. Alaska and Hawaii are higher.'),
              'D76': ('Used to estimate qualified dividends, including reinvested amounts, for NIIT. Change this assumption on Inputs.',
                      'Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.')}
 PRIMARY = ('https://www.irs.gov/', 'https://www.cms.gov/', 'https://www.govinfo.gov/', 'https://www.congress.gov/',
@@ -282,7 +284,7 @@ class Registry(TestCase):
     def test_schema_and_staged_map(self) -> None:
         """F1: no field is staged, and those that were fill the columns after the last CP3 column of their sheets."""
         record, staged = json.loads(ledger_fields.REGISTRY.read_text(encoding='ascii')), ledger_fields.staged()
-        self.assertEqual((record['schema'], ledger_fields.SCHEMA), (4, 4))
+        self.assertEqual((record['schema'], ledger_fields.SCHEMA), (5, 5))
         self.assertEqual(record['staged'], staged)
         fields = staged_fields()
         self.assertEqual((len(staged), dict(Counter(field.sheet for field in fields))), (0, STAGED_WIDTHS))
@@ -326,11 +328,17 @@ class Registry(TestCase):
                         read(path)
 
     def test_cp3_fields_do_not_move(self) -> None:
-        """F2: the 414 fields of CP3 keep their name, sheet and column."""
+        """F2: the 404 fields of CP3 keep their name, sheet and column; put back the ten columns and it is the list of CP3."""
         fields = list(ledger_fields.load())
         self.assertEqual(dict(Counter(field.sheet for field in fields
                                       if field.name not in ledger_fields.staged() and field.name not in WRITTEN_NAMES)), CP3_WIDTHS)
-        self.assertEqual(cp3_digest(fields), CP3_FIELDS)
+        self.assertEqual(cp3_digest(fields), CP3_FIELDS_LEFT)
+        # Cash_Flow with every field at its v1.7.0 column, the retired ones in their place before the ones that moved.
+        kept = [replace(field, column=field.v170_column) if field.sheet == 'Cash_Flow' else field for field in fields]
+        gone = [replace(ledger.BY_NAME[item.now], name=item.name, sheet=item.sheet, column=item.v170_column)
+                for item in ledger_fields.retired()]
+        first = [field.name for field in fields].index('cash_flow.pay_after_pre_tax_savings')
+        self.assertEqual(cp3_digest([*kept[:first], *gone, *kept[first:]]), CP3_FIELDS)
 
     def test_constants_are_fresh(self) -> None:
         """F4: the Python constants, the VBA constants and the writer's areas are what the generators write now."""
@@ -354,7 +362,7 @@ class View(TestCase):
         self.assertEqual(len(plans), 59)
         for plan, view in plans:
             with self.subTest(plan=plan):
-                self.assertEqual(len(view.cells), 478 * 126)
+                self.assertEqual(len(view.cells), 468 * 126)
                 for cells in (view.values, view.cells):
                     held = [(sheet, row, column) for sheet, column in places
                             for row in range(ledger.FIRST_ROW, ledger.LAST_ROW + 1) if cells[sheet, row, column] is not None]
@@ -466,7 +474,7 @@ class Build(TestCase):
         with FormulaView(gate.authored()) as view:
             found, count = staged_readers(view)
         self.assertEqual(found, [])
-        self.assertGreater(count, 28_000)
+        self.assertGreater(count, 28_000 + sum(tab_cleanup.FORMULAS.values()))
 
 
 def row_of(address: str) -> int:
@@ -525,8 +533,12 @@ def saved_scenario() -> Scenario:
     # The tracked file still holds 75 as the start age; the build leaves it blank. It has no row for the basis of the benefit.
     active = {f'B{entry.row}': entry.carry for entry in input_order.STAGED if not entry.optional} | {'B67': None, 'B148': 1}
     with (closing(load_workbook(gate.authored(), read_only=True)) as entries,
-          closing(load_workbook(python_baseline.published_workbook(), read_only=True, data_only=True)) as saved):
-        return reader._read(_Book(entries, {}), _Book(saved, {'Inputs': active}), '0' * 64, native_state_runtime=True)
+          TemporaryDirectory() as folder):
+        # The build has the shorter Cash_Flow, so the saved cells are put in its columns.
+        example = Path(folder) / 'example.xlsm'
+        ledger_layouts.present_layout(python_baseline.published_workbook(), example)
+        with closing(load_workbook(example, read_only=True, data_only=True)) as saved:
+            return reader._read(_Book(entries, {}), _Book(saved, {'Inputs': active}), '0' * 64, native_state_runtime=True)
 
 
 def with_cell(place: str, cell: str, folder: Path) -> Path:
@@ -571,12 +583,18 @@ class Tables(TestCase):
                          {address: value for address, value in due.items() if not isinstance(value, str)})
 
     def test_the_law_block_and_state_table_do_not_move(self) -> None:
-        """T2: every value and formula of Tax_Tables to row 407 is as it was before the blocks, but for the cells of ``CORRECTED``."""
+        """T2: every value and formula of Tax_Tables to row 407 is as it was before the blocks, but for the cells of ``CORRECTED`` and
+        those the tab cleanup cleared, which are put back here from the record of L06."""
         with FormulaView(gate.authored()) as view:
-            held = {address: cell for address, cell in view.sheet(law_sources.SHEET).items() if row_of(address) <= LAST_CP3_ROW}
-        self.assertEqual({address: held[address].value for address in CORRECTED}, {address: new for address, (_, new) in CORRECTED.items()})
-        lines = [f'{address}\t{(CORRECTED[address][0] if address in CORRECTED else cell.value)!r}\t{cell.formula}'
-                 for address, cell in sorted(held.items()) if cell.value is not None or cell.formula is not None]
+            held = {address: (cell.value, cell.formula) for address, cell in view.sheet(law_sources.SHEET).items()
+                    if row_of(address) <= LAST_CP3_ROW and (cell.value is not None or cell.formula is not None)}
+        cleared = {address: (None, value[1:]) if str(value).startswith('=') else (value, None)
+                   for address, value in tab_cleanup.cleared_values().items()}
+        self.assertEqual(held.keys() & cleared.keys(), set())
+        held.update(cleared)
+        self.assertEqual({address: held[address][0] for address in CORRECTED}, {address: new for address, (_, new) in CORRECTED.items()})
+        lines = [f'{address}\t{(CORRECTED[address][0] if address in CORRECTED else value)!r}\t{formula}'
+                 for address, (value, formula) in sorted(held.items())]
         self.assertEqual(sha256('\n'.join(lines).encode()).hexdigest(), LAW_AND_STATE_CELLS)
 
     def test_values_are_the_sources(self) -> None:
@@ -621,8 +639,7 @@ class Tables(TestCase):
             self.assertEqual(joint, [floor * 2 for floor in single[:4]] + [single[4] * 3 // 2])
             self.assertEqual({floor % held['Floor rounding'][0] for floor in single}, {0})
             self.assertTrue(all(floor >= held[f'Statutory minimum of Single floor {tier}'][0] for tier, floor in enumerate(single[:4], 1)))
-        with FormulaView(gate.authored()) as view:
-            law = {address: cell.value for address, cell in view.sheet(law_sources.SHEET).items()}
+        law = tab_cleanup.cleared_values()  # The older table, as it was until the tab cleanup.
         differs = {f'{name}{row + tier}': (law[f'{name}{row + tier}'], figure)
                    for label, name, row in (('Joint floor', 'B', 89), ('Single floor', 'B', 182), ('Part B add-on, tier', 'C', 89),
                                             ('Part D add-on, tier', 'D', 89))
@@ -647,7 +664,7 @@ class Tables(TestCase):
         self.assertEqual(Counter(re.sub(r'\d+$', '', line.split(':', 1)[0]) for line in found),
                          {'Engine_State L': len(law_sources.FIGURES), 'Engine_State M': len(law_sources.FIGURES), 'Inputs E': 1, 'Inputs G': 1, 'Inputs L': 1,
                           f'{view.sheetnames[0]} name Engine_In_Sources': 1})
-        self.assertGreater(count, 28_000)
+        self.assertGreater(count, 28_000 + sum(tab_cleanup.FORMULAS.values()))
         python = {str(path.relative_to(ROOT / 'tools')): block_words(path.read_text(encoding='utf-8'))
                   for path in sorted((ROOT / 'tools').rglob('*.py'))}
         self.assertGreater(len(python), 130)
@@ -666,7 +683,7 @@ class Tables(TestCase):
             'risk_engine/facts.py': ['contribution_limits', 'earnings_test_exempt', '.sources', 'B525', 'B535', 'B465', 'C413', 'B421', 'C414',
                                      'C415', 'C416', 'B422', 'C417', 'B423',
                                      'C418', 'B424', 'C419', 'C420', 'B507', 'B508', 'B509', 'B510',
-                                     'B511', 'B512', 'B476', 'B484', 'B485', 'B488', 'B498', 'B499'], 'law_sources.py': [*law_sources.BLOCKS, '.sources', 'B454'],
+                                     'B511', 'B512', 'B476', 'B484', 'B485', 'B488', 'B498', 'B499'], 'law_sources.py': [*law_sources.BLOCKS, '.sources'],
             'package_macro.py': ['.sources'], 'tax_policy.py': ['law_sources'], 'workbook_protection.py': ['law_sources'],
             'risk_engine/plan_inputs.py': ['source_entries'],
             'risk_engine/scenario.py': ['law_sources', 'source_entries']})
@@ -785,8 +802,8 @@ class Controls(TestCase):
                         'j = 146\n    kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER'):
             with self.subTest(planted=planted), self.assertRaisesRegex(ValueError, 'something else than a named column'):
                 written_kinds(rows.replace(text, f'{text}    {planted}\n'), held)
-        for planted, place in (('kinds(r, POLICY_AT + YEAR_POLICY_RMD_DIVISOR) = ENGINE_CELL_NUMBER', 252 + 174),
-                               ('For j = 1 To YEAR_POLICY_DEFERRAL_LIMIT\n    kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER', 252 + 146)):
+        for planted, place in (('kinds(r, POLICY_AT + YEAR_POLICY_RMD_DIVISOR) = ENGINE_CELL_NUMBER', 242 + 174),
+                               ('For j = 1 To YEAR_POLICY_DEFERRAL_LIMIT\n    kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER', 242 + 146)):
             with self.subTest(planted=planted):
                 self.assertIn(place, written_kinds(rows.replace(text, f'{text}    {planted}\n'), held))
 
@@ -794,7 +811,7 @@ class Controls(TestCase):
         """A CP3 field moved one column changes the digest, and a registry that differs makes each output stale."""
         fields = list(ledger_fields.load())
         moved = [replace(field, column='J', index=10) if field.name == 'projection.gross_wages' else field for field in fields]
-        self.assertNotEqual(cp3_digest(moved), CP3_FIELDS)
+        self.assertNotEqual(cp3_digest(moved), CP3_FIELDS_LEFT)
         self.assertEqual(wrong_tasks(PLANTED), [f'{name}: cp5-m1, listed None' for name in PLANTED])
         self.assertNotEqual(ledger_fields.emit_vba(moved), (ENGINE / 'EngineLedgerFields.bas').read_text(encoding='ascii'))
         shorter = {sheet: columns[:-1] if sheet == 'Year_Policy' else columns for sheet, columns in ledger.COLUMNS.items()}

@@ -844,7 +844,7 @@ def _drop_links(root: etree._Element, sheet: str, report: CandidateReport) -> No
 
 def _workbook(data: bytes, names: Mapping[str, str], dropped: set[int], additions: Mapping[str, str],
               report: CandidateReport) -> bytes:
-    """Drop the retired sheet, add ``Engine_State``, renumber sheet-scoped names and add the engine's names."""
+    """Drop the retired sheet, add ``Engine_State`` hidden, renumber sheet-scoped names and add the engine's names."""
     root = etree.fromstring(data, _PARSER)
     sheets = root.find(x('sheets'))
     nodes = list(sheets)
@@ -852,8 +852,10 @@ def _workbook(data: bytes, names: Mapping[str, str], dropped: set[int], addition
         sheets.remove(nodes[index])
     next_id = 1 + max(int(node.get('sheetId')) for node in nodes)
     for i, name in enumerate(additions):
-        etree.SubElement(sheets, x('sheet'), name=name, sheetId=str(next_id + i),
-                         attrib={f'{{{R}}}id': 'rIdEngine' + name})
+        node = etree.SubElement(sheets, x('sheet'), name=name, sheetId=str(next_id + i),
+                                attrib={f'{{{R}}}id': 'rIdEngine' + name})
+        if name == STATE:
+            node.set('state', 'hidden')
     new_index = {}
     position = 0
     for index in range(len(nodes)):

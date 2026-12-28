@@ -125,11 +125,10 @@ def reconcile_current(reference: Path, desktop: Path, *, state: str, pairs: int 
 
 
 def check_hidden_risk_results(before: Workbook, after: Workbook) -> None:
-    """Confirm the report and funding views hide the previously visible figures."""
+    """Confirm the reports hide the previously visible figures."""
     for name, addresses in (
         ('Summary', ('F12', 'K24')),
         ('Risk Results', ('B7', 'F7')),
-        (funding.SHEET, ('A6', 'B6')),
     ):
         for address in addresses:
             if before[name][address].value in (None, '') or after[name][address].value not in (None, ''):

@@ -36,6 +36,14 @@ HALF_EACH = 0.5
 
 # The yearly tier 4 amount of 2026, by its cell: as this release corrected it, and as v1.7.0 had it.
 TIER_4, CORRECTED, OLDER = 'E93', 6355.2, 6356.4
+# The table of 2026 as this release last held it, by row of Tax_Tables: the joint floor, and the monthly amounts of Part B and Part D.
+# No rule of the release read it, so its cells were cleared, and a plan read from the release no longer brings it.
+ROWS, SINGLE_ROWS = range(89, 95), range(182, 188)
+TABLE = dict(zip(ROWS, ((0, 0, 0), (218000, 81.2, 14.5), (274000, 202.9, 37.5), (342000, 324.6, 60.4), (410000, 446.3, 83.3),
+                        (750000, 487, 91)), strict=True))
+SINGLE = dict(zip(SINGLE_ROWS, (0, 109000, 137000, 171000, 205000, 500000), strict=True))
+RELEASED: dict[str, float] = {**{f'{column}{row}': value for row, held in TABLE.items() for column, value in zip('BCD', held, strict=True)},
+                              **{f'B{row}': value for row, value in SINGLE.items()}}
 
 
 class BudgetTable(SurchargeTable):
@@ -49,11 +57,21 @@ class BudgetTable(SurchargeTable):
 
 
 def yearly_amounts(tax: Mapping[str, Any]) -> tuple[float, ...]:
-    """Return the yearly amounts of v1.7.0. A tax table with the corrected tier 4 amount gets the older one back."""
-    found = {f'E{row}': tax[f'E{row}'] for row in range(89, 95)}
+    """Return the yearly amounts of v1.7.0. A tax table with the corrected tier 4 amount gets the older one back.
+
+    A workbook of v1.7.0 saved each yearly sum. A plan with entered cells alone has the monthly amounts, or none of the table.
+    """
+    held = with_older_table(tax)
+    found = {f'E{row}': held[f'E{row}'] if f'E{row}' in held else (held[f'C{row}'] + held[f'D{row}']) * 12 for row in ROWS}
     if abs(found[TIER_4] - CORRECTED) < 0.005:
         found[TIER_4] = OLDER
     return tuple(found.values())
+
+
+def with_older_table(tax: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Return a tax table with the older surcharge table: its own, or ``RELEASED`` when it holds no cell of one."""
+    rows = {*ROWS, *SINGLE_ROWS}
+    return tax if any(int(cell[1:]) in rows for cell in tax) else {**tax, **RELEASED}
 
 
 def _threshold(value: float, factor: float) -> int:
@@ -63,7 +81,8 @@ def _threshold(value: float, factor: float) -> int:
 
 def table(tax: Mapping[str, Any], year: int, index: float, rate: float, detailed: bool) -> SurchargeTable:
     """Return the surcharge table v1.7.0 used in a year, from the cells of its 2026 table."""
-    single, joint = (tuple(tax[f'B{row}'] for row in rows) for rows in (range(183, 188), range(90, 95)))
+    tax = with_older_table(tax)
+    single, joint = (tuple(tax[f'B{row}'] for row in rows[1:]) for rows in (SINGLE_ROWS, ROWS))
     amounts = tuple(value * index for value in yearly_amounts(tax))
     if not detailed:
         found = BudgetTable(single, joint, amounts)

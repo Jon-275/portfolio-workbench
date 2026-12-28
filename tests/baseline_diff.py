@@ -222,7 +222,7 @@ def field_key(case: str, field: str) -> str:
 @cache
 def field_names() -> dict[str, str]:
     """Map each v1.7.0 ledger field's name to its ``Sheet!Column``, reading the registry once per process."""
-    return {field.name: f'{field.sheet}!{field.v170_column}' for field in ledger_fields.load() if field.v170_column}
+    return {item.name: f'{item.sheet}!{item.column}' for item in ledger_fields.v170()}
 
 
 def _in_scope(case: str, texas: bool | None) -> bool:

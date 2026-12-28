@@ -67,7 +67,7 @@ class BaseTransaction(unittest.TestCase):
         self.assertLess(visits.index('Risk_Trials'), message)
         for sheet in ('Risk_Trials', 'Funding_Path_Data'):
             with self.subTest(sheet=sheet):
-                self.assertIn(sheet, visits[message + 1:visits.index('Funding_Paths')])
+                self.assertIn(sheet, visits[message + 1:visits.index('Income_Targeting')])
         # The first pass over the sheets still refuses a stored sheet that cannot calculate.
         self.assertIn('RefreshSheet "Funding_Path_Data", False', reports)
 
@@ -221,7 +221,7 @@ class LiveTransaction(unittest.TestCase):
                 keys = [(sheet, row, col) for row in range(5, 131) for col, _ in columns]
                 lines = (run / f'{sheet}.txt').read_text(encoding='ascii').splitlines()
                 checked.update(zip(keys, lines, strict=True))
-            self.assertEqual(len(checked), 60228)
+            self.assertEqual(len(checked), 58968)
             self.assertEqual(checked.keys(), view.cells.keys())
             differences = [(key, token, encode_cell(view.cells[key])) for key, token in checked.items()
                            if token != encode_cell(view.cells[key])]

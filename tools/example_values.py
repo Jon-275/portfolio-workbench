@@ -266,7 +266,7 @@ def build_from_template(template: Path, destination: Path, *,
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as folder:
         plan, authored, draft, book = (Path(folder) / name for name in
-                                      ('plan.json', 'authored.xlsx', 'draft.xlsx', 'retirement-model.xlsm'))
+                                      ('plan.json', 'authored.xlsx', 'draft.xlsx', 'portfolioworkbench-model.xlsm'))
         for tool, *args in (
             ('model_plan.py', '--test-ordered-state-catalog-runtime', template, plan),
             ('author_model.py', plan, authored),

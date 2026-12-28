@@ -185,8 +185,8 @@ class _Year:
 
 
 def cell(row: Any, field: Field) -> float:
-    """The value of one ledger field in an audited year, found by the field registry."""
-    return float(row.audit[field.sheet][field.column])
+    """The value of one ledger field in an audited year, which keys it by its v1.7.0 column."""
+    return float(row.audit[field.sheet][field.v170_column])
 
 
 def closing_roth(row: Any) -> tuple[float, float, float, float]:

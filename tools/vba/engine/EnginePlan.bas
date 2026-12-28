@@ -496,7 +496,7 @@ Public Function EnginePlan_Source(ByVal r As Long, ByVal c As Long) As Double
     EnginePlan_Source = mSource(k, c)
 End Function
 
-' Put a computed law cell in place: facts.law_cells writes the 44 formula cells this way.
+' Put a computed law cell in place: facts.law_cells writes the 38 formula cells this way.
 ' Rule: a changed law cell retires the facts built from the old one.
 ' Source: record:written-rows-close-the-display-boundary
 Public Sub EnginePlan_SetLaw(ByVal r As Long, ByVal c As Long, ByVal x As Double)

@@ -90,7 +90,7 @@ def require_checkout() -> None:
     """Refuse a mixed checkout even if this process imported another pricing tree first."""
     root = Path(__file__).resolve().parents[1]
     if (root != runs.ROOT or root != matrix.ROOT or root != baseline.ROOT
-            or baseline.RELEASE_PATH.resolve() != root / 'workbook/retirement-model.xlsm'
+            or baseline.RELEASE_PATH.resolve() != root / 'workbook/portfolioworkbench-model.xlsm'
             or baseline.GOLDEN.resolve() != root / 'tests/golden/python_v170'):
         raise ValueError('Wrong pilot checkout.')
     paths = {path.stem: path for folder in ('tools', 'tests') for path in (root / folder).glob('*.py')}

@@ -26,7 +26,9 @@ import parity_fields as fields
 # And with cp5-m1: the senior deduction's two places in every quote, in the quote and conversion counts, and
 # the ledger suite counted again: it still had the values of the tree before CP5.
 # And with cp6-u2: the reader has one more probe, so two more values are compared.
-REGISTRY = 'c80b4b2a478cf6825c063cc0153fd4b23aaa8457e6649a2bc6144ae548984d4f'
+# And with the tab cleanup: ten ledger columns fewer in the ledger suite and in the base-plan suite,
+# and in the facts suite no yearly sum of the older surcharge table and none of its cells.
+REGISTRY = '0bfb79c8582f75b64415de7a7ae92950534f4b257595d2554bed2c7bbb007e39'
 KERNEL = ('test_the_kernel_base_plan_equals_python',
           'test_the_kernel_every_year_posts_one_transaction_and_balances_close',
           'test_the_kernel_a_path_that_cannot_post_returns_needs_review')
@@ -42,7 +44,7 @@ def _kernel(root: Path) -> dict[str, Any]:
     expected = {
         KERNEL[0]: "self.checked_base('base')",
         KERNEL[1]: "counts = self.checked_base('audit')",
-        KERNEL[2]: 'self.assertEqual(compared, 5505)',
+        KERNEL[2]: 'self.assertEqual(compared, 5365)',
         LEGACY: "self.assertEqual(outcome.detail, 'Error 20702: Parity mode paths is not built yet.')",
     }
     if owner.decorator_list or nightly.LEDGER_TESTS != KERNEL:

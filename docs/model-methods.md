@@ -8,7 +8,7 @@ Use this reference to understand a calculation. For steps to use the workbook, f
 
 Cash pays taxes first, including prior years’ unpaid tax. It then pays overdue spending and current bills. Remaining cash can fund Roth IRA contributions. Unpaid taxes and bills carry forward and reduce what the household has left after tax. The model assumes zero financing interest on unpaid spending.
 
-On **Cash_Flow**, columns AR–AW separate the opening unpaid bills, repayments, current payments and newly unpaid costs. **Cumulative newly unpaid spending** counts each new bill once. The funding result records the first shortfall even if later income repays it.
+On **Cash_Flow**, columns AH–AM separate the opening unpaid bills, repayments, current payments and newly unpaid costs. **Cumulative newly unpaid spending** counts each new bill once. The funding result records the first shortfall even if later income repays it.
 
 Eligible Roth funds can cover a cash need during working years. The model applies each owner's account-access rules and updates the remaining contribution and conversion basis. It tests withdrawals against the available balance and skips a planned conversion when eligible savings cannot cover its costs.
 
@@ -131,7 +131,7 @@ In 2051 no tax is due, so each dollar withdrawn pays one dollar of bills. The li
 
 **What "Needs review" means.** The full calculation did not match the line, or the search could not go on. The plan does not guess. It keeps the years before and shows no results from that year on. A message names the year and the check that failed, and **Funding_Detail** holds the details. If this happens in a market run, the run is not saved and the results you had stay in place.
 
-It does not mean that your money runs out. Do not try other inputs just to make the message go away: the result would be for a different plan. [Report the problem](https://github.com/Jon-275/financial-model/issues/new/choose) with the year and the name of the check, and leave your own figures out. [How the search is built](decisions/engine-architecture.md#the-walk-as-built-p-5)
+It does not mean that your money runs out. Do not try other inputs just to make the message go away: the result would be for a different plan. [Report the problem](https://github.com/Jon-275/portfolio-workbench/issues/new/choose) with the year and the name of the check, and leave your own figures out. [How the search is built](decisions/engine-architecture.md#the-walk-as-built-p-5)
 
 ## When Roth savings become available
 

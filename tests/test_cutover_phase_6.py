@@ -139,8 +139,10 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None, ('Summary', 'B
 # Since cp5-h7-a the start age of the example is blank, not 75: one entry of the identity and three of the context.
 # Task cp5-h5a corrected Tax_Tables!C93 to 446.30: two entries of the identity, C93 and its yearly sum E93, and one of the context.
 # Task cp5-h1-3 put a 1 beside the example's own benefit (D25:F25 of Plan Inputs): three entries of the context, blank before.
-IDENTITY = 'e87656fcce8f92005503b816c7fb61ee69ba8a9d47baf81f38d1eaaa2cf00053'
-CONTEXT = 'a0d81146053945e302eb24061207af0e3eda89a4a1d833549b6821df29a4e65b'
+# The tab cleanup took 45 law figures out of the identity and 39 out of the context, and changed no other entry (they were e87656fc...
+# and a0d81146...).
+IDENTITY = '3cddc37eedc33d4bf2d527e69af2beeee57b6286ceebac9257c938aa5bebda18'
+CONTEXT = 'aff49b8a8a0669ade3a42f0daef6e6f01f00f95fdb954865cda4809fe19d0476'
 # The last row of Inputs that a unit placed: every helper lies below it. Task cp4-l1a1 took 143 to 153
 # cp4-l1a2 took 154, cp5-h7-a took 155, cp5-c1 took 158, cp5-h4-4 took 157, cp5-h4-5 took 156 and 160 and cp5-h1-4
 # took 159, so no row between them is left.
@@ -963,9 +965,9 @@ def states(book: Path) -> dict[str, dict[str, dict[str, object]]]:
         'unpaid spending in future dollars': {'Funding_Detail': {'M20': 1}, 'Cash_Flow': {'Q21': 200},
                                               'Summary': {'K18': 'Future dollars'}},
         'unpaid taxes under a cent': {'Funding_Detail': {'M20': 1}, 'Cash_Flow': {'O21': 0.004}},
-        'a year the funding check flags': {'Cash_Flow': {'AM20': 'Check'}},
+        'a year the funding check flags': {'Checks': {'J20': 'Check'}},
         'a stored plan of one year': {engine_context.STATE_SHEET: {'B8': 1},
-                                      'Cash_Flow': {f'AM{row}': None for row in range(6, 131)}},
+                                      'Checks': {f'J{row}': None for row in range(6, 131)}},
     }
     for case in readiness.CASES:
         found[f'readiness: {case[0]}'] = readiness.case_entries(book, case)[1]

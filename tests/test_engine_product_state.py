@@ -154,7 +154,7 @@ class ProductState(unittest.TestCase):
         evidence = self.review()
         self.assertEqual((evidence['year'], evidence['rule'], evidence['detail'], evidence['posted']),
                          (2029, 'StepBudget', 7, 2))
-        self.assertEqual(evidence['base_cells_per_read'], 60228)
+        self.assertEqual(evidence['base_cells_per_read'], 58968)
 
     def test_review_state_withholds_later_years(self) -> None:
         for key in ('live', 'reopened'):

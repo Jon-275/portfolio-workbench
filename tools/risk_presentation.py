@@ -138,7 +138,6 @@ def configure(put, display_dollars, price_index_at, future_view):
     # In J a link has the empty cells of K and L to run on over; in K the text in M cut it.
     cell('J2', 'Back to Summary', 'report_link')
     cell('J3', 'Market risk settings', 'report_link')
-    cell('J4', 'Open saved risk data', 'report_link')
     cell('M2', 'Simulation settings', 'report_section')
     for row, label, reference, style in (
         (3, 'Scenario', 'AF3', 'report_body'),
@@ -201,6 +200,9 @@ def configure(put, display_dollars, price_index_at, future_view):
             style = 'report_row' if field == 'AH' else 'report_cost' if field in ('AJ', 'AK') else 'report_money'
             cell(f'{col}{row}', display(value), f'{style}_alt' if row % 2 else style)
     cell('B30', '"None" means the path paid every year’s required spending and taxes.', 'report_caption')
+    cell('B31', 'Path code', 'report_row')
+    for col, (_, case) in zip('FHJ', CASES):
+        cell(f'{col}31', display(result(f'AX{case}')), 'report_row')
 
     cell('B32', 'Spending flexibility', 'report_section')
     cuts, trials, median = (result(address) for address in ('AF10', 'AF5', 'AF11'))

@@ -219,7 +219,7 @@ class KernelInLibreOffice(TestCase):
         except kernel_review.HostFailure as stop:
             self.settled(stop.outcome)
             raise
-        self.assertEqual(compared, 5505)
+        self.assertEqual(compared, 5365)
 
 
 class RedTests(TestCase):

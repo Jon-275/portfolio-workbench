@@ -43,17 +43,21 @@ ROOT = Path(__file__).resolve().parents[1]
 RATCHET = json.loads((Path(__file__).with_name('retired_sheet_readers.json')).read_text(encoding='utf-8'))
 SHORT = json.loads((Path(__file__).parent / 'reference/short.json').read_text(encoding='utf-8'))
 # SHORT holds the texts of the published workbook. Since task cp5-c1 the verdict of the build also shows the status in Inputs!B154.
-METRICS = {cell: [text.replace(',Inputs!$B$133)', ',IF(Inputs!$B$133<>"OK",Inputs!$B$133,Inputs!$B$154))') for text in texts]
+# Since the tab cleanup it counts the checks on Checks alone, which Cash_Flow repeated.
+CHECKED = [f'{sheet}!${column}$5:${column}$130' for sheet, column in (('Cash_Flow', 'AM'), ('Checks', 'J'))]
+METRICS = {cell: [text.replace(',Inputs!$B$133)', ',IF(Inputs!$B$133<>"OK",Inputs!$B$133,Inputs!$B$154))')
+                  .replace(*CHECKED) for text in texts]
            for cell, texts in SHORT['metrics'].items()}
-TRACKED = ROOT / 'workbook' / 'retirement-model.xlsm'
+TRACKED = ROOT / 'workbook' / 'portfolioworkbench-model.xlsm'
 BUDGET = ROOT / 'tests' / 'workbook_budget.json'
 RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() for sheet in sheets})
 # The two search sheets no build holds (cutover units K-6 and K9-5); no part of the candidate may name either.
 GONE_SHEETS = ('Funding_Calc', 'Targeting_Calc')
-# The listed differences of the build from its draft, by kind, with the number of cells of each.
+# The listed differences of the build from its draft, by kind, with the number of cells of each. The tab cleanup took 386 withheld cells
+# off Report_Data and the title of Inputs, and added the three path codes: 4,422 became 4,038.
 LISTED = {'Summary action guidance': 13, 'banner': 9, 'base verdict and gap': 3, 'comparison banner': 2,
           'comparison summary': 22, 'header of an added column': 30, 'helper cell of a long formula': 96,
-          're-pointed': 1, 'text that reads the engine': 3, 'verified candidate repair': 99, 'withheld': 4422}
+          're-pointed': 1, 'text that reads the engine': 3, 'verified candidate repair': 99, 'withheld': 4038}
 # The cells whose text the build inherits and re-points to the market identity's home on Engine_State (K9-3m).
 MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'))
 # The market input message: always shown, as v1.7.0 showed it. Only the run's message is withheld,
@@ -79,15 +83,16 @@ class CandidateRulesTest(unittest.TestCase):
         summary_controls.exercise(self, published_workbook())
 
     def test_historical_and_final_layout(self) -> None:
-        """Check the exact historical and final layout and the reviewed columns of schema 4."""
+        """Check the exact historical and final layout and the reviewed columns of schema 5."""
         historical = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')
         self.assertEqual(report_census.LEDGERS, historical)
         self.assertEqual(report_census.RESULT_SHEETS, historical + ('Year_Policy', 'Funding_Detail'))
         # Moved from 7f9d5b79... by cp5-h4-3, which changed two headings to "Match not made", and then
-        # from 4fd96d8d... by cp5-h4-5, which changed one to "HSA amount not saved".
+        # from 4fd96d8d... by cp5-h4-5, which changed one to "HSA amount not saved". Then from 423f56a5... by the
+        # tab cleanup, which took ten columns out of Cash_Flow and moved ten.
         rows = [(f.sheet, f.name, f.header, f.type, f.column) for f in ledger_fields.load()]
         self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
-                         '423f56a5d83818194f0edd0ea530ede21f957a9f8ad75ed2874f87b40715ad56')
+                         '025c537c076b6083d5192b357c37c014a187c48dfe19b9b77aee0b5af09a43e4')
 
     def test_draft_refuses_prebuilt_duplicate_or_renamed_sheets(self) -> None:
         """Reject malformed input before writing the first candidate part."""
@@ -155,7 +160,7 @@ class CandidateRulesTest(unittest.TestCase):
         source = Path(str(engine_candidate_workbook.__file__)).read_text(encoding='utf-8')
         self.assertNotIn('build_model.sh', source)
         self.assertEqual(source.count('CACHE / '), 2)
-        ignored = subprocess.run(['git', 'check-ignore', '-q', 'scratch/engine-candidate/x/retirement-model.xlsm'],
+        ignored = subprocess.run(['git', 'check-ignore', '-q', 'scratch/engine-candidate/x/portfolioworkbench-model.xlsm'],
                                  cwd=ROOT, check=False)
         self.assertEqual(ignored.returncode, 0)
 
@@ -290,7 +295,7 @@ class CandidateWorkbookTest(unittest.TestCase):
     def test_seven_blank_output_ranges(self) -> None:
         """Check real worksheet targets, locked cells, widths and headers with independent range endpoints."""
         from xml.etree import ElementTree
-        ends = dict(Projection='DJ', Cash_Flow='AW', Healthcare='AH', Roth_Access='AP',
+        ends = dict(Projection='DJ', Cash_Flow='AM', Healthcare='AH', Roth_Access='AP',
                     Checks='M', Year_Policy='FW', Funding_Detail='AU')
         self.assertEqual({n for n in self.candidate.names if n.startswith('Engine_Out_')},
                          {'Engine_Out_' + s for s in ends} | {'Engine_Out_Conversion_Detail', 'Engine_Out_Path_Ledger'} | {
@@ -341,7 +346,7 @@ class CandidateWorkbookTest(unittest.TestCase):
         with ZipFile(self.candidate.path) as archive:
             styles = ElementTree.fromstring(archive.read('xl/styles.xml')).find('{*}dxfs')
             for sheet, last in zip(('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks',
-                                    'Year_Policy', 'Funding_Detail'), ('DJ', 'AW', 'AH', 'AP', 'M', 'FW', 'AU'),
+                                    'Year_Policy', 'Funding_Detail'), ('DJ', 'AM', 'AH', 'AP', 'M', 'FW', 'AU'),
                                    strict=True):
                 self.assertEqual(candidate_layout.headers()[sheet][-1][0], last, 'the last ledger column')
                 root = ElementTree.fromstring(archive.read(self.candidate.parts[sheet]))
@@ -427,6 +432,7 @@ class CandidateWorkbookTest(unittest.TestCase):
         print('retired readers: ' + ', '.join(f'{family} {count}' for family, count in found.retired.items()))
         # A long formula counts once with its helper cells (unit K9-6): the candidate's Risk_Data!Z5 was one
         # reader of Risk_Trials, and is now six helper cells that read it and a formula that reads the first.
+        # The tab cleanup cleared 756 formulas of Risk_Data that read it, so 1,709 became 953.
         whole = Counter({family: 0 for family in report_census.RETIRED})
         for sheet in self.candidate.sheetnames:
             helpers = {reference.replace('$', '') for reference in engine_candidate.formula_parts(self.candidate, sheet)}
@@ -466,6 +472,7 @@ class CandidateWorkbookTest(unittest.TestCase):
         self.assertEqual(list(self.census.names), RATCHET['census_names'])
         self.assertEqual({sheet: len(cells) for sheet, cells in self.census.chart_sources.items()},
                          RATCHET['chart_sources'])
+        # The shape was 244 cells. The note Inputs!A3 left with the tab cleanup.
         self.assertEqual(len(self.census.shape), RATCHET['shape'])
         print(f'census: {self.census.size} cells, {len(self.census.names)} names, '
               f'{sum(map(len, self.census.chart_sources.values()))} chart sources, {len(self.census.shape)} shape cells')
@@ -676,8 +683,6 @@ def _listed(sheet: str, address: str, before: object, after: object, columns: di
             return 'base verdict and gap' if [left.formula, right.formula] == METRICS[address] else None
         moved = left.formula
         if address in shape:
-            if (sheet, address) == ('Inputs', 'A3'):
-                moved = moved.replace('IF(B70=0,', 'IF(Engine_YearCount=0,')
             for row, name in ((70, 'YearCount'), (8, 'FirstAge'), (53, 'LastAge')):
                 moved = re.sub(rf"(?<![A-Za-z_])'?Inputs'?!\$?B\$?{row}(?![0-9])", 'Engine_' + name, moved)
         if address in census:

@@ -238,7 +238,7 @@ class CaliforniaReleaseAuditTests(unittest.TestCase):
 
     def test_exact_texas_release_receipt(self) -> None:
         """The engine release adds one receipt and preserves the published v1.7.0 entry."""
-        release = sha256((ROOT / 'workbook/retirement-model.xlsm').read_bytes()).hexdigest()
+        release = sha256((ROOT / 'workbook/portfolioworkbench-model.xlsm').read_bytes()).hexdigest()
         historical = '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495'
         expected: dict[str, ReleaseWorkbookReceipt | EngineReleaseReceipt] = {
             historical: ReleaseWorkbookReceipt(False, state_catalog_preflight=True)}

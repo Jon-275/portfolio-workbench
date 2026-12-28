@@ -5,7 +5,7 @@ Six statements, one class each:
 - ``Record``: the 190 checks are fixed, unchanged controls or refused, and each of the 23 cases has a result and a reason.
 - ``Values``: each check's figure is the one ``reference/annual.py`` works out from the plan's entries, and the engine shows it.
 - ``Years``: engine and reference agree in every year of every case, to the plan's end and to age 125. They are compared on
-  25 amounts a year of the 478 registered fields (``FIELDS``).
+  25 amounts a year of the 468 registered fields (``FIELDS``).
 - ``FirstGaps``: the first age with something unpaid, in v1.7.0 and now.
 - ``Mutants``: no policy mutant waits for its unit, and the text each one replaces is in its file once.
 - ``FinalRecord``: ``golden/policy_final`` is the last v1.7.0 record with every unit's moves, and what the engine gives.
@@ -208,7 +208,7 @@ def expected(name: str, cell: str) -> float | str:
         return headline(annual.first_gap(years), years)
     sheet, address = cell.split('!')
     column, row = address.rstrip('0123456789'), int(address.lstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
-    field = next(field for field in ledger.BY_NAME.values() if (field.sheet, field.v170_column) == (sheet, column))
+    field = chain.v170_field(sheet, column)
     part = FIELDS[field.name.removeprefix('projection.')]
     return float(amount(years[row - ledger.FIRST_ROW - 1], part))
 
@@ -288,8 +288,8 @@ class Years(TestCase):
     """Engine and reference agree in every year, before and after the first sale that v1.7.0 priced wrongly."""
 
     def test_what_is_compared(self) -> None:
-        """25 amounts a year of the 478 registered fields. A field dropped from the comparison shows here."""
-        self.assertEqual((len(FIELDS), len(ledger.BY_NAME)), (25, 478))
+        """25 amounts a year of the 468 registered fields. A field dropped from the comparison shows here."""
+        self.assertEqual((len(FIELDS), len(ledger.BY_NAME)), (25, 468))
         self.assertLessEqual({registry_name(field) for field in FIELDS}, set(ledger.BY_NAME))
 
     def test_every_year_of_the_plans(self) -> None:

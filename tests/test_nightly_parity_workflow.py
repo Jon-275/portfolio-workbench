@@ -423,7 +423,7 @@ class Registry(TestCase):
         self.assertEqual(suites['quote'].pins['compared'], 4129145)
         self.assertEqual(suites['seeded-python'].pins['seeds'], 10000)
         self.assertFalse(suites['seeded-python'].needs_calc)
-        self.assertEqual(suites['base-plan'].pins['compared'], 798694)
+        self.assertEqual(suites['base-plan'].pins['compared'], 782314)
         self.assertEqual((suites['run-states'].pins['cases'], suites['run-states'].pins['read']),
                          (len(CASES), SAMPLE_ROWS))
         self.assertEqual(suites['run-states'].read_changes, tuple(' -> '.join(pair) for pair in calc.VALUE2_CHANGES))
@@ -1094,11 +1094,11 @@ class Summary(TestCase):
         for name, expected, actual, index in cases:
             with self.subTest(name, expected=expected, actual=actual):
                 self.assertEqual(nightly.impact_class(name, expected.hex(), actual.hex()), nightly.IMPACTS[index])
-        # Every facts field has the unit the facts contract gives it: 98 of the 213 are money.
+        # Every facts field has the unit the facts contract gives it: 92 of the 207 are money.
         units = Counter(nightly.field_unit(name) for name in parity.FACT_FIELDS)
-        self.assertEqual(units, Counter({'usd_nominal': 96, 'rate': 64, 'share': 25, 'flag': 8, 'count': 5, 'year': 4,
+        self.assertEqual(units, Counter({'usd_nominal': 90, 'rate': 64, 'share': 25, 'flag': 8, 'count': 5, 'year': 4,
                                          'age': 3, 'index': 3, 'code': 2, 'usd_cents': 2, 'years': 1}))
-        self.assertEqual(sum(units[unit] for unit in nightly.MONEY), 98)
+        self.assertEqual(sum(units[unit] for unit in nightly.MONEY), 92)
         self.assertEqual((nightly.shown(2.5, 0), nightly.shown(-2.5, 0), nightly.shown(-0.001, 2), nightly.shown(1.005, 2)),
                          ('3', '-3', '0.00', '1.01'))
 
@@ -1377,7 +1377,7 @@ class LedgerNightly(TestCase):
     def test_registry_and_bad_partitions(self) -> None:
         suite = next(s for s in nightly.REGISTRY if s.id == 'ledger')
         self.assertTrue(suite.built)
-        self.assertEqual(suite.pins['compared'], 1456189)
+        self.assertEqual(suite.pins['compared'], 1424779)
         self.assertEqual(suite.pins['years'], 3070)
         self.assertEqual(suite.pins['plans'], 71)
         self.assertEqual(suite.pins['negative_zeros'], 61)

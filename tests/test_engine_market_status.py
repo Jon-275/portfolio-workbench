@@ -129,7 +129,7 @@ class LiveMarketFreshness(TestCase):
         if not engine_parity.calc_required():
             self.skipTest('Full workbook lane requires ENGINE_PARITY_REQUIRE_CALC=1')
         book = engine_candidate_workbook.candidate()
-        areas = ('?Engine_State!B2', '?Risk_Data!Z1', '?Funding_Paths!A2', '?Funding_Paths!A6',
+        areas = ('?Engine_State!B2', '?Risk_Data!Z1', '?Risk~Results!B3', '?Risk~Results!F31',
                  '?Risk_Data!AG5', '?Summary!K22', '?Summary!F12', '?Path_Ledger!H3', 'Risk_Data!Z8', 'Risk_Data!Z12:Z14')
         steps = (
             ('priced', 'call ViewPath', 'current', 'current'),
@@ -195,8 +195,8 @@ class LiveMarketFreshness(TestCase):
                     key = 'Risk_Data', 'Z' + str(row)
                     self.assertEqual(cells[key], snapshots['priced'][1][key], tag)
                 current = market_state == 'current'
-                self.assertEqual(cells.get(('Funding_Paths', 'A6')), 'Low' if current else None, tag)
                 self.assertEqual(('Risk_Data', 'AG5') in cells, current, tag)
+                self.assertEqual(('Risk Results', 'F31') in cells, current, tag)
                 messages = {'current': 'Risk results are current.',
                             'stale': 'Risk results are out of date. Run market risk to update them.',
                             'invalid': 'Risk results are unavailable. Review the plan and risk assumptions.'}
@@ -205,8 +205,8 @@ class LiveMarketFreshness(TestCase):
                     self.assertRegex(cells['Summary', 'F12'], r'^[01] of 1 paths$')
                 else:
                     self.assertNotIn(('Summary', 'F12'), cells, tag)
-                # Funding_Paths repeats Risk Results: the plan's banner first, then what is wrong with the batch.
-                self.assertRegex(cells['Funding_Paths', 'A2'], 'from Summary' if current else 'Calculate[.]$' if base == 'stale'
+                # The plan's banner comes first, then what is wrong with the batch.
+                self.assertRegex(cells['Risk Results', 'B3'], '^Scenario ' if current else 'Calculate[.]$' if base == 'stale'
                                  else messages[market_state], tag)
             self.assertEqual(snapshots['restore'], snapshots['priced'])
             before, after = (market.parse((folder / f'{tag}.txt').read_text('ascii').splitlines(), view.AREAS)

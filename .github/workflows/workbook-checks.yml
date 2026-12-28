@@ -147,7 +147,7 @@ jobs:
         name: Use the current workbook builds in the standalone risk tests
         run: |
           printf 'RISK_FRESH_WORKBOOK=%s\nRISK_FRESH_RUN=%s\n' \
-            "$RUNNER_TEMP/fresh-workbooks/plain/retirement-model.xlsm" \
+            "$RUNNER_TEMP/fresh-workbooks/plain/portfolioworkbench-model.xlsm" \
             "$RUNNER_TEMP/fresh-workbooks/plain/release-run.xlsx" >> "$GITHUB_ENV"
       - name: Test workbook content privacy
         # test_excel_digits_record needs neither Excel nor Calc. A runner has no private/ folder,
@@ -188,6 +188,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_docs_worked_year.py'
           python -m unittest discover -s tests -p 'test_docs_figures.py'
           python -m unittest discover -s tests -p 'test_docs_guides.py'
+          python -m unittest discover -s tests -p 'test_product_name.py'
+          python -m unittest discover -s tests -p 'test_tab_cleanup_ledger.py'
           python -m unittest discover -s tests -p 'test_devloop_tasks.py'
           python -m unittest discover -s tests -p 'test_devloop_partition.py'
           python -m unittest discover -s tests -p 'test_devloop_product_union.py'
@@ -342,10 +344,10 @@ jobs:
       - name: Build the workbook from this commit
         run: |
           PYTHON_BIN=python bash tools/build_model.sh workbook/build-template.xlsx \
-            "$RUNNER_TEMP/fresh-workbooks/plain/retirement-model.xlsm"
+            "$RUNNER_TEMP/fresh-workbooks/plain/portfolioworkbench-model.xlsm"
       - name: Run market risk on the plain build, which ships with empty market results
         run: |
-          python tests/release_example_run.py "$RUNNER_TEMP/fresh-workbooks/plain/retirement-model.xlsm" \
+          python tests/release_example_run.py "$RUNNER_TEMP/fresh-workbooks/plain/portfolioworkbench-model.xlsm" \
             "$RUNNER_TEMP/fresh-workbooks/plain/release-run.xlsx"
       - name: Keep the builds for the standalone risk tests
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -564,7 +566,7 @@ jobs:
           ENGINE_MARKET_MUTANTS: '1'
           PART: ${{ matrix.part }}
         run: |
-          ENGINE_CANDIDATE="$(ls scratch/engine-candidate/*/retirement-model.xlsm)"
+          ENGINE_CANDIDATE="$(ls scratch/engine-candidate/*/portfolioworkbench-model.xlsm)"
           export ENGINE_CANDIDATE
           case "$PART" in
               package)
@@ -834,6 +836,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_audit_closure.py'
           python -m unittest discover -s tests -p 'test_sheet_layers.py'
           python -m unittest discover -s tests -p 'test_cp6_scope.py'
+          python -m unittest discover -s tests -p 'test_tab_cleanup.py'
           python -m unittest discover -s tests -p 'test_summary_assumptions.py'
           python -m unittest discover -s tests -p 'test_plan_inputs_layout.py'
           python -m unittest discover -s tests -p 'test_public_freshness.py'

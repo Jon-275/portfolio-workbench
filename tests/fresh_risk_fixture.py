@@ -12,7 +12,7 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
-FORMULA_PUBLICATION = ROOT / 'workbook' / 'retirement-model.xlsm'
+FORMULA_PUBLICATION = ROOT / 'workbook' / 'portfolioworkbench-model.xlsm'
 # v1.7.0, the formula model's last publication. Pinned by itself: a later release replaces the tracked file.
 FORMULA_COMMIT = 'daa3c5618e70bf5820f2cc2790839da5d31c2545'
 FORMULA_SHA256 = '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495'
@@ -32,7 +32,7 @@ def fresh_risk_workbook() -> Path:
         return Path(workbook)
     directory = TemporaryDirectory(prefix='fresh-risk-fixture-')
     atexit.register(directory.cleanup)
-    workbook_path = Path(directory.name) / 'retirement-model.xlsm'
+    workbook_path = Path(directory.name) / 'portfolioworkbench-model.xlsm'
     subprocess.run(
         ('bash', 'tools/build_model.sh', 'workbook/build-template.xlsx', str(workbook_path)),
         cwd=ROOT, env={'PYTHON_BIN': sys.executable, **os.environ},
@@ -113,6 +113,6 @@ def git_with_fresh_workbook(*args: str) -> bytes:
     """Stand in for Git so desktop fixtures can pin the fresh build as a tracked workbook."""
     if args[0] == 'rev-parse':
         return f'{FRESH_COMMIT}\n'.encode()
-    if args == ('show', f'{FRESH_COMMIT}:workbook/retirement-model.xlsm'):
+    if args == ('show', f'{FRESH_COMMIT}:workbook/portfolioworkbench-model.xlsm'):
         return fresh_risk_workbook().read_bytes()
     raise AssertionError(f'Unexpected Git call in the fresh workbook fixture: {args}')

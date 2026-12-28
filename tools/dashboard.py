@@ -57,9 +57,9 @@ def configure(put):
         '=IF(AND($B$6>0,$B$10=0),"This year has no traditional balance to convert.","")', 'note')
 
     for cell, label in {
-        'A1': 'Age', 'B1': 'Portfolio balance', 'C1': 'Retirement starts', 'D1': 'First shortfall',
+        'A1': 'Age', 'B1': 'Portfolio balance',
         'E1': 'Year', 'F1': 'Income used', 'G1': 'Withdrawals used',
-        'H1': 'Health savings used', 'I1': 'Unpaid', 'J1': 'Projection position',
+        'H1': 'Health savings used', 'I1': 'Unpaid',
         'K1': 'Savings used', 'L1': 'Other spending', 'M1': 'Healthcare', 'N1': 'Tax due',
         'P1': 'Report controls', 'Q1': 'Position or count',
     }.items():
@@ -94,16 +94,15 @@ def configure(put):
         paid = f'({cash("N")}+{cash("P")})'
         values = {
             'A': f'Projection!C{src}', 'B': f'Projection!BN{src}',
-            'C': f'IF({pos}=$Q$5,B{row},"")', 'D': f'IF({pos}=$Q$6,B{row},"")',
             'E': cash('A'), 'F': f'MIN({cash("C")},{paid})/{cpi}',
             'G': f'MAX(0,{paid}-{cash("C")})/{cpi}', 'H': f'{cash("E")}/{cpi}',
-            'I': f'{cash("V")}/{cpi}', 'J': str(pos), 'K': f'G{row}+H{row}',
+            'I': f'{cash("V")}/{cpi}', 'K': f'G{row}+H{row}',
             'L': f'({cash("D")}-{healthcare})/{cpi}', 'M': f'{healthcare}/{cpi}',
             'N': f'({cash("F")}+{cash("M")})/{cpi}',
             'AE': display_dollars(f"$B{row}", cpi),
         }
         for column, expression in values.items():
-            style = 'whole' if column in ('A', 'E', 'J') else 'money'
+            style = 'whole' if column in ('A', 'E') else 'money'
             put(SHEET, f'{column}{row}', f'=IF({pos}<=$Q$2,{expression},"")', style)
 
     risk_current = CURRENT
@@ -119,15 +118,3 @@ def configure(put):
             'AH': annual_dollars('E','BJ',source-41),
         }.items():
             put(SHEET, f'{column}{row}', f'=IF({current_year},{expression},"")', 'money')
-
-    # Two-point guide lines survive Excel's PDF export and also mark a
-    # shortfall when the portfolio is already depleted.
-    for age, balance, position, label in (
-        ('AA', 'AB', '$Q$5', 'Retirement'), ('AC', 'AD', '$Q$6', 'First shortfall'),
-    ):
-        valid = f'AND({position}>0,{position}<=$Q$2)'
-        put(SHEET, f'{age}1', f'{label} age', 'header')
-        put(SHEET, f'{balance}1', f'{label} guide', 'header')
-        for row, height in ((2, '0'), (3, 'MAX(1,MAX($B$2:$B$127))')):
-            put(SHEET, f'{age}{row}', f'=IF({valid},INDEX($A$2:$A$127,{position}),"")', 'whole')
-            put(SHEET, f'{balance}{row}', f'=IF({valid},{height},"")', 'money')

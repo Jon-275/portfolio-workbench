@@ -48,7 +48,7 @@ REPORT_SHEETS = ('Start Here', 'Summary', 'Planning Metrics', 'Income_Targeting'
                  'Risk Results', 'Conversion Detail', 'Report_Data')
 INPUT_SHEETS = ('Plan Inputs', 'Inputs', 'Asset_Allocation', 'Risk_Settings', 'Tax_Tables')
 # The last is the draft's staging sheet for the market identity block, which the build drops (K9-4).
-CALCULATION_SHEETS = ('Risk_Data', 'Funding_Paths', 'Funding_Path_Data', 'Risk_Trials', 'Market_Paths')
+CALCULATION_SHEETS = ('Risk_Data', 'Funding_Path_Data', 'Risk_Trials', 'Market_Paths')
 # Engine output on a sheet that also shows a report, by its first and last row: the comparison grid and the
 # rows the build adds below it. A formula that reads it is withheld like one that reads a ledger.
 RESULT_AREAS: dict[str, tuple[int, int]] = {'Conversion Detail': (5, 59)}

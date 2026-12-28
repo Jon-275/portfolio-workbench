@@ -68,11 +68,13 @@ HOME = 'Engine_State'
 # The trial model: the nine sheets this unit removes from the workbook.
 REMOVED = ('Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 'Trial_Projection', 'Trial_Roth_Access',
            'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc')
-# This unit left 28 sheets. Unit K9-5 removed one of them, Targeting_Calc: 27 (test_cutover_phase_5 holds it).
-SHEETS = ('Start Here', 'Plan Inputs', 'Inputs', 'Summary', 'Planning Metrics', 'Asset_Allocation', 'Income_Targeting',
-          'Risk_Settings', 'Tax_Tables', 'Appendix', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection',
+# This unit left 28 sheets. Unit K9-5 removed one of them, Targeting_Calc, and the tab cleanup of v1.8.0 another,
+# Funding_Paths: 26 (test_cutover_phase_5 holds it).
+SHEETS = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Appendix', 'Planning Metrics', 'Asset_Allocation',
+          'Income_Targeting',
+          'Risk_Settings', 'Tax_Tables', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection',
           'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data',
-          'Funding_Paths', 'Funding_Path_Data', 'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State',
+          'Funding_Path_Data', 'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State',
           'Path_Ledger')
 # The 14 source files deleted whole.
 DELETED = ('tools/vba/RunMarketRisk.bas', 'tools/vba/RunnerFilingPreflight.fragment',
@@ -104,7 +106,9 @@ STATUS = (37, '5527475790af8da1a529bc4411d7a0f954ae3fa71ee58bab62c6f6337f12169c'
 # The block names visible cells of Plan Inputs, so its digest follows the layout of cp4-l1a1 (it was 770935aa...). Since
 # cp5-h5b its two checks of the past returns, AL5 and AL6, ask in both healthcare modes (it was 2751fb51...). cp6-u2
 # changed one text of the market check, in BF57 (it was 06123b45...).
-BLOCK = (2307, '061b430cd990a4326079b8ba4d81438d89570a54d54ef26229b2df10753a877f')
+# The tab cleanup took 45 law figures out of the market list, so 45 rows of three cells and 3 chunks left the block: 2,307 became 2,169.
+# test_tab_cleanup holds every other row in its order.
+BLOCK = (2169, 'fa304b33ea5e7aa9336aa3ed9889b6c743b98c18cf47b069ec4d754b0e05cc64')
 # The engine modules: how many, and the SHA-256 of their names and digests. This unit changed none (the digest was
 # a5bdaed4...). Unit K9-5 deleted one line of EngineSheetRead, the refresh of Targeting_Calc, which gives this
 # digest; test_cutover_phase_5 holds that the edit is that one line and that the other 30 modules are unchanged.
@@ -299,7 +303,7 @@ class Built(unittest.TestCase):
     def test_sheet_set(self) -> None:
         """The build holds its sheets, and no part of it names a removed sheet or holds a broken reference."""
         self.assertEqual(tuple(self.view.sheetnames), SHEETS)
-        self.assertEqual(len(SHEETS), 37 - len(REMOVED) - 1)
+        self.assertEqual(len(SHEETS), 37 - len(REMOVED) - 2)
         words = [sheet.encode() for sheet in REMOVED] + [b'#REF!']
         with ZipFile(self.book) as archive:
             parts = [name for name in archive.namelist() if name != 'xl/vbaProject.bin']
@@ -345,7 +349,8 @@ class Built(unittest.TestCase):
         self.assertEqual(self.view.cell(HOME, 'F3').formula, END_AGE)
         formulas = [address for part in layout.BLOCK for address in area(part, HOME).cells()
                     if self.view.cell(HOME, address).is_formula]
-        self.assertEqual(len(formulas), 1559)
+        # Less a segment and a check of each of the 45 figures the tab cleanup took out, and 3 chunks.
+        self.assertEqual(len(formulas), 1559 - 93)
         controls = order.market_controls(self.view)
         # The helper cells of the long formulas (unit K9-6) are counted apart: the cells of before are unchanged.
         helpers = {(sheet, reference.replace('$', '')) for sheet in order.SHEETS
@@ -353,7 +358,7 @@ class Built(unittest.TestCase):
         # Task cp5-c1 added two of Inputs: the checks of the HSA's owner and its share of long-term care.
         # Task cp5-h1-4 added one of Inputs: the check of a birth month reads the survivor's share of the benefit, B55.
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) - helpers),
-                         {HOME: 1544, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46})
+                         {HOME: 1544 - 93, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6})
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) & helpers),
                          {HOME: 35, 'Inputs': 65, 'Asset_Allocation': 4})
         direct = {item.sheet for address in formulas
@@ -361,14 +366,14 @@ class Built(unittest.TestCase):
         self.assertEqual(direct, {HOME, 'Inputs', 'Plan Inputs', 'Tax_Tables', 'Asset_Allocation', 'Risk_Settings'})
         inventory = market_controls.inventory(self.view, cutover_record.control)
         self.assertEqual((len(inventory['sources']), len(inventory['chunks']), len(inventory['settings'])),
-                         (721, 46, 26))
+                         (721 - 45, 46 - 3, 26))
         self.assertEqual(self.view.cell('Risk_Data', 'AB2').formula, 'Engine_State!AL3')
         self.assertEqual(self.view.cell('Risk_Data', 'BB20').formula, 'IF($Z$1="current",Engine_State!$BB$3,"")')
         with Workbook(self.book) as book:
             home, data = book[HOME], book['Risk_Data']
             record = home['BB3'].value
             self.assertTrue(isinstance(record, str) and record.startswith('native-risk-v6|'))
-            self.assertEqual((record.count('|'), len(record) < 32767), (722, True))
+            self.assertEqual((record.count('|'), len(record) < 32767), (722 - 45, True))
             self.assertEqual([home[address].value for address in ('AL3', 'AL4', 'AL5', 'AL6')], ['OK'] * 4)
             self.assertEqual((data['Z1'].value, data['Z5'].value, data['AB2'].value), ('none', 'incomplete', 'OK'))
             self.assertIn(data['Z8'].value, (None, ''))

@@ -19,7 +19,7 @@ from release_workbook import validate_artifacts, validate_release, verify_stamp
 ROOT = Path(__file__).resolve().parents[1]
 APPROVAL = 'tools/release_workbook.py'
 MANIFEST = 'site/release-manifest.json'
-BOOK = 'workbook/retirement-model.xlsm'
+BOOK = 'workbook/portfolioworkbench-model.xlsm'
 PDF = 'docs/examples/retirement-plan-example.pdf'
 HOST = dict(machine='arm64', macos='26', build='25G342', python='3.12.0')
 
@@ -90,13 +90,13 @@ class ReleaseArtifacts(TestCase):
             data = workbook(stamp)
             digest = sha256(data).hexdigest()
             source = dict(stamp=stamp, sha256=digest, modules={'module': '3' * 64})
-            receipt = json.dumps(dict(source=source, positions=60_228, differences=0,
+            receipt = json.dumps(dict(source=source, positions=58_968, differences=0,
                                       excel_build='16.118', first_open=dict(base='current', market='none',
                                       equal=True, live=['inputs'], stored=['inputs']))).encode()
             pin = sha256(receipt).hexdigest()
             old.update(version='v1.8.0', source_commit=build)
             old['compatibility']['mac']['evidence'].update(reconciled_runs=13, total_runs=13, excel_build='16.118')
-            old['downloads']['retirement-model.xlsm'] = digest
+            old['downloads']['portfolioworkbench-model.xlsm'] = digest
             files = {BOOK: data, PDF: b'example report', 'docs/releases/v1.8.0.md': digest.encode(),
                      'docs/development/v1.8.0-mac-qualification.md': digest.encode(),
                      APPROVAL: code[:-2] + f"    '{digest}': EngineReleaseReceipt('v1.8.0'),\n}}\n".encode(),

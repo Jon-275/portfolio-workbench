@@ -17,11 +17,14 @@ def report_formulas() -> dict[str, dict[str, Cell]]:
     """Recreate the pre-denominator report gates from the tracked workbook in memory."""
     from lxml import etree
     import conversion_layout
+    import cp4_gate
     import dashboard
     import engine_candidate as candidate
     import engine_context
     import python_baseline
     import report_census
+    import risk_presentation
+    import tab_cleanup
     from workbook_formulas import X
 
     tables: dict[str, dict[str, Cell]] = {}
@@ -54,6 +57,15 @@ def report_formulas() -> dict[str, dict[str, Cell]]:
     for address in ('Q7', 'Q8', 'Q9', 'Q10'):
         text = authored[f'{dashboard.SHEET}!{address}'].removeprefix('=')
         tables[dashboard.SHEET][address] = Cell(f'IF(Engine_BaseStatus="current",{text},"")', None, 'f')
+    # The tab cleanup took cells and a sheet out of the build and added the codes of three paths to Risk Results.
+    for sheet, (ranges, _) in tab_cleanup.REMOVED.items():
+        for address in cp4_gate.addresses(ranges):
+            tables.get(sheet, {}).pop(address, None)
+    for sheet in tab_cleanup.REMOVED_SHEETS:
+        tables.pop(sheet, None)
+    for column, (_, case) in zip('FHJ', risk_presentation.CASES, strict=True):
+        text = risk_presentation.display(risk_presentation.result(f'AX{case}')).removeprefix('=')
+        tables[risk_presentation.SHEET][f'{column}31'] = Cell(f'IF(Engine_BaseStatus="current",{text},"")', None, 'f')
     return tables
 
 
@@ -87,7 +99,7 @@ class ReviewControls(unittest.TestCase):
                 review.gates(python_baseline.published_workbook())
             metrics['B8'] = Cell(target, None, 'f')
             cells = review.gates(python_baseline.published_workbook())
-            self.assertEqual(len(cells), 4445)
+            self.assertEqual(len(cells), 4060)
             self.assertEqual(cells['Planning Metrics!B8'], 'blank')
             self.assertEqual(cells['Summary!B4'], 'line')
             metrics['XFD1'] = metrics.pop('B8')
@@ -109,8 +121,8 @@ class ReviewControls(unittest.TestCase):
         self.assertIs(annual.solve_funding_recorded, original)
         self.assertEqual(len(model.run(model.baseline_returns, audit=True).years), 60)
         self.assertEqual(view.review, 7)
-        self.assertEqual(len(view.cells), 60228)
-        self.assertEqual(sum(value is not None for value in view.cells.values()), 1193)
+        self.assertEqual(len(view.cells), 58968)
+        self.assertEqual(sum(value is not None for value in view.cells.values()), 1163)
         actual = {col: value for (sheet, row, col), value in view.cells.items()
                   if sheet == 'Funding_Detail' and row == 7 and value is not None}
         self.assertEqual(actual, {'A': 2029., 'C': 'Needs review', 'AS': 'StepBudget', 'AT': 13.,
@@ -175,7 +187,7 @@ class ReviewControls(unittest.TestCase):
                 for tag in ('live', 'reopened'):
                     (root / f'{tag}-{sheet}.txt').write_text(text)
             counts = review.check_ledgers(root, view, comparison)
-            self.assertEqual(counts['blank_base_cells'], 59035)
+            self.assertEqual(counts['blank_base_cells'], 57805)
             self.assertEqual(counts['save_changes'], [])
             for tag, row, column in [('live', 7, 15), ('reopened', 130, 1)]:
                 target = root / f'{tag}-Funding_Detail.txt'

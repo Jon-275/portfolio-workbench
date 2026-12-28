@@ -1,9 +1,10 @@
 """The tabs of the workbook say what each sheet is for, and Appendix is the map to the detail behind the plan (cp6-u3).
 
 - L1. Every sheet is in one group, and its tab has the colour of that group. The table below is typed by hand.
-- L2. The order of the tabs is the one a person knew before. No sheet is added, moved, renamed or shown that was hidden.
-- L3. Every sheet a person can see has a link on Start Here, Appendix or Summary, and Appendix links to each sheet that stands
-  after it. A link lands on a cell that holds something.
+- L2. The tabs stand in the order typed below: the one of before, but for two that the tab cleanup of v1.8.0
+  moved: Summary is second, and Appendix stands before the sheets it links to.
+- L3. Every sheet a person can see has a link on Start Here, Appendix or Summary, and Appendix links to each of those
+  that stands after it, once, in the order of the tabs. A link lands on a cell that holds something.
 - L4. The two pages of text say what the product does: the names of buttons, rows and colours are the built ones.
 - L5. What a person reads is not cut or out of scale: a row height is kept by Excel, a note and a link have room, and the title of
   an axis is as large as its labels (cp6-look-fixes).
@@ -34,16 +35,18 @@ GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
     'law': ('7A5C1E', ('Tax_Tables',)),
     'map': ('718090', ('Appendix',)),
     'year by year': ('48617A', ('Cash_Flow', 'Projection', 'Roth_Access', 'Healthcare', 'Checks', 'Year_Policy', 'Funding_Detail')),
-    'supporting data': ('B8C2CC', ('Conversion Detail', 'Report_Data', 'Risk_Data', 'Funding_Paths', 'Funding_Path_Data',
+    'supporting data': ('B8C2CC', ('Conversion Detail', 'Report_Data', 'Risk_Data', 'Funding_Path_Data',
                                    'Risk_Trials', 'Engine_State', 'Path_Ledger')),
 }
-ORDER = ('Start Here', 'Plan Inputs', 'Inputs', 'Summary', 'Planning Metrics', 'Asset_Allocation', 'Income_Targeting',
-         'Risk_Settings', 'Tax_Tables', 'Appendix', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection', 'Roth_Access',
-         'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data', 'Funding_Paths', 'Funding_Path_Data',
+ORDER = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Appendix', 'Planning Metrics', 'Asset_Allocation',
+         'Income_Targeting',
+         'Risk_Settings', 'Tax_Tables', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection', 'Roth_Access',
+         'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data', 'Funding_Path_Data',
          'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State', 'Path_Ledger')
-HIDDEN = ('Inputs',)
-# Three tables of the engine take the height Excel gives a row.
-NO_HEIGHTS = {'Year_Policy', 'Funding_Detail', 'Engine_State'}
+# Nobody has to look at these. test_tab_cleanup holds what a hidden sheet must be.
+HIDDEN = ('Inputs', 'Report_Data', 'Risk_Data', 'Funding_Path_Data', 'Risk_Trials', 'Engine_State')
+# Two tables of the engine take the height Excel gives a row.
+NO_HEIGHTS = {'Year_Policy', 'Funding_Detail'}
 CHART = '{http://schemas.openxmlformats.org/drawingml/2006/chart}'
 DRAWING = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
 # What a sheet's properties hold beside the tab colour: how it prints, and where its outline has its totals.
@@ -54,7 +57,7 @@ PROPERTIES = {
 }
 MAPS = ('Start Here', 'Appendix', 'Summary')
 # The links this task adds to Appendix.
-ADDED = {'Year_Policy': 'A4', 'Funding_Detail': 'A4', 'Engine_State': 'A1', 'Path_Ledger': 'A1'}
+ADDED = {'Year_Policy': 'A4', 'Funding_Detail': 'A4', 'Path_Ledger': 'A1'}
 # The colour words of Appendix!B6, in its order.
 WORDS = {'Blue: your entries.': 'enter', 'Navy: results.': 'results', 'Brown: tax rules.': 'law',
          'Slate: year by year.': 'year by year', 'Gray: supporting data.': 'supporting data'}
@@ -100,7 +103,7 @@ class Tabs(TestCase):
         found = {sheet: held.get('tabColor') for sheet, held in built().properties.items()}
         self.assertEqual(found, {sheet: {'rgb': 'FF' + colour} for colour, sheets in GROUPS.values() for sheet in sheets})
 
-    def test_the_order_and_the_names_are_those_of_before(self) -> None:
+    def test_the_order_and_the_names_are_those_typed_here(self) -> None:
         self.assertEqual(list(built().states.items()), [(sheet, 'hidden' if sheet in HIDDEN else 'visible') for sheet in ORDER])
 
     def test_nothing_else_in_the_sheet_properties_moved(self) -> None:
@@ -121,8 +124,9 @@ class Map(TestCase):
         links = built().links
         linked = {target for sheet in MAPS for target, _ in links[sheet].values()}
         self.assertEqual(set(ORDER) - linked - set(HIDDEN), {'Start Here'})
-        after = ORDER[ORDER.index('Appendix') + 1:]
-        self.assertEqual(Counter(target for target, _ in links['Appendix'].values()), Counter((*after, 'Summary')))
+        after = [sheet for sheet in ORDER[ORDER.index('Appendix') + 1:] if sheet not in HIDDEN]
+        rows = sorted(links['Appendix'].items(), key=lambda item: int(item[0][1:]))
+        self.assertEqual([target for _, (target, _) in rows], [*after, 'Summary'])
         self.assertEqual({target: address for target, address in links['Appendix'].values() if target in ADDED}, ADDED)
 
     def test_no_link_is_dead(self) -> None:
@@ -145,22 +149,20 @@ class Texts(TestCase):
     def test_start_here_names_what_the_workbook_has(self) -> None:
         page, entries, summary = (built().cells[sheet] for sheet in ('Start Here', 'Plan Inputs', 'Summary'))
         labels = [label for _, label, _, _ in engine_candidate.ACTIONS]
-        for address, named in (('B11', ['Calculate plan']), ('B15', ['Calculate plan', 'Run market risk'])):
+        for address, named in (('B11', ['Calculate plan']), ('B15', ['Calculate plan'])):
             self.assertEqual([label for label in labels if label in page[address]], named)
-        self.assertIn('The buttons are on the right of Summary.', page['B15'])
+        self.assertIn('the Calculate plan button on the Summary tab', page['B15'])
         self.assertEqual(summary['M4'], 'These buttons require macros.')
         self.assertEqual(summary['M9'], 'Requires a current plan.')
-        # The example: retirement at 60 in the first scenario, and no market results.
+        # The example: retirement at 60 in the first scenario.
         row = next(address[1:] for address, text in entries.items() if text == 'Retirement age' and address[0] == 'A')
         self.assertEqual((entries['B4'], entries['D11'], entries[f'D{row}']), (1, 'Example plan', 60))
         # The first result is kept before the plan is calculated again.
-        self.assertIn('Save a copy first. Open Summary and note the result for retirement at 60.', page['B8'])
-        self.assertIn('change only Retirement age in Example plan to 65', page['B11'])
-        self.assertIn('On Summary, choose Calculate plan, on the right.', page['B11'])
-        self.assertIn('The number of paths is on Risk_Settings', page['B15'])
+        self.assertIn('Save a local copy, open the Summary tab and review the results for retirement at age 60.', page['B8'])
+        self.assertIn('In the Plan Inputs tab, change the retirement age to 65.', page['B11'])
+        self.assertIn('The number of paths used in the calculation is on the Risk_Settings tab: 100 paired paths to explore or 1,000', page['B15'])
         settings = built().cells['Risk_Settings']
         self.assertEqual((settings['A29'], settings['B29']), ('Paired market paths', 1000))
-        self.assertIn('The download has no market results.', page['B15'])
         # After the edit the banner says what the page says it does.
         self.assertIn('"Results are out of date. Calculate."', built().cells['Engine_State']['B3'])
         self.assertEqual(summary['B1'], 'Engine_Banner')

@@ -52,7 +52,7 @@ def inspect_example(path: Path) -> dict:
                 for column, _ in headers:
                     require_cell(sheet, ledger[f'{column}{row}'], view.cells[sheet, row, column])
                     counts[sheet] += 1
-        if sum(counts.values()) != 60_228 or len(view.cells) != 60_228:
+        if sum(counts.values()) != 58_968 or len(view.cells) != 58_968:
             raise ValueError('Incomplete seven-ledger publication')
         return dict(sha256=book.package_sha256(), stamp=stamp, years=view.rows, sheets=dict(counts),
                     positions=sum(counts.values()), differences=0, base=state['B2'].value,

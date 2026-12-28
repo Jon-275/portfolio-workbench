@@ -211,13 +211,7 @@
         {"name": "D165", "kind": "number", "unit": "rate"},
         {"name": "D166", "kind": "number", "unit": "rate"},
         {"name": "D167", "kind": "number", "unit": "rate"},
-        {"name": "D168", "kind": "number", "unit": "rate"},
-        {"name": "E89", "kind": "number", "unit": "usd_nominal"},
-        {"name": "E90", "kind": "number", "unit": "usd_nominal"},
-        {"name": "E91", "kind": "number", "unit": "usd_nominal"},
-        {"name": "E92", "kind": "number", "unit": "usd_nominal"},
-        {"name": "E93", "kind": "number", "unit": "usd_nominal"},
-        {"name": "E94", "kind": "number", "unit": "usd_nominal"}
+        {"name": "D168", "kind": "number", "unit": "rate"}
       ]
     },
     {

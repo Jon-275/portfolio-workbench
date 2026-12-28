@@ -19,6 +19,10 @@ Schema 4 (task cp4-l2a) adds the ``staged`` map: each field that no rule writes 
 task that will. A staged field has its place, unit and type, and both engines leave it blank
 in every row. The task that writes a field takes it out of the map in the same change.
 
+Schema 5 (tab cleanup of v1.8.0) adds the ``retired`` list: each v1.7.0 field whose column is gone, with its
+v1.7.0 place and the field that holds the same value now (``now``). So every v1.7.0 address stays known
+(``v170``), and a saved v1.7.0 cell is still compared after its column is removed.
+
 Names follow one convention. A name is ``<sheet>.<field>``: the sheet name in lower case, then
 the row-4 header in lower snake case with its abbreviations spelled out (``Fed`` is
 ``federal``, ``a/c`` is ``account``), symbols dropped, the person first (``primary_age``,
@@ -56,7 +60,7 @@ SHEETS = RELEASE_SHEETS + ENGINE_SHEETS
 UNITS = ('usd_nominal', 'usd_real', 'index', 'rate', 'age', 'year', 'count', 'flag', 'text')
 TYPES = ('number', 'integer', 'text')
 WRITERS = ('facts', 'policy', 'funding', 'settle', 'identity')
-SCHEMA = 4
+SCHEMA = 5
 COMPARISON = 'Conversion Detail'
 COMPARISON_ROWS = {'first_row': 5, 'last_row': 59, 'blank_row': 56, 'custom_row': 57}
 HEADER_ROW, FIRST_ROW, LAST_ROW = 4, 5, 130
@@ -99,6 +103,30 @@ class Field:
     unit: str
     type: str
     written_by: str
+
+
+@dataclass(frozen=True, slots=True)
+class Retired:
+    """A v1.7.0 field with no column of its own any more. ``now`` names the v1.7.0 field that holds the same value."""
+
+    name: str
+    sheet: str
+    v170_column: str
+    header: str
+    unit: str
+    type: str
+    now: str
+
+
+@dataclass(frozen=True, slots=True)
+class V170Field:
+    """One v1.7.0 address: the name, sheet, column and header it had there, and the field that holds its value now."""
+
+    name: str
+    sheet: str
+    column: str
+    header: str
+    field: Field
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,6 +234,7 @@ def load(path: Path = REGISTRY) -> tuple[Field, ...]:
     found += problems(fields)
     found += code_problems(fields, record.get('codes'))
     found += staged_problems(fields, record.get('staged'))
+    found += retired_problems(fields, record.get('retired'))
     if isinstance(record.get('codes'), dict):
         found += base_problems(record['codes'], record.get('code_bases'))
     if found:
@@ -253,6 +282,45 @@ def staged_problems(fields: Sequence[Field], staged: object) -> list[str]:
     return found
 
 
+def retired_problems(fields: Sequence[Field], entries: object) -> list[str]:
+    """Name every way the retired list breaks the rules.
+
+    An entry is a v1.7.0 field at an address no other v1.7.0 field has, under a name no field of the registry has. A
+    v1.7.0 field with the same header, unit and type holds its value now.
+    """
+    if not isinstance(entries, list):
+        return ['retired must be a list of v1.7.0 fields']
+    found = []
+    by_name = {field.name: field for field in fields}
+    keys = set(Retired.__dataclass_fields__)
+    addresses = Counter(f'{field.sheet}!{field.v170_column}' for field in fields if field.v170_column)
+    names: Counter[str] = Counter()
+    for position, entry in enumerate(entries, start=1):
+        if not isinstance(entry, dict) or set(entry) != keys or not all(isinstance(value, str) for value in entry.values()):
+            found.append(f'retired field {position} must hold exactly the text keys {", ".join(sorted(keys))}')
+            continue
+        item = Retired(**entry)
+        sheet, _, rest = item.name.partition('.')
+        names[item.name] += 1
+        addresses[f'{item.sheet}!{item.v170_column}'] += 1
+        if item.sheet not in RELEASE_SHEETS:
+            found.append(f'retired: {item.name} is not on a sheet of v1.7.0')
+        if not item.name.isascii() or sheet != item.sheet.lower() or not _NAME.fullmatch(rest):
+            found.append(f'retired: {item.name} is not named by the rule of the registry')
+        if item.name in by_name:
+            found.append(f'retired: {item.name} is a field of the registry')
+        if not _COLUMN.fullmatch(item.v170_column):
+            found.append(f'retired: {item.name}: {item.v170_column!r} is not a column letter')
+        now = by_name.get(item.now)
+        if now is None or not now.v170_column:
+            found.append(f'retired: {item.name} names {item.now!r}, which is not a v1.7.0 field')
+        elif (now.header, now.unit, now.type) != (item.header, item.unit, item.type):
+            found.append(f'retired: {item.name} names {item.now}, which has another header, unit or type')
+    for label, counts in (('name', names), ('v1.7.0 column', addresses)):
+        found += [f'retired: {label} {key} is used {count} times' for key, count in counts.items() if count > 1]
+    return found
+
+
 def base_problems(codes: Mapping[str, object], bases: object) -> list[str]:
     """Name every way the code bases break the rules: one base for each code table, each 0 or 1."""
     if not isinstance(bases, dict) or set(bases) != set(codes):
@@ -280,6 +348,22 @@ def staged(path: Path = REGISTRY) -> dict[str, str]:
     fields = load(path)
     named = _record(path)['staged']
     return {field.name: named[field.name] for field in fields if field.name in named}
+
+
+def retired(path: Path = REGISTRY) -> tuple[Retired, ...]:
+    """Return the retired v1.7.0 fields of a registry file that ``load`` accepts, in the file's order."""
+    load(path)
+    return tuple(Retired(**entry) for entry in _record(path)['retired'])
+
+
+def v170(path: Path = REGISTRY) -> tuple[V170Field, ...]:
+    """Return every v1.7.0 address in sheet and v1.7.0 column order, each with the field that holds its value now."""
+    fields = load(path)
+    by_name = {field.name: field for field in fields}
+    found = [V170Field(field.name, field.sheet, field.v170_column, field.header, field) for field in fields if field.v170_column]
+    found += [V170Field(item.name, item.sheet, item.v170_column, item.header, by_name[item.now])
+              for item in (Retired(**entry) for entry in _record(path)['retired'])]
+    return tuple(sorted(found, key=lambda item: (SHEETS.index(item.sheet), column_index(item.column))))
 
 
 def problems(fields: Sequence[Field]) -> list[str]:
@@ -453,20 +537,22 @@ def ref(name: str, row: int, path: Path = REGISTRY) -> str:
 
 
 def header_problems(fields: Sequence[Field], rows: Mapping[str, Mapping[str, str]], *, v170: bool,
-                    source: str, sheets: Sequence[str] = RELEASE_SHEETS) -> list[str]:
+                    source: str, sheets: Sequence[str] = RELEASE_SHEETS, gone: Sequence[Retired] = ()) -> list[str]:
     """Name every difference between the registry and the header rows of one workbook.
 
     ``rows`` maps each sheet to its row-4 text by column letter. With ``v170`` the registry's
-    ``v170_column`` is compared (fields added later are left out), otherwise its current
-    ``column``. A header the registry lacks and a field the workbook lacks are both named,
+    ``v170_column`` is compared (fields added later are left out) together with the retired fields
+    in ``gone``, otherwise its current ``column``. A header the registry lacks and a field the workbook lacks are both named,
     and so is a sheet of the registry that ``rows`` does not hold. Only ``sheets`` are
     compared: by default the release sheets, since no workbook holds the engine sheets before
     unit K-6c builds the candidate.
     """
     found = []
     for sheet in sheets:
-        registered = {(field.v170_column if v170 else field.column): field
+        registered: dict[str, Field | Retired] = {(field.v170_column if v170 else field.column): field
                       for field in fields if field.sheet == sheet and (field.v170_column or not v170)}
+        if v170:
+            registered |= {item.v170_column: item for item in gone if item.sheet == sheet}
         if sheet not in rows:
             if registered:
                 found.append(f'{source}: no {sheet} sheet for {len(registered)} registered fields')

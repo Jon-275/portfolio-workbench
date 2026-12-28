@@ -12,28 +12,6 @@
 
 ### Security
 
-## 1.8.0 - 2026-12-28
-
-### Breaking changes
-
-- Re-enter plans by hand. The new workbook has no import. Enable macros and choose **Calculate plan** after editing inputs.
-- Enter birth years, and a birth month where the plan asks for it. Claim ages must be whole years from 62 through 70, including for a zero benefit. The primary end age is capped at 125.
-
-### Added
-
-- Plan Inputs shows which entries use estimates. A blank prior wage for this employer uses the current salary. An explicit zero stays zero.
-- Each person can have a different Social Security claim age and benefit basis. The plan shows the default required withdrawal age alongside a hypothetical override.
-- The plan includes updated contribution and catch-up limits, the Social Security earnings test and the senior deduction.
-
-### Changed
-
-- One VBA engine now calculates the base plan and market paths. The smaller workbook opens with saved base figures. Recalculate before running market risk, and check the status before relying on saved results.
-- Whole-dollar withdrawals, brokerage income after sales and revised Medicare surcharges can change projections. The model counts any unpaid balance as a shortfall. It uses HSA money only for qualified care.
-
-### Fixed
-
-- Corrected Oregon’s tax tables and Missouri’s split of taxable Social Security for joint filers.
-
 ## 1.7.0 - 2026-12-13
 
 ### Added

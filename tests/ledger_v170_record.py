@@ -53,13 +53,16 @@ Record = dict[str, Any]
 
 
 def release_fields(registry: Path = REGISTRY) -> dict[str, tuple[str, ...]]:
-    """Return the five release ledgers' v1.7.0 columns from the registry, sheet by sheet in its order."""
+    """Return the five release ledgers' v1.7.0 columns from the registry, sheet by sheet from the left.
+
+    A column that a later workbook no longer has is in the registry's ``retired`` list, and is still a column here.
+    """
     data = json.loads(registry.read_text(encoding='utf-8'))
     columns: dict[str, list[str]] = {sheet: [] for sheet in RELEASE_SHEETS}
-    for item in data['fields']:
+    for item in (*data['fields'], *data.get('retired', ())):
         if item['sheet'] in columns and item['v170_column']:
             columns[item['sheet']].append(item['v170_column'])
-    return {sheet: tuple(found) for sheet, found in columns.items()}
+    return {sheet: tuple(sorted(found, key=lambda column: (len(column), column))) for sheet, found in columns.items()}
 
 
 def fields_digest(columns: Mapping[str, Sequence[str]]) -> str:

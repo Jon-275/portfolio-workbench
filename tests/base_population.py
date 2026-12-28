@@ -26,6 +26,7 @@ import python_baseline as baseline
 import python_baseline_model
 import saved_ledger
 import shared_state_baseline
+import tab_cleanup
 from risk_engine import annual, ledger, ledger_view
 from risk_engine.facts import plan_facts
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
@@ -44,12 +45,8 @@ def cases(version: str = input_order.NATIVE_VERSION) -> dict[str, dict[str, dict
     return result
 
 
-# The cells of the older 2026 surcharge table on Tax_Tables that this release has and v1.7.0 had otherwise (cp5-h5a),
-# and two notes there (cp6-u1).
-CORRECTED_LAW = {'C93': 446.3, 'A87': 'Medicare income surcharges · 2026 · not used by the plan',
-                 'A181': 'Medicare income thresholds · Single · 2026 · not used by the plan',
-                 'D68': 'Filing profile on Plan Inputs sets household size. See rows 213–215. Alaska and Hawaii are higher.',
-                 'D76': 'Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.'}
+# A note on Tax_Tables that this release has and v1.7.0 had otherwise (cp6-u1).
+CORRECTED_LAW = {'D76': 'Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.'}
 
 
 # The rows of the spouse's Social Security benefit and of what that amount means.
@@ -69,11 +66,13 @@ def recorded_inputs(name: str) -> PlanInputs:
 def on_the_sheets(recorded: PlanInputs) -> PlanInputs:
     """Return a recorded plan with what this release's own sheets hold beside it.
 
-    The older surcharge table and two notes, which no rule reads, are this release's. What a spouse's benefit means
+    A note is this release's, and the cells the tab cleanup cleared are gone. No rule reads either. What a spouse's benefit means
     (cp5-h1-3) stays blank where the plan enters no such benefit, as in the example.
     """
     values = recorded.values if recorded.values.get(SPOUSE_BENEFIT) else {**recorded.values, SPOUSE_BASIS: None}
-    return replace(recorded, law=MappingProxyType({**recorded.law, **CORRECTED_LAW}), values=MappingProxyType(values))
+    cleared = tab_cleanup.cleared_values()
+    law = {cell: value for cell, value in {**recorded.law, **CORRECTED_LAW}.items() if cell not in cleared}
+    return replace(recorded, law=MappingProxyType(law), values=MappingProxyType(values))
 
 
 def rectangle(file: Path, keys: list[Key], expected: Mapping[Key, Any]) -> dict[Key, Any]:
@@ -323,7 +322,7 @@ def verify_plan(folder: Path, plan: Path, name: str, message: str) -> dict[str, 
         keys = [(sheet, row, letter) for row in range(5, 131) for letter, _ in columns]
         cells.update(rectangle(folder / (sheet + '.txt'), keys, view.cells))
         by_sheet[sheet] = len(keys)
-    if len(cells) != 60228 or cells.keys() != view.cells.keys():
+    if len(cells) != 58968 or cells.keys() != view.cells.keys():
         raise ValueError('Incomplete report coverage.')
     counts = Counter(fixture.encode_cell(value)[0] for value in cells.values())
     comparison = comparison_for(inputs)
@@ -374,7 +373,7 @@ def require_full(reports: list[dict[str, Any]]) -> None:
     sizes = {sheet: 126 * len(cols) for sheet, cols in candidate_layout.headers().items()}
     expected_comparison = 1210 if compares() else 0
     for result in reports:
-        if (result.get('comparison_cells', 0) != expected_comparison or result['cells'] != 60228 or result['loaded'] != 3401 or result['differing'] != 0 or
+        if (result.get('comparison_cells', 0) != expected_comparison or result['cells'] != 58968 or result['loaded'] != 3401 or result['differing'] != 0 or
                 result['by_sheet'] != sizes or sum(result['types'].values()) != result['cells']):
             raise ValueError(f"Incomplete publication for {result['name']}.")
 

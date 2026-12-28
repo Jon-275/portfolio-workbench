@@ -85,12 +85,12 @@ class MarketRowsContract(unittest.TestCase):
         for n in (1, 2, 999, 1000):
             caption = machine.run('BatchCaption', [n], module='EngineMarketRows')
             self.assertEqual(caption, f'Updated {n:,} paired {"path" if n == 1 else "paths"} and 33 stress cases.')
-        limits = [sys.float_info.min, sys.float_info.max, trial.SHEET, 1, 22]
+        limits = [sys.float_info.min, sys.float_info.max, 'the market trials', 1, 22]
         for amount in (-0., 0., 1.0000000000000002, sys.float_info.min):
             result = machine.run('MarketAmount', [amount, *limits], module='EngineMarketRows')
             self.assertEqual(result.hex(), amount.hex())
         for amount in (5e-324, -5e-324, float('inf')):
-            with self.assertRaisesRegex(VBARuntimeError, 'Risk_Trials at row 8 column 22'):
+            with self.assertRaisesRegex(VBARuntimeError, 'Invalid amount in the market trials at row 8 column 22'):
                 machine.run('MarketAmount', [amount, *limits], module='EngineMarketRows')
 
     def test_oracle_keeps_blank_padding_and_separate_context(self) -> None:

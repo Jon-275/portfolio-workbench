@@ -26,10 +26,10 @@ Run from the repository root with the [maintainer dependencies](../../tests/READ
 ```sh
 commit=$(git rev-parse HEAD)
 mkdir -p scratch
-git show "$commit:workbook/retirement-model.xlsm" > scratch/retirement-model.xlsm
-release_sha256=$(shasum -a 256 scratch/retirement-model.xlsm | awk '{print $1}')
+git show "$commit:workbook/portfolioworkbench-model.xlsm" > scratch/portfolioworkbench-model.xlsm
+release_sha256=$(shasum -a 256 scratch/portfolioworkbench-model.xlsm | awk '{print $1}')
 fixture_dir=scratch/benchmarks/example-95-100
-python3 tests/desktop_benchmark.py prepare scratch/retirement-model.xlsm "$fixture_dir" \
+python3 tests/desktop_benchmark.py prepare scratch/portfolioworkbench-model.xlsm "$fixture_dir" \
   --revision "$commit" --sha256 "$release_sha256" --fixture example-95 --pairs 100
 python3 tests/desktop_benchmark.py reference "$fixture_dir"
 cp "$fixture_dir/desktop-input.xlsm" "$fixture_dir/mac-01.xlsm"

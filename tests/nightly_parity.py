@@ -527,8 +527,8 @@ def quote_population(shard: int, of: int, limit: float) -> Measured:
     return nightly_quote.run(shard, of, limit)
 
 
-LEDGER_PINS = {'plans': 71, 'years': 3070, 'compared': 1_456_189, 'Year_Policy': 538_818,
-               'Projection': 357_602, 'Cash_Flow': 150_839, 'Funding_Detail': 132_010,
+LEDGER_PINS = {'plans': 71, 'years': 3070, 'compared': 1_424_779, 'Year_Policy': 538_818,
+               'Projection': 357_602, 'Cash_Flow': 119_429, 'Funding_Detail': 132_010,
                'Roth_Access': 131_922, 'Healthcare': 104_165, 'Checks': 40_833,
                'negative_zeros': 61, 'subnormals': 129, 'mandatory': 740, 'retry': 1,
                'funded': 2387, 'unfunded': 683, 'controls': 7,
@@ -856,7 +856,7 @@ REGISTRY: tuple[Suite, ...] = (
     Suite('codec', 'ops-nightly-parity', '100,000 doubles through the transport and the stub kernel', 'transport',
           run=codec, pins={'compared': 362_745, 'doubles': CODEC_DOUBLES, 'doubles_changed': 0}, limit_s=3600.0),
     Suite('facts', 'cp3-k3', 'the facts of every fixture household, every value, and the refusal cases', 'transport',
-          run=facts, pins={'compared': 748_942, 'households': 71, 'refusal_cases': 86}, limit_s=3600.0),
+          run=facts, pins={'compared': 748_090, 'households': 71, 'refusal_cases': 86}, limit_s=3600.0),
     Suite('run-states', 'ops-nightly-parity', 'the run-state cases in Calc and the sample numbers read through the '
           'sheet', 'sheet', run=run_states, pins={'cases': 18, 'read': 2001},
           read_changes=('-0x0.0p+0 -> 0x0.0p+0', '0x1.0000000000001p+0 -> 0x1.0000000000000p+0'), limit_s=1800.0),

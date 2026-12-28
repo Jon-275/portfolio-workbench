@@ -13,7 +13,7 @@ from workbook_budget import LONG_FORMULA, findings, load_budget, measure, measur
 
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
+WORKBOOK = ROOT / 'workbook' / 'portfolioworkbench-model.xlsm'
 BUDGET = ROOT / 'tests' / 'workbook_budget.json'
 FRESH = os.environ.get('RISK_FRESH_WORKBOOK', '')
 MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -22,7 +22,7 @@ LONG = '1+' * 300 + '1'
 # The plan's ceilings for the engine workbook (v1.8.0 release checklist): the most formula cells, the longest
 # formula in characters, the most sheets, and the largest file in bytes. They are written here and read from
 # no other file, so a budget block cannot be raised past them without this test changing too.
-PLAN = {'formula_cells': 150_000, 'longest_formula': 800, 'sheets': 27, 'file_bytes': 3_000_000}
+PLAN = {'formula_cells': 150_000, 'longest_formula': 800, 'sheets': 26, 'file_bytes': 3_000_000}
 
 
 def release_budget(receipt: ReleaseWorkbookReceipt | EngineReleaseReceipt) -> str:

@@ -14,7 +14,7 @@ from typing import Any
 
 ENGINE = 'engine_base_calc'
 DISPATCH = "Check the candidate's context, census and retired-sheet readers"
-ENGINE_SHA = '40492e449548eb3cf891b4282155a40bb096cf1f782fbb4da405787e99e6e7ab'
+ENGINE_SHA = 'b08258729ca483b6b0fab75a92446e99edf363e6b7eacd47c7d073c82c7ed173'
 PART_COUNTS = {
     'cutover': (1,), 'package': (21, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
     'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
@@ -39,9 +39,9 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (RELEASE, "Check each state's payroll rules"): (
         '00064f195c81a5e603f7a6fdfa643806c4bef3e8dda3d5d2c2b6d06e4e5e5a06', (3,), {}),
     (RELEASE, 'Price the representative scenarios and check the engine build'): (
-        '4005488f592994b1e5dced50597b622e870d7607ed41a9b3050bb978fef758e7',
+        '687dada8c25407dd5af43afe34762895afbd617e05f5ee3c74556e3562ba5d09',
         (8, 2, 21, 13, 13, 10, 15, 22, 3, 29, 15, 25, 9, 32, 17, 31, 25, 30, 28, 22, 26, 34, 41, 23, 30, 36, 46, 20, 38, 6,
-         10, 14, 12, 4, 15, 12, 3, 16),
+         10, 14, 12, 4, 15, 15, 12, 3, 16),
         {'ENGINE_PARITY_REQUIRE_CALC': '1'}),
     (RELEASE, "Check the six states' recorded baseline"): (
         '2d925c962fb2b49bb08eda08bd27fda1b7b2cac483834d0726edc2a904c4c2cc', (11,), {}),
@@ -59,8 +59,8 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (STRUCTURE, 'Test workbook fixture and standalone script portability'): (
         '37c8d0da191510ad108dfb3413ec924933ae44b17713938472f4e1ff2f82b819', (15, 23, 12, 10, 15, 8), {}),
     (STRUCTURE, 'Run financial, report and runner tests'): (
-        '0484ee941def5400286f30623b4c8255115073d6bc0c7f1de1f6a4f29eb1e369',
-        (9, 171, 14, 10, 21, 14, 9, 41, 6, 6, 26, 7, 7, 171, 15, 10, 2, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
+        'c55d3f839c0c4999fbbd5a2c3c82cf589e008d40dda5c9974df683009724bf8b',
+        (9, 171, 14, 10, 21, 14, 9, 41, 6, 6, 26, 7, 7, 171, 15, 10, 2, 15, 5, 17, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
         'e016db2b38bbc30701531ded575e444412c949ca93a6d253dbdf42b6401e8a86',
         (39, 9, 30, 11, 4, 13, 6, 13, 33, 55, 36, 13, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6, 4, 8, 1, 6, 6, 3, 4,
@@ -224,7 +224,7 @@ def _conversion_witnesses(text: str) -> list[str]:
     for row in (1, 26, 53):
         expected.extend((r'one-request: 1 inputs, 194 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
     expected.extend((
-        re.escape('K8a isolation a5323874fde164e85d3a8aeecdf2dd2349173a8d89bab7ea147c1e89429684e4 probe '
+        re.escape('K8a isolation 1dd9a3f8a40cd2d336d0f9c2101ca2f8a5c7628422591a10e282219c93f86984 probe '
                   '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (223, 213). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
         r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))
@@ -319,7 +319,7 @@ def _interruption(key: str, text: str, following: list[str], position: int) -> b
         return following == ['  _warn("subprocess %s is still running" % self.pid,', trace]
     if key == 'test_engine_written_view.py' and re.fullmatch(
             r"/usr/lib/python3\.12/xml/etree/ElementTree\.py:\d+: ResourceWarning: unclosed file "
-            r"<_io\.BufferedReader name='/tmp/job-[a-z0-9_]+/work/workbook/retirement-model\.xlsm'>", text):
+            r"<_io\.BufferedReader name='/tmp/job-[a-z0-9_]+/work/workbook/portfolioworkbench-model\.xlsm'>", text):
         return following == ['  self._parser.feed(data)', trace]
     return False
 

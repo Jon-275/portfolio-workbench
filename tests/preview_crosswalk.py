@@ -44,9 +44,9 @@ KERNEL = 'test_engine_kernel_parity'
 RECEIPTS = ('test_market_matrix_receipts.Acceptance.test_all_receipts',
             'test_product_state_receipts.ProductStateReceipts.test_reconcile')
 REGISTER = '80132b560640e7a76e3e3473945907a61489e6d2540cb0095fdbd71904b9b2c6'
-RISK = 'bafd22d70fd7818d2bab82a0cdc0cd40184bdf7449882328587a856ecb5cc319'
+RISK = 'a5b133ca3aedb18f79198b2a1c23357c4428406151b3b77915d6f76470b8e6c5'
 # Canonical JSON over the exact ordered selectors and their resolved test IDs.
-OWNER_PIN = 'e8bd1a99a1ad0f2437644620c5ca77430b048ead33caf7fd40b1e0aa7c2e6118'
+OWNER_PIN = '4da518ab3abcf3c5fd98702c8cf9c89ea6ae5a9b340b790e0fa1896947ebd215'
 Row = dict[str, Any]
 
 
@@ -317,7 +317,7 @@ def inventory() -> Row:
     from nightly_parity import REGISTRY
 
     modules = task_modules(register())
-    tracked = str(ROOT / 'workbook/retirement-model.xlsm')
+    tracked = str(ROOT / 'workbook/portfolioworkbench-model.xlsm')
     discovery_env = {'RISK_FRESH_WORKBOOK': tracked, 'RISK_FRESH_FORMULA_WORKBOOK': tracked}
     with patch.object(sys, 'path', list(sys.path)), patch.dict(os.environ, discovery_env), redirect_stdout(StringIO()), \
             patch('subprocess.Popen', side_effect=RuntimeError('Discovery cannot launch a process')), \

@@ -36,7 +36,7 @@ class Registration(TestCase):
         self.assertEqual(set(result['fields']), set(
             'facts quote policy legal funding table base audit full conversion draws exact words record '
             'written_view walk'.split()))
-        self.assertEqual(result['fields']['written_view']['count'], 478)
+        self.assertEqual(result['fields']['written_view']['count'], 468)
         self.assertEqual(result['legacy']['paths']['error'], 20702)
         self.assertEqual(result['nightly']['shards'], 62)
         self.assertEqual(len(result['nightly']['kernel_tests']), 3)
@@ -71,7 +71,7 @@ class Registration(TestCase):
         original = Path.read_text
         for name, before, after in (
             ('test_engine_kernel_parity.py', 'Error 20702: Parity mode paths', 'Error 20703: Parity mode paths'),
-            ('test_engine_kernel_parity.py', 'compared = kernel_review.run(self.profile)', 'compared = 5505'),
+            ('test_engine_kernel_parity.py', 'compared = kernel_review.run(self.profile)', 'compared = 5365'),
             ('test_engine_kernel_parity.py', "self.checked_base('base')", "return\n        self.checked_base('base')"),
             ('ParityMarket.bas', 'FULL_FIELDS_DIGEST As String = "', 'FULL_FIELDS_DIGEST As String = "0'),
             ('workbook-checks.yml', 'market-kernel, market-paths, recovery', 'market-kernel, recovery'),
