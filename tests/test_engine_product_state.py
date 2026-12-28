@@ -10,6 +10,7 @@ from __future__ import annotations
 from functools import cache
 import os
 from pathlib import Path
+import platform
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -184,7 +185,8 @@ class ProductState(unittest.TestCase):
                 package_macro.verify_engine_candidate(self.book)
 
     def test_candidate_never_reaches_release(self) -> None:
-        check_workbook_commit.refuse_engine_parts(readers.TRACKED)
+        # The published workbook holds the engine from v1.8.0 on, and only with its approved record.
+        check_workbook_commit.refuse_unapproved_engine(readers.TRACKED, check_workbook_commit.RELEASE)
         with self.assertRaises(ValueError):
             check_workbook_commit.refuse_engine_parts(self.book)
         rules = readers.CandidateRulesTest('test_the_candidate_is_built_only_under_the_ignored_cache')
@@ -202,7 +204,9 @@ class ProductState(unittest.TestCase):
     def test_shown_verdict_and_age_from_engine(self) -> None:
         check = verdict.ShownVerdict()
         check.book = self.book
-        check.check('following', destination=self.root / 'shown', nightly=self.nightly)
+        # The kept capture is a Mac record. On Linux only the nightly keeps one, so here the run is checked and dropped.
+        kept = self.nightly or platform.system() != 'Linux'
+        check.check('following', destination=self.root / 'shown' if kept else None, nightly=self.nightly)
 
     def test_logical_value_replaced_by_its_text_turns_stale(self) -> None:
         self.assertIn('logical-value-replaced-by-its-text-turns-stale', self.native())
