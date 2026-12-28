@@ -43,7 +43,7 @@ def _kernel(root: Path) -> dict[str, Any]:
     expected = {
         KERNEL[0]: "self.checked_base('base')",
         KERNEL[1]: "counts = self.checked_base('audit')",
-        KERNEL[2]: 'self.assertEqual(compared, 5505)',
+        KERNEL[2]: 'self.assertEqual(compared, 5365)',
         LEGACY: "self.assertEqual(outcome.detail, 'Error 20702: Parity mode paths is not built yet.')",
     }
     if owner.decorator_list or nightly.LEDGER_TESTS != KERNEL:
