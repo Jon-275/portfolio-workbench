@@ -1,6 +1,6 @@
 # CP6 walkthrough in Excel for Mac
 
-On 26 December, four scripted sessions used separate copies of the same fictional plan. All 40 commands finished and each session closed its copy. The scripts called the engine directly. On 27 December the buttons, the boxes and the links were clicked in a later build, which holds the corrections named below. A result that says typed or clicked belongs to that build, and every other one to the first. The owner tried the steps that need a hand on the workbook during a run and reported that they work correctly. One observation is still open, so this is a partial record: the macro prompt, and the workbook with macros off.
+On 26 December, four scripted sessions used separate copies of the same fictional plan. All 40 commands finished and each session closed its copy. The scripts called the engine directly. On 27 December the buttons, the boxes and the links were clicked in a later build, which holds the corrections named below. A result that says typed or clicked belongs to that build, and every other one to the first. The owner tried the steps that need a hand on the workbook during a run and reported that they work correctly. The macro prompt and the workbook with macros off were seen last, on 27 December in a build of the release branch. That completes the record.
 
 | Setting | Value |
 | --- | --- |
@@ -9,13 +9,15 @@ On 26 December, four scripted sessions used separate copies of the same fictiona
 | Commit it was built from | `131ea733ef07a560e5600f2fbab78af6170e5448` |
 | Clicked build, SHA-256 | `2da18b8d879369a1b8b40b157df71c32fb9703ba3025fc487fd4ff80376d9a95` |
 | Commit it was built from | `5c7cd368` |
+| Macro prompt build, SHA-256 | `6ebf2ff7d0969701b97bbd711536f7454dfe51f8de9bbc355efcb8d827492bd4` |
+| Commit it was built from | `a45d8c21a655c0bf76f2a1ff08655e02985a05c5` |
 | Excel and macOS | Excel 16.118.1 on macOS 27.3.1 |
 
 ## Steps
 
 | Step | What to see | Result |
 | --- | --- | --- |
-| 1. Open the workbook. Read the macro prompt. Open it first with macros off, then with macros on. | With macros off every sheet can be read and no button runs. With macros on, **Start Here** leads to **Summary**. | With macros on, **Start Here** leads to **Summary** and the buttons run. Open: the words of the prompt, and a click on a button with macros off. This Mac is set to run macros without asking, so Excel showed no prompt. |
+| 1. Open the workbook. Read the macro prompt. Open it first with macros off, then with macros on. | With macros off every sheet can be read and no button runs. With macros on, **Start Here** leads to **Summary**. | With macros on, **Start Here** leads to **Summary** and the buttons run. With macros off, **Summary** shows the plan and its results, and **Calculate plan** runs nothing. The words are [below](#the-macro-prompt-and-macros-off). |
 | 2. Choose **Calculate plan** on **Summary**. | The line under the title says "Up to date with the inputs." The base plan takes about a second. | The plan and conversion comparison completed together in 0.7, 0.6 and 0.6 seconds. The example covered spending and taxes through age 95. |
 | 3. Raise the yearly spending, then calculate. Do the same with one law figure on **Tax_Tables**. | The line says "Out of date. Choose Calculate plan." and the old answer is hidden. Calculating clears it. | Raising spending by $100 hid the old answer. Recalculation updated it. Restoring spending recovered the original balance. Changing a law figure marked results out of date and restoring it cleared the warning. |
 | 4. Type 13 as birth month. | "Check this input" refuses it and asks for a whole month from 1 to 12. | Typed in the cell, 13 was refused by a box titled "Check this input": "Enter a whole month from 1 to 12, or leave it blank unless you claim Social Security before 67 and have wages in the year you reach 67." After the box closed the cell was blank again. A script that wrote 13 into the cell was refused by the run, which named row 13. |
@@ -80,11 +82,15 @@ The owner did these on 27 December in the clicked build and reported that they w
 2. **Cancel** during a run.
 3. Living costs of $43,000 typed on **Plan Inputs** after a market run was started. **Summary** hid the old figures and said "Results are out of date. Calculate." at the top and "Out of date. Choose Calculate plan." under the title. The owner first read the page as blank, because those two lines are small. After **Calculate plan** and a new market run, the plan and the market results were current, with 995 of 1,000 fixed paths covering their costs.
 
-## Interactive check still open
+## The macro prompt and macros off
 
-The words and buttons of the macro prompt, and a click on a button with macros off.
+Excel asks only when **Excel → Preferences → Security** is set to **Disable all macros with notification**. Set to enable all macros, as this Mac was before, it opens the workbook without a prompt.
 
-Already seen: the macro choices are under **Excel → Preferences → Security**, and the calculation setting under **Excel → Preferences → Calculation**. In the Visual Basic Editor, **Debug → Compile VBAProject** ended without an error in the clicked build.
+The prompt says "This workbook contains macros. Do you want to disable macros before opening the file?" Below that: "Macros may contain viruses that could be harmful to your computer. If this file is from a trusted source, click Enable Macros. If you do not fully trust the source, click Disable Macros." Its buttons are **Disable Macros** and **Enable Macros**, the name **Start Here** uses.
+
+After **Disable Macros** the workbook opened on its saved results. **Summary** showed the plan, its chart and "Up to date with the inputs." A click on **Calculate plan** changed nothing, and Excel said "Cannot run the macro ''macro-prompt-test.xlsm'!CalculatePlan'. The macro may not be available in this workbook or all macros may be disabled." The words before the exclamation mark are the name of the file. The owner saw the message first, and the same steps were then repeated to note its words. The copy was closed without saving and its hash did not change.
+
+The calculation setting is under **Excel → Preferences → Calculation**. In the Visual Basic Editor, **Debug → Compile VBAProject** ended without an error in the clicked build.
 
 ## Figures of the milestone
 
