@@ -66,7 +66,7 @@ class EmptyOutputs(TestCase):
         """Implicit blanks count toward full rectangles without absorbing the adjacent signatures."""
         record = self.inspect()
         self.assertEqual(json.loads(json.dumps(record)), record)
-        self.assertEqual((record['output_positions'], record['context_positions']), (658260, 18))
+        self.assertEqual((record['output_positions'], record['context_positions']), (657000, 18))
         self.assertEqual((len(record['outputs']), len(record['contexts'])), (15, 4))
         self.assertEqual((len(record['output_sheets']), len(record['protected_sheets'])), (12, 13))
         got = record['outputs'] | record['contexts']

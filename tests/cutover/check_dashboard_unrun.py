@@ -41,6 +41,7 @@ class DashboardUnrun(TestCase):
                  B71='Retirement timing', B72='Retirement spending', B73='Roth IRA savings goal',
                  E71='36', E72=0., E73=0., B41=2027., C41=36., **dict.fromkeys(('D41','E41','F41','G41','H41','I41'), 0.))
         book.put('Report_Data', Q2=2., Q4=1., Q6=0., AA2=36., AA3=36., AB2=0., AB3=100., C3=100.)
+        book.put('Cash_Flow', AD4='Pay after pre-tax savings')
         for offset in (0, 1):
             year, age = 2026. + offset, 35. + offset
             row = 5 + offset

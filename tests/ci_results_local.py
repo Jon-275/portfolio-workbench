@@ -224,7 +224,7 @@ def _conversion_witnesses(text: str) -> list[str]:
     for row in (1, 26, 53):
         expected.extend((r'one-request: 1 inputs, 194 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
     expected.extend((
-        re.escape('K8a isolation a5323874fde164e85d3a8aeecdf2dd2349173a8d89bab7ea147c1e89429684e4 probe '
+        re.escape('K8a isolation c8838e7cd83fef58a610a7bd4f55f505d225e9a01e0119ebff8bd4456a9d4a6b probe '
                   '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (223, 213). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
         r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))

@@ -36,6 +36,7 @@ import engine_context
 import engine_fixture as fixture
 from filing_profile import SINGLE_DORMANT_INPUTS
 import input_order
+import ledger_layouts
 import law_sources
 from openpyxl import load_workbook
 import python_baseline as baseline
@@ -282,8 +283,13 @@ class Wired(TestCase):
 
     def test_a_saved_value_that_differs_is_refused(self) -> None:
         """A saved workbook whose active cell differs from its entry is refused, but for a spouse row of a Single plan."""
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        # The build has the shorter Cash_Flow, so the saved cells are put in its columns.
+        example = Path(temporary.name) / 'example.xlsm'
+        ledger_layouts.present_layout(baseline.published_workbook(), example)
         with (closing(load_workbook(cp4_gate.authored(), read_only=True)) as entries,
-              closing(load_workbook(baseline.published_workbook(), read_only=True, data_only=True)) as saved):
+              closing(load_workbook(example, read_only=True, data_only=True)) as saved):
             def load(entered: Mapping[str, Any], active: Mapping[int, Any]) -> dict[int, Any]:
                 """Read the example as a saved workbook with some entries and some active cells replaced."""
                 cells = {'B67': '', 'B144': 0, 'B145': 0, 'B146': 0, 'B147': 67, 'B148': 1, **{f'B{row}': value for row, value in active.items()}}
@@ -322,9 +328,9 @@ class Wired(TestCase):
         self.assertEqual([staged.row for staged in input_order.STAGED if staged.used], list(range(143, 154)))
         self.assertEqual(python.pop('facts.py'), {143, 144, 145, 152, 153})
         self.assertEqual({name for name, found in python.items() if found}, {'plan_inputs.py', 'scenario.py'})
-        # EnginePlan has the length of its block and the rows of the money cap, and EngineWriter a report column.
+        # EnginePlan has the length of its block and the rows of the money cap.
         self.assertEqual({name: found for name, found in vba.items() if found}, {
-            'EngineFacts': {'143', '144', '145', '152', '153'}, 'EngineSheetRead': {str(row) for row in STAGED}, 'EnginePlan': {'146', '152', '153'}, 'EngineWriter': {'153'}})
+            'EngineFacts': {'143', '144', '145', '152', '153'}, 'EngineSheetRead': {str(row) for row in STAGED}, 'EnginePlan': {'146', '152', '153'}})
 
     def test_replaced_caches_load_the_same(self) -> None:
         """A saved value of a formula cell is never read: the draft, which has none, loads the same with one in each."""

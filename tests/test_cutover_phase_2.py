@@ -46,6 +46,7 @@ import example_values
 import fresh_risk_fixture
 import h2_undone
 import input_order
+import ledger_fields
 from risk_engine import ledger_view
 from risk_engine.plan_inputs import load_plan_inputs
 from risk_engine.scenario import ScenarioError
@@ -189,6 +190,10 @@ def price(book: Path, phase: int, case: Case, rule: str | None = None) -> ledger
         return base_population.price(inputs)[0]
 
 
+# Where each ledger address of the fixtures, which name the v1.7.0 workbook's cells, is written now.
+WRITTEN_AT = {(item.sheet, item.column): (item.field.sheet, item.field.column) for item in ledger_fields.v170()}
+
+
 class WrittenSheet:
     """One ledger of the engine's written view, read by address as the acceptance runner reads a worksheet."""
 
@@ -199,11 +204,12 @@ class WrittenSheet:
         self.title, self.cells = title, cells
 
     def __getitem__(self, address: str) -> SimpleNamespace:
-        """The written value at an address such as ``AV6``."""
+        """The value now written for a v1.7.0 address such as ``AV6``."""
         place = re.fullmatch(r'([A-Z]+)(\d+)', address)
         if place is None:
             raise KeyError(address)
-        return SimpleNamespace(value=self.cells[self.title, int(place[2]), place[1]])
+        sheet, column = WRITTEN_AT[self.title, place[1]]
+        return SimpleNamespace(value=self.cells[sheet, int(place[2]), column])
 
 
 class Written:

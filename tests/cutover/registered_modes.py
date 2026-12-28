@@ -26,7 +26,8 @@ import parity_fields as fields
 # And with cp5-m1: the senior deduction's two places in every quote, in the quote and conversion counts, and
 # the ledger suite counted again: it still had the values of the tree before CP5.
 # And with cp6-u2: the reader has one more probe, so two more values are compared.
-REGISTRY = 'c80b4b2a478cf6825c063cc0153fd4b23aaa8457e6649a2bc6144ae548984d4f'
+# And with the tab cleanup: ten ledger columns fewer in the ledger suite and in the base-plan suite.
+REGISTRY = '2083779ec263e4eeee8817feaf8f4d8f711a840ce3cbd8a458e17fe642e09f6e'
 KERNEL = ('test_the_kernel_base_plan_equals_python',
           'test_the_kernel_every_year_posts_one_transaction_and_balances_close',
           'test_the_kernel_a_path_that_cannot_post_returns_needs_review')
