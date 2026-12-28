@@ -116,7 +116,7 @@ def field_source(name: str) -> str:
     if name in ledger.STAGED:
         return 'staged'
     item = ledger.BY_NAME[name]
-    sheet, column = item.sheet, item.column
+    sheet, column = item.sheet, item.v170_column or item.column  # the audit keys an amount by its v1.7.0 column
     if name in NOT_SOURCED:
         return 'not sourced'
     if sheet == 'Year_Policy':

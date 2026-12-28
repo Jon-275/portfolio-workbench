@@ -63,6 +63,7 @@ import cp4_declared_fields
 import cp4_gate as gate
 import engine_identities
 import input_order
+import ledger_fields
 import ls_record
 import market_record
 import older_layout_baseline as older
@@ -312,11 +313,17 @@ def check_cells(case: Mapping[str, Any]) -> Cells:
     return found
 
 
+@cache
+def v170_field(sheet: str, column: str) -> ledger.Field:
+    """Return the ledger field that holds what a column of the v1.7.0 workbook held."""
+    return next(item.field for item in ledger_fields.v170() if (item.sheet, item.column) == (sheet, column))
+
+
 def shown(plan: Priced, cell: str) -> Any:
     """Read the ledger field that a cell of the v1.7.0 workbook held."""
     sheet, address = cell.split('!')
     column, row = address.rstrip('0123456789'), int(address.lstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
-    field = next(field for field in ledger.BY_NAME.values() if (field.sheet, field.v170_column) == (sheet, column))
+    field = v170_field(sheet, column)
     return plan.view.values[field.sheet, row, field.column]
 
 

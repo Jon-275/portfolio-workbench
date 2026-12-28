@@ -363,7 +363,7 @@ class RegistryTests(TestCase):
                 ('header_row is 3, not 4', lambda r: r.update(header_row=3)),
                 ('field 1 must hold exactly the text keys', lambda r: r['fields'][0].pop('unit')),
                 ('codes must be an object of code tables', lambda r: r.pop('codes')),
-                ('schema is 1, not 4', lambda r: r.update(schema=1)),
+                ('schema is 1, not 5', lambda r: r.update(schema=1)),
                 ("column 'a' is not a column letter", lambda r: r['fields'][0].update(column='a')),
                 ('unknown writer', lambda r: r['fields'][0].update(written_by='quote')),
             ):
@@ -372,6 +372,44 @@ class RegistryTests(TestCase):
                 path.write_text(json.dumps(broken))
                 with self.subTest(message=message), self.assertRaisesRegex(ValueError, re.escape(message)):
                     ledger_fields.load(path)
+
+
+    def test_a_retired_field_keeps_its_v170_address(self) -> None:
+        """A column taken away stays known by its old name and place, with the field that holds its value; a broken entry is refused."""
+        record = json.loads(ledger_fields.REGISTRY.read_text(encoding='ascii'))
+        gone = next(entry for entry in record['fields'] if entry['name'] == 'healthcare.year')
+        kept = {key: gone[key] for key in ('name', 'sheet', 'v170_column', 'header', 'unit', 'type')} | {'now': 'roth_access.year'}
+        record['fields'].remove(gone)
+        before = [(item.name, item.sheet, item.column, item.header) for item in ledger_fields.v170()]
+        self.assertEqual(len(before), 222)
+        cases: tuple[tuple[Any, str], ...] = (
+            (None, 'retired must be a list of v1.7.0 fields'),
+            ([{**kept, 'now': 'checks.nothing'}], "'checks.nothing', which is not a v1.7.0 field"),
+            ([{**kept, 'now': 'projection.rmd_start_age_used'}], 'which is not a v1.7.0 field'),
+            ([{**kept, 'now': 'healthcare.primary_age'}], 'which has another header, unit or type'),
+            ([{**kept, 'type': 'number'}], 'which has another header, unit or type'),
+            ([{**kept, 'v170_column': 'B'}], f'v1.7.0 column {at("Healthcare", "B")} is used 2 times'),
+            ([{**kept, 'v170_column': '9'}], "'9' is not a column letter"),
+            ([kept, {**kept, 'v170_column': 'BB'}], 'name healthcare.year is used 2 times'),
+            ([{**kept, 'name': 'healthcare.primary_age'}], 'healthcare.primary_age is a field of the registry'),
+            ([{**kept, 'name': 'checks.other'}], 'checks.other is not named by the rule'),
+            ([{**kept, 'sheet': 'Year_Policy', 'name': 'year_policy.other'}], 'is not on a sheet of v1.7.0'),
+            ([{key: value for key, value in kept.items() if key != 'now'}], 'must hold exactly the text keys'))
+        with TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'ledger_fields.json'
+            others = [entry for entry in record['retired']]
+            path.write_text(json.dumps(record | {'retired': [*others, kept]}), encoding='ascii')
+            self.assertNotIn('healthcare.year', {field.name for field in ledger_fields.load(path)})
+            after = ledger_fields.v170(path)
+            self.assertEqual([(item.name, item.sheet, item.column, item.header) for item in after], before)
+            self.assertEqual({item.field.name for item in after if item.name == 'healthcare.year'}, {'roth_access.year'})
+            for changed, message in cases:
+                path.write_text(json.dumps(record | {'retired': changed if changed is None else [*others, *changed]}), encoding='ascii')
+                with self.subTest(message=message), self.assertRaisesRegex(ValueError, re.escape(message)):
+                    ledger_fields.load(path)
+            path.write_text(json.dumps({key: value for key, value in record.items() if key != 'retired'}), encoding='ascii')
+            with self.assertRaisesRegex(ValueError, 'retired must be a list'):
+                ledger_fields.load(path)
 
 
 class GeneratedTests(TestCase):

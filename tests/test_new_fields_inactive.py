@@ -7,7 +7,7 @@ every block has a rule. The checks stay, and the controls plant a staged field (
 
 Invariants:
 
-- F1. Registry schema 4: a field keeps its 8 keys, and ``staged`` maps a field name to a task id. A staged
+- F1. Registry schema 5: a field keeps its 8 keys, and ``staged`` maps a field name to a task id. A staged
   field is registered and has no v1.7.0 column. Here every one of them also comes after the last CP3 column
   of its sheet, and its task is in ``.devloop/tasks.json`` and is the one ``WRITTEN_BY_TASK`` lists. No key of
   the registry is repeated.
@@ -282,7 +282,7 @@ class Registry(TestCase):
     def test_schema_and_staged_map(self) -> None:
         """F1: no field is staged, and those that were fill the columns after the last CP3 column of their sheets."""
         record, staged = json.loads(ledger_fields.REGISTRY.read_text(encoding='ascii')), ledger_fields.staged()
-        self.assertEqual((record['schema'], ledger_fields.SCHEMA), (4, 4))
+        self.assertEqual((record['schema'], ledger_fields.SCHEMA), (5, 5))
         self.assertEqual(record['staged'], staged)
         fields = staged_fields()
         self.assertEqual((len(staged), dict(Counter(field.sheet for field in fields))), (0, STAGED_WIDTHS))

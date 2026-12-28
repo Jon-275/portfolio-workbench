@@ -208,7 +208,7 @@ def expected(name: str, cell: str) -> float | str:
         return headline(annual.first_gap(years), years)
     sheet, address = cell.split('!')
     column, row = address.rstrip('0123456789'), int(address.lstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
-    field = next(field for field in ledger.BY_NAME.values() if (field.sheet, field.v170_column) == (sheet, column))
+    field = chain.v170_field(sheet, column)
     part = FIELDS[field.name.removeprefix('projection.')]
     return float(amount(years[row - ledger.FIRST_ROW - 1], part))
 

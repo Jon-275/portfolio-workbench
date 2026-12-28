@@ -79,7 +79,7 @@ class CandidateRulesTest(unittest.TestCase):
         summary_controls.exercise(self, published_workbook())
 
     def test_historical_and_final_layout(self) -> None:
-        """Check the exact historical and final layout and the reviewed columns of schema 4."""
+        """Check the exact historical and final layout and the reviewed columns of schema 5."""
         historical = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks')
         self.assertEqual(report_census.LEDGERS, historical)
         self.assertEqual(report_census.RESULT_SHEETS, historical + ('Year_Policy', 'Funding_Detail'))

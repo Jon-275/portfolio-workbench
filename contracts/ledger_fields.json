@@ -1,4 +1,4 @@
-{"schema": 4, "baseline": "v1.7.0", "header_row": 4, "first_row": 5, "last_row": 130,
+{"schema": 5, "baseline": "v1.7.0", "header_row": 4, "first_row": 5, "last_row": 130,
  "sheet_rows": {
   "Conversion Detail": {
    "first_row": 5, "last_row": 59, "blank_row": 56, "custom_row": 57,
@@ -535,6 +535,8 @@
   {"name": "funding_detail.review_rule", "sheet": "Funding_Detail", "column": "AS", "v170_column": "", "header": "Review rule", "unit": "text", "type": "text", "written_by": "funding"},
   {"name": "funding_detail.review_piece", "sheet": "Funding_Detail", "column": "AT", "v170_column": "", "header": "Review piece", "unit": "count", "type": "integer", "written_by": "funding"},
   {"name": "funding_detail.review_detail", "sheet": "Funding_Detail", "column": "AU", "v170_column": "", "header": "Review detail", "unit": "text", "type": "text", "written_by": "funding"}
+ ],
+ "retired": [
  ],
  "staged": {
  },

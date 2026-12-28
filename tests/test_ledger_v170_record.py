@@ -21,9 +21,9 @@ from typing import Any
 
 from openpyxl import Workbook
 
+import ledger_fields
 import ledger_v170_record as record_module
 import python_baseline
-from risk_engine import ledger
 
 ROOT = Path(__file__).resolve().parents[1]
 # The manifest's hash; it names the hash of every household file. A new recording changes it in a reviewed change.
@@ -65,7 +65,7 @@ class RecorderTests(unittest.TestCase):
         """The recorder reads the 222 v1.7.0 fields of the five release ledgers, in the registry's order."""
         columns = record_module.release_fields()
         self.assertEqual(sum(map(len, columns.values())), 222)
-        self.assertEqual(columns, {sheet: tuple(item.v170_column for item in ledger.COLUMNS[sheet] if item.v170_column)
+        self.assertEqual(columns, {sheet: tuple(item.column for item in ledger_fields.v170() if item.sheet == sheet)
                                    for sheet in record_module.RELEASE_SHEETS})
 
 
