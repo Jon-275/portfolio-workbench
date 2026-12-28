@@ -33,8 +33,8 @@ Private Sub MarketCapture(ByRef words() As String)
         Print #f, descriptor
         areaKind = Left(descriptor, 1)
         If areaKind = "?" Or areaKind = "-" Then descriptor = Mid(descriptor, 2)
-        parts = Split(descriptor, "!")
-        sheet = mDocument.Sheets.getByName(Join(Split(parts(0), "~"), " "))
+        parts = Split(Join(Split(descriptor, "~"), " "), "!")
+        sheet = mDocument.Sheets.getByName(parts(0))
         area = sheet.getCellRangeByName(parts(1))
         If areaKind = "-" Then
             If area.queryContentCells(23).getCount() <> 0 Then Err.Raise 20820, "MarketCapture", "Occupied tail: " & descriptor
