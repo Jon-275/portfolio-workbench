@@ -4,7 +4,7 @@ For maintainers. [Documentation index](README.md) · [Workbook checks](../tests/
 
 ## Website
 
-The [public website](https://jon-275.github.io/financial-model/) uses plain HTML and CSS in `site/`. It has no JavaScript, external fonts or analytics. It links to the workbook guides and packages the approved workbook, example PDF and license as downloads.
+The [public website](https://jon-275.github.io/portfolioworkbench/) uses plain HTML and CSS in `site/`. It has no JavaScript, external fonts or analytics. It links to the workbook guides and packages the approved workbook, example PDF and license as downloads.
 
 Use Python 3.11 or later to build and preview the site locally.
 
@@ -41,15 +41,17 @@ Inspect each image. Use fictional figures and label report pages clearly; they a
 
 `docs/images/social-preview.png` is the website's link-preview image. Upload the same image in **Settings → General → Social preview** for the repository.
 
+v1.8.0 changes the address of the repository to `portfolioworkbench`. The owner renames it on GitHub before the first push of the release branch, because the hosted checks and the receipt check name it. GitHub forwards links and Git remotes of the old repository name. It does not forward the old website address, so deploy the site and check the new address right after the rename. Set the repository's **Website** field to the new address, and update the local remote with `git remote set-url origin`.
+
 ## Workbook releases
 
-Ship only `workbook/retirement-model.xlsm`. Historical audit tests read the published v1.7.0 record from local Git history after the switch. Keep that temporary fixture out of release assets.
+Ship only `workbook/portfolioworkbench-model.xlsm`. Historical audit tests read the published v1.7.0 record from local Git history after the switch. Keep that temporary fixture out of release assets.
 
 1. Complete the [workbook release checks](../tests/README.md#share-an-updated-workbook), including native Excel checks as needed. A documentation change does not establish new workbook validation.
 2. Choose the reviewed artifact source commit and a version tag. Use a patch version for corrections, a minor version for compatible features and a major version for incompatible changes. The manifest identifies the commit that supplies the release bytes. If those bytes change in the activation PR, put them in an earlier commit so the manifest can point to that commit.
 3. Update `site/release-manifest.json` with the approved version, artifact source commit, guide commit, file digests and platform evidence. For v1.8, take the Excel build and both run counts from the independently checked Mac release records for this workbook. Count the first-open example once and the twelve restored market cases once each, Single and Joint in CA, FL, TX, KS, OR and MO. All 13 must match the Python values exactly. Exclude previews, retries, timing runs and platform comparisons. Keep the earlier manifests as published. Keep the public guide and site claims within the recorded scope.
 4. Run [release qualification](#qualify-the-reviewed-release-source) on that source. Record the passing run, tested tree and artifact hashes with the native Mac evidence.
-5. Review the draft GitHub release for that exact commit. Attach `retirement-model.xlsm`, `retirement-plan-example.pdf`, `LICENSE.txt` and `SHA256SUMS.txt` from the reviewed site build. Record changes, limits, checks performed, Excel version and checks still open.
+5. Review the draft GitHub release for that exact commit. Attach `portfolioworkbench-model.xlsm`, `retirement-plan-example.pdf`, `LICENSE.txt` and `SHA256SUMS.txt` from the reviewed site build. Record changes, limits, checks performed, Excel version and checks still open.
 6. Publish the reviewed release and verify that its tag resolves to the manifest's source commit. Download the files from the versioned release and verify their checksums and the checksum file against the reviewed site build. Repeat the qualification receipt check from the activation worktree, then activate the version on Pages through the reviewed PR.
 7. After Pages deploys, download the public files from both channels into separate directories and verify each with its checksum file. Compare both checksum files to the reviewed build. Compare the Pages previews with the manifest and smoke-test the download and guide links from the live site.
 
@@ -80,13 +82,13 @@ other qualification checks. Continue using native ARM64 for local Linux work.
 
 From the release worktree, set `source_sha` to the manifest's full source
 commit. Start the run from protected `main` when the full workbook slot is
-free. Use the [Actions run](https://github.com/Jon-275/financial-model/actions/workflows/workbook-checks.yml)
+free. Use the [Actions run](https://github.com/Jon-275/portfolioworkbench/actions/workflows/workbook-checks.yml)
 for that dispatch to set `run_id`. Wait for the **Release workbook
 qualification** result, then verify the receipt and local files.
 
 ```sh
-gh workflow run workbook-checks.yml --repo Jon-275/financial-model --ref main -f source_sha="$source_sha"
-gh run watch "$run_id" --repo Jon-275/financial-model --exit-status
+gh workflow run workbook-checks.yml --repo Jon-275/portfolioworkbench --ref main -f source_sha="$source_sha"
+gh run watch "$run_id" --repo Jon-275/portfolioworkbench --exit-status
 python3 tools/workbook_ci_receipt.py "$run_id" --release
 ```
 

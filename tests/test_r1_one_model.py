@@ -59,7 +59,7 @@ class ReleaseMarketResultsTests(TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         """Read the tracked release workbook's saved values once."""
-        release = ROOT / 'workbook/retirement-model.xlsm'
+        release = ROOT / 'workbook/portfolioworkbench-model.xlsm'
         cls.engine = isinstance(approved_workbook_receipt(release), EngineReleaseReceipt)
         with Workbook(release) as book:
             cls.book = {name: book[name] for name in (

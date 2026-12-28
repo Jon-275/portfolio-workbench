@@ -4,7 +4,7 @@
 /scratch/
 /private/
 /workbook/*
-!/workbook/retirement-model.xlsm
+!/workbook/portfolioworkbench-model.xlsm
 !/workbook/build-template.xlsx
 
 __pycache__/

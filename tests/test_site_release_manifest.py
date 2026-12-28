@@ -42,7 +42,7 @@ class SiteReleaseManifestTests(unittest.TestCase):
         self.manifest_path = self.root / "site/release-manifest.json"
         self.downloads = {
             "LICENSE.txt": "LICENSE",
-            "retirement-model.xlsm": "workbook/retirement-model.xlsm",
+            "portfolioworkbench-model.xlsm": "workbook/portfolioworkbench-model.xlsm",
             "retirement-plan-example.pdf": "docs/examples/retirement-plan-example.pdf",
         }
         self.previews = ("input-decisions.png", "market-risk.png", "social-preview.png", "summary.png")
@@ -77,7 +77,7 @@ class SiteReleaseManifestTests(unittest.TestCase):
         self.create_file("docs/images/undeclared.png")
         self.create_file(
             "site/index.html",
-            '<a href="downloads/retirement-model.xlsm">Download</a>'
+            '<a href="downloads/portfolioworkbench-model.xlsm">Download</a>'
             '<a href="downloads/SHA256SUMS.txt">Checksums</a>'
             '<a href="downloads/release-manifest.json">Release manifest</a>',
         )
@@ -122,7 +122,7 @@ class SiteReleaseManifestTests(unittest.TestCase):
         self.create_file(
             "site/index.html",
             '<p>Version {{release_version}}</p>'
-            '<a href="https://github.com/Jon-275/financial-model/releases/tag/{{release_tag}}">'
+            '<a href="https://github.com/Jon-275/portfolioworkbench/releases/tag/{{release_tag}}">'
             'Version {{release_version}} release notes</a>',
         )
         build_site.build(self.output)
@@ -175,10 +175,10 @@ class SiteReleaseManifestTests(unittest.TestCase):
     def test_pins_product_guides_and_preserves_link_fragments(self) -> None:
         """Rewrite only project guide placeholders in the generated HTML."""
         author_html = (
-            '<a href="https://github.com/Jon-275/financial-model/blob/main/docs/getting-started.md">Start</a>'
-            "<a href='https://github.com/Jon-275/financial-model/blob/main/docs/risk-analysis.md"
+            '<a href="https://github.com/Jon-275/portfolioworkbench/blob/main/docs/getting-started.md">Start</a>'
+            "<a href='https://github.com/Jon-275/portfolioworkbench/blob/main/docs/risk-analysis.md"
             "?plain=1#measured-runtime'>Runtime</a>"
-            '<a href="https://github.com/Jon-275/financial-model/blob/main/README.md">Project</a>'
+            '<a href="https://github.com/Jon-275/portfolioworkbench/blob/main/README.md">Project</a>'
             '<a href="https://github.com/example/repo/blob/main/docs/index.md">Other project</a>'
         )
         self.create_file("site/index.html", author_html)
@@ -186,7 +186,7 @@ class SiteReleaseManifestTests(unittest.TestCase):
         published = (self.output / "index.html").read_text(encoding="utf-8")
         self.assertIn(f'/blob/{"2" * 40}/docs/getting-started.md', published)
         self.assertIn(f'/blob/{"2" * 40}/docs/risk-analysis.md?plain=1#measured-runtime', published)
-        self.assertIn("/financial-model/blob/main/README.md", published)
+        self.assertIn("/portfolioworkbench/blob/main/README.md", published)
         self.assertIn("/example/repo/blob/main/docs/index.md", published)
         self.assertEqual((self.root / "site/index.html").read_text(encoding="utf-8"), author_html)
 
@@ -194,7 +194,7 @@ class SiteReleaseManifestTests(unittest.TestCase):
         """A guide link outside the quoted placeholder format must fail the build."""
         self.create_file(
             "site/index.html",
-            "<a href=https://github.com/Jon-275/financial-model/blob/main/docs/README.md>Guides</a>",
+            "<a href=https://github.com/Jon-275/portfolioworkbench/blob/main/docs/README.md>Guides</a>",
         )
         with self.assertRaisesRegex(ValueError, "quoted guide link"):
             build_site.build(self.output)
@@ -283,8 +283,8 @@ class SiteReleaseManifestTests(unittest.TestCase):
     def test_public_smoke_checks_versioned_release_then_optional_pages(self) -> None:
         """Compare release assets and each public site file with the staged build."""
         build_site.build(self.output)
-        release = "https://github.com/Jon-275/financial-model/releases/download/v1.7.0"
-        pages = "https://jon-275.github.io/financial-model"
+        release = "https://github.com/Jon-275/portfolioworkbench/releases/download/v1.7.0"
+        pages = "https://jon-275.github.io/portfolioworkbench"
         with patch.object(check_public_release, "verify_public_file") as verify:
             check_public_release.check(self.output, pages=False)
             self.assertEqual(

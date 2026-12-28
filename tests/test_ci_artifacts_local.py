@@ -32,12 +32,12 @@ def example_book(path: Path) -> None:
 def examples(parent: Path, repo: Path) -> tuple[Path, Path]:
     """Populate the current source and engine handoff layouts with no real workbook build."""
     fresh = parent / 'fresh-workbooks'
-    for name in ('plain/retirement-model.xlsm', 'plain/release-run.xlsx'):
+    for name in ('plain/portfolioworkbench-model.xlsm', 'plain/release-run.xlsx'):
         example_book(fresh / name)
     engine = parent / 'engine-candidate'
     version = candidate.tree_hash(repo)
     dest = engine / version
-    example_book(dest / 'retirement-model.xlsm')
+    example_book(dest / 'portfolioworkbench-model.xlsm')
     example_book(dest / 'release-example.xlsx')
     (dest / 'tree-hash.txt').write_text(version + '\n')
     return fresh, engine
@@ -108,7 +108,7 @@ class WorkbookArtifacts(unittest.TestCase):
 
     def test_invalid_package_wrong_macro_type_or_bad_crc(self) -> None:
         plain = self.fresh / 'plain'
-        path = plain / 'retirement-model.xlsm'
+        path = plain / 'portfolioworkbench-model.xlsm'
         original = path.read_bytes()
         for bad in (b'not a package', (self.version / 'release-example.xlsx').read_bytes(),
                     original.replace(b'<worksheet/>', b'<worksheez/>')):
@@ -136,6 +136,6 @@ class WorkbookArtifacts(unittest.TestCase):
         # And the build itself may not arrive as a plain workbook.
         run.write_bytes(plain)
         artifacts.required(self.fresh.name, self.fresh, self.repo)
-        (self.fresh / 'plain/retirement-model.xlsm').write_bytes(plain)
+        (self.fresh / 'plain/portfolioworkbench-model.xlsm').write_bytes(plain)
         with self.assertRaises(ValueError):
             artifacts.required(self.fresh.name, self.fresh, self.repo)

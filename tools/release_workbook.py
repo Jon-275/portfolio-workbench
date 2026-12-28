@@ -63,7 +63,7 @@ def approved_workbook_receipt(path: str | Path) -> ReleaseWorkbookReceipt | Engi
 
 # The reviewed receipt remains private. Hosted jobs can check the resulting
 # published digest without rerunning the owner's Mac or rebuilding the example.
-WORKBOOK = 'workbook/retirement-model.xlsm'
+WORKBOOK = 'workbook/portfolioworkbench-model.xlsm'
 APPROVAL = 'tools/release_workbook.py'
 MANIFEST = 'site/release-manifest.json'
 RELEASE_ARTIFACTS = {

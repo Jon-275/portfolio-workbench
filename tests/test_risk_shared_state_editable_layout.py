@@ -12,7 +12,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from shared_state_editable_layout import verify_layout
 
 
-RELEASE = Path(__file__).resolve().parents[1] / 'workbook' / 'retirement-model.xlsm'
+RELEASE = Path(__file__).resolve().parents[1] / 'workbook' / 'portfolioworkbench-model.xlsm'
 STATE_LIST = 'Tax_Tables!$B$282:$G$282'
 
 

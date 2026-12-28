@@ -85,7 +85,7 @@ on run argv
     set ownerPID to item 2 of argv
     set bookName to item 3 of argv
     set bookPath to item 4 of argv
-    if bookName is not "retirement-model.xlsm" then error "Wrong candidate."
+    if bookName is not "portfolioworkbench-model.xlsm" then error "Wrong candidate."
     my requireProcess(ownerPID)
     with timeout of 600 seconds
         tell application "Microsoft Excel"

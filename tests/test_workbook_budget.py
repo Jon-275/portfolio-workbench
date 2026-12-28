@@ -13,7 +13,7 @@ from workbook_budget import LONG_FORMULA, findings, load_budget, measure, measur
 
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
+WORKBOOK = ROOT / 'workbook' / 'portfolioworkbench-model.xlsm'
 BUDGET = ROOT / 'tests' / 'workbook_budget.json'
 FRESH = os.environ.get('RISK_FRESH_WORKBOOK', '')
 MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'

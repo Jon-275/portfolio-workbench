@@ -38,11 +38,11 @@ def _workbook(path: Path) -> None:
 def required(key: str, folder: Path, repo: Path) -> None:
     """Require exactly the workbooks and input identity expected in one clean job checkout."""
     if key == 'fresh-workbooks':
-        files = {'plain/retirement-model.xlsm', 'plain/release-run.xlsx'}
+        files = {'plain/portfolioworkbench-model.xlsm', 'plain/release-run.xlsx'}
     elif key == 'engine-candidate':
         # This is the build-input digest printed by --hash, distinct from the Git tree ID.
         version = candidate.tree_hash(repo)
-        files = {f'{version}/{name}' for name in ('retirement-model.xlsm', 'release-example.xlsx', 'tree-hash.txt')}
+        files = {f'{version}/{name}' for name in ('portfolioworkbench-model.xlsm', 'release-example.xlsx', 'tree-hash.txt')}
     else:
         raise ValueError(f'Unknown local artifact {key!r}')
     if not folder.is_dir() or folder.is_symlink():

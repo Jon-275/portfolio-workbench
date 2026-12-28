@@ -74,13 +74,13 @@ GONE = ('R1_RECALCULATE', 'AUDIT_REQUIRE_CALC', 'native_closing_acceptance', 'na
         'texas_annual_preview_acceptance', 'state_filing_preview_acceptance', 'xlsx_acceptance.py',
         'verify_released_project', '--codes 1,1001,2205', '$RELEASE_RUN"')
 # A command that names the tracked workbook or builds a formula variant, by its own text.
-FORMULA_MODEL = re.compile(r'\$RELEASE_WORKBOOK|(?<![\w/-])workbook/retirement-model\.xlsm|--test-|--[\w-]+-candidate\b')
+FORMULA_MODEL = re.compile(r'\$RELEASE_WORKBOOK|(?<![\w/-])workbook/portfolioworkbench-model\.xlsm|--test-|--[\w-]+-candidate\b')
 INVOKES = re.compile(r'(?:[A-Z_]+=\S+\s+)*(?:env -u PYTHONPATH\s+)?(?:python|node|bash)\s|candidate = Path\(')
 RUN = re.compile(r'( +)(?:- )?run: (.*)$')
 # How a file's own text shows that it reads the formula model: the transitional fixture, or the tracked workbook.
 # The fixture's name is written in two parts so that this file is not one of its readers.
 READS = {'fixture': re.compile('fresh_formula' + '_workbook'),
-         'tracked': re.compile(r"'workbook' / 'retirement-model\.xlsm'|workbook/retirement-model\.xlsm"
+         'tracked': re.compile(r"'workbook' / 'portfolioworkbench-model\.xlsm'|workbook/portfolioworkbench-model\.xlsm"
                                r'|FORMULA_PUBLICATION|from release_workbook import WORKBOOK'
                                r'|from fresh_risk_fixture import published_workbook')}
 TRACKED_CHECK = 'release_workbook: python tools/check_workbook_commit.py --tracked'

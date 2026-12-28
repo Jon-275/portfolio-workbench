@@ -16,7 +16,7 @@
         "excel_update_channel": "unobserved",
         "reconciled_runs": 12,
         "total_runs": 12,
-        "record": "https://github.com/Jon-275/financial-model/blob/1edc55b89f44d263ce4883d80a5740fda26e737c/docs/development/v1.7.0-mac-qualification.md"
+        "record": "https://github.com/Jon-275/portfolioworkbench/blob/1edc55b89f44d263ce4883d80a5740fda26e737c/docs/development/v1.7.0-mac-qualification.md"
       }
     },
     "windows": {
@@ -26,13 +26,13 @@
   },
   "downloads": {
     "LICENSE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-    "retirement-model.xlsm": "046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495",
+    "portfolioworkbench-model.xlsm": "046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495",
     "retirement-plan-example.pdf": "770a27671b7c912428167d0b2a302165274fcbabef11a831ee501afb3cc0d453"
   },
   "previews": {
     "input-decisions.png": "5a1092ac08635a836fd728302c3be85561e0d4242e5007e4dad9c344f5c50a98",
     "market-risk.png": "b258749f02a86580b5f82f4a5975dcd36f961f160e1efe9f67bbb13ce3dd5915",
-    "social-preview.png": "eb631834ebff465e24da5e4b5363e8ed6ad5e12214b9fc9748a181b19db126fd",
+    "social-preview.png": "3bcede5db9a0793739390a98f1e6b48eeafa65993d24c3daeadbf8beb082721a",
     "summary.png": "047b8ddb02c76201728f3e9cc198ae8036eff3ccb2c4949279d16bbddea29b35"
   }
 }

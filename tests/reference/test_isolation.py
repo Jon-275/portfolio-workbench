@@ -425,7 +425,7 @@ class DynamicIsolationTest(unittest.TestCase):
         self.assertEqual(self.reached(f'open({str(target)!r}, encoding="utf-8").close()'), [f'opened {target.resolve()}'])
 
     def test_planted_open_of_the_workbook_is_caught(self) -> None:
-        target = REPO / 'workbook' / 'retirement-model.xlsm'
+        target = REPO / 'workbook' / 'portfolioworkbench-model.xlsm'
         self.assertEqual(self.reached(f'zipfile.ZipFile({str(target)!r}).close()'), [f'opened {target.resolve()}'])
 
     def test_planted_open_by_bytes_path_or_path_object_is_caught(self) -> None:

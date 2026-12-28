@@ -14,7 +14,7 @@ rule (the test-side oracle ``tests/workbook_cent_requests.py``), compared over t
 years before the first yielding sale. Where the oracle cannot reach a field, the field and the
 plan are counted and named, never dropped:
 
-- the Texas Example (``workbook/retirement-model.xlsm``) holds a saved value for every field,
+- the Texas Example (``workbook/portfolioworkbench-model.xlsm``) holds a saved value for every field,
   ``Checks`` included (read here from its own sheet, a test-side reader);
 - the 52 recorded plans (the Texas Example among them) hold every saved value of the five release
   ledgers in ``tests/golden/ledger_v170`` (v1.7.0 tree, recalculated in Calc; ``tests/ledger_v170_record.py``),

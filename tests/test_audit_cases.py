@@ -284,7 +284,7 @@ class WorkbookIdentity(TestCase):
         results = [audit.Result(entry['id'], 'reproduced') for entry in RECORD['cases']]
         with patch('builtins.print') as printed, patch.object(audit, 'run', return_value=results) as ran:
             self.assertEqual(audit.main(['age/base']), 0)
-        self.assertEqual(printed.call_args_list[0].args[0], f'workbook: baseline v1.7.0, retirement-model.xlsm, sha256 {BASELINE}')
+        self.assertEqual(printed.call_args_list[0].args[0], f'workbook: baseline v1.7.0, portfolioworkbench-model.xlsm, sha256 {BASELINE}')
         self.assertEqual(ran.call_args.args[1], ['age/base'])
 
 

@@ -691,7 +691,7 @@ class ReceiptCompletion(unittest.TestCase):
                 self.assertTrue(fresh.is_dir())
                 self.assertFalse(engine.exists())
                 Path(env['GITHUB_ENV']).write_text(
-                    f'RISK_FRESH_WORKBOOK={fresh}/plain/retirement-model.xlsm\n'
+                    f'RISK_FRESH_WORKBOOK={fresh}/plain/portfolioworkbench-model.xlsm\n'
                     f'RISK_FRESH_RUN={fresh}/plain/release-run.xlsx\n')
             elif step['name'] == local.TWO_ROUTES[0][1]:
                 self.assertTrue(all(Path(env[k]).is_file() for k in
@@ -765,7 +765,7 @@ class ReceiptCompletion(unittest.TestCase):
         with self.assertRaises((ValueError, OSError)):
             self.verify()
         (self.out / 'omitted').rename(name)
-        for member in ('fresh-workbooks/plain/retirement-model.xlsm', 'engine-candidate/*/release-example.xlsx'):
+        for member in ('fresh-workbooks/plain/portfolioworkbench-model.xlsm', 'engine-candidate/*/release-example.xlsx'):
             path, = (self.base / 'artifacts').glob(member)
             saved = path.read_bytes()
             path.write_bytes(saved + b'changed')

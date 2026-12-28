@@ -317,7 +317,7 @@ def inventory() -> Row:
     from nightly_parity import REGISTRY
 
     modules = task_modules(register())
-    tracked = str(ROOT / 'workbook/retirement-model.xlsm')
+    tracked = str(ROOT / 'workbook/portfolioworkbench-model.xlsm')
     discovery_env = {'RISK_FRESH_WORKBOOK': tracked, 'RISK_FRESH_FORMULA_WORKBOOK': tracked}
     with patch.object(sys, 'path', list(sys.path)), patch.dict(os.environ, discovery_env), redirect_stdout(StringIO()), \
             patch('subprocess.Popen', side_effect=RuntimeError('Discovery cannot launch a process')), \

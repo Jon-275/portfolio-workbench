@@ -20,7 +20,7 @@ from workbook_privacy import audit_fixture, audit_package
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RELEASE = 'workbook/retirement-model.xlsm'
+RELEASE = 'workbook/portfolioworkbench-model.xlsm'
 TEMPLATE = 'workbook/build-template.xlsx'
 TEMPLATE_SHA256 = 'fdf966bd8556733b946ce6c1ee36b812c8a1b1abe901c17fc94bb76b90e45221'
 SPREADSHEET_EXTENSIONS = {'.xlsx', '.xls', '.xlsb', '.xlsm', '.xltx', '.xltm', '.xlam', '.ods'}

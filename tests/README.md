@@ -150,7 +150,7 @@ The check verifies the state and filing dropdowns in all three slots and traces 
 
 ## Check the workbook budget
 
-`test_workbook_budget` uses the approved receipt for `workbook/retirement-model.xlsm`
+`test_workbook_budget` uses the approved receipt for `workbook/portfolioworkbench-model.xlsm`
 to select the matching ceilings in `tests/workbook_budget.json`. An unapproved file fails.
 
 - `tracked` records the ceilings for the published v1.7.0 workbook.
@@ -187,7 +187,7 @@ units to the cutover, are in `CHANGELOG.md`, the notes under `changes/` and the 
 file.
 
 ```sh
-python3 tools/workbook_budget.py workbook/retirement-model.xlsm
+python3 tools/workbook_budget.py workbook/portfolioworkbench-model.xlsm
 PYTHONPATH=tools:tests python3 -m unittest test_workbook_budget
 ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests python3 -m unittest test_workbook_budget test_engine_cutover
 ```
@@ -206,10 +206,10 @@ Rebuild after changing the source or template. The builder uses the fictional `w
 ```sh
 mkdir -p scratch
 build_dir=$(mktemp -d scratch/build.XXXXXXXX)
-bash tools/build_model.sh workbook/build-template.xlsx "$build_dir/retirement-model.xlsm"
+bash tools/build_model.sh workbook/build-template.xlsx "$build_dir/portfolioworkbench-model.xlsm"
 ```
 
-The build produces an audited Texas Single plan with empty market results (owner rule R1). The other two scenarios are California Joint. To check a completed 1,000-pair run, run the market analysis on the build with the independent runner: `python3 tests/release_example_run.py "$build_dir/retirement-model.xlsm" "$build_dir/run.xlsx"`. The script has one route and takes no option: the options that built formula variants went with the trial model in cutover unit K9-4.
+The build produces an audited Texas Single plan with empty market results (owner rule R1). The other two scenarios are California Joint. To check a completed 1,000-pair run, run the market analysis on the build with the independent runner: `python3 tests/release_example_run.py "$build_dir/portfolioworkbench-model.xlsm" "$build_dir/run.xlsx"`. The script has one route and takes no option: the options that built formula variants went with the trial model in cutover unit K9-4.
 
 ## Check owner brokerage calculations
 
@@ -847,7 +847,7 @@ times 2.55, never under 60). Phase 6 recalculates 42 states in one session and h
 the variable the test builds one with LibreOffice first.
 
 ```sh
-RISK_FRESH_WORKBOOK=/path/to/retirement-model.xlsm PYTHONPATH=tools:tests python3 -m unittest test_engine_release_laws
+RISK_FRESH_WORKBOOK=/path/to/portfolioworkbench-model.xlsm PYTHONPATH=tools:tests python3 -m unittest test_engine_release_laws
 PYTHONPATH=tools:tests python3 -m unittest test_cutover_phase_3
 PYTHONPATH=tools:tests python3 -m unittest discover -s tests/cutover -p 'check_*.py'
 ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests python3 -m unittest test_cutover_phase_3m
@@ -1579,7 +1579,7 @@ and no base projection, because the workbook holds no formula model; the
 engines' tests hold the projection.
 
 ```sh
-PYTHONPATH=tools python3 tests/ordered_inputs_acceptance.py "$build_dir/retirement-model.xlsm"
+PYTHONPATH=tools python3 tests/ordered_inputs_acceptance.py "$build_dir/portfolioworkbench-model.xlsm"
 ```
 
 In Mac Excel, use **Start Here** to open **Plan Inputs**. Confirm the shared
@@ -1679,7 +1679,7 @@ log, which includes the host, normalized zeros and report cache changes.
 
 ```sh
 scratch=$(mktemp -d)
-export RISK_FRESH_WORKBOOK="$scratch/retirement-model.xlsm"
+export RISK_FRESH_WORKBOOK="$scratch/portfolioworkbench-model.xlsm"
 export PYTHONPATH=tools:tests
 python3 tools/example_values.py workbook/build-template.xlsx "$RISK_FRESH_WORKBOOK" > "$scratch/build.log"
 python3 -m unittest test_engine_cutover.Cutover.test_shipped_values_equal_python \
@@ -1702,7 +1702,7 @@ Every saved position still has to match on the build host.
 
 GitHub recalculates sample plans in LibreOffice and compares them with expected results. A failure lists the command and case. Follow the separate annual review for tax changes. [Workbook checks workflow](../.github/workflows/workbook-checks.yml) · [Annual tax review](../docs/annual-tax-review.md)
 
-Open a pull request into `main`. **Workbook checks**, **Greptile Review**, **Gemini Review** and **drift / Repository drift check** must pass on the latest commit. Address every open review thread before merging. [Branch rules](https://github.com/Jon-275/financial-model/rules)
+Open a pull request into `main`. **Workbook checks**, **Greptile Review**, **Gemini Review** and **drift / Repository drift check** must pass on the latest commit. Address every open review thread before merging. [Branch rules](https://github.com/Jon-275/portfolioworkbench/rules)
 
 Keep the PR up to date with `main` and check the tested commit and tree
 in the workbook run summary. Submit one full workbook run at a time.
