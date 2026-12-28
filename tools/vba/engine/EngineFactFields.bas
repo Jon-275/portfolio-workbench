@@ -116,8 +116,8 @@ Public Const FACTS_BASE_POLICY As Long = 66
 Public Const FACTS_BASE_OPENING As Long = 120
 Public Const FACTS_BASE_ASSUMPTIONS As Long = 142
 Public Const FACTS_BASE_LAW As Long = 155
-Public Const FACTS_BASE_PAYROLL As Long = 199
-Public Const FACTS_FIELD_TOTAL As Long = 213
+Public Const FACTS_BASE_PAYROLL As Long = 193
+Public Const FACTS_FIELD_TOTAL As Long = 207
 
 ' Year: risk_engine.facts.YearFacts
 Public Const FACT_YEAR As Long = 1
@@ -325,13 +325,7 @@ Public Const LAW_D165 As Long = 35
 Public Const LAW_D166 As Long = 36
 Public Const LAW_D167 As Long = 37
 Public Const LAW_D168 As Long = 38
-Public Const LAW_E89 As Long = 39
-Public Const LAW_E90 As Long = 40
-Public Const LAW_E91 As Long = 41
-Public Const LAW_E92 As Long = 42
-Public Const LAW_E93 As Long = 43
-Public Const LAW_E94 As Long = 44
-Public Const LAW_TOTAL As Long = 44
+Public Const LAW_TOTAL As Long = 38
 
 ' Pay: risk_engine.annual_payroll.AnnualPay of a confirmed year
 Public Const PAY_PRE_TAX_CASH As Long = 1

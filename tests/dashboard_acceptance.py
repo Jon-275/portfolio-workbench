@@ -51,6 +51,10 @@ def validate_dashboard(wb, tolerance):
         if not ok:
             raise AssertionError(f'Report_Data!{cell} differs from the annual schedule.')
 
+    def retired(cell: str, expected: float | None) -> None:
+        """Check a cell that only a workbook of before the engine has."""
+        equal(cell, None if 'Engine_State' in wb.parts else expected)
+
     if report:
         _validate_report(wb, data, summary, status, horizon, retirement, cash_count, tolerance)
         if 'Risk Results' in wb.parts:
@@ -77,8 +81,8 @@ def validate_dashboard(wb, tolerance):
         for age_col, balance_col, position in (('AA', 'AB', retirement), ('AC', 'AD', gap)):
             age = projection[f'C{position + 4}'].value if 0 < position <= horizon else None
             for row, height in ((2, 0), (3, upper)):
-                equal(f'{age_col}{row}', age)
-                equal(f'{balance_col}{row}', height if age is not None else None)
+                retired(f'{age_col}{row}', age)
+                retired(f'{balance_col}{row}', height if age is not None else None)
 
     for row in range(2, 128):
         position = row - 1
@@ -90,9 +94,9 @@ def validate_dashboard(wb, tolerance):
         value = projection[f'BN{source}'].value
         equal(f'A{row}', projection[f'C{source}'].value)
         equal(f'B{row}', value)
-        equal(f'C{row}', value if position == retirement else None)
+        retired(f'C{row}', value if position == retirement else None)
         if report:
-            equal(f'D{row}', value if position == gap else None)
+            retired(f'D{row}', value if position == gap else None)
 
     for row in range(2, 128 if arranged else 15):
         if row - 1 > (horizon if arranged else cash_count):
@@ -109,7 +113,7 @@ def validate_dashboard(wb, tolerance):
         equal(f'G{row}', max(0, paid - amounts['C']) / cpi)
         equal(f'H{row}', amounts['E'] / cpi)
         equal(f'I{row}', amounts['V'] / cpi)
-        equal(f'J{row}', position)
+        retired(f'J{row}', position)
         if arranged:
             equal(f'K{row}', (max(0, paid - amounts['C']) + amounts['E']) / cpi)
             healthcare = projection[f'BA{source}'].value

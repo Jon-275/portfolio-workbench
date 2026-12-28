@@ -122,7 +122,7 @@ def outcomes(lines: Sequence[str]) -> None:
 
 
 def parse(lines: Sequence[str], areas: Sequence[str] = AREAS) -> tuple[str, Cells]:
-    """Expand each sparse rectangle, keeping literal text and exact binary numbers distinct."""
+    """Expand each sparse rectangle, keeping literal text and exact binary numbers distinct. A ~ in an area is a space."""
     iterator = iter(lines)
     protection = next(iterator, '')
     if not re.fullmatch(r'protected [01]+', protection):
@@ -132,7 +132,7 @@ def parse(lines: Sequence[str], areas: Sequence[str] = AREAS) -> tuple[str, Cell
     for area in areas:
         if header != area:
             raise ValueError(f'Expected {area}, got {header[:80]}.')
-        sheet, coordinates = area.lstrip('?-').split('!')
+        sheet, coordinates = area.lstrip('?-').replace('~', ' ').split('!')
         left, top, right, bottom = range_boundaries(coordinates)
         header = next(iterator, '')
         while header[:1].isdigit():

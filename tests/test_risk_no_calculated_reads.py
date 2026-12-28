@@ -379,7 +379,7 @@ class ScenarioInputsTests(TestCase):
         self.scenario = saved_ledger.scenario(baseline.read(baseline.EXAMPLE))
 
     def test_no_calculated_row_or_formula_cell_is_passed_on(self) -> None:
-        """The 19 calculated rows and the 44 tax formula cells are left behind; everything entered is kept."""
+        """The 19 calculated rows and the 44 tax formula cells of v1.7.0 are left behind; everything entered is kept."""
         record = baseline.read(baseline.EXAMPLE)
         plan = scenario_inputs(self.scenario)
         self.assertEqual(set(self.scenario.inputs) - set(plan.values), set(record['scenario']['calculated_input_rows']))

@@ -96,6 +96,9 @@ def check_chart_structure(workbook: Path) -> None:
 ENGINE_TABS = frozenset(('Engine_State', 'Year_Policy', 'Funding_Detail', 'Path_Ledger'))
 # The formula workbook's two search sheets, which no engine workbook holds (cutover units K-6 and K9-5).
 OLD_SOLVER = ('Funding_Calc', 'Targeting_Calc')
+OLD_VIEW = 'Funding_Paths'  # The view of the three saved paths, which the engine workbook has no more (tab cleanup).
+# The sheets the engine workbook hides (tab cleanup). The formula workbook hid only the first.
+ENGINE_HIDDEN = ['Inputs', 'Report_Data', 'Risk_Data', 'Funding_Path_Data', 'Risk_Trials', 'Engine_State']
 # The formula workbook's trial model, which no engine workbook holds (cutover unit K9-4).
 TRIAL_MODEL = frozenset(('Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 'Trial_Projection',
                          'Trial_Roth_Access', 'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc'))
@@ -107,11 +110,10 @@ def engine_layout(sheets: Iterable[str]) -> bool:
     if not names.intersection(ENGINE_TABS):
         return False
     required = ENGINE_TABS.union(('Plan Inputs', 'Inputs', 'Risk_Data', 'Risk_Trials', 'Conversion Detail',
-                                  'Funding_Path_Data', 'Funding_Paths', 'Projection', 'Roth_Access',
-                                  'Checks', 'Cash_Flow', 'Healthcare'))
-    if required - names or names.intersection(OLD_SOLVER) or names & TRIAL_MODEL:
+                                  'Funding_Path_Data', 'Projection', 'Roth_Access', 'Checks', 'Cash_Flow', 'Healthcare'))
+    if required - names or names.intersection((*OLD_SOLVER, OLD_VIEW)) or names & TRIAL_MODEL:
         raise AssertionError(f'Inconsistent engine layout: missing {sorted(required - names)}, '
-                             f'old solver present {sorted(names.intersection(OLD_SOLVER))}, '
+                             f'old solver or view present {sorted(names.intersection((*OLD_SOLVER, OLD_VIEW)))}, '
                              f'trial model present {sorted(names & TRIAL_MODEL)}.')
     return True
 
@@ -137,9 +139,10 @@ def check_release_package(workbook: Path) -> None:
         if ordered:
             with Workbook(workbook) as model:
                 marker = model["Inputs"]["J1"].value
-            assert hidden == ["Inputs"], f"Unexpected hidden release tabs: {hidden}"
             version = input_order.known_version(marker)
             new = engine_layout(sheet.attrib['name'] for sheet in sheets)
+            assert hidden == (ENGINE_HIDDEN if new else ENGINE_HIDDEN[:1]), f"Unexpected hidden release tabs: {hidden}"
+            assert {sheet.get("state") for sheet in sheets} <= {None, "visible", "hidden"}, "No release tab may be very hidden."
             assert not new or version == input_order.NATIVE_VERSION, f'A new release needs the current layout: {version}'
         elif not sheets or hidden:
             raise AssertionError(f"Unexpected hidden release tabs: {hidden}")
@@ -207,7 +210,8 @@ def check_plan_print_layout(workbook: Path) -> None:
         if 'Plan Inputs' in parts:
             model_inputs = book.find(f"{q('sheets')}/{q('sheet')}[@name='Inputs']")
             assert model_inputs.get('state') == 'hidden'
-            editor_tabs = ['Start Here', 'Plan Inputs']
+            # Since v1.8.0 Summary stands before Plan Inputs, and Appendix follows them. The workbooks of before have no engine tabs.
+            editor_tabs = ['Start Here', 'Summary', 'Plan Inputs'] if engine_layout(tabs) else ['Start Here', 'Plan Inputs']
             assert tabs[:len(editor_tabs) + 1] == [*editor_tabs, 'Inputs']
         names = {(tabs[int(name.get('localSheetId'))], name.get('name')): name.text
                  for name in book.find(q('definedNames')) if name.get('localSheetId') is not None}
@@ -215,16 +219,17 @@ def check_plan_print_layout(workbook: Path) -> None:
         if 'Risk_Trials' in parts:
             visible_tabs = [name for name in tabs if name != 'Inputs'] if 'Plan Inputs' in parts else tabs
             expected_input = 'Plan Inputs' if 'Plan Inputs' in parts else 'Inputs'
-            expected_tabs = ['Start Here', expected_input, 'Summary', 'Planning Metrics', 'Asset_Allocation',
-                             'Income_Targeting', 'Risk_Settings', 'Tax_Tables', 'Appendix',
-                             'Annual Detail', 'Risk Results']
+            first_tabs = ['Summary', expected_input] if engine_layout(tabs) else [expected_input, 'Summary']
+            settings = ['Planning Metrics', 'Asset_Allocation', 'Income_Targeting', 'Risk_Settings', 'Tax_Tables']
+            settings = ['Appendix', *settings] if engine_layout(tabs) else [*settings, 'Appendix']
+            expected_tabs = ['Start Here', *first_tabs, *settings, 'Annual Detail', 'Risk Results']
             assert visible_tabs[:len(expected_tabs)] == expected_tabs
             technical = ('Cash_Flow', 'Projection', 'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail',
                          'Report_Data', 'Funding_Calc', 'Targeting_Calc', 'Risk_Data', 'Risk_Trials',
                          'Market_Paths', 'Random_Numbers', 'Funding_Path_Data', 'Funding_Paths')
             if engine_layout(tabs):
                 technical = tuple(name for name in technical
-                                  if name not in OLD_SOLVER and name not in TRIAL_MODEL) + tuple(ENGINE_TABS)
+                                  if name not in (*OLD_SOLVER, OLD_VIEW) and name not in TRIAL_MODEL) + tuple(ENGINE_TABS)
             assert all(tabs.index(name) > tabs.index('Appendix') for name in technical)
         elif 'Conversion Detail' in parts:
             expected_tabs = ['Start Here', 'Inputs', 'Summary', 'Asset_Allocation', 'Income_Targeting',
@@ -288,6 +293,7 @@ def check_schedule_layout(archive, parts):
     if engine_layout(parts):
         for name in OLD_SOLVER:
             del sheets[name]
+        sheets['Risk_Data'] = ('A5:F130', '$A5', 'C130')  # The tab cleanup took out the columns after F.
     cash = ET.fromstring(archive.read(parts['Cash_Flow']))
     if cash.find(f".//{q('c')}[@r='AR4']") is not None:
         sheets['Cash_Flow'] = (f'A5:{CASH_ENDS[0]}130', '$A5', 'C130')

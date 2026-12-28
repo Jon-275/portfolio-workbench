@@ -53,10 +53,11 @@ BUDGET = ROOT / 'tests' / 'workbook_budget.json'
 RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() for sheet in sheets})
 # The two search sheets no build holds (cutover units K-6 and K9-5); no part of the candidate may name either.
 GONE_SHEETS = ('Funding_Calc', 'Targeting_Calc')
-# The listed differences of the build from its draft, by kind, with the number of cells of each.
+# The listed differences of the build from its draft, by kind, with the number of cells of each. The tab cleanup took 386 withheld cells
+# off Report_Data and the title of Inputs, and added the three path codes: 4,422 became 4,038.
 LISTED = {'Summary action guidance': 13, 'banner': 9, 'base verdict and gap': 3, 'comparison banner': 2,
           'comparison summary': 22, 'header of an added column': 30, 'helper cell of a long formula': 96,
-          're-pointed': 1, 'text that reads the engine': 3, 'verified candidate repair': 99, 'withheld': 4422}
+          're-pointed': 1, 'text that reads the engine': 3, 'verified candidate repair': 99, 'withheld': 4038}
 # The cells whose text the build inherits and re-points to the market identity's home on Engine_State (K9-3m).
 MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'))
 # The market input message: always shown, as v1.7.0 showed it. Only the run's message is withheld,
@@ -431,6 +432,7 @@ class CandidateWorkbookTest(unittest.TestCase):
         print('retired readers: ' + ', '.join(f'{family} {count}' for family, count in found.retired.items()))
         # A long formula counts once with its helper cells (unit K9-6): the candidate's Risk_Data!Z5 was one
         # reader of Risk_Trials, and is now six helper cells that read it and a formula that reads the first.
+        # The tab cleanup cleared 756 formulas of Risk_Data that read it, so 1,709 became 953.
         whole = Counter({family: 0 for family in report_census.RETIRED})
         for sheet in self.candidate.sheetnames:
             helpers = {reference.replace('$', '') for reference in engine_candidate.formula_parts(self.candidate, sheet)}
@@ -470,6 +472,7 @@ class CandidateWorkbookTest(unittest.TestCase):
         self.assertEqual(list(self.census.names), RATCHET['census_names'])
         self.assertEqual({sheet: len(cells) for sheet, cells in self.census.chart_sources.items()},
                          RATCHET['chart_sources'])
+        # The shape was 244 cells. The note Inputs!A3 left with the tab cleanup.
         self.assertEqual(len(self.census.shape), RATCHET['shape'])
         print(f'census: {self.census.size} cells, {len(self.census.names)} names, '
               f'{sum(map(len, self.census.chart_sources.values()))} chart sources, {len(self.census.shape)} shape cells')
@@ -680,8 +683,6 @@ def _listed(sheet: str, address: str, before: object, after: object, columns: di
             return 'base verdict and gap' if [left.formula, right.formula] == METRICS[address] else None
         moved = left.formula
         if address in shape:
-            if (sheet, address) == ('Inputs', 'A3'):
-                moved = moved.replace('IF(B70=0,', 'IF(Engine_YearCount=0,')
             for row, name in ((70, 'YearCount'), (8, 'FirstAge'), (53, 'LastAge')):
                 moved = re.sub(rf"(?<![A-Za-z_])'?Inputs'?!\$?B\$?{row}(?![0-9])", 'Engine_' + name, moved)
         if address in census:

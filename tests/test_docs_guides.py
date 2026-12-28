@@ -260,10 +260,9 @@ class Tables(unittest.TestCase):
     """D2."""
 
     def test_the_states_of_a_result(self) -> None:
-        """The two tables give each state with the line Summary shows for it."""
+        """The table of the workbook guide has the line Summary shows for each state. The state itself stands on a hidden sheet only."""
         line = {**engine_context.RESULT_LINES, 'review': 'Needs review from and a year', 'invalid': engine_context.BANNERS['invalid']}
         self.assertEqual(set(line), set(engine_context.STATES))
-        self.assertEqual(dict(table(guide(SCHEDULES), 'Base status')), line)
         self.assertEqual({row[0] for row in table(guide(MODEL), 'The line says')}, set(line.values()))
 
     def test_the_buttons(self) -> None:
@@ -292,11 +291,13 @@ class Tables(unittest.TestCase):
         self.assertEqual(found, {color: [sheet for sheet in GROUPS[group][1] if sheet not in HIDDEN] for group, color in COLORS.items()})
 
     def test_every_sheet_after_appendix_is_explained(self) -> None:
-        """Each sheet after Appendix has one row in the schedules guide, and the last four are named as such."""
+        """Each sheet after Appendix has one row in the schedules guide, a hidden one in the list of those. The last three to see are named."""
         rows = [row[0] for row in (line.strip('| ').split(' | ') for line in guide(SCHEDULES).splitlines() if line.startswith('| '))]
         after = ORDER[ORDER.index('Appendix') + 1:]
         self.assertEqual({sheet: rows.count(sheet) for sheet in after}, dict.fromkeys(after, 1))
-        self.assertIn(', '.join(f'**{sheet}**' for sheet in after[-4:-1]) + f' and **{after[-1]}** are the last four', guide(SCHEDULES))
+        self.assertEqual([row[0] for row in table(section(SCHEDULES, 'Hidden sheets'), 'Tab')], list(HIDDEN))
+        last = [sheet for sheet in after if sheet not in HIDDEN][-3:]
+        self.assertIn(', '.join(f'**{sheet}**' for sheet in last[:-1]) + f' and **{last[-1]}** are the last three', guide(SCHEDULES))
 
 
 class Figures(unittest.TestCase):

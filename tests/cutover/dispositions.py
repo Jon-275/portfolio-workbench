@@ -267,11 +267,11 @@ TRACKED_FILES = (
     'tests/test_native_release_receipts.py', 'tests/test_reference_tables.py', 'tests/test_retired_sheet_readers.py',
     'tests/test_risk_ledger_fields.py', 'tests/test_risk_market.py', 'tests/test_risk_reconcile_first_sale.py',
     'tests/test_risk_reconcile_shown_run.py', 'tests/test_risk_shared_state_editable_layout.py',
-    'tests/test_six_state_release_matrix.py', 'tests/test_tab_cleanup_ledger.py', 'tests/test_workbook_budget.py', 'tests/test_workbook_privacy.py')
-# Six commands run the fixture's modules, 26 run the other files, including seven preparation steps. Unit K9-5
+    'tests/test_six_state_release_matrix.py', 'tests/test_tab_cleanup.py', 'tests/test_tab_cleanup_ledger.py', 'tests/test_workbook_budget.py', 'tests/test_workbook_privacy.py')
+# Six commands run the fixture's modules, 27 run the other files, including seven preparation steps. Unit K9-5
 # retired one of the 18, the comparison of report values with the formula draft, and RETIRED has its row. Task
 # cp4-l1b took another out: test_reader_refusal_parity copies the build, which has the inputs no rule uses yet.
-INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 25, 'tracked_commands': 26, 'commands': 32}
+INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 26, 'tracked_commands': 27, 'commands': 33}
 # Figures test_engine_release_laws reads from the Python engine's output and holds to the retired script's
 # expectation, by law. A figure the test only implies by arithmetic is not counted.
 HELD = {'survivor': 20, 'marketplace': 149}
@@ -718,6 +718,8 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          # Milestone L07: the groups and links of the sheets, and what the milestone may change.
          "release_workbook: python -m unittest discover -s tests -p 'test_sheet_layers.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cp6_scope.py'",
+         # The tab cleanup of v1.8.0: what left the workbook, and what a person sees of it.
+         "release_workbook: python -m unittest discover -s tests -p 'test_tab_cleanup.py'",
          # Milestone L07: the worked year and the figures the guides quote.
          "structure_and_reports: python -m unittest discover -s tests -p 'test_docs_worked_year.py'",
          "structure_and_reports: python -m unittest discover -s tests -p 'test_docs_figures.py'",
@@ -2024,6 +2026,20 @@ PRODUCT_NAME = TaskCount('product-name', added=5, modules=('test_product_name',)
 # The tab cleanup of v1.8.0. Unit B takes out the ten columns of Cash_Flow that repeated Checks.
 TAB_CLEANUP_LEDGER = TaskCount('tab-cleanup-ledger', added=17, modules=('test_tab_cleanup_ledger',), tests=(
     'test_risk_ledger_fields.RegistryTests.test_a_retired_field_keeps_its_v170_address',))
+# The tab cleanup of v1.8.0. Unit A takes out the sheets, rows and columns that nothing uses.
+TAB_CLEANUP = TaskCount('tab-cleanup', added=18, gone=3, modules=('test_tab_cleanup',), tests=(
+    'test_engine_facts_export.Constructed.test_one_rate_step_of_the_other_law_is_a_tie',
+    'test_report_structure.ReportStructureTests.test_appendix_has_one_row_for_each_sheet_and_none_for_a_data_sheet',
+    'test_sheet_layers.Tabs.test_the_order_and_the_names_are_those_typed_here'), retired=(
+    RetiredTests(
+        'Each has a new name, because what it holds changed: the older surcharge sums left the engines, Appendix has no row for a hidden '
+        'sheet, and the order of the tabs is no longer that of before.',
+        ('test_engine_facts_export.Constructed.test_one_rate_step_of_the_other_law_is_a_tie',
+         'test_report_structure.ReportStructureTests.test_appendix_has_one_row_for_each_sheet_and_none_for_a_data_sheet',
+         'test_sheet_layers.Tabs.test_the_order_and_the_names_are_those_typed_here'),
+        ('test_engine_facts_export.Constructed.test_the_other_law_surcharges_depend_on_their_grouping_and_one_rate_step_is_a_tie',
+         'test_report_structure.ReportStructureTests.test_appendix_links_each_funding_path_view_once',
+         'test_sheet_layers.Tabs.test_the_order_and_the_names_are_those_of_before')),))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
@@ -2032,7 +2048,7 @@ LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE, CP6_U3,
                                        CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_LOOK_FIXES,
                                        CP6_SPEED, CP6_STATUS_BAR, CP6_SHOWN_SHEET,
-                                       CP6_GATE, CP7_MAC, CP7_R1, PRODUCT_NAME, TAB_CLEANUP_LEDGER)
+                                       CP6_GATE, CP7_MAC, CP7_R1, PRODUCT_NAME, TAB_CLEANUP_LEDGER, TAB_CLEANUP)
 
 
 def tests_now() -> int:

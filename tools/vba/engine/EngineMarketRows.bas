@@ -29,9 +29,9 @@ End Function
 ' Source: record:parity-contract
 ' Python: cell_numbers:refuse_subnormal
 Private Function MarketAmount(ByVal amount As Double, ByVal smallest As Double, ByVal largest As Double, _
-        ByVal sheetLabel As String, ByVal rowIndex As Long, ByVal colIndex As Long) As Double
+        ByVal tableLabel As String, ByVal rowIndex As Long, ByVal colIndex As Long) As Double
     If Not (Abs(amount) <= largest) Or (amount <> 0 And Abs(amount) < smallest) Then
-        Err.Raise ENGINE_ERROR, "EngineMarketRows", "Invalid amount on " & sheetLabel & " at row " & _
+        Err.Raise ENGINE_ERROR, "EngineMarketRows", "Invalid amount in " & tableLabel & " at row " & _
                   CStr(rowIndex + 7) & " column " & CStr(colIndex) & "."
     End If
     MarketAmount = amount
@@ -66,7 +66,7 @@ Private Sub TrialBlocks(ByVal pairs As Long, ByVal liveContext As String, ByVal 
         trials(i, 1) = liveContext
         trials(i, DATE_COLUMN - 1) = CDbl(Int(stamp))
         For j = 3 To TRIAL_WIDTH
-            If present(j) Then trials(i, j - 1) = MarketAmount(fields(j), smallest, largest, "Risk_Trials", i, j)
+            If present(j) Then trials(i, j - 1) = MarketAmount(fields(j), smallest, largest, "the market trials", i, j)
         Next j
         trials(i, TRIAL_WIDTH) = liveContext
     Next i
@@ -102,7 +102,7 @@ Private Sub FundingBlocks(ByVal pairs As Long, ByVal years As Long, ByVal liveCo
         For k = 0 To years
             For j = 1 To YEAR_WIDTH
                 place = place + 1
-                audits(i, place) = MarketAmount(values(k, j), smallest, largest, "Funding_Path_Data", i, place + 1)
+                audits(i, place) = MarketAmount(values(k, j), smallest, largest, "the saved market paths", i, place + 1)
             Next j
         Next k
         audits(i, AUDIT_WIDTH) = liveContext
@@ -296,8 +296,8 @@ Private Sub CheckTrial(ByVal original As Variant, ByVal at As Long, ByRef fields
     Dim matches As Boolean
     For j = 1 To TRIAL_WIDTH
         If present(j) Then
-            actual = MarketAmount(fields(j), smallest, largest, "Risk_Trials", at, j)
-            saved = MarketAmount(ViewNumber(original(1, j)), smallest, largest, "Risk_Trials", at, j)
+            actual = MarketAmount(fields(j), smallest, largest, "the market trials", at, j)
+            saved = MarketAmount(ViewNumber(original(1, j)), smallest, largest, "the market trials", at, j)
             Select Case j
                 Case 1, 3, 4, 5, 9, 11, 33
                     matches = (actual = saved)
@@ -414,7 +414,7 @@ Public Sub EngineMarketRows_ValidateView(ByVal requested As Variant, ByVal at As
     For j = 1 To 1022
         smallest = smallest * 0.5
     Next j
-    saved = MarketAmount(ViewNumber(original(1, 160)), smallest, biggest, "Risk_Trials", at, 160)
+    saved = MarketAmount(ViewNumber(original(1, 160)), smallest, biggest, "the market trials", at, 160)
     prior = ViewNumber(block(1, 3))
     If Not SameSavedAmount(prior, saved) Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Wrong path opening."
     For k = 1 To n
@@ -422,10 +422,10 @@ Public Sub EngineMarketRows_ValidateView(ByVal requested As Variant, ByVal at As
             Err.Raise ENGINE_ERROR, "EngineMarketRows", "Wrong path calendar."
         End If
         If ViewNumber(block(k, 3)) <> prior Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Wrong prior close."
-        saved = MarketAmount(ViewNumber(original(1, 34 + k)), smallest, biggest, "Risk_Trials", at, 34 + k)
+        saved = MarketAmount(ViewNumber(original(1, 34 + k)), smallest, biggest, "the market trials", at, 34 + k)
         If Not SameSavedAmount(ViewNumber(block(k, 4)), saved) Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Wrong real close."
         prior = ViewNumber(block(k, 5))
-        saved = MarketAmount(ViewNumber(original(1, 160 + k)), smallest, biggest, "Risk_Trials", at, 160 + k)
+        saved = MarketAmount(ViewNumber(original(1, 160 + k)), smallest, biggest, "the market trials", at, 160 + k)
         If Not SameSavedAmount(prior, saved) Then Err.Raise ENGINE_ERROR, "EngineMarketRows", "Wrong nominal close."
         If ViewNumber(block(k, 6)) < 0 Or ViewNumber(block(k, 7)) < 0 Then
             Err.Raise ENGINE_ERROR, "EngineMarketRows", "Negative path shortfall or spending cut."

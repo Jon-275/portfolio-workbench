@@ -9,7 +9,7 @@ that exceeds one fails its test (``tests/test_workbook_budget.py``, or
 one: lower the ceiling in the same change, so the gain cannot be lost later.
 
 The plan's own ceilings for the engine workbook (150,000 formula cells, 800 characters in a
-formula, 27 sheets and 3,000,000 bytes of file) are numbers in ``tests/test_workbook_budget.py``.
+formula, 26 sheets and 3,000,000 bytes of file) are numbers in ``tests/test_workbook_budget.py``.
 A fresh build is held to them, and no ceiling for a build in the JSON file may be above them.
 
 A formula cell is any cell with a formula element, including each cell that repeats a

@@ -1231,28 +1231,26 @@ Private Sub CheckEntryPrecision()
     CheckEntries held, expressions, "Tax_Tables", "A11 B11 C11 E11 A12 B12 C12 E12 A17 B17 C17 E17 A18 B18 C18 E18 A19 B19 C19 E19"
     CheckEntries held, expressions, "Tax_Tables", "B23 B24 B25 B26 A30 B30 C30 E30 A31 B31 C31 E31 A32 B32 C32 E32 A33 B33 C33 E33"
     CheckEntries held, expressions, "Tax_Tables", "A34 B34 C34 E34 A35 B35 C35 E35 A36 B36 C36 E36 A37 B37 C37 E37 A38 B38 C38 E38"
-    CheckEntries held, expressions, "Tax_Tables", "B42 B43 B44 B45 B46 B50 B51 B52 B53 B54 B57 B58 B59 B60 B61 B62 B63 B64 B67 B68"
-    CheckEntries held, expressions, "Tax_Tables", "B69 B74 B75 B76 B80 B81 B82 B83 B84 B85 A89 B89 C89 D89 A90 B90 C90 D90 A91 B91"
-    CheckEntries held, expressions, "Tax_Tables", "C91 D91 A92 B92 C92 D92 A93 B93 C93 D93 A94 B94 C94 D94 A99 B99 G99 H99 A100 B100"
-    CheckEntries held, expressions, "Tax_Tables", "G100 H100 A101 B101 G101 H101 A102 B102 G102 H102 A103 B103 G103 H103 A104 B104 G104 H104 A105 B105"
-    CheckEntries held, expressions, "Tax_Tables", "G105 H105 A106 B106 G106 H106 A107 B107 G107 H107 A108 B108 G108 H108 A109 B109 G109 H109 A110 B110"
-    CheckEntries held, expressions, "Tax_Tables", "G110 H110 A111 B111 G111 H111 A112 B112 G112 H112 A113 B113 G113 H113 A114 B114 A115 B115 A116 B116"
-    CheckEntries held, expressions, "Tax_Tables", "A117 B117 A118 B118 A119 B119 A120 B120 A121 B121 A122 B122 A123 B123 A124 B124 A125 B125 A126 B126"
-    CheckEntries held, expressions, "Tax_Tables", "A127 B127 A128 B128 A129 B129 A130 B130 A131 B131 B135 B136 B137 B138 A144 B144 C144 E144 A145 B145"
-    CheckEntries held, expressions, "Tax_Tables", "C145 E145 A146 B146 C146 E146 A147 B147 C147 E147 A148 B148 C148 E148 A149 B149 C149 E149 A150 B150"
-    CheckEntries held, expressions, "Tax_Tables", "C150 E150 A154 B154 C154 E154 A155 B155 C155 E155 A156 B156 C156 E156 A160 B160 C160 E160 A161 B161"
-    CheckEntries held, expressions, "Tax_Tables", "C161 E161 A162 B162 C162 E162 A163 B163 C163 E163 A164 B164 C164 E164 A165 B165 C165 E165 A166 B166"
-    CheckEntries held, expressions, "Tax_Tables", "C166 E166 A167 B167 C167 E167 A168 B168 C168 E168 B171 B172 B173 B174 B175 B176 B177 B178 B179 A182"
-    CheckEntries held, expressions, "Tax_Tables", "B182 A183 B183 A184 B184 A185 B185 A186 B186 A187 B187 B190 B191 B192 B193 B194 B195 A204 B204 C204"
-    CheckEntries held, expressions, "Tax_Tables", "D204 A205 B205 C205 D205 A206 B206 C206 D206 A207 B207 C207 D207 A208 B208 C208 D208 A209 B209 C209"
-    CheckEntries held, expressions, "Tax_Tables", "D209 A214 B214 C214 A215 B215 C215 B219 A221 B221 C221 D221 A222 B222 C222 D222 A223 B223 C223 D223"
-    CheckEntries held, expressions, "Tax_Tables", "A224 B224 C224 D224 A225 B225 C225 D225 A226 B226 C226 D226 B231 B232 B233 B234 B235 B236 B237 B238"
-    CheckEntries held, expressions, "Tax_Tables", "B239 B240 B241 B242 B243 B244 B251 B254 B255 B256 B257 B258 B259 B260 B261 B262 B263 B413 C413 B414"
-    CheckEntries held, expressions, "Tax_Tables", "C414 B415 C415 B416 C416 B417 C417 B418 C418 B419 C419 B420 C420 B421 B422 B423 B424 B441 C441 B442"
-    CheckEntries held, expressions, "Tax_Tables", "C442 B443 C443 B444 C444 B445 C445 B446 C446 B447 C447 B448 C448 B449 C449 B450 C450 B451 C451 B452"
-    CheckEntries held, expressions, "Tax_Tables", "C452 B453 C453 B454 C454 B455 C455 B456 C456 B457 C457 B458 C458 B459 C459 B460 C460 B461 B462 B463"
-    CheckEntries held, expressions, "Tax_Tables", "B464 B465 B476 B477 B478 B479 B480 B481 B482 B483 B484 B485 B486 B487 B488 B498 B499 B507 B508 B509"
-    CheckEntries held, expressions, "Tax_Tables", "B510 B511 B512 C521 D521 B522 C522 D522 B523 C523 D523 B524 D524 B525 B535"
+    CheckEntries held, expressions, "Tax_Tables", "B42 B43 B44 B45 B46 B50 B51 B52 B53 B54 B57 B58 B59 B60 B61 B62 B63 B64 B74 B75"
+    CheckEntries held, expressions, "Tax_Tables", "B76 B80 B81 B82 B83 B84 B85 A99 B99 G99 H99 A100 B100 G100 H100 A101 B101 G101 H101 A102"
+    CheckEntries held, expressions, "Tax_Tables", "B102 G102 H102 A103 B103 G103 H103 A104 B104 G104 H104 A105 B105 G105 H105 A106 B106 G106 H106 A107"
+    CheckEntries held, expressions, "Tax_Tables", "B107 G107 H107 A108 B108 G108 H108 A109 B109 G109 H109 A110 B110 G110 H110 A111 B111 G111 H111 A112"
+    CheckEntries held, expressions, "Tax_Tables", "B112 G112 H112 A113 B113 G113 H113 A114 B114 A115 B115 A116 B116 A117 B117 A118 B118 A119 B119 A120"
+    CheckEntries held, expressions, "Tax_Tables", "B120 A121 B121 A122 B122 A123 B123 A124 B124 A125 B125 A126 B126 A127 B127 A128 B128 A129 B129 A130"
+    CheckEntries held, expressions, "Tax_Tables", "B130 A131 B131 B135 B136 B137 B138 A144 B144 C144 E144 A145 B145 C145 E145 A146 B146 C146 E146 A147"
+    CheckEntries held, expressions, "Tax_Tables", "B147 C147 E147 A148 B148 C148 E148 A149 B149 C149 E149 A150 B150 C150 E150 A154 B154 C154 E154 A155"
+    CheckEntries held, expressions, "Tax_Tables", "B155 C155 E155 A156 B156 C156 E156 A160 B160 C160 E160 A161 B161 C161 E161 A162 B162 C162 E162 A163"
+    CheckEntries held, expressions, "Tax_Tables", "B163 C163 E163 A164 B164 C164 E164 A165 B165 C165 E165 A166 B166 C166 E166 A167 B167 C167 E167 A168"
+    CheckEntries held, expressions, "Tax_Tables", "B168 C168 E168 B171 B172 B173 B174 B175 B176 B177 B178 B179 B190 B191 B192 B193 B194 B195 A204 B204"
+    CheckEntries held, expressions, "Tax_Tables", "C204 D204 A205 B205 C205 D205 A206 B206 C206 D206 A207 B207 C207 D207 A208 B208 C208 D208 A209 B209"
+    CheckEntries held, expressions, "Tax_Tables", "C209 D209 A214 B214 C214 A215 B215 C215 B219 A221 B221 C221 D221 A222 B222 C222 D222 A223 B223 C223"
+    CheckEntries held, expressions, "Tax_Tables", "D223 A224 B224 C224 D224 A225 B225 C225 D225 A226 B226 C226 D226 B231 B232 B233 B234 B235 B236 B237"
+    CheckEntries held, expressions, "Tax_Tables", "B238 B239 B240 B241 B242 B243 B244 B251 B254 B255 B256 B257 B258 B259 B260 B261 B262 B263 B413 C413"
+    CheckEntries held, expressions, "Tax_Tables", "B414 C414 B415 C415 B416 C416 B417 C417 B418 C418 B419 C419 B420 C420 B421 B422 B423 B424 B441 C441"
+    CheckEntries held, expressions, "Tax_Tables", "B442 C442 B443 C443 B444 C444 B445 C445 B446 C446 B447 C447 B448 C448 B449 C449 B450 C450 B451 C451"
+    CheckEntries held, expressions, "Tax_Tables", "B452 C452 B453 C453 B454 C454 B455 C455 B456 C456 B457 C457 B458 C458 B459 C459 B460 C460 B461 B462"
+    CheckEntries held, expressions, "Tax_Tables", "B463 B464 B465 B476 B477 B478 B479 B480 B481 B482 B483 B484 B485 B486 B487 B488 B498 B499 B507 B508"
+    CheckEntries held, expressions, "Tax_Tables", "B509 B510 B511 B512 C521 D521 B522 C522 D522 B523 C523 D523 B524 D524 B525 B535"
     held = ThisWorkbook.Worksheets("Asset_Allocation").Range("A1:F48").Value2
     expressions = ThisWorkbook.Worksheets("Asset_Allocation").Range("A1:F48").Formula
     CheckEntries held, expressions, "Asset_Allocation", "B6 B7 B8 B9 B10 C6 C7 C8 C9 C10 D6 D7 D8 D9 D10 E6 E7 E8 E9 E10"
@@ -1418,7 +1416,6 @@ Private Sub RefreshReports(ByVal refresh As Boolean)
     RefreshSheet "Conversion Detail", refresh
     RefreshSheet "Conversion Detail", refresh
     RefreshSheet "Income_Targeting", refresh
-    RefreshSheet "Funding_Paths", refresh
 End Sub
 
 ' Calculate the whole workbook when it is the only one open; otherwise the sheets that a run reads, and the
@@ -1584,7 +1581,7 @@ Private Function MarketIdentity(ByRef failedCheck As Boolean) As String
     If VarType(area.Value2) <> vbString Then Refuse "Check the market assumption record."
     keyText = area.Value2
     If Len(keyText) <= 15 Or Len(keyText) > 32767 Or Mid$(keyText, 1, 15) <> "native-risk-v6|" Then
-        Refuse "Check the market assumption record at Engine_State!BB3."
+        Refuse "The market assumption record has the wrong form."
     End If
     MarketIdentity = keyText
 End Function

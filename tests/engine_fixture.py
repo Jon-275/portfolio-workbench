@@ -747,7 +747,7 @@ def group_record(group: str, numbers: Sequence[float]) -> Any:
 
 
 def law_values(cells: Mapping[str, object]) -> list[float]:
-    """The 44 computed law cells of ``facts.law_cells``, in registry order."""
+    """The 38 computed law cells of ``facts.law_cells``, in registry order."""
     return [_double(cells.get(name), f'Tax_Tables!{name}') for name in fact_fields.VALUES['law']]
 
 
@@ -897,16 +897,12 @@ def load_household(folder: Path, *, identity: bool = True) -> tuple[PlanInputs, 
 
 
 OTHER_LAW = 'constructed-other-rules'
-# The Medicare surcharge literals times this are not exact in binary, so (C + D) * 12 and
-# C * 12 + D * 12 differ for three of the five tiers above zero: the grouping shows.
-SURCHARGE_FACTOR = 1.2
 # One bracket rate set equal to the rate below it: its rate step is a zero, whose sign shows
 # whether the step is ``rate - prior`` or ``-(prior - rate)``.
 OTHER_LAW_TIE = ('B10', 'B9')
 # Law literals the constructed household changes, by rule: (rows, columns, factor).
 OTHER_LAW_RULES: tuple[tuple[tuple[int, ...], str, float], ...] = (
     ((*range(6, 13), *range(17, 20), *range(30, 39), *range(144, 151), *range(154, 157), *range(160, 169)), 'B', 0.75),
-    (tuple(range(89, 95)), 'CD', SURCHARGE_FACTOR),
     ((50, 52, 53, 74, 82, 83, 84, 137, 138, 190), 'B', 0.5),
     (tuple(range(221, 227)), 'ABCD', 1.5),
 )
@@ -921,9 +917,7 @@ def other_law(inputs: PlanInputs) -> PlanInputs:
     bracket rates are three quarters, ten federal rates and the loss limit a half, and the
     premium contribution bands one and a half times the release's; the direct Roth
     contribution table is absent, so the year's phase-out is ``None``. Those factors are
-    exact in binary. The Medicare surcharges are ``SURCHARGE_FACTOR`` times the release's,
-    which is not: the annual surcharge then depends on how ``(C + D) * 12`` is grouped. One
-    joint bracket rate equals the rate below it (``OTHER_LAW_TIE``), so one rate step is
+    exact in binary. One joint bracket rate equals the rate below it (``OTHER_LAW_TIE``), so one rate step is
     zero. The numbers are fictional law.
 
     Every recorded household also has the convention that pay grows at the entered rate

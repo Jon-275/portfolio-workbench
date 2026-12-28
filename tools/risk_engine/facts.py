@@ -56,7 +56,7 @@ PLAN_ROWS = 70
 BALANCE_ROWS = (25, 26, 27, 31)
 # Each federal and California bracket table: first row and length. Column D holds the rate steps.
 BRACKET_TABLES = ((6, 7), (17, 3), (30, 9), (144, 7), (154, 3), (160, 9))
-SURCHARGE_ROWS = range(89, 95)  # The older 2026 surcharge table, which no rule reads. A blank amount in it still stops the plan.
+OLDER_SURCHARGE_SUMS = range(89, 95)  # Column E of a workbook up to v1.7.0: formulas of a 2026 surcharge table that no rule reads.
 COVERAGE = ('None', 'Marketplace', 'Other', 'COBRA', 'Marketplace')
 # The age required withdrawals start. The rows of the law block on Tax_Tables hold the first and last birth year of a
 # cohort (columns B and C, blank for no bound) and its age (D); the 1959 cohort is provisional while its status is 1.
@@ -339,7 +339,7 @@ def scenario_inputs(scenario: Scenario) -> PlanInputs:
     if HSA_RETURN_ROWS[0] not in scenario.inputs and (mix.working[3], mix.retirement[3]) != (mix.working[2], mix.retirement[2]):
         raise ScenarioError('Inputs!B134: rebuild this workbook to give the health savings account its own return.')
     formulas = {f'D{row}' for start, length in BRACKET_TABLES for row in range(start, start + length)}
-    formulas |= {f'E{row}' for row in SURCHARGE_ROWS}
+    formulas |= {f'E{row}' for row in OLDER_SURCHARGE_SUMS}
     law = {place: value for place, value in scenario.tax.items() if place not in formulas}
     sequence = scenario.sequence
     risk = RiskSettings(
@@ -632,11 +632,10 @@ def assumptions(inputs: PlanInputs) -> Assumptions:
 
 
 def law_cells(inputs: PlanInputs) -> dict[str, Cell]:
-    """Return the tax table the engine prices from: the law literals and its 44 formula cells.
+    """Return the tax table the engine prices from: the law literals and its 38 formula cells.
 
-    The formula cells are each bracket table's rate steps (column D) and the six yearly sums of the
-    older 2026 Medicare surcharge table (column E); they are computed here from the literals beside
-    them. No rule reads those sums, but a blank among their literals still stops the plan.
+    The formula cells are each bracket table's rate steps (column D), computed here from the
+    literals beside them.
     """
     cells: dict[str, Cell] = dict(inputs.law)
     for start, length in BRACKET_TABLES:
@@ -645,8 +644,6 @@ def law_cells(inputs: PlanInputs) -> dict[str, Cell]:
             rate = _law(inputs, f'B{row}')
             cells[f'D{row}'] = rate if prior is None else rate - prior
             prior = rate
-    for row in SURCHARGE_ROWS:
-        cells[f'E{row}'] = (_law(inputs, f'C{row}') + _law(inputs, f'D{row}')) * 12
     return cells
 
 

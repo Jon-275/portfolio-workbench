@@ -1291,7 +1291,8 @@ def _tax_tables(raw, cached) -> tuple[dict[str, Cell], dict[str, Cell]]:
             floor = _number(cached_values.get(f'B{row}'), f'Tax_Tables!B{row}')
             _matches(cached_values.get(f'D{row}'), floor - prior_floor, f'Tax_Tables!D{row}')
             prior_floor = floor
-    for row in range(89, 95):
+    # A workbook up to v1.7.0 has the older Medicare surcharge table of 2026 here. A later one has none.
+    for row in range(89, 95) if raw['Tax_Tables']['A87'].value is not None else ():
         amounts = [_number(cached_values.get(f'{col}{row}'), f'Tax_Tables!{col}{row}') for col in 'CD']
         _matches(cached_values.get(f'E{row}'), sum(amounts) * 12, f'Tax_Tables!E{row}')
     return cached_values, literal_numbers

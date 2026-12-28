@@ -115,7 +115,7 @@ def saved_budget_by_tier(inputs: PlanInputs, year: YearFacts) -> tuple[tuple[flo
     if saved_cell(index) != year.tax_index or saved_cell(budget + 0 + care) != year.medical:
         return None
     costs = []
-    for row in facts.SURCHARGE_ROWS:
+    for row in v170_surcharge.ROWS:
         surcharge = ((facts._law(inputs, f'C{row}') + facts._law(inputs, f'D{row}')) * 12 * index
                      * year.legacy_irmaa_count)
         costs.append((saved_cell(budget + surcharge + care) - saved_cell(surcharge), saved_cell(surcharge)))
@@ -189,13 +189,16 @@ def reapplied() -> Iterator[None]:
         return {row: saved_cell(value) if type(value) is float else value for row, value in input_rows(inputs).items()}
 
     def saved_law_cells(inputs: PlanInputs) -> dict[str, Cell]:
-        """Round the 44 formula cells; a table's first rate step is its literal and is not a formula's result."""
+        """Round the 44 formula cells of v1.7.0; a table's first rate step is its literal and is not a formula's result.
+
+        Six of them are the yearly sums of the older Medicare surcharge table, which the engine no longer computes.
+        """
         cells = law_cells(inputs)
         for start, length in facts.BRACKET_TABLES:
             for row in range(start + 1, start + length):
                 cells[f'D{row}'] = saved_cell(facts._real(cells[f'D{row}'], f'Tax_Tables!D{row}'))
-        for row in facts.SURCHARGE_ROWS:
-            cells[f'E{row}'] = saved_cell(facts._real(cells[f'E{row}'], f'Tax_Tables!E{row}'))
+        for row in v170_surcharge.ROWS:
+            cells[f'E{row}'] = saved_cell((facts._law(inputs, f'C{row}') + facts._law(inputs, f'D{row}')) * 12)
         return cells
 
     def watched_calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: int | None) -> Any:

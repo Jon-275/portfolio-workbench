@@ -40,7 +40,7 @@ class DashboardUnrun(TestCase):
                  F13='Run market risk', K22=prompt, B31=prompt, B68='Key plan decisions', B69=prompt,
                  B71='Retirement timing', B72='Retirement spending', B73='Roth IRA savings goal',
                  E71='36', E72=0., E73=0., B41=2027., C41=36., **dict.fromkeys(('D41','E41','F41','G41','H41','I41'), 0.))
-        book.put('Report_Data', Q2=2., Q4=1., Q6=0., AA2=36., AA3=36., AB2=0., AB3=100., C3=100.)
+        book.put('Report_Data', Q2=2., Q4=1., Q6=0.)
         book.put('Cash_Flow', AD4='Pay after pre-tax savings')
         for offset in (0, 1):
             year, age = 2026. + offset, 35. + offset
@@ -50,8 +50,8 @@ class DashboardUnrun(TestCase):
                 ('Projection', row, 'B C BN G BA I J K N O AG', [year, age, 100., 1.] + [0.] * 7),
                 ('Cash_Flow', row, 'A B C D E F M N P V AB AC AD AE AF AG', [year, age] + [0.] * 14),
                 ('Annual Detail', row + 1, 'B C D E F G H I J', [year, age] + [0.] * 6 + [100.]),
-                ('Report_Data', row - 3, 'A B E F G H I J K L M N AE',
-                 [age, 100., year] + [0.] * 4 + [offset + 1.] + [0.] * 4 + [100.]),
+                ('Report_Data', row - 3, 'A B E F G H I K L M N AE',
+                 [age, 100., year] + [0.] * 8 + [100.]),
             ]:
                 book.put(name, **{f'{c}{index}': v for c, v in zip(columns.split(), values, strict=True)})
 
@@ -62,7 +62,8 @@ class DashboardUnrun(TestCase):
                                   ('Risk Results', 'B3', 'Run incomplete'), ('Summary', 'F13', 'Run incomplete'),
                                   ('Risk_Data', 'Z45', 1), ('Risk_Data', 'Z8', 'old'),
                                   ('Risk_Data', 'Z5', 'current'), ('Risk_Data', 'AB3', False),
-                                  ('Summary', 'F12', 0.), ('Report_Data', 'AH127', 0.),
+                                  ('Summary', 'F12', 0.), ('Report_Data', 'AH127', 0.), ('Report_Data', 'C3', 100.),
+                                  ('Report_Data', 'J3', 2.), ('Report_Data', 'AB3', 100.),
                                   ('Annual Detail', 'J7', 99.), ('Inputs', 'B70', 2.5),
                                   ('Inputs', 'B53', 36.1), ('Report_Data', 'Q6', .0001)]:
             saved = self.book[sheet][ref].value
@@ -102,7 +103,7 @@ class DashboardUnrun(TestCase):
         self.book.put('Cash_Flow', D6=1., Q6=1., O6=0., V6=1.)
         self.book.put('Summary', B8='First shortfall at age 36 (2027).', B9='$1.00 in spending', F41=1., I41=1.)
         self.book.put('Annual Detail', F7=1., I7=1.)
-        self.book.put('Report_Data', I3=1., L3=1., Q6=2., D3=100., AC2=36., AC3=36., AD2=0., AD3=100.)
+        self.book.put('Report_Data', I3=1., L3=1., Q6=2.)
         validate_dashboard(self.book, .01)
         self.book.put('Summary', B8='First shortfall at age 36 (2026).')
         with self.assertRaises(AssertionError):

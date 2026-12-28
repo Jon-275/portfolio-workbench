@@ -30,7 +30,7 @@ PARTS = ('package', 'base', 'ledgers', 'conversion', 'market', 'market-kernel', 
          'reader-0', 'reader-1', 'reader-2', 'reader-3', 'grid-0', 'grid-1', 'grid-2', 'grid-3', 'cutover')
 # Pin the reviewed shell dispatcher including selectors and failure handling.
 # A case label and a unittest substring alone do not prove that its tests run.
-ENGINE_DISPATCH = '40492e449548eb3cf891b4282155a40bb096cf1f782fbb4da405787e99e6e7ab'
+ENGINE_DISPATCH = 'b08258729ca483b6b0fab75a92446e99edf363e6b7eacd47c7d073c82c7ed173'
 FRESH = 'fresh_workbooks'
 ENGINE = 'engine_base_calc'
 JOBS = {FRESH: (), 'release_workbook': (FRESH,), 'published_workbook_calc': (FRESH,),
@@ -53,15 +53,15 @@ Step = dict[str, Any]
 # Reviewed job definitions include their setup actions, lock selection, producers,
 # test selectors and ordering. Re-review changed jobs before updating their pins.
 JOB_PINS = {
-    FRESH: '564e322288799ffbd069618e3700edd8b2ee03f24eee784f0da7c84461f3a7db',
-    'release_workbook': '607011eec45fb48f0d6870ab455be3a4b79b35315e4555f49322004d6e5fe955',
-    'published_workbook_calc': '4e7b4bdeef9541aeb5123772fac57ec38c12c91b3a1ae50cc5b694771f612570',
-    'structure_and_reports': '6cf72ec06da95ac9ac199ad8cef589e1861ad1932e0c65bbf5db695c098bb52d',
-    ENGINE: 'e4edf1c7ba52fb4a8e7a08699f6b6d17aeb31f3775c9a6869e393761ac15d7c4',
+    FRESH: '10b83fc678af117a35ad4589bc2954d1a1306211e030dfd6adc1cf77370e23df',
+    'release_workbook': 'a07bb65af015bc1fe5f4f1a6c6a3d14d039bb9cf5dcbf72820f74b539382efa8',
+    'published_workbook_calc': '7d1bdcdc82e569c9d75c04fd9d5a6d5043914e648e77bcb831a61f6aee49801a',
+    'structure_and_reports': '184ac62bc2def08c2b08dd698d53db3f91c8cdab1dd6afba181cbda08df4b007',
+    ENGINE: 'c9fa8f812105d05a1e97d388a70e6d1926663230fdd7a34fa4da743663289e92',
 }
 # Digest of the two reviewed --step plans after removing exactly one identical
 # producer. Bind setup, shell bodies, selected matrix arm, flags and exclusions.
-PAIR_PIN = 'eaca7b4ba2b02cd2660f06785cf72d4d131768cbb3d338bbd701f15c79de8c18'
+PAIR_PIN = '571273d1685c4def82ac6a0bf21b506a4309c97c0b0bcf0b7ede1bec8e037933'
 CALC_INSTALL = 'bash .github/scripts/install-calc.sh'
 CALC_SCRIPT = '05e5087910bb22b769e132d9277d00240fe08623e35541124443be1768132e90'
 

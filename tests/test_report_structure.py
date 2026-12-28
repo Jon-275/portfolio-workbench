@@ -72,14 +72,6 @@ class ReportStructureTests(unittest.TestCase):
         self.assertIn('sheet tabs', start_here.CONTENT['B19'][0])
         self.assertEqual(start_here.LINKS['B12'], 'Inputs!A1')
         self.assertEqual(start_here.LINKS['B16'], 'Summary!B3')
-        with patch.object(model_plan, 'put') as put, patch.object(model_plan, 'styles', defaultdict(dict)):
-            model_plan.guidance(Workbook().active)
-        inputs = {call.args[1]: call.args[2] for call in put.call_args_list if call.args[0] == 'Inputs'}
-        self.assertIn('Example plan', inputs['A2'])
-        self.assertIn('B71<>"OK",B71', inputs['A3'])
-        self.assertIn("'Planning Metrics'!$B$25", inputs['A3'])
-        self.assertIn('choose 2 in B4', inputs['A3'])
-        self.assertEqual(inputs['G4'], 'Open Summary')
 
     def test_summary_prints_the_risk_status_and_uses_completed_counts(self) -> None:
         """Author a count-first result and also explain when there is no current batch."""
@@ -177,10 +169,6 @@ class ReportStructureTests(unittest.TestCase):
         workbook_guide.configure(put, with_state_filing=True)
         self.assertIn('Keep Example plan selected', self.cells['README']['B11'])
         self.assertIn('65 in D10', self.cells['README']['B11'])
-        self.assertIn('136–137', self.cells['Inputs']['A2'])
-        self.assertIn('B71<>"OK",B71', self.cells['Inputs']['A3'])
-        self.assertIn('change only D10', self.cells['Inputs']['A3'])
-        self.assertEqual(self.cells['Inputs']['J13'], 'Tax and shared settings')
 
     def test_combined_input_rows_leave_room_for_wrapped_notes(self) -> None:
         """Increase height for combined choices and dated-return guidance only."""
@@ -417,15 +405,13 @@ class ReportStructureTests(unittest.TestCase):
                              ['sheets','externalReferences','definedNames',*trailing])
             self.assertEqual([el.text for el in book.find(x+'definedNames')], ["'Risk_Trials'!$B$7"])
 
-    def test_appendix_links_each_funding_path_view_once(self):
-        items = [
-            (target, self.cells['Appendix'][f'B{row + offset}'])
-            for row, _, schedules in plan_report.index_rows()
-            for offset, (target, _, _) in enumerate(schedules, 1)
-        ]
-        self.assertEqual(len(items), len({target for target, _ in items}))
-        self.assertIn(('Funding_Paths', 'Funding paths'), items)
-        self.assertIn(('Funding_Path_Data', 'Funding path source data'), items)
+    def test_appendix_has_one_row_for_each_sheet_and_none_for_a_data_sheet(self) -> None:
+        """The hidden sheets have no row, so a link cannot lead to one."""
+        rows = {target: self.cells['Appendix'][f'B{row + offset}'] for row, _, schedules in plan_report.index_rows()
+                for offset, (target, _, _) in enumerate(schedules, 1)}
+        self.assertEqual(len(rows), sum(len(schedules) for _, schedules in plan_report.DETAIL_GROUPS))
+        self.assertEqual(rows['Path_Ledger'], 'One market path')
+        self.assertEqual(set(rows) & {'Inputs', *plan_report.DATA_SHEETS}, set())
 
 
 if __name__=='__main__':unittest.main()

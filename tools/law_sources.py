@@ -26,7 +26,6 @@ NOT_USED = 'Not used yet'
 USED = 'Used by the plan'
 UNAVAILABLE = 'Unavailable'
 READ = '24 December 2026'
-OLDER_TIER_4 = 'C93'  # Part B of tier 4 in the older 2026 table. The template has 446.40; CMS publishes 446.30.
 
 Figure = int | float | None
 Cell = str | Figure
@@ -243,8 +242,7 @@ AREA = f'${COLUMNS[0]}${FIRST_ROW}:${COLUMNS[-1]}${LAST_ROW}'
 
 
 def configure(put: Callable[[str, str, str | int | float, str | None], None]) -> None:
-    """Write every block on Tax_Tables, and the published 2026 Part B amount of tier 4 where the template has 446.40."""
-    put(SHEET, OLDER_TIER_4, BLOCKS['medicare_surcharge'].figures['B454'], None)
+    """Write every block on Tax_Tables."""
     for block in BLOCKS.values():
         for number, cells in enumerate(block.rows, block.first):
             for column, value in zip(COLUMNS, cells, strict=True):

@@ -59,7 +59,8 @@ def inventory(view: FormulaView, control: Callable[[Cell], dict]) -> dict:
 
     chunks: dict[str, list[str]] = {}
     records = {}
-    for i in range(5, 726):
+    # 721 rows until the tab cleanup took 45 law figures out.
+    for i in range(5, 681):
         key = f'BB{i}'
         value = re.fullmatch(r'IF\(ISBLANK\((.+)\),"",\1\)', market(key))
         encoded = (f'IF(ISNUMBER({key}),"n"&TEXT({key},"0.00000000000000E+00"),'
@@ -74,7 +75,7 @@ def inventory(view: FormulaView, control: Callable[[Cell], dict]) -> dict:
         if market(address) != '&'.join(refs):
             raise ValueError(f'Unexpected market segment order in {address}.')
     if market('BB3') != '"native-risk-v6|"&' + '&'.join(chunks):
-        raise ValueError(f'{HOME}!BB3 must join all 46 chunks in order.')
+        raise ValueError(f'{HOME}!BB3 must join all 43 chunks in order.')
     live = {ref: source for ref, source in records.items() if 'Risk_Settings!' in source}
     guards = {f'Z{i}': _guard(view.cell('Risk_Data', f'Z{i}').formula or '', f'Z{i}') for i in range(15, 41)}
     settings = bind_settings(live, guards)

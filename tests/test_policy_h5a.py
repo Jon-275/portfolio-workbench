@@ -285,26 +285,22 @@ class Table(unittest.TestCase):
     """The figures on ``Tax_Tables``."""
 
     def test_the_2026_figures(self) -> None:
-        """No plan year uses the 2026 column. Its yearly amounts are the reference's, so tier 4 of Part B is 446.30 in both tables."""
+        """No plan year uses the 2026 column. Its yearly amounts are the reference's, so tier 4 of Part B is 446.30."""
         held = law_sources.FIGURES
         yearly = [round((float(held[f'B{row}']) + float(held[f'B{row + 5}'])) * 12, 6) for row in range(451, 456)]
         self.assertEqual(' '.join(f'{amount:.10g}' for amount in yearly), HAND['h5a.yearly_2026'])
         sheet = load_workbook(gate.authored())['Tax_Tables']
-        self.assertEqual((sheet['C93'].value, sheet['B454'].value), (446.3, 446.3))
-        self.assertEqual([round((sheet[f'C{row}'].value + sheet[f'D{row}'].value) * 12, 2) for row in range(90, 95)],
-                         [float(word) for word in HAND['h5a.yearly_2026'].split()])
+        self.assertEqual(sheet['B454'].value, 446.3)
 
     def test_the_notes_name_the_table_in_use(self) -> None:
-        """The block is used by the plan, and neither table says any more that the older one is."""
+        """The block is used by the plan, and the older table, which no plan year used, is gone (tab cleanup)."""
         block = law_sources.BLOCKS['medicare_surcharge']
         self.assertEqual(block.status, 'Used by the plan')
         sheet = load_workbook(gate.authored())['Tax_Tables']
-        texts = ' '.join(str(sheet[f'{column}{row}'].value) for column in 'ABCDEFGH' for row in (*range(87, 96), *range(181, 188),
-                                                                                                 *range(block.first, block.last + 1)))
+        texts = ' '.join(str(sheet[f'{column}{row}'].value) for column in 'ABCDEFGH' for row in range(block.first, block.last + 1))
         self.assertNotIn('Until a later version uses this table', texts)
         self.assertNotIn('446.40', texts)
-        for row in (87, 181):
-            self.assertIn('not used by the plan', str(sheet[f'A{row}'].value))
+        self.assertEqual([sheet[f'A{row}'].value for row in (87, 181)], [None, None])
 
     def test_a_figure_that_cannot_be_used_is_refused(self) -> None:
         """A blank or senseless figure of the 2027 table, the minimum floors or the rounding stops the plan and names its cell."""
@@ -319,18 +315,19 @@ class Table(unittest.TestCase):
         self.assertEqual((free.ledger(TIERS[0], 2027), free.ledger(SURCHARGE, 2027)), (1, 0))
 
     def test_the_reference_figures_change_nothing(self) -> None:
-        """The 2026 column, the published Joint floors and the older table may be blank or wrong: no year's ledger moves."""
+        """The 2026 column, the published Joint floors and an older table may be blank or wrong: no year's ledger moves."""
         held = couple(300_000, 760_000)
         for figure in (None, 1.0):
             unread = {**{f'B{row}': figure for row in range(441, 461)}, **{f'C{row}': figure for row in range(446, 451)}}
             changed = replace(held, sources=MappingProxyType({**held.sources, **unread}))
             self.assertEqual(ledger_view.written_view(*priced(changed)).values, ledger_view.written_view(*priced(held)).values)
         older = {f'{column}{row}': 1.0 for column in 'BCDE' for row in range(89, 95)}
-        changed = replace(held, law=MappingProxyType({**held.law, **{cell: value for cell, value in older.items() if cell in held.law}}))
-        self.assertNotEqual(changed.law, held.law)
-        # The older floors may be blank. Its amounts may not: the law cells still hold their yearly sum, which no rule reads.
-        changed = replace(changed, law=MappingProxyType({cell: value for cell, value in changed.law.items() if cell not in ('B93', 'B184')}))
-        self.assertEqual(ledger_view.written_view(*priced(changed)).values, ledger_view.written_view(*priced(held)).values)
+        # The recorded plan holds the older table, with any figure or none: the tab cleanup cleared it.
+        for law in ({**held.law, **{cell: value for cell, value in older.items() if cell in held.law}},
+                    {cell: value for cell, value in held.law.items() if cell not in older}):
+            changed = replace(held, law=MappingProxyType(law))
+            self.assertNotEqual(changed.law, held.law)
+            self.assertEqual(ledger_view.written_view(*priced(changed)).values, ledger_view.written_view(*priced(held)).values)
 
 
 class Written(unittest.TestCase):

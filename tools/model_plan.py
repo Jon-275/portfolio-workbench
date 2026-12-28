@@ -349,13 +349,10 @@ def guidance(start_sheet):
     styles['Inputs'].update({f'G{row}': 'note' for row in (14, 55, 130, 131, 132)})
     notes = {
         'Inputs': {
-            'A1': 'Set up your plan',
-            'A2': 'Try the fictional Example plan first. Open Summary to see whether it pays spending and taxes through age 95.',
-            'A3': ('=IF(B71<>"OK",B71,IF(B70=0,\'Planning Metrics\'!$B$25,'
-                   '"For the example, choose 2 in B4 to compare retirement at 65. Edit shaded inputs for your own plan."))'),
+            # The sheet is hidden, so it has no title, note or link of its own.
+            **dict.fromkeys(('A1', 'A2', 'G4'), ''),
             'A4': 'Scenario to view or edit (1–3)',
             'C4': '=IFERROR(B7,"Choose a scenario")',
-            'G4': 'Open Summary',
             'G7': 'Rename the scenario if you change its purpose.',
             'G8': 'Your age in the opening year. Plan Inputs asks for your birth year.',
             'G9': 'Your spouse’s age in the opening year. Plan Inputs asks for the birth year.',
@@ -445,21 +442,6 @@ def guidance(start_sheet):
             'A2': 'Enter an age and a conversion amount to compare costs for one retirement year.',
         },
     }
-    for address, value in {
-        'J4': 'Jump to',
-        'J5': 'Ages and pay',
-        'J6': 'Savings and contributions',
-        'J7': 'Spending and healthcare',
-        'J8': 'Social Security and income',
-        'J9': 'End age and later-life costs',
-        'J10': 'One-time expenses · all scenarios',
-        'J11': 'Account access and taxes',
-        'J12': 'Healthcare details',
-        'J13': 'Settings for all scenarios',
-        'J15': 'Review your result',
-        'J16': 'View input decisions',
-    }.items():
-        put('Inputs', address, value, 'report_section' if address == 'J4' else 'report_link')
     for sheet, cells_by_address in notes.items():
         for address, text in cells_by_address.items():
             put(sheet, address, text)
@@ -561,7 +543,6 @@ def main() -> None:
     put('Summary', f'B{input_record.SECOND_ROW + 5}',
         'Input amounts use opening-year prices. See Plan Inputs for detailed healthcare settings.')
     put('Asset_Allocation', 'A2', 'Review the assumptions and choose both investment profiles on Plan Inputs.')
-    put('Tax_Tables', 'D68', 'Filing profile on Plan Inputs sets household size. See rows 213–215. Alaska and Hawaii are higher.')
     put('Tax_Tables', 'D76', 'Qualified dividends, including reinvested amounts, count for NIIT. '
         'Change their yields on Asset_Allocation, column E.')
     order = workbook_layout.sheet_order(

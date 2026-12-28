@@ -2,7 +2,7 @@
 
 ``contracts/engine_facts.json`` names, in order, every field of ``YearFacts``,
 ``OpeningFacts`` and ``Assumptions`` in ``risk_engine.facts``, the federal policy values of a
-year, the 44 computed law cells, the confirmed payroll of a year (``AnnualPay`` in
+year, the 38 computed law cells, the confirmed payroll of a year (``AnnualPay`` in
 ``risk_engine.annual_payroll``), the codes that stand for text, and the input blocks a
 plan is loaded from: nine every plan has, then ``Payroll``, which only a plan with
 confirmed payroll has. This module loads and checks that file and writes two files of
@@ -197,7 +197,6 @@ def _engine_problems(registry: Registry) -> list[str]:
             found.append(f'group {name} does not list the fields of {owner.__name__} in order with their kinds: '
                          f'{len(listed)} listed, {len(declared)} declared; ' + '; '.join(differing))
     cells = [f'D{row}' for start, length in facts.BRACKET_TABLES for row in range(start, start + length)]
-    cells += [f'E{row}' for row in facts.SURCHARGE_ROWS]
     if [field.name for field in registry.group('law').fields] != cells:
         found.append(f'group law must list the {len(cells)} computed law cells in the order law_cells computes them')
     from risk_engine.annual_payroll import AnnualPay
