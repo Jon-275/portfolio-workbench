@@ -29,9 +29,15 @@ DOLLAR_VIEW_CELL = 'K18'
 TODAY_DOLLARS = 'Today’s dollars'
 FUTURE_DOLLARS = 'Future dollars'
 FUTURE_VIEW = f'{SUMMARY}!$K$18="{FUTURE_DOLLARS}"'
-DECISION_TABS = (METRICS, 'Asset_Allocation', 'Income_Targeting', 'Risk_Settings', 'Tax_Tables')
 # The sheets Appendix links to, in the order of the tabs. Every sheet a person can see after Appendix has one row.
 DETAIL_GROUPS = (
+    ('Results and settings', (
+        (METRICS, 'Planning metrics', 'Savings benchmarks, retirement balances, taxes and healthcare.'),
+        ('Asset_Allocation', 'Investment mix', 'Expected returns, their variation and the mix of each account.'),
+        ('Income_Targeting', 'Roth conversion comparison', 'Compare one year’s taxes, healthcare and withdrawals with a conversion.'),
+        ('Risk_Settings', 'Risk settings', 'Spending cuts, early-loss tests and the number of market paths.'),
+        ('Tax_Tables', 'Tax rates and limits', 'Federal and state rates, limits and credits, with their sources.'),
+    )),
     ('Report detail', (
         (APPENDIX, 'Annual detail', 'Income, spending, withdrawals, taxes and unpaid costs for every year.'),
         (risk.SHEET, 'Market risk detail', 'Compare funding by path, early market losses and balances by age.'),

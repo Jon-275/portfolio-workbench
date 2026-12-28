@@ -1,7 +1,7 @@
 """The workbook without the sheets, tables and columns that nothing uses (v1.8.0, tab cleanup).
 
 - C1. The six yearly sums of the older Medicare surcharge table left both engines. A plan prices the same without the table.
-- C2. Summary is the second tab. Start Here stays the first tab and the one a person sees on opening.
+- C2. Summary is the second tab, and Appendix follows the entries. It has a row for each sheet a person can see after it. Start Here stays the first tab and the one a person sees on opening.
 - C3. The cells of ``REMOVED`` are gone, each one named and counted, and no other cell of the build at the close of L06 is.
   The empty rows of Tax_Tables are hidden.
 - C4. The lists of entries on Engine_State keep every other entry in its order.
@@ -284,14 +284,14 @@ class LawCells(TestCase):
 class Order(TestCase):
     """C2."""
 
-    FIRST = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Planning Metrics', 'Asset_Allocation')
+    FIRST = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Appendix', 'Planning Metrics', 'Asset_Allocation')
     # The names each sheet had before the move. RiskPath names reach Funding_Path_Data and belong to Risk_Trials.
     SCOPED = {'Summary': ['_xlnm.Print_Area'], 'Annual Detail': ['_xlnm.Print_Area', '_xlnm.Print_Titles'],
               'Conversion Detail': [f'RMChartConversion{column}' for column in 'ALSU'],
               'Report_Data': ['RMChartPortfolioAge', 'RMChartPortfolioBalance', 'RMChartRiskBand', 'RMChartRiskFloor', 'RMChartRiskMedian'],
               'Risk_Trials': ['RiskPathResults', 'RiskPathTrials', 'RiskTrialIDs', 'RiskTrialResults']}
 
-    def test_summary_is_the_second_tab_and_start_here_is_shown_first(self) -> None:
+    def test_summary_and_appendix_stand_first_and_start_here_is_shown(self) -> None:
         with FormulaView(gate.authored()) as view:
             book = etree.fromstring(view.archive.read('xl/workbook.xml'))
             selected = [sheet for sheet, part in view.parts.items()
@@ -304,6 +304,16 @@ class Order(TestCase):
         scoped = {(tabs[int(node.get('localSheetId'))], node.get('name')): node.text
                   for node in book.find(X + 'definedNames') if node.get('localSheetId') is not None}
         self.assertEqual({sheet: sorted(name for home, name in scoped if home == sheet) for sheet, _ in scoped}, self.SCOPED)
+
+    def test_appendix_has_one_row_for_each_sheet_that_follows(self) -> None:
+        """A sheet a person can see after Appendix and that has no row fails here, and so does a row for any other sheet."""
+        tabs = list(built().states.items())
+        follows = [sheet for sheet, state in tabs[list(built().states).index('Appendix') + 1:] if state == 'visible']
+        rows = sorted((int(ref[1:]), target) for ref, (target, _) in built().links['Appendix'].items())
+        self.assertEqual([target for _, target in rows], [*follows, 'Summary'])
+        self.assertEqual(len(follows), 16)
+        page = built().cells['Appendix']
+        self.assertEqual([row for row, _ in rows[:-1] if not (page.get(f'B{row}') and page.get(f'E{row}'))], [])
 
 
 if __name__ == '__main__':

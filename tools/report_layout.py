@@ -9,7 +9,7 @@ from openpyxl.utils.cell import coordinate_from_string, column_index_from_string
 import input_record
 from input_order import SHEET as INPUT_SHEET
 from workbook_guide import TABLE_GUIDES, TAX_LINKS
-from plan_report import APPENDIX, CONVERSION_DETAIL, DATA_SHEETS, DECISION_TABS, DETAIL_GROUPS, DOLLAR_VIEW_CELL, FUTURE_DOLLARS, INDEX, INDEX_LINK_ROW, METRICS, METRICS_REF, METRIC_SECTIONS, REPORT_PAGE_BREAKS, TODAY_DOLLARS, index_rows
+from plan_report import APPENDIX, CONVERSION_DETAIL, DATA_SHEETS, DETAIL_GROUPS, DOLLAR_VIEW_CELL, FUTURE_DOLLARS, INDEX, INDEX_LINK_ROW, METRICS, METRICS_REF, METRIC_SECTIONS, REPORT_PAGE_BREAKS, TODAY_DOLLARS, index_rows
 import risk_presentation as risk
 
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
@@ -28,7 +28,7 @@ TAB_COLORS = {
     **dict.fromkeys((INPUT_SHEET, 'Inputs', 'Asset_Allocation', 'Income_Targeting', 'Risk_Settings'), BLUE),
     'README': ACCENT, INDEX: '718090', 'Tax_Tables': '7A5C1E',
 }
-DETAIL_SHEETS = {*DECISION_TABS, *DATA_SHEETS, *(name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules)}
+DETAIL_SHEETS = {*DATA_SHEETS, *(name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules)}
 ANNUAL_TABLES = {'Cash_Flow': 'AW', 'Projection': 'CG', 'Roth_Access': 'AP',
                  'Healthcare': 'AF', 'Checks': 'M'}
 FORMATS = {

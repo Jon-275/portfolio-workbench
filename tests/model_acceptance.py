@@ -207,7 +207,7 @@ def check_plan_print_layout(workbook: Path) -> None:
         if 'Plan Inputs' in parts:
             model_inputs = book.find(f"{q('sheets')}/{q('sheet')}[@name='Inputs']")
             assert model_inputs.get('state') == 'hidden'
-            # Since v1.8.0 Summary stands before Plan Inputs. The workbooks of before have no engine tabs.
+            # Since v1.8.0 Summary stands before Plan Inputs, and Appendix follows them. The workbooks of before have no engine tabs.
             editor_tabs = ['Start Here', 'Summary', 'Plan Inputs'] if engine_layout(tabs) else ['Start Here', 'Plan Inputs']
             assert tabs[:len(editor_tabs) + 1] == [*editor_tabs, 'Inputs']
         names = {(tabs[int(name.get('localSheetId'))], name.get('name')): name.text
@@ -217,9 +217,9 @@ def check_plan_print_layout(workbook: Path) -> None:
             visible_tabs = [name for name in tabs if name != 'Inputs'] if 'Plan Inputs' in parts else tabs
             expected_input = 'Plan Inputs' if 'Plan Inputs' in parts else 'Inputs'
             first_tabs = ['Summary', expected_input] if engine_layout(tabs) else [expected_input, 'Summary']
-            expected_tabs = ['Start Here', *first_tabs, 'Planning Metrics', 'Asset_Allocation',
-                             'Income_Targeting', 'Risk_Settings', 'Tax_Tables', 'Appendix',
-                             'Annual Detail', 'Risk Results']
+            settings = ['Planning Metrics', 'Asset_Allocation', 'Income_Targeting', 'Risk_Settings', 'Tax_Tables']
+            settings = ['Appendix', *settings] if engine_layout(tabs) else [*settings, 'Appendix']
+            expected_tabs = ['Start Here', *first_tabs, *settings, 'Annual Detail', 'Risk Results']
             assert visible_tabs[:len(expected_tabs)] == expected_tabs
             technical = ('Cash_Flow', 'Projection', 'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail',
                          'Report_Data', 'Funding_Calc', 'Targeting_Calc', 'Risk_Data', 'Risk_Trials',

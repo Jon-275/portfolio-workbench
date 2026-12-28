@@ -1,14 +1,8 @@
 # Calculation sheets
 
-<a id="planning-metrics"></a>
-<a id="asset_allocation"></a>
-<a id="income_targeting"></a>
-<a id="risk_settings-and-risk-results"></a>
-<a id="tax_tables"></a>
+These sheets stand after **Appendix**. The groups below are those of **Appendix**, which links to each sheet a person can see. In the row of tabs, **Year_Policy**, **Funding_Detail** and **Path_Ledger** are the last three. For the first tabs and the [tab colors](model-guide.md#sheets-and-tab-colors), see the [workbook guide](model-guide.md).
 
-These sheets stand after **Appendix**. The groups below are those of **Appendix**, which links to each sheet a person can see. In the row of tabs, **Year_Policy**, **Funding_Detail** and **Path_Ledger** are the last three. For the earlier tabs and the [tab colors](model-guide.md#sheets-and-tab-colors), see the [workbook guide](model-guide.md).
-
-You do not enter anything on these sheets, except a path code on **Path_Ledger**. **Calculate plan** and **Run market risk** fill them. If the figures of a year-by-year sheet are gray, they are out of date.
+You make choices on the first group only, and enter a path code on **Path_Ledger**. The other sheets take no entries. **Calculate plan** and **Run market risk** fill them. If the figures of a year-by-year sheet are gray, they are out of date.
 
 The base plan and market trials share the same annual calculation rules. [Model assumptions](model-methods.md) · [Market result definitions](risk-analysis.md#read-the-summary)
 
@@ -23,6 +17,22 @@ The base plan and market trials share the same annual calculation rules. [Model 
 | Monte Carlo simulation | [From random draws to the success rate](model-methods.md#how-the-monte-carlo-simulation-works) |
 
 The sheet list below shows where to inspect each calculation in Excel.
+
+<a id="planning-metrics"></a>
+<a id="asset_allocation"></a>
+<a id="income_targeting"></a>
+<a id="risk_settings-and-risk-results"></a>
+<a id="tax_tables"></a>
+
+## Results and settings
+
+| Tab | Use it to |
+| --- | --- |
+| Planning Metrics | Review savings benchmarks, balances at retirement, taxes and healthcare. [Supporting figures](model-guide.md#planning-metrics) |
+| Asset_Allocation | Set expected returns, how much they vary and the mix of each account. [Investment assumptions](model-guide.md#asset_allocation) |
+| Income_Targeting | Compare one year's taxes, healthcare and withdrawals with and without a Roth conversion. [Roth conversions](model-guide.md#income_targeting) |
+| Risk_Settings | Set spending cuts, early-loss tests and the number of market paths. [Market risk settings](risk-analysis.md#risk_settings) |
+| Tax_Tables | Look up federal and state rates, limits and credits, with their sources. [Tax values](model-guide.md#tax_tables) |
 
 ## Report detail
 

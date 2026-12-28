@@ -69,8 +69,9 @@ HOME = 'Engine_State'
 REMOVED = ('Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 'Trial_Projection', 'Trial_Roth_Access',
            'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc')
 # This unit left 28 sheets. Unit K9-5 removed one of them, Targeting_Calc: 27 (test_cutover_phase_5 holds it).
-SHEETS = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Planning Metrics', 'Asset_Allocation', 'Income_Targeting',
-          'Risk_Settings', 'Tax_Tables', 'Appendix', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection',
+SHEETS = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Appendix', 'Planning Metrics', 'Asset_Allocation',
+          'Income_Targeting',
+          'Risk_Settings', 'Tax_Tables', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection',
           'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data',
           'Funding_Path_Data', 'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State',
           'Path_Ledger')

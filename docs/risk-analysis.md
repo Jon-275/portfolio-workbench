@@ -89,7 +89,7 @@ Early-loss tests apply the listed stock return for the selected years from retir
 
 ## Risk Results
 
-This is the second tab after **Appendix**. Use it for funding outcomes, early stock losses and balances by age. For a shortfall, check income, HSA payments, available withdrawals and unpaid tax and spending in that year.
+This tab stands after **Annual Detail**. Use it for funding outcomes, early stock losses and balances by age. For a shortfall, check income, HSA payments, available withdrawals and unpaid tax and spending in that year.
 
 <a id="repeat-and-inspect-a-run"></a>
 

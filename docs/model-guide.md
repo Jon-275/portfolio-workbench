@@ -17,7 +17,7 @@ With macros off you can read saved results, but the buttons do not run. [Macros 
 
 ### Sheets and tab colors
 
-The color of a tab says what the sheet is for. **Appendix** repeats this list and links to the detailed sheets.
+The color of a tab says what the sheet is for. **Appendix** repeats this list and links to the sheets after it.
 
 | Tab color | What the sheet is for | Sheets |
 | --- | --- | --- |
@@ -191,7 +191,7 @@ Future values may be estimates. Check the year and source before changing a valu
 
 This page explains the tab colors and links to every sheet you can see after it. Start with **Annual Detail** for the yearly plan or **Risk Results** for market outcomes. Use **Cash_Flow** to investigate a shortfall and **Checks** to investigate a calculation message.
 
-The [calculation-sheet guide](workbook-schedules.md) explains every tab after Appendix and links to the calculation rules, including [how the Monte Carlo simulation works](model-methods.md#how-the-monte-carlo-simulation-works). Select a formula cell to read its calculation. To change a formula in your own copy, choose **Review → Unprotect Sheet**; no password is needed.
+The [calculation-sheet guide](workbook-schedules.md) explains each of these sheets and links to the calculation rules, including [how the Monte Carlo simulation works](model-methods.md#how-the-monte-carlo-simulation-works). Select a formula cell to read its calculation. To change a formula in your own copy, choose **Review → Unprotect Sheet**; no password is needed.
 
 <a id="how-the-model-works"></a>
 <a id="withdrawals-and-taxes"></a>
