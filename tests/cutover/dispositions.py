@@ -267,11 +267,11 @@ TRACKED_FILES = (
     'tests/test_native_release_receipts.py', 'tests/test_reference_tables.py', 'tests/test_retired_sheet_readers.py',
     'tests/test_risk_ledger_fields.py', 'tests/test_risk_market.py', 'tests/test_risk_reconcile_first_sale.py',
     'tests/test_risk_reconcile_shown_run.py', 'tests/test_risk_shared_state_editable_layout.py',
-    'tests/test_six_state_release_matrix.py', 'tests/test_workbook_budget.py', 'tests/test_workbook_privacy.py')
-# Six commands run the fixture's modules, 25 run the other files, including seven preparation steps. Unit K9-5
+    'tests/test_six_state_release_matrix.py', 'tests/test_tab_cleanup.py', 'tests/test_workbook_budget.py', 'tests/test_workbook_privacy.py')
+# Six commands run the fixture's modules, 26 run the other files, including seven preparation steps. Unit K9-5
 # retired one of the 18, the comparison of report values with the formula draft, and RETIRED has its row. Task
 # cp4-l1b took another out: test_reader_refusal_parity copies the build, which has the inputs no rule uses yet.
-INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 24, 'tracked_commands': 25, 'commands': 31}
+INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 25, 'tracked_commands': 26, 'commands': 32}
 # Figures test_engine_release_laws reads from the Python engine's output and holds to the retired script's
 # expectation, by law. A figure the test only implies by arithmetic is not counted.
 HELD = {'survivor': 20, 'marketplace': 149}
@@ -718,6 +718,8 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          # Milestone L07: the groups and links of the sheets, and what the milestone may change.
          "release_workbook: python -m unittest discover -s tests -p 'test_sheet_layers.py'",
          "release_workbook: python -m unittest discover -s tests -p 'test_cp6_scope.py'",
+         # The tab cleanup of v1.8.0: what left the workbook, and what a person sees of it.
+         "release_workbook: python -m unittest discover -s tests -p 'test_tab_cleanup.py'",
          # Milestone L07: the worked year and the figures the guides quote.
          "structure_and_reports: python -m unittest discover -s tests -p 'test_docs_worked_year.py'",
          "structure_and_reports: python -m unittest discover -s tests -p 'test_docs_figures.py'",
