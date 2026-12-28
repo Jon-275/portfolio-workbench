@@ -41,7 +41,9 @@ Inspect each image. Use fictional figures and label report pages clearly; they a
 
 `docs/images/social-preview.png` is the website's link-preview image. Upload the same image in **Settings → General → Social preview** for the repository.
 
-v1.8.0 changes the address of the repository to `portfolio-workbench`. The owner renames it on GitHub before the first push of the release branch, because the hosted checks and the receipt check name it. GitHub forwards links and Git remotes of the old repository name. It does not forward the old website address, so deploy the site and check the new address right after the rename. Set the repository's **Website** field to the new address, and update the local remote with `git remote set-url origin`.
+v1.8.0 changes the address of the repository to `portfolio-workbench`. The owner renames it on GitHub before the first push of the release branch, because the hosted checks and the receipt check name it. GitHub forwards links and Git remotes of the old repository name. It does not forward the old website address, so deploy the site and check the new address right after the rename. Set the repository's **Website** field to the new address, and update the local remote with `git remote set-url origin`. Check the new address by hand: until v1.8.0 is active, `check_public_release.py` on `main` still names the old one.
+
+The README and the guide link to the latest release by the new file name. The v1.7.0 release has only `retirement-model.xlsm`, so these links work once v1.8.0 is published. Publish it soon after the merge to `main`.
 
 ## Workbook releases
 
@@ -106,7 +108,7 @@ python3 tools/check_public_release.py
 python3 tools/check_public_release.py --pages
 ```
 
-If activation needs to be reversed, restore the last verified manifest, matching artifacts, preview images and public guide links through a PR. Keep the original release tag and checksum record intact. Publish corrected files under a new version.
+If activation needs to be reversed, restore the last verified manifest, matching artifacts, preview images and public guide links through a PR. Keep the original release tag and checksum record intact. Publish corrected files under a new version. Going back from v1.8.0 to v1.7.0 also takes the old file name: revert the file name in the build and check tools, the download links and the workbook's path in the same PR, because v1.7.0 was published as `retirement-model.xlsm`.
 
 ## Repository details
 

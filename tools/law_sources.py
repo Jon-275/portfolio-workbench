@@ -170,7 +170,7 @@ _BLOCKS = (
             Source('42 USC 1395r(i)', 'reduction in premium subsidy based on income, paragraphs (3)(C) and (5)', f'{CODE}42/1395r'),
         ), '2026 and 2027 premiums', 'cp5-h5a', (
             'The add-ons are dollars a person a month. Tiers 1 to 4 start above their floor; tier 5 starts at its floor. '
-            'The plan uses the 2027 column. No plan year uses the 2026 column, here or in the table further up this sheet.',
+            'The plan uses the 2027 column. No plan year uses the 2026 column.',
             'After 2027 the plan estimates: floors and add-ons grow with your inflation rate. Floors 1 to 4 are rounded to the nearest '
             'multiple of the floor rounding and stay at or above the statutory minimum. Floor 5 never falls. For a couple the plan '
             'takes twice Single floors 1 to 4 and 1.5 times floor 5, so the Joint rows are for reference.'), USED),

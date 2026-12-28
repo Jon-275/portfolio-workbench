@@ -32,6 +32,9 @@ REMOVED: dict[str, tuple[tuple[str, ...], int]] = {
     # The market balances of the paths with spending cuts, in today's and in future dollars: six columns of 127. No page showed them.
     # With them go three links that led to hidden cells.
     'Risk_Data': (('G4:I130', 'BL4:BN130', 'D3', 'F3', 'H3'), 765),
+    # The titles and headers that ten columns left behind when they moved to AD:AM, over the ten that repeated Checks. The engine
+    # writes the rows under them, and test_tab_cleanup_ledger holds the columns.
+    'Cash_Flow': (('AN1:AN4', 'AO4:AQ4', 'AR1:AR2', 'AR4:AW4'), 15),
 }
 
 # How many formulas each sheet gained or lost. On Engine_State a cleared figure of Tax_Tables had one segment and one check in a list: 39

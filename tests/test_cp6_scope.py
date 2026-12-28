@@ -70,7 +70,7 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     'Risk_Settings': ('A43:A44',),
     'Risk_Trials': ('A3',),
     'Funding_Path_Data': ('A2:A3',),  # tab cleanup: A2 no longer names the sheet that went.
-    'Tax_Tables': ('D76',),
+    'Tax_Tables': ('D76', 'A467'),  # tab cleanup: A467 no longer names the table that went.
     'names': ('Summary!_xlnm.Print_Area', 'Engine_Out_Cash_Flow', 'Engine_InputErrors'),
 }
 # The parts of a sheet's look that may change on every sheet (the tab colour), and those of one sheet by its name.
@@ -183,6 +183,11 @@ def not_named(moved: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> dict[str,
                    for sheet, entry in own.items() if sheet not in (*TEXT_SHEETS, *tab_cleanup.REMOVED_SHEETS)} for part, own in moved.items()}
 
 
+def read_notes() -> list[str]:
+    """Return the named notes of ``Tax_Tables`` that a reading holds. It ends at row 265: the sources and their notes come after it."""
+    return [cell for cell in gate.addresses(DISPLAY['Tax_Tables']) if int(cell.lstrip('ABCDEFGH')) <= 265]
+
+
 def beside_the_notes(moved: Mapping[str, Mapping[str, Mapping[str, Any]]], readings: Iterable[str]) -> list[str]:
     """Return what S1 finds: each move that is not a named note or a cleared cell of ``Tax_Tables``, and each of those that did not move."""
     cleared = [cell for cell in gate.addresses(tab_cleanup.REMOVED['Tax_Tables'][0]) if cell not in tab_cleanup.CLEARED_SUMS]
@@ -191,7 +196,7 @@ def beside_the_notes(moved: Mapping[str, Mapping[str, Mapping[str, Any]]], readi
             if (steps := entry['fields'].get(field)) and list(steps) == [''] and steps[''][0] is not None and steps[''][1] is None}
     kept = [f'readings {plan} inputs.law.{cell}: not gone' for plan in sorted(readings) for cell in cleared
             if (plan, cell) not in {(own, place) for (own, _), place in gone.items()}]
-    due = {(plan, f'inputs.law.{cell}.text') for plan in readings for cell in gate.addresses(DISPLAY.get('Tax_Tables', ()))}
+    due = {(plan, f'inputs.law.{cell}.text') for plan in readings for cell in read_notes()}
     noted = {(plan, field) for plan, entry in moved.get('readings', {}).items() for field, steps in entry['fields'].items()
              if (plan, field) in due and list(steps) == [''] and all(isinstance(text, str) and text.strip() for text in steps[''])}
     rest = {population: {plan: {**entry, 'fields': {field: steps for field, steps in entry['fields'].items()
@@ -225,7 +230,7 @@ class Scope(TestCase):
 
         plans = ('1', '2', '2 on detailed healthcare', '3')
         cleared = [cell for cell in gate.addresses(tab_cleanup.REMOVED['Tax_Tables'][0]) if cell not in tab_cleanup.CLEARED_SUMS]
-        self.assertEqual((gate.addresses(DISPLAY['Tax_Tables']), len(cleared)), (['D76'], 52))
+        self.assertEqual((read_notes(), len(cleared)), (['D76'], 52))
         self.assertEqual(beside_the_notes(moves(), plans), [])
         self.assertEqual(len(beside_the_notes({}, plans)), 4 * (1 + 52))
         for case, wrong in (('a number beside the note', moves(B74=[0.038, 0.039])), ('a third text', moves(D74_text=['old', 'new'])),
