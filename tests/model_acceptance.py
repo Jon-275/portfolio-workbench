@@ -97,6 +97,8 @@ ENGINE_TABS = frozenset(('Engine_State', 'Year_Policy', 'Funding_Detail', 'Path_
 # The formula workbook's two search sheets, which no engine workbook holds (cutover units K-6 and K9-5).
 OLD_SOLVER = ('Funding_Calc', 'Targeting_Calc')
 OLD_VIEW = 'Funding_Paths'  # The view of the three saved paths, which the engine workbook has no more (tab cleanup).
+# The sheets the engine workbook hides (tab cleanup). The formula workbook hid only the first.
+ENGINE_HIDDEN = ['Inputs', 'Report_Data', 'Risk_Data', 'Funding_Path_Data', 'Risk_Trials', 'Engine_State']
 # The formula workbook's trial model, which no engine workbook holds (cutover unit K9-4).
 TRIAL_MODEL = frozenset(('Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 'Trial_Projection',
                          'Trial_Roth_Access', 'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc'))
@@ -137,9 +139,10 @@ def check_release_package(workbook: Path) -> None:
         if ordered:
             with Workbook(workbook) as model:
                 marker = model["Inputs"]["J1"].value
-            assert hidden == ["Inputs"], f"Unexpected hidden release tabs: {hidden}"
             version = input_order.known_version(marker)
             new = engine_layout(sheet.attrib['name'] for sheet in sheets)
+            assert hidden == (ENGINE_HIDDEN if new else ENGINE_HIDDEN[:1]), f"Unexpected hidden release tabs: {hidden}"
+            assert {sheet.get("state") for sheet in sheets} <= {None, "visible", "hidden"}, "No release tab may be very hidden."
             assert not new or version == input_order.NATIVE_VERSION, f'A new release needs the current layout: {version}'
         elif not sheets or hidden:
             raise AssertionError(f"Unexpected hidden release tabs: {hidden}")

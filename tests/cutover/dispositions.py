@@ -2016,6 +2016,21 @@ CP7_R1 = TaskCount('cp7-r1', added=12, gone=1, modules=('test_rc_identity',), te
          'test_risk_reconcile_shown_run.RecordedHouseholdTests.test_the_run_under_the_workbook_s_rule_is_the_stage_s3_record_by_hex'),
         ('test_risk_state_reconcile_calc.ReconcileTests.test_s3_moves_the_reconcile_receipts_as_named',)),))
 
+# The tab cleanup of v1.8.0. Unit A takes out the sheets, rows and columns that nothing uses.
+TAB_CLEANUP = TaskCount('tab-cleanup', added=18, gone=3, modules=('test_tab_cleanup',), tests=(
+    'test_engine_facts_export.Constructed.test_one_rate_step_of_the_other_law_is_a_tie',
+    'test_report_structure.ReportStructureTests.test_appendix_has_one_row_for_each_sheet_and_none_for_a_data_sheet',
+    'test_sheet_layers.Tabs.test_the_order_and_the_names_are_those_typed_here'), retired=(
+    RetiredTests(
+        'Each has a new name, because what it holds changed: the older surcharge sums left the engines, Appendix has no row for a hidden '
+        'sheet, and the order of the tabs is no longer that of before.',
+        ('test_engine_facts_export.Constructed.test_one_rate_step_of_the_other_law_is_a_tie',
+         'test_report_structure.ReportStructureTests.test_appendix_has_one_row_for_each_sheet_and_none_for_a_data_sheet',
+         'test_sheet_layers.Tabs.test_the_order_and_the_names_are_those_typed_here'),
+        ('test_engine_facts_export.Constructed.test_the_other_law_surcharges_depend_on_their_grouping_and_one_rate_step_is_a_tie',
+         'test_report_structure.ReportStructureTests.test_appendix_links_each_funding_path_view_once',
+         'test_sheet_layers.Tabs.test_the_order_and_the_names_are_those_of_before')),))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
@@ -2023,7 +2038,7 @@ LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE, CP6_U3,
                                        CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_LOOK_FIXES,
                                        CP6_SPEED, CP6_STATUS_BAR, CP6_SHOWN_SHEET,
-                                       CP6_GATE, CP7_MAC, CP7_R1)
+                                       CP6_GATE, CP7_MAC, CP7_R1, TAB_CLEANUP)
 
 
 def tests_now() -> int:

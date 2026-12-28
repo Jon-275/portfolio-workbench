@@ -52,11 +52,11 @@ NAVIGATION = {
 CLEARED_TAX_ROWS = (*range(67, 70), *range(87, 96), *range(181, 188))
 
 
-def clear_tax_rows(put: Callable[[str, str, str], None]) -> None:
+def clear_tax_rows(put: Callable[[str, str, str, str], None]) -> None:
     """Leave the rows of Tax_Tables that nothing reads empty. The lists of entries are made after this, so they leave them out."""
     for row in CLEARED_TAX_ROWS:
         for column in 'ABCDEFGH':
-            put('Tax_Tables', f'{column}{row}', '')
+            put('Tax_Tables', f'{column}{row}', '', '')
 
 
 def configure(put):

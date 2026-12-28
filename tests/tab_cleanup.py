@@ -34,6 +34,11 @@ REMOVED: dict[str, tuple[tuple[str, ...], int]] = {
     'Risk_Data': (('G4:I130', 'BL4:BN130', 'D3', 'F3', 'H3'), 765),
 }
 
+# How many formulas each sheet gained or lost. On Engine_State a cleared figure of Tax_Tables had one segment and one check in a list: 39
+# in the base list (78 formulas) and 45 in the market list (90), and the market list needs 3 chunks fewer. Risk Results gained three codes.
+FORMULAS = {'Funding_Paths': -15121, 'Risk_Data': -756, 'Report_Data': -386, 'Engine_State': -(78 + 90 + 3), 'Tax_Tables': -6, 'Inputs': -1,
+            'Risk Results': 3}
+
 
 @cache
 def cleared_values() -> dict[str, Any]:

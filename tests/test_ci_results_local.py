@@ -427,10 +427,10 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
-        self.assertEqual(sum(len(r['commands']) for r in records), 194)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2871, 2804, 67])
+        self.assertEqual(sum(len(r['commands']) for r in records), 195)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2886, 2819, 67])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [108, 1752, 67], 'release_workbook': [40, 770, 0],
+        self.assertEqual(totals, {'structure_and_reports': [108, 1752, 67], 'release_workbook': [41, 785, 0],
                                   'published_workbook_calc': [9, 125, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -466,10 +466,11 @@ class Results(unittest.TestCase):
 
     def test_every_command_discovers_the_reviewed_ids_in_order(self) -> None:
         """Hash the ordered IDs with their owner and exact command. Never run the suites."""
+        # The tab cleanup of v1.8.0 added test_tab_cleanup and gave three tests a new name. With them put back the digests are those of before.
         expected = {
-            'release_workbook': '5318f2273aa1e72d72201831048aa84836c146b95b9c7775a10b976e1a3fedf9',
+            'release_workbook': 'ccf50cacbf18e202dc2af2cf569dcd53bf13e4fa28396c89021a8d420aca1dc7',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
-            'structure_and_reports': '582dc9d26a2025beceb053d34cee4722d45507b1326893796276aa647f0c64c6',
+            'structure_and_reports': 'e3d1598078376bf0bccee2cf6ab25d878a51b3342db5fcf122065ecd0919bc52',
             'engine_base_calc': '066cdb24a33b19f936b342202a9204f6d804e29c08466bbddcbc2a1372657ed8',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}

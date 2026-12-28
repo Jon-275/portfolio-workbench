@@ -343,7 +343,7 @@ class Wired(TestCase):
                         count += data.count(b'</f>')
                         data = data.replace(b'</f>', b'</f><v>5</v>')
                     output.writestr(item, data)
-            self.assertGreater(count, 28000)
+            self.assertGreater(count, 28_000 + sum(tab_cleanup.FORMULAS.values()))
             self.assertEqual(load_plan_inputs(book, overrides=entered), load_plan_inputs(cp4_gate.authored(), overrides=entered))
 
 

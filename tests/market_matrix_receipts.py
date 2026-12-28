@@ -29,9 +29,10 @@ TREE = '4bf7322e05f9f3e36e546f72ef7bf668256a0468'
 # The two source sets of this checkout, moved with task cp4-l2a (EngineLedger, EngineLedgerFields and ParityFunding)
 # and with cp4-l1b (EngineFactFields and EnginePlan). Task cp6-d2b changed their comments only: the headers of the procedures.
 # Task cp6-speed changed how the modules read stored values, not the values. Task cp7-r1 made EngineMarket pass every argument.
+# The tab cleanup took the older surcharge sums out of the facts, and hidden sheets out of two messages.
 # The measurement of COMMIT stands for COMMIT alone: ``require_source`` refuses it for any later source.
-LOADER = '4ebca82abbf5a484d807a42811dfbf4fee69c9690e741a8868d624b2afd07360'
-OBSERVER = 'e4464087a668544861e6bfee8251516c9893137f0f3f780772a15f6c0e070b6d'
+LOADER = '89c06b6fe8a920605b8f9720d94a9498ba9bfe6a70d3a07aae060dc43824217d'
+OBSERVER = '61999a5ac170d355eec5472653ec9f55a9ca2c73228ed06a1aff0610e6ca745a'
 HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
 NAMES = ('texas-example', *(s + '-' + f for s in ('ca', 'fl', 'ks', 'mo', 'or', 'tx') for f in ('single', 'joint')))
 MODES = ('normal', 'no-reuse', 'no-facts-reuse')

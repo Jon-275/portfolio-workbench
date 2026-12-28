@@ -5,9 +5,10 @@ The built workbook loses ``Targeting_Calc``, the last sheet that priced the plan
 search, no conversion search, and no formula in rows 5 to 130 of the five ledgers or in the detail rows of
 ``Conversion Detail``. The source that authored them is deleted. Every figure stays.
 
-- T1. Sheet set: the build holds ``SHEETS``, the 28 sheets of before less ``Targeting_Calc``.
+- T1. Sheet set: the build holds ``SHEETS``, the 28 sheets of before less ``Targeting_Calc``, and since the tab cleanup less
+  ``Funding_Paths``.
 - T2. No dangling reference: no part of the package names a removed sheet or holds ``#REF!``.
-- T3. Figures fixed: every formula and saved value on the 27 sheets is that of the build of before, but for
+- T3. Figures fixed: every formula and saved value on the sheets is that of the build of before, but for
   the ``Appendix`` index. It is shown once by comparing the two packages and the two completed runs; the
   counts are in the pull request. Here the build's formula count and the completed run's figures hold it.
 - T4. The draft holds no model: the plan has no cell on ``Funding_Calc`` or ``Targeting_Calc``, the model
@@ -53,6 +54,7 @@ import engine_parity as parity
 import example_values
 import fresh_risk_fixture
 import package_macro
+import tab_cleanup
 from risk_engine.market_layout import funding_paths, trial
 from test_cp6_scope import code_digest
 from test_cutover_phase_3 import known_tests
@@ -115,6 +117,8 @@ RESULT_LINE = 1
 PLAN_INPUTS_STATUS = 4
 # Task cp6-freshness added one on each of the two sheets that keep the last market run: whether that run is out of date.
 MARKET_STATES = 2
+# The tab cleanup of v1.8.0 took out more than it added; the module counts both for each sheet.
+TAB_CLEANUP = sum(tab_cleanup.FORMULAS.values())
 FIXTURE_SHEET = 'Engine_Inputs'
 # The fewest Python files the import census must read under tools/ and tests/.
 SCANNED = 680
@@ -265,8 +269,8 @@ class Built(unittest.TestCase):
         cls.addClassCleanup(cls.view.close)
 
     def test_sheet_set(self) -> None:
-        """The build holds the 27 sheets, and no part of it names a removed sheet or holds a broken reference."""
-        self.assertEqual((tuple(self.view.sheetnames), len(SHEETS)), (SHEETS, 27))
+        """The build holds the 26 sheets, and no part of it names a removed sheet or holds a broken reference."""
+        self.assertEqual((tuple(self.view.sheetnames), len(SHEETS)), (SHEETS, 26))
         words = [sheet.encode() for sheet in REMOVED] + [b'#REF!']
         with ZipFile(self.book) as archive:
             parts = [name for name in archive.namelist() if name != 'xl/vbaProject.bin']
@@ -299,7 +303,7 @@ class Built(unittest.TestCase):
         self.assertEqual({address: formulas.get(address) for address in summary}, summary)
 
     def test_budget(self) -> None:
-        """The build is within its budget with 27 sheets, and its formula cells are those of before less the model's."""
+        """The build is within its budget with 26 sheets, and its formula cells are those of before less the model's."""
         measured = workbook_budget.measure(self.book)
         budget = workbook_budget.load_budget(ROOT / 'tests' / 'workbook_budget.json', 'build')
         print('build: ' + ', '.join(f'{name} {value}' for name, value in measured.totals.items()))
@@ -309,7 +313,7 @@ class Built(unittest.TestCase):
         # Unit K9-6 split the 17 formulas over 800 characters into helper cells, which are formula cells too.
         helpers = sum(len(engine_candidate.formula_parts(self.view, sheet)) for sheet in self.view.sheetnames)
         self.assertEqual(measured.totals['formula_cells'] - helpers, BEFORE_FORMULAS - MODEL_FORMULAS + STAGED_FORMULAS + RESULT_LINE
-                         + PLAN_INPUTS_STATUS + MARKET_STATES)
+                         + PLAN_INPUTS_STATUS + MARKET_STATES + TAB_CLEANUP)
         self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1054, 799))
 
 
@@ -326,7 +330,7 @@ class CompletedRun(unittest.TestCase):
         cls.completed = fresh_risk_fixture.fresh_risk_run()
 
     def test_run_is_current(self) -> None:
-        """The run is current with the counts and the three paths of before, on the 27 sheets."""
+        """The run is current with the counts and the three paths of before, on the 26 sheets."""
         import market_thousand
 
         with Workbook(self.completed) as book:

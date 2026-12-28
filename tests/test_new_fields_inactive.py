@@ -465,7 +465,7 @@ class Build(TestCase):
         with FormulaView(gate.authored()) as view:
             found, count = staged_readers(view)
         self.assertEqual(found, [])
-        self.assertGreater(count, 28_000)
+        self.assertGreater(count, 28_000 + sum(tab_cleanup.FORMULAS.values()))
 
 
 def row_of(address: str) -> int:
@@ -651,7 +651,7 @@ class Tables(TestCase):
         self.assertEqual(Counter(re.sub(r'\d+$', '', line.split(':', 1)[0]) for line in found),
                          {'Engine_State L': len(law_sources.FIGURES), 'Engine_State M': len(law_sources.FIGURES), 'Inputs E': 1, 'Inputs G': 1, 'Inputs L': 1,
                           f'{view.sheetnames[0]} name Engine_In_Sources': 1})
-        self.assertGreater(count, 28_000)
+        self.assertGreater(count, 28_000 + sum(tab_cleanup.FORMULAS.values()))
         python = {str(path.relative_to(ROOT / 'tools')): block_words(path.read_text(encoding='utf-8'))
                   for path in sorted((ROOT / 'tools').rglob('*.py'))}
         self.assertGreater(len(python), 130)

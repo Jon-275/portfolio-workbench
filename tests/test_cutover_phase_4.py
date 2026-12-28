@@ -68,7 +68,8 @@ HOME = 'Engine_State'
 # The trial model: the nine sheets this unit removes from the workbook.
 REMOVED = ('Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 'Trial_Projection', 'Trial_Roth_Access',
            'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc')
-# This unit left 28 sheets. Unit K9-5 removed one of them, Targeting_Calc: 27 (test_cutover_phase_5 holds it).
+# This unit left 28 sheets. Unit K9-5 removed one of them, Targeting_Calc, and the tab cleanup of v1.8.0 another,
+# Funding_Paths: 26 (test_cutover_phase_5 holds it).
 SHEETS = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Appendix', 'Planning Metrics', 'Asset_Allocation',
           'Income_Targeting',
           'Risk_Settings', 'Tax_Tables', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection',

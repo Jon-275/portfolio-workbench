@@ -169,7 +169,7 @@ machine that built it; the worksheet XML ceiling of `build` sits a few thousand 
 build for the same reason (a hosted build stores a few bytes more).
 
 The v1.8.0 plan sets four ceilings of its own, and they are literal numbers in the test, not in the
-file: no formula over 800 characters, no more than 150,000 formula cells, 27 sheets, and a file of
+file: no formula over 800 characters, no more than 150,000 formula cells, 26 sheets, and a file of
 no more than 3,000,000 bytes. `test_the_plan_ceilings_hold_on_a_fresh_build` measures a fresh build
 against them and prints the figures, and `test_no_budget_block_exceeds_a_plan_ceiling` keeps the
 `build` and `engine_candidate` ceilings in the file from being raised past them. The engine release
@@ -709,7 +709,7 @@ formula model.
 `FORMULA_MODEL_MOVES` names the 3 tests that kept their subject under a new name,
 `FORMULA_MODEL_CHECKS` what left each of 13 files that stay, and `FORMULA_MODEL_HELPERS` the 4 deleted test
 scripts. Two retired workflow commands are held by nothing and `NOT_HELD` names them. `test_cutover_phase_5`
-holds those lists to the tests that exist and the built workbook to its 27 sheets.
+holds those lists to the tests that exist and the built workbook to its 26 sheets.
 
 Cutover unit K9-6 brings every formula within 800 characters. Seventeen were longer; the last pass of the
 build (`tools/formula_split.py`) moves whole arguments of each to helper cells in one hidden, locked column
@@ -967,8 +967,9 @@ cases run in headless LibreOffice on every pull request and in Excel for Mac whe
 | `test_m1_end_state` | Every recorded and added plan, and the example, with the deduction for people aged 65 or over (cp5-m1): each year is the reference's, only a plan with a taxed person of 65 or over moves, the 13 audit checks of the task show their correct values, and one place in each engine works it out | Python |
 | `test_combined_households` | Six households where the policy rules meet (CX1 to CX6): the first year against the figures worked by hand, the identities of every year, the points of the quote, and VBA against Python | Python; the VBA comparison in Calc |
 | `test_audit_closure` | The July 2026 audit is closed (audit-close): the result of each of the 190 checks and 23 cases, 25 amounts of every year to the plan's end and to age 125 against `tests/reference/annual.py`, each first gap before and after, no mutant that waits, and `golden/policy_final` as the v1.7.0 base with every unit's moves | Python |
-| `test_sheet_layers` | Every tab has the color of its group, and Appendix names the colors. Appendix links every detail sheet, no link is dead, and the order, names and properties of the sheets are those of before (cp6-u3). Start Here shows each text of its list and names only buttons and sheets that exist | Python |
+| `test_sheet_layers` | Every tab has the color of its group, and Appendix names the colors. Appendix links every sheet a person can see after it, no link is dead, the order is the one typed in the test, and the names and properties of the sheets are those of before (cp6-u3). Start Here shows each text of its list and names only buttons and sheets that exist | Python |
 | `test_cp6_scope` | What L07 may change (cp6-u3): no figure moved from `golden/policy_final` (two notes of `Tax_Tables` have a new text there, and only their texts are left out), only the cells and looks named in `DISPLAY` and `LOOKS` changed, no formula is on Start Here or Appendix, and the code of each engine and harness module is the code of the L06 close but for the rows of `CODE`. A comment is not code, and one continued on the next line hides none. A task that changes a display cell or a module adds or changes its own row | Python; `golden/policy_final` |
+| `test_tab_cleanup` | The workbook without what nothing uses (tab-cleanup). Exactly the cells named and counted in `tests/tab_cleanup.py` are gone, and no part names the removed sheet. Six sheets are hidden and protected, and no link, visible text or message sends a person to one. Summary is second and Appendix follows the entries, with a row for each visible sheet after it. Risk Results gives the code of each path, only for a current run. Both engines price a plan the same without the older surcharge table | Python; `golden/policy_final` |
 | `test_summary_assumptions` | Summary says on page 1 what state the result is in, and page 6 ends with how to read the results (cp6-u2). The dialog has a sentence for each stop code, names an entry by its cell on Plan Inputs and quotes what the page asks for; the message a run keeps does not change. Both readers refuse a Medicare start age outside 0 to 126 when healthcare is priced by person | Python; one live test needs LibreOffice and `RISK_FRESH_WORKBOOK` |
 | `test_plan_inputs_layout` | Each number on Plan Inputs has a unit from one short list. The age beside a birth year is that of the scenario in use, and the savings limits are those of the first plan year and show only for a current result (cp6-u1). No row is taller than 58 points, nothing on the page is hidden and nothing in the build reads its status column. | Python |
 | `test_public_freshness` | No old number looks current (cp6-freshness). One packaged workbook goes through 14 steps, from not calculated to a cancelled market run, a refused market setting, an altered trial and a saved copy that is out of date. At each one the same short list of cells must show the state, and a figure only where it is current. A test of the findings, and one of the grey rows of an old market run, need no spreadsheet program | Python; the walk needs LibreOffice |
