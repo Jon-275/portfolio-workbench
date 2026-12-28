@@ -984,7 +984,7 @@ Private Sub CheckProductMarket(ByVal folderName As String)
     EngineStatePolicy_Build
     If EngineStatePolicy_Value(1, SPV_STATE_KIND) <> SK_KANSAS Then Refuse "Lost market jurisdiction."
     If EngineKernel_Project(2, False, rates) <> 0 Then Refuse "Annual constants missing after loading Market."
-    EngineMarket_Start 2033
+    EngineMarket_Start 2033, False, True, ""
     If EngineMarket_Next() <> 1 Then Refuse "Market did not start."
     On Error Resume Next
     EnginePlan_LoadBase
@@ -1006,7 +1006,7 @@ Private Sub CheckProductMarket(ByVal folderName As String)
     WrongProductMarket folderName & "/seven_text.txt", "market setting type"
     ParityLoader_ReadBlocks folderName & "/seven.txt"
     EnginePlan_LoadMarket
-    EngineMarket_Start 2033
+    EngineMarket_Start 2033, False, True, ""
     If EngineMarket_Next() <> 1 Then Refuse "No recovery after invalid Market."
 End Sub
 """

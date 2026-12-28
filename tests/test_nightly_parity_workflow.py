@@ -324,6 +324,8 @@ class Workflow(TestCase):
         for setting in ("ENGINE_PARITY_REQUIRE_CALC: '1'", "NIGHTLY_REQUIRE: '1'",
                         f"NIGHTLY_SCHEMA: '{nightly.SCHEMA_VERSION}'"):
             self.assertRegex(self.text, rf'(?m)^env:\n(  .*\n)*  {setting}\n')
+        self.assertEqual(self.job('shards').count('run: python tests/prepare_history.py'), 1)
+        self.assertEqual(self.job('verify').count('run: python tests/prepare_history.py'), 1)
         shards = self.job('shards')
         self.assertIn('      fail-fast: false\n      max-parallel: 10\n'
                       '      matrix: ${{ fromJSON(needs.target.outputs.matrix) }}\n', shards)
@@ -1443,7 +1445,7 @@ class LedgerNightly(TestCase):
 
 
 class ZPhaseNightly(TestCase):
-    """P1 and P6 need the ordinary nightly plus every original and observed market run."""
+    """The historical B3 comparison needs the ordinary nightly plus every original and observed market run."""
 
     def test_phase_requires_both_populations(self) -> None:
         """An opt-in phase never falls back to ordinary green or accepts a partial replay."""

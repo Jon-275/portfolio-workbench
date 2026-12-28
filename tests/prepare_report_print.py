@@ -6,15 +6,17 @@ from hashlib import file_digest
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from lxml import etree
 
 from xlsx_read import Workbook, q, sheet_parts
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-from check_workbook_commit import audit_sample_workbook
+from check_workbook_commit import audit_engine_candidate, audit_sample_workbook, engine_parts
 import input_order
+from package_macro import verify_engine_candidate
+from workbook_metadata import clean_metadata
 
 
 MACRO_TYPE = 'application/vnd.ms-excel.sheet.macroEnabled.main+xml'
@@ -32,19 +34,64 @@ SINGLE_REPORT_WORKBOOK = '761dc508a40d5d1dca4ec308403c037f07bbc88a8795f28b00ba63
 SINGLE_REPORT_REFERENCE = 'a028a1c563da37680e93e15498484869860c140902d3339f053e57684569beba'
 
 
-def verify_catalog_report(source: Path, desktop: Path) -> str:
-    """Admit the fictional Texas report and its matched full-size Mac capture."""
+def without_excel_metadata(source: Path, copy: Path) -> Path:
+    """Copy an Excel save without the account name, the folder and the calculation history Excel writes into it."""
+    reader = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=True)
+    names = ('xl/workbook.xml', 'docProps/app.xml', '[Content_Types].xml', 'xl/_rels/workbook.xml.rels')
+    with ZipFile(source) as original, ZipFile(copy, 'x', ZIP_DEFLATED) as output:
+        trees = [etree.fromstring(original.read(name), reader) for name in names]
+        changes: dict[str, bytes] = {}
+        dropped = clean_metadata(original, *trees, changes)
+        for folder in trees[0].findall('.//{*}absPath'):
+            block = next(folder.iterancestors('{*}AlternateContent'))
+            block.getparent().remove(block)
+        changes.update({name: etree.tostring(tree, encoding='UTF-8', xml_declaration=True, standalone=True)
+                        for name, tree in zip(names, trees, strict=True)})
+        for name in original.namelist():
+            if name not in dropped:
+                output.writestr(name, changes.get(name) or original.read(name))
+    return copy
+
+
+def verify_engine_save(source: Path) -> None:
+    """Audit an Excel save of the engine release: its content, its privacy and its modules against their sources."""
+    with TemporaryDirectory() as folder:
+        copy = without_excel_metadata(source, Path(folder) / 'save.xlsm')
+        if audit_engine_candidate(copy):
+            raise ValueError('The Mac save of the engine workbook failed its audit.')
+        verify_engine_candidate(copy, excel_saved=True)
+
+
+def verify_catalog_report(source: Path, desktop: Path, release: Path | None = None) -> str:
+    """Admit the fictional Texas report and its matched full-size Mac capture.
+
+    For an engine workbook ``source`` is the Mac save itself, and ``desktop`` the independent run of the
+    release (``release_example_run.py``), which has no macros and cannot be printed. ``release`` is then the
+    release workbook itself: the save must have its formulas, protection and entries.
+    """
     from check_workbook_commit import check_native_package
     from desktop_evidence import vba_identity
     from model_acceptance import check_release_package
     from multi_state_native_acceptance import compare_current
     from workbook_privacy import audit_fixture, audit_package
 
-    check_release_package(source)
-    check_native_package(source)
-    audit_package(source)
-    if vba_identity(source) != vba_identity(desktop):
-        raise ValueError('The Mac capture must use the same Texas runner source and libraries.')
+    engine = bool(engine_parts(source))
+    if engine:
+        with ZipFile(desktop) as run:
+            if 'xl/vbaProject.bin' in run.namelist():
+                raise ValueError('Give the independent run of the release here, not another Excel save.')
+        if release is None:
+            raise ValueError('Name the release workbook that Excel opened (--release).')
+        from six_state_release_matrix import verify_workbook_contents
+
+        verify_engine_save(source)
+        verify_workbook_contents(release, source)
+    else:
+        check_release_package(source)
+        check_native_package(source)
+        audit_package(source)
+        if vba_identity(source) != vba_identity(desktop):
+            raise ValueError('The Mac capture must use the same Texas runner source and libraries.')
     with Workbook(source) as book:
         audit_fixture(book, state_filing_candidate=True)
         inputs = book['Inputs']
@@ -59,7 +106,8 @@ def verify_catalog_report(source: Path, desktop: Path) -> str:
             cell = book[sheet][field]
             if cell.formula is not None or cell.value not in ((None, '') if expected is None else (expected,)):
                 raise ValueError(f'{sheet}!{field} must match the fictional Texas Single example.')
-    batch = compare_current(source, desktop, state='TX', profile='Single', pairs=1000, catalog=True)
+    reference, capture = (desktop, source) if engine else (source, desktop)
+    batch = compare_current(reference, capture, state='TX', profile='Single', pairs=1000, catalog=True)
     if batch.seed != 2026:
         raise ValueError('Use the matched fictional Texas market seed.')
     return TEXAS_REPORT_TAX_SCOPE
@@ -67,12 +115,12 @@ def verify_catalog_report(source: Path, desktop: Path) -> str:
 
 def verify_report_source(source: Path, *, california_candidate: bool = False, florida_candidate: bool = False,
                          single_reference: Path | None = None, state_filing_candidate: bool = False,
-                         state_catalog_desktop: Path | None = None) -> str | None:
+                         state_catalog_desktop: Path | None = None, release: Path | None = None) -> str | None:
     """Keep the qualified fictional Single report separate from release workbook admission."""
     if state_catalog_desktop is not None:
         if california_candidate or florida_candidate or single_reference is not None or state_filing_candidate:
             raise ValueError('Choose one report candidate.')
-        return verify_catalog_report(source, state_catalog_desktop)
+        return verify_catalog_report(source, state_catalog_desktop, release)
     if single_reference is None:
         audit_sample_workbook(source, california_candidate=california_candidate, florida_candidate=florida_candidate,
                               state_filing_candidate=state_filing_candidate)
@@ -113,7 +161,7 @@ def project(source: Path, output: Path, title: str, paper: str,
             dollar_view: str | None, fictional_footer: bool, *, calc_export: bool = False,
             california_candidate: bool = False, florida_candidate: bool = False,
             single_reference: Path | None = None, state_filing_candidate: bool = False,
-            state_catalog_desktop: Path | None = None) -> None:
+            state_catalog_desktop: Path | None = None, release: Path | None = None) -> None:
     """Keep the original data, chart and print ranges in an isolated workbook copy."""
     if calc_export and (title != 'Summary' or dollar_view is not None):
         raise ValueError('Calc export requires Summary and the saved dollar view. Save the desired view before exporting.')
@@ -122,13 +170,18 @@ def project(source: Path, output: Path, title: str, paper: str,
     catalog_scope = verify_report_source(source, california_candidate=california_candidate,
                                          florida_candidate=florida_candidate, single_reference=single_reference,
                                          state_filing_candidate=state_filing_candidate,
-                                         state_catalog_desktop=state_catalog_desktop)
+                                         state_catalog_desktop=state_catalog_desktop, release=release)
+    engine = bool(engine_parts(source))
     context = report_context(source) if fictional_footer else None
     tax_scope = report_tax_scope(catalog_scope, florida_candidate=florida_candidate,
                                  state_filing_candidate=state_filing_candidate)
     reader = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=True)
     with TemporaryDirectory(dir=output.parent) as temp:
         staged = Path(temp) / 'report.xlsx'
+        # Excel writes a numeric age axis and the name of its account into a save.
+        numeric_age = single_reference is not None or engine
+        if engine:
+            source = without_excel_metadata(source, Path(temp) / 'save.xlsm')
         with ZipFile(source) as original, ZipFile(staged, 'x') as projected:
             parts = sheet_parts(original)
             if title not in parts or 'Summary' not in parts:
@@ -161,8 +214,7 @@ def project(source: Path, output: Path, title: str, paper: str,
                     replacements[part] = sheet
             if calc_export:
                 chart = etree.fromstring(original.read(PORTFOLIO_CHART), reader)
-                sparse_age_labels(chart, numeric_age=single_reference is not None,
-                                  horizontal_ages=single_reference is not None)
+                sparse_age_labels(chart, numeric_age=numeric_age, horizontal_ages=single_reference is not None)
                 replacements[PORTFOLIO_CHART] = chart
             for part in original.infolist():
                 if part.filename == 'xl/vbaProject.bin':
@@ -181,7 +233,7 @@ def sparse_age_labels(chart: etree._Element, *, numeric_age: bool = False,
             formula = reference.find(CHART + 'f')
             cache = reference.find(CHART + 'numCache')
             if formula is None or formula.text != 'Report_Data!RMChartPortfolioAge' or cache is None:
-                raise ValueError('The Single chart has an unexpected numeric age source.')
+                raise ValueError('The chart saved by Excel has an unexpected numeric age source.')
             formula.text = "'Report_Data'!RMChartPortfolioAge"
             reference.tag = CHART + 'strRef'
             cache.tag = CHART + 'strCache'
@@ -190,7 +242,7 @@ def sparse_age_labels(chart: etree._Element, *, numeric_age: bool = False,
         legend = chart.find(f'.//{CHART}legend')
         band = chart.find(f'.//{CHART}ser/{CHART}idx[@val="0"]')
         if legend is None or band is None:
-            raise ValueError('The Single chart is missing its portfolio band legend.')
+            raise ValueError('The chart saved by Excel is missing its portfolio band legend.')
         entry = next(
             (item for item in legend.findall(CHART + 'legendEntry')
              if item.find(f'{CHART}idx[@val="0"]') is not None), None)
@@ -313,11 +365,14 @@ if __name__ == '__main__':
     candidate.add_argument('--state-filing-candidate', action='store_true',
                            help='Use the audited fictional Single Florida v5 report')
     candidate.add_argument('--state-catalog-desktop', type=Path,
-                           help='Use the fictional Texas candidate and its matched saved Mac workbook')
+                           help='Use the fictional Texas candidate and its matched saved Mac workbook; for an engine '
+                                'workbook print the Mac save and give the independent run of the release here')
+    parser.add_argument('--release', type=Path, help='The engine release workbook that the printed Mac save was made from')
     args = parser.parse_args()
     project(args.source, args.output, args.sheet, args.paper, args.dollar_view, args.fictional_footer,
             calc_export=args.calc_export, california_candidate=args.california_candidate,
             florida_candidate=args.florida_candidate, single_reference=args.single_reference,
-            state_filing_candidate=args.state_filing_candidate, state_catalog_desktop=args.state_catalog_desktop)
+            state_filing_candidate=args.state_filing_candidate, state_catalog_desktop=args.state_catalog_desktop,
+            release=args.release)
     with args.output.open('rb') as exported:
         print(f'Fictional print projection SHA-256 {file_digest(exported, "sha256").hexdigest()}')

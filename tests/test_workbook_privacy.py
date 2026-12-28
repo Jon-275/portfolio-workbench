@@ -5,17 +5,19 @@ from hashlib import sha256
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
-from contextlib import redirect_stderr
-from io import StringIO
+from contextlib import redirect_stderr, redirect_stdout
+from io import BytesIO, StringIO
+import re
 from xml.etree import ElementTree as E
 from zipfile import ZipFile
 
 from lxml import etree
 
+from release_workbook import EngineReleaseReceipt, ReleaseWorkbookReceipt
 import workbook_metadata
 import workbook_privacy
 from workbook_privacy import audit_fixture, audit_package, audit_start_here
-from fresh_risk_fixture import fresh_risk_workbook
+from fresh_risk_fixture import fresh_risk_workbook, published_workbook
 from check_workbook_commit import ENGINE_ACTIONS, check_sample_workbook, main as check_index, summary_actions
 from start_here import CONTENT
 from xlsx_read import Cell, Sheet, Workbook, address_parts, sheet_parts
@@ -241,6 +243,91 @@ class WorkbookPrivacyTests(unittest.TestCase):
             path = self.copy_with(directory, changes, source_path=release)
             with self.assertRaisesRegex(ValueError, 'approved synthetic artifact'):
                 check_sample_workbook(path)
+
+
+class WorkbookNameTests(unittest.TestCase):
+    """The commit check looks at every file type that can hold a workbook."""
+
+    def test_templates_and_add_ins_are_workbooks_too(self) -> None:
+        """A template or an add-in outside private/ is refused like any other extra workbook."""
+        for name in ('workbook/copy.xltm', 'workbook/copy.xltx', 'tools/Copy.XLAM', 'workbook/copy.xlsm'):
+            errors = StringIO()
+            with (self.subTest(name=name), patch('check_workbook_commit.git', return_value=name.encode() + b'\0'),
+                  redirect_stderr(errors)):
+                self.assertEqual(check_index(), 1)
+                self.assertIn('Keep extra workbook copies', errors.getvalue())
+
+
+class EngineReleaseCommitTests(unittest.TestCase):
+    """Only a release approved with an engine receipt may carry engine parts into a commit."""
+
+    def index(self, release: bytes, template: bytes | None = None) -> tuple[int, str]:
+        """Run the index check on a release and a template held in memory; return its exit code and its errors."""
+        files = {'workbook/build-template.xlsx': TEMPLATE.read_bytes() if template is None else template,
+                 'workbook/retirement-model.xlsm': release}
+
+        def git(*arguments: str) -> bytes:
+            """Answer the three questions the check asks of the index."""
+            if arguments[:2] == ('ls-files', '--cached'):
+                return b''.join(name.encode() + b'\0' for name in files)
+            if arguments[:2] == ('ls-files', '--stage'):
+                return b'100644 ' + b'0' * 40 + b' 0\t' + arguments[-1].encode()
+            return files[arguments[-1].removeprefix(':')]
+
+        errors = StringIO()
+        with patch('check_workbook_commit.git', git), redirect_stderr(errors), redirect_stdout(StringIO()):
+            return check_index(tracked=True), errors.getvalue()
+
+    def engine_file(self, source: Path) -> bytes:
+        """Give a tracked workbook an engine sheet, which is all the refusal looks for."""
+        made = BytesIO()
+        with ZipFile(source) as original, ZipFile(made, 'w') as output:
+            for entry in original.infolist():
+                data = original.read(entry)
+                if entry.filename == 'xl/workbook.xml':
+                    data, renamed = re.subn(rb'(<(?:\w+:)?sheet [^>]*?name=")[^"]*', rb'\1Engine_State', data, count=1)
+                    self.assertEqual(renamed, 1)
+                output.writestr(entry, data)
+        return made.getvalue()
+
+    def approve(self, data: bytes, receipt: object) -> None:
+        """Approve these bytes for this test only."""
+        self.enterContext(patch.dict('release_workbook.APPROVED_WORKBOOKS', {sha256(data).hexdigest(): receipt}))
+
+    def test_an_approved_engine_release_is_audited_and_admitted(self) -> None:
+        """The engine audit and the sheet protection decide, not the v1.7.0 content of the file."""
+        release = self.engine_file(published_workbook())
+        self.approve(release, EngineReleaseReceipt('v1.8.0'))
+        with (patch('check_workbook_commit.audit_engine_candidate', return_value=0) as audit,
+              patch('check_workbook_commit.check_protection') as protection):
+            self.assertEqual(self.index(release), (0, ''))
+            self.assertEqual(audit.call_args.kwargs, {'shipped': True})
+            protection.assert_called_once()
+            protection.side_effect = ValueError('Summary is not protected.')
+            self.assertIn('not protected', self.index(release)[1])
+        # Without the stand-in the real audit reads this file, which has no engine modules, and refuses it.
+        code, errors = self.index(release)
+        self.assertEqual(code, 1)
+        self.assertIn('failed its publication audit', errors)
+
+    def test_an_engine_file_without_an_engine_receipt_is_refused(self) -> None:
+        """An unapproved file, and one approved for the old runner, may not carry an engine sheet."""
+        release = self.engine_file(published_workbook())
+        for receipt in (None, ReleaseWorkbookReceipt(False, state_catalog_preflight=True)):
+            with self.subTest(receipt=receipt):
+                if receipt is not None:
+                    self.approve(release, receipt)
+                code, errors = self.index(release)
+                self.assertEqual(code, 1)
+                self.assertIn('Only the engine candidate may carry engine parts: sheet Engine_State', errors)
+
+    def test_an_engine_template_is_refused_even_with_an_engine_receipt(self) -> None:
+        """The approval belongs to the release's own path."""
+        template = self.engine_file(TEMPLATE)
+        self.approve(template, EngineReleaseReceipt('v1.8.0'))
+        code, errors = self.index((ROOT / 'workbook/retirement-model.xlsm').read_bytes(), template)
+        self.assertEqual(code, 1)
+        self.assertIn('workbook/build-template.xlsx: Only the engine candidate may carry engine parts', errors)
 
 
 if __name__ == '__main__':

@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -56,6 +57,14 @@ class MacRelease:
     identity: MacIdentity
     evidence: dict[str, str]
     rows_sha256: str
+
+
+def mac_counts(case: str) -> dict[str, int]:
+    """Return what one Mac run must compare, by kind: the base plan for all, the market for the twelve cases."""
+    if case == "shipped-base":
+        return dict(base=60_228, comparison_blanks=1_210)
+    return dict(base=60_228, years=43, pairs=1_000, stresses=33, outcomes=2_033, histories=3, positions=595_820,
+                rank_ids=3, contexts=4_073, returns=2_033, inflation=2_033)
 
 
 def mac_run_digest(rows: Sequence[MacRun]) -> str:
@@ -124,7 +133,8 @@ def verify_mac_runs(manifest_bytes: bytes, *, release: MacRelease, rows: Sequenc
     """Bind the public counts to the release auditor's ordered, independently checked comparisons.
 
     The auditor supplies the reviewed identity and row pin separately from the candidate.
-    It owns proof of the edit cycles, tape generation, raw, saved and reopened observations.
+    It owns proof of the edit cycles, and of the raw, saved and reopened observations. Excel saves no market tape:
+    ``returns`` and ``inflation`` compare the balances and price indexes the tapes lead to.
     This handoff neither creates receipts nor approves publication.
     """
     version, guides, downloads, _ = read_manifest(manifest_bytes)
@@ -152,12 +162,7 @@ def verify_mac_runs(manifest_bytes: bytes, *, release: MacRelease, rows: Sequenc
                 or row.session_sha256 in sessions):
             raise ValueError(f"Missing, repeated or unverified Mac run for {name}")
         sessions.add(row.session_sha256)
-        sizes = dict(base=60_228)
-        if name == "shipped-base":
-            sizes.update(comparison_blanks=1_210)
-        else:
-            sizes.update(years=43, pairs=1_000, stresses=33, outcomes=2_033, histories=3, positions=595_820,
-                         rank_ids=3, contexts=4_073, returns=2_033, inflation=2_033)
+        sizes = mac_counts(name)
         if type(row.comparisons) is not dict or row.comparisons.keys() != sizes.keys():
             raise ValueError(f"Incomplete Mac comparisons for {name}")
         for kind, count in sizes.items():
@@ -263,7 +268,28 @@ def build(output: Path) -> None:
     print(f"Built site and verified local links and release artifact hashes: {output}")
 
 
-if __name__ == "__main__":
+def is_active(manifest_bytes: bytes) -> bool:
+    """Say whether site/activation.json names exactly this release. A missing or unusable file means no."""
+    manifest = json.loads(manifest_bytes)
+    try:
+        activation = json.loads((ROOT / "site/activation.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return activation == {name: manifest[name] for name in ("version", "source_commit")}
+
+
+def main(arguments: Sequence[str] | None = None) -> None:
+    """Build and check the site, then tell the workflow whether this release may go live."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "scratch/site")
-    build(parser.parse_args().output)
+    build(parser.parse_args(arguments).output)
+    active = is_active((ROOT / "site/release-manifest.json").read_bytes())
+    print("site/activation.json names this release." if active
+          else "Not for deployment: site/activation.json does not name this release.")
+    if step_output := os.environ.get("GITHUB_OUTPUT"):
+        with open(step_output, "a", encoding="utf-8") as stream:
+            stream.write(f"active={str(active).lower()}\n")
+
+
+if __name__ == "__main__":
+    main()

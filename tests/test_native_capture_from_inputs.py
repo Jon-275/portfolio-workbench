@@ -24,6 +24,8 @@ from functools import cache
 from typing import Any
 from unittest import TestCase
 
+from fresh_risk_fixture import published_workbook
+
 from openpyxl.utils.cell import get_column_letter
 
 from risk_engine import market_batch
@@ -31,7 +33,6 @@ import saved_ledger
 import v170_precision
 from risk_engine.market_layout import trial
 from risk_engine.market_layout import funding_paths
-from baseline_diff import ROOT
 from risk_engine.market_batch import MarketTapeReceipt, RunSettings, build_captures
 from risk_engine.facts import assumptions, compound
 from risk_engine.market import path_model, path_specs, run_path
@@ -39,7 +40,6 @@ from risk_engine.native_annual import NativeAnnualModel
 from v170_price_path import price_path
 from risk_engine.scenario import load_state_runtime_scenario
 
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
 PAIRS = 3
 SETTINGS = RunSettings(PAIRS, 2026, 1.0, False, .015, .5, -.02, .10)
 LAST_AGES = {2203: 100, 2204: 105, 2205: 105}
@@ -48,7 +48,7 @@ LAST_AGES = {2203: 100, 2204: 105, 2205: 105}
 @cache
 def plan() -> NativeAnnualModel:
     """Load the shipped example, which ends at age 95."""
-    return NativeAnnualModel(saved_ledger.live(WORKBOOK))
+    return NativeAnnualModel(saved_ledger.live(published_workbook()))
 
 
 @cache
@@ -99,10 +99,10 @@ class CaptureTests(TestCase):
         # A saved cell held 15 digits and the facts are at full precision: by hex with the v1.7.0 arithmetic put back.
         # The v1.7.0 route ran the v1.7.0 brokerage income rule, so H2 is put back for both sides.
         with v170_precision.reapplied():
-            old = saved_ledger.SavedModel(load_state_runtime_scenario(WORKBOOK))
+            old = saved_ledger.SavedModel(load_state_runtime_scenario(published_workbook()))
             priced = price_path(old, (old.inputs[14],) * len(old.periods), end_age=95)
             expected = priced.planned_openings(priced.run(priced.baseline_returns))
-            as_v170 = NativeAnnualModel(saved_ledger.live(WORKBOOK))
+            as_v170 = NativeAnnualModel(saved_ledger.live(published_workbook()))
             self.assertEqual([float(value).hex() for value in market_batch.planned_openings(inputs, as_v170)],
                              [float(value).hex() for value in expected])
         found = market_batch.planned_openings(inputs, plan())
@@ -123,7 +123,7 @@ class CaptureTests(TestCase):
 
     def test_a_funding_ledger_opens_with_the_workbooks_opening_row(self) -> None:
         """The opening year computed from entered inputs equals the saved opening row, amount for amount."""
-        saved = load_state_runtime_scenario(WORKBOOK)
+        saved = load_state_runtime_scenario(published_workbook())
         expected = market_batch._funding_year(saved.opening_projection, saved.opening_cash, saved.opening_health, 0)
         opening = market_batch._opening_year(plan())
         self.assertEqual(opening, expected)

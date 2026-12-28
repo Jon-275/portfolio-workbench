@@ -134,7 +134,7 @@ def run(test: TestCase, folder: Path) -> None:
     alone = call('alone', 'alone', 3, expected)
     fresh = {r: call(str(r), 'one-request', 1, single(expected, r)) for r in ROWS}
     verify(alone, fresh)
-    print(f'K8a isolation {identity["tools_tree"]} probe {digest} census {census}. '
+    print(f'K8a isolation {fixture.quote.calculation_tools()} probe {digest} census {census}. '
           '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.')
 
 

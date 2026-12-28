@@ -525,7 +525,7 @@ def saved_scenario() -> Scenario:
     # The tracked file still holds 75 as the start age; the build leaves it blank. It has no row for the basis of the benefit.
     active = {f'B{entry.row}': entry.carry for entry in input_order.STAGED if not entry.optional} | {'B67': None, 'B148': 1}
     with (closing(load_workbook(gate.authored(), read_only=True)) as entries,
-          closing(load_workbook(python_baseline.WORKBOOK, read_only=True, data_only=True)) as saved):
+          closing(load_workbook(python_baseline.published_workbook(), read_only=True, data_only=True)) as saved):
         return reader._read(_Book(entries, {}), _Book(saved, {'Inputs': active}), '0' * 64, native_state_runtime=True)
 
 

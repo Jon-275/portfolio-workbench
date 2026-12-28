@@ -45,7 +45,7 @@ class PilotControls(unittest.TestCase):
                 with (self.subTest(name=name), patch.object(module, '__file__', str(foreign)),
                       self.assertRaisesRegex(ValueError, 'checkout')):
                     pilot.identity('ks-single', 'original')
-            for field in ('WORKBOOK', 'GOLDEN'):
+            for field in ('RELEASE_PATH', 'GOLDEN'):
                 with (self.subTest(field=field), patch.object(pilot.baseline, field, root / 'other'),
                       self.assertRaisesRegex(ValueError, 'checkout')):
                     pilot.identity('ks-single', 'observed')
@@ -76,7 +76,7 @@ class PilotControls(unittest.TestCase):
 
         plan = python_baseline_model.entered({
             'Plan Inputs': {'D15': 36},
-            'Risk_Settings': {'B29': 2, 'B30': 19, 'B31': 1.77866056326401e-06, 'B32': 0}})
+            'Risk_Settings': {'B29': 2, 'B30': 19, 'B31': 1.77866056326e-06, 'B32': 0}})
         numbers, _ = pilot.full._expected(plan)
         balances = [numbers[1, i, 0, 6] for i in (1, 2)]
         self.assertEqual([floor(100*x + .5) for x in balances], [6737232, 6737231])

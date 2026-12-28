@@ -41,7 +41,7 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
     (RELEASE, 'Price the representative scenarios and check the engine build'): (
         '4005488f592994b1e5dced50597b622e870d7607ed41a9b3050bb978fef758e7',
         (8, 2, 21, 13, 13, 10, 15, 22, 3, 29, 15, 25, 9, 32, 17, 31, 25, 30, 28, 22, 26, 34, 41, 23, 30, 36, 46, 20, 38, 6,
-         10, 13, 12, 4, 15, 12, 3, 16),
+         10, 14, 12, 4, 15, 12, 3, 16),
         {'ENGINE_PARITY_REQUIRE_CALC': '1'}),
     (RELEASE, "Check the six states' recorded baseline"): (
         '2d925c962fb2b49bb08eda08bd27fda1b7b2cac483834d0726edc2a904c4c2cc', (11,), {}),
@@ -55,15 +55,15 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
         '85e0ee154644576371f256e23b301c098d0288df0be69bbea69df36e6ae7bcd9', (55, 22, 2, 3, 12),
         {'ENGINE_PARITY_REQUIRE_CALC': '1'}),
     (STRUCTURE, 'Test workbook content privacy'): (
-        'ebd65d92545fae0148198bb9440d52974582c29dca727070dcee6c43698ad22f', (15, 11, 1, 11, 10), {}),
+        'ebd65d92545fae0148198bb9440d52974582c29dca727070dcee6c43698ad22f', (19, 11, 1, 11, 10), {}),
     (STRUCTURE, 'Test workbook fixture and standalone script portability'): (
-        'bc17d71f6bf2094482dcca6edbb5703da0412893ba613cfebca124f27c0214ef', (15, 22, 12, 10, 12), {}),
+        '37c8d0da191510ad108dfb3413ec924933ae44b17713938472f4e1ff2f82b819', (15, 23, 12, 10, 15, 8), {}),
     (STRUCTURE, 'Run financial, report and runner tests'): (
         '0484ee941def5400286f30623b4c8255115073d6bc0c7f1de1f6a4f29eb1e369',
-        (9, 152, 14, 10, 21, 12, 9, 41, 6, 6, 26, 7, 7, 171, 15, 10, 2, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
+        (9, 171, 14, 10, 21, 14, 9, 41, 6, 6, 26, 7, 7, 171, 15, 10, 2, 15, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
         'e016db2b38bbc30701531ded575e444412c949ca93a6d253dbdf42b6401e8a86',
-        (39, 9, 30, 11, 4, 13, 6, 12, 33, 55, 36, 13, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6, 4, 8, 1, 6, 6, 3, 4,
+        (39, 9, 30, 11, 4, 13, 6, 13, 33, 55, 36, 13, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6, 4, 8, 1, 6, 6, 3, 4,
          2, 4, 10, 15, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5, 35, 14, 18, 10, 1, 14, 11, 9, 4, 6, 44, 6, 11, 7, 7,
          10, 22, 5, 14, 145), {}),
 }
@@ -74,7 +74,7 @@ NO_CALC = 'Calc is absent in structure'
 SKIPS = {
     'test_excel_digits_record.py': ((5, 7), 'two private Excel receipts are absent'),
     'test_python_baseline.py': ((1,), 'market hex record is darwin-arm64 only'),
-    'test_native_*.py': ((90,), 'AppleScript requires macOS'),
+    'test_native_*.py': ((93,), 'AppleScript requires macOS'),
     'test_audit_cases.py': ((19,), NO_CALC),
     'test_engine_facts_export.py': ((20, 21, 22, 26), 'Calc and the full seeded mutant review are separate'),
     'test_engine_payroll_facts.py': ((8, 9), NO_CALC),
@@ -220,11 +220,11 @@ def _conversion_witnesses(text: str) -> list[str]:
     """Distinguish the two adjacent one-case commands despite buffered stdout."""
     lines = re.findall(r'^(?:alone[: ]|one-request[: ]|K8a isolation |\d+ live comparison checks,).*',
                        text, re.MULTILINE)
-    expected = [r'alone: 3 inputs, 14779 matched by hex\.', r'alone alone elapsed \d+\.\d{2}s']
+    expected = [r'alone: 3 inputs, 15015 matched by hex\.', r'alone alone elapsed \d+\.\d{2}s']
     for row in (1, 26, 53):
-        expected.extend((r'one-request: 1 inputs, 190 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
+        expected.extend((r'one-request: 1 inputs, 194 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
     expected.extend((
-        re.escape('K8a isolation 8803d162042c655fa45df64f918046368231cae0 probe '
+        re.escape('K8a isolation a5323874fde164e85d3a8aeecdf2dd2349173a8d89bab7ea147c1e89429684e4 probe '
                   '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (223, 213). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
         r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))

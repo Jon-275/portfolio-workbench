@@ -99,7 +99,7 @@ def find(record: dict[str, Any], name: str, cell: str) -> dict[str, Any]:
 def changed_copy(folder: str) -> Path:
     """Write a workbook that opens like the published one but has another hash."""
     other = Path(folder) / 'later.xlsm'
-    other.write_bytes(audit.WORKBOOK.read_bytes() + b'\0')
+    other.write_bytes(audit.published_workbook().read_bytes() + b'\0')
     return other
 
 
@@ -236,11 +236,11 @@ class Record(TestCase):
                              for cells in (entry['inputs'], audit.entered(entry)))
                 if entry['id'] in marked:
                     with self.assertRaisesRegex(ScenarioError, re.escape(entry['refused']['says'])):
-                        load_plan_inputs(audit.WORKBOOK, overrides=own)
+                        load_plan_inputs(audit.published_workbook(), overrides=own)
                 if entry.get('refused', {}).get('unit') == audit.CLAIM_AGES:
                     self.assertEqual(own, twin)
                     continue
-                self.assertGreater(load_plan_inputs(audit.WORKBOOK, overrides=twin).values[53], 0)
+                self.assertGreater(load_plan_inputs(audit.published_workbook(), overrides=twin).values[53], 0)
 
     def test_every_finding_has_a_case_and_a_check(self) -> None:
         self.assertEqual({entry['finding'] for entry in RECORD['cases']} - {None}, set(audit.FINDINGS))
@@ -263,7 +263,8 @@ class WorkbookIdentity(TestCase):
             with self.assertRaisesRegex(ValueError, 'not the recorded v1.7.0 baseline'):
                 audit.run(RECORD, ['age/base'], workbook=other)
             # run is patched here, so a main that stops refusing the file cannot start a Calc replay.
-            with patch('builtins.print'), patch.object(audit, 'run') as ran, patch.object(audit, 'WORKBOOK', other), \
+            with patch('builtins.print'), patch.object(audit, 'run') as ran, \
+                    patch.object(audit, 'published_workbook', return_value=other), \
                     self.assertRaisesRegex(ValueError, 'not the recorded v1.7.0 baseline'):
                 audit.main([])
             ran.assert_not_called()

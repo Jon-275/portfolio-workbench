@@ -90,7 +90,7 @@ def require_checkout() -> None:
     """Refuse a mixed checkout even if this process imported another pricing tree first."""
     root = Path(__file__).resolve().parents[1]
     if (root != runs.ROOT or root != matrix.ROOT or root != baseline.ROOT
-            or baseline.WORKBOOK.resolve() != root / 'workbook/retirement-model.xlsm'
+            or baseline.RELEASE_PATH.resolve() != root / 'workbook/retirement-model.xlsm'
             or baseline.GOLDEN.resolve() != root / 'tests/golden/python_v170'):
         raise ValueError('Wrong pilot checkout.')
     paths = {path.stem: path for folder in ('tools', 'tests') for path in (root / folder).glob('*.py')}
@@ -146,7 +146,7 @@ def identity(name: str, leg: str) -> Record:
     schema()
     return dict(schema='B3-pilot-2', source=runs.identity(), case=name, leg=leg, financial=FINANCIAL,
                 destinations=DESTINATIONS, stamp=STAMP, context=KEY,
-                workbook=sha256(baseline.WORKBOOK.read_bytes()).hexdigest(),
+                workbook=sha256(baseline.published_workbook().read_bytes()).hexdigest(),
                 installed={key: sha256(text.encode()).hexdigest() for key, text in modules(leg).items()})
 
 

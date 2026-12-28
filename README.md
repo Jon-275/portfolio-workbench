@@ -12,7 +12,7 @@ Plan as a Single or Joint filer living all year in California, Florida, Texas, K
 
 ## Before you start
 
-Use **desktop Excel for Mac** and save a private copy in `.xlsm` format. Keep calculation set to **Automatic**. Enable macros if you want to run market risk. Windows is unverified. [Release notes](https://github.com/Jon-275/financial-model/releases/latest)
+Use **desktop Excel for Mac** and save a private copy in `.xlsm` format. Keep calculation set to **Automatic**. If you trust the workbook, enable macros to calculate the plan and run market risk. With macros off, you can read the saved results. Windows is unverified. [Release notes](https://github.com/Jon-275/financial-model/releases/latest)
 
 ## Learn with the fictional workbook
 
@@ -22,7 +22,7 @@ Start by reading the included plan, then try a one-input comparison. The lessons
 
 ## Test one change
 
-Open **Example plan**, scenario 1, and save the first **Summary**. Change one input, such as retirement age, and compare the new result. [Try the example](docs/getting-started.md)
+Open **Example plan**, scenario 1, and note the estimated portfolio on **Summary**. Change the retirement age on **Plan Inputs**. After each change, choose **Calculate plan** on **Summary** and compare the new estimate with the first one. [Try the example](docs/getting-started.md)
 
 ## Follow the workbook
 

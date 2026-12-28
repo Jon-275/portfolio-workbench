@@ -21,6 +21,7 @@ from typing import Any
 import ci_artifacts_local
 import ci_container_local
 from ci_results_local import EARLY_NODE, check_results
+from prepare_history import prepare as verify_history
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github/workflows/workbook-checks.yml'
@@ -44,7 +45,8 @@ ROUTES = """${{ contains(fromJSON('["full", "integration"]'), needs.scope.output
 FULL = "${{ needs.scope.outputs.route == 'full' }}"
 EVENT = "${{ github.event_name == 'workflow_dispatch' && '1' || '' }}"
 ARTIFACTS = {'engine-candidate': 'scratch/engine-candidate', 'fresh-workbooks': '${{ runner.temp }}/fresh-workbooks'}
-SETUP = {'bash .github/scripts/install-calc.sh',
+HISTORY = 'python tests/prepare_history.py'
+SETUP = {HISTORY, 'bash .github/scripts/install-calc.sh',
          'python -m pip install --require-hashes -r tools/requirements.txt',
          'python -m pip install --require-hashes -r tools/requirements-test.txt'}
 Step = dict[str, Any]
@@ -52,14 +54,14 @@ Step = dict[str, Any]
 # test selectors and ordering. Re-review changed jobs before updating their pins.
 JOB_PINS = {
     FRESH: '564e322288799ffbd069618e3700edd8b2ee03f24eee784f0da7c84461f3a7db',
-    'release_workbook': '6327d28af92dbc76965f4e677968fb9296df67463bda5f0bd400611239eef4c8',
-    'published_workbook_calc': '7f47aada7f14787cd89df3f478209b83e291ef4834bdc0642b7b868f864f0271',
-    'structure_and_reports': '647d8ecc19018b98938309f30542e836c04d86d2c6a599d54f299b205e92e900',
-    ENGINE: '636b255adf4b582307ad28a901bd51a8f8d3cd48f7b31a7e4355bed477f0ca71',
+    'release_workbook': '607011eec45fb48f0d6870ab455be3a4b79b35315e4555f49322004d6e5fe955',
+    'published_workbook_calc': '4e7b4bdeef9541aeb5123772fac57ec38c12c91b3a1ae50cc5b694771f612570',
+    'structure_and_reports': '6cf72ec06da95ac9ac199ad8cef589e1861ad1932e0c65bbf5db695c098bb52d',
+    ENGINE: 'e4edf1c7ba52fb4a8e7a08699f6b6d17aeb31f3775c9a6869e393761ac15d7c4',
 }
 # Digest of the two reviewed --step plans after removing exactly one identical
 # producer. Bind setup, shell bodies, selected matrix arm, flags and exclusions.
-PAIR_PIN = 'f18f4b32fa34b0e9b3ad4f9b404633a0a740010d4525a0dd2e7025ff6ef15c37'
+PAIR_PIN = 'eaca7b4ba2b02cd2660f06785cf72d4d131768cbb3d338bbd701f15c79de8c18'
 CALC_INSTALL = 'bash .github/scripts/install-calc.sh'
 CALC_SCRIPT = '05e5087910bb22b769e132d9277d00240fe08623e35541124443be1768132e90'
 
@@ -428,6 +430,9 @@ def run_job(instance: Instance, scope: Scope, out: Path, artifacts: dict[str, di
                         artifacts[key] = hashes
                     row.update(status='transferred', manifest=artifacts[key])
                 elif action or step.get('run') in SETUP:
+                    # Local clones already contain the published commit. Verify it offline.
+                    if step.get('run') == HISTORY:
+                        verify_history(repo)
                     # The wrapper checked each action substitute and both dependency locks.
                     row.update(status='supplied by container', substitute=action or step['run'])
                 else:

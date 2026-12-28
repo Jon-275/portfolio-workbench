@@ -51,10 +51,10 @@ def arm(part: str) -> str:
         return ('KS preview ks-single seed 2026 vary on: normal 5 pairs, 2 legs, 43 outcomes, '
                 '3 replays, 595823 positions per leg, ordered tape verified.\n') + raw
     if part == 'conversion':
-        alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
-        fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
+        alone = 'alone: 3 inputs, 15015 matched by hex.\nalone alone elapsed 30.12s\n'
+        fresh = ''.join(f'one-request: 1 inputs, 194 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
-        result = ('K8a isolation 8803d162042c655fa45df64f918046368231cae0 probe '
+        result = ('K8a isolation a5323874fde164e85d3a8aeecdf2dd2349173a8d89bab7ea147c1e89429684e4 probe '
                   '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (223, 213). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
@@ -170,7 +170,12 @@ class Results(unittest.TestCase):
 
         raw = arm('conversion')
         # Check the printed tree and probe independently, without executing the host fixture.
-        tree = isolation.fixture.quote.tools_tree()
+        # The digest leaves out the approval registry, the one tool that the release commit changes.
+        tree = isolation.fixture.quote.calculation_tools()
+        listing = '100644 blob 1\tbuild_site.py\n100644 blob {}\trelease_workbook.py\n'
+        digest = isolation.fixture.quote.calculation_tools(listing.format(2))
+        self.assertEqual(isolation.fixture.quote.calculation_tools(listing.format(3)), digest)
+        self.assertNotEqual(isolation.fixture.quote.calculation_tools(listing.format(2).replace('blob 1', 'blob 4')), digest)
         modules = isolation.parity.loader_sources()
         patched = isolation.sources(modules)
         isolation.conversion_state.check_fresh(patched)
@@ -224,12 +229,12 @@ class Results(unittest.TestCase):
             self.engine('conversion', raw.replace(tree, 'c06a7d14c1dcd4f57316262fedca639a0e70a20d'))
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace('223, 213', '239, 212'))
-        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', '8803d162', '6c0aeedb',
+        for original in ('15015', '194 matched', '26 elapsed', '53 elapsed', 'a5323874', '6c0aeedb',
                          '223, 213', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):
                 self.engine('conversion', raw.replace(original, 'other', 1))
-        for bad in (summary(3) + summary(1) * 2, raw + 'alone: 3 inputs, 14779 matched by hex.\n',
+        for bad in (summary(3) + summary(1) * 2, raw + 'alone: 3 inputs, 15015 matched by hex.\n',
                     raw.replace('26 elapsed', '1 elapsed')):
             with self.assertRaises(ValueError):
                 self.engine('conversion', bad)
@@ -316,10 +321,10 @@ class Results(unittest.TestCase):
 
     def test_structure_exclusions_are_explicit_and_position_specific(self) -> None:
         job, part, step = next(t for t in self.steps if 'test_excel_digits_record.py' in t[-1]['run'])
-        body = ''.join(map(summary, (15, 11, 1, 11)))
+        body = ''.join(map(summary, (19, 11, 1, 11)))
         self.log.write_text(body + summary(10, (5, 7)))
         report = check_results(job, part, step, self.log)
-        self.assertEqual((report['ran'], report['passed'], report['skipped']), (48, 46, 2))
+        self.assertEqual((report['ran'], report['passed'], report['skipped']), (52, 50, 2))
         for tail in (summary(10), summary(10, (1, 2)), summary(10, (5,)), summary(10, (5, 7, 8))):
             self.log.write_text(body + tail)
             with self.assertRaises(ValueError):
@@ -422,10 +427,10 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
-        self.assertEqual(sum(len(r['commands']) for r in records), 193)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2832, 2765, 67])
+        self.assertEqual(sum(len(r['commands']) for r in records), 194)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2871, 2804, 67])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [107, 1714, 67], 'release_workbook': [40, 769, 0],
+        self.assertEqual(totals, {'structure_and_reports': [108, 1752, 67], 'release_workbook': [40, 770, 0],
                                   'published_workbook_calc': [9, 125, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -462,9 +467,9 @@ class Results(unittest.TestCase):
     def test_every_command_discovers_the_reviewed_ids_in_order(self) -> None:
         """Hash the ordered IDs with their owner and exact command. Never run the suites."""
         expected = {
-            'release_workbook': '34e1afb59df33bba29ce4b08c3c2df4385ca34051f86ac618b41698d39ff6ea0',
+            'release_workbook': '5318f2273aa1e72d72201831048aa84836c146b95b9c7775a10b976e1a3fedf9',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
-            'structure_and_reports': 'af4ecd6b3bf225cf305d74ea88d189efc63520f11dbe410435aa711cc4442814',
+            'structure_and_reports': '582dc9d26a2025beceb053d34cee4722d45507b1326893796276aa647f0c64c6',
             'engine_base_calc': '066cdb24a33b19f936b342202a9204f6d804e29c08466bbddcbc2a1372657ed8',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}
@@ -479,6 +484,10 @@ class Results(unittest.TestCase):
                     ids = self.discovery(command)
                     self.assertEqual(len(ids), count, command)
                     self.assertEqual(len(set(ids)), count, command)
+                    if 'test_native_*.py' in command:
+                        positions, _ = SKIPS['test_native_*.py']
+                        self.assertEqual([ids[i - 1] for i in positions],
+                                         ['test_native_isolation.EmptyReportCell.test_blank_and_false_lookalikes'])
                     if 'test_engine_funding_parity.py' in command:
                         self.assertEqual([i for i, case in enumerate(ids, 1) if '.FundingInLibreOffice.' in case],
                                          list(range(1, 15)))
@@ -489,6 +498,12 @@ class Results(unittest.TestCase):
                     if cases:
                         self.assertEqual(cases, ids)
                         reviewed.extend(cases)
+        # One structure job owns the release identity and receipt checks. The native wildcard
+        # already selects the receipts, so a second explicit invocation would duplicate them.
+        structure = [name for _, _, ids in by_job[results.STRUCTURE] for name in ids]
+        for module, count in (('test_rc_identity', 8), ('test_native_release_receipts', 16)):
+            selected = [name for name in structure if name.startswith(module + '.')]
+            self.assertEqual((len(selected), len(set(selected))), (count, count), module)
         self.assertEqual(len(reviewed), 65)
         self.assertEqual(len(set(reviewed)), 65)
         for job, digest in expected.items():

@@ -20,6 +20,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from fresh_risk_fixture import published_workbook
+
 ROOT = Path(__file__).resolve().parents[1]
 REGISTER = ROOT / 'tests' / 'mutants_cp5.json'
 WORKED = ROOT / 'tests' / 'reference' / 'worked_cases.json'
@@ -69,11 +71,19 @@ def run_test(tree: Path, test: str) -> tuple[bool, str]:
     return done.returncode == 0, output
 
 
+def copy_tree(root: Path, tree: Path) -> None:
+    """Copy the files without the Git history. A workbook becomes the published v1.7.0 one, which the history would supply."""
+    shutil.copytree(root, tree, ignore=LEFT_OUT)
+    book = tree / 'workbook' / 'retirement-model.xlsm'
+    if book.exists():
+        shutil.copyfile(published_workbook(), book)
+
+
 def survives(item: Mutant, root: Path = ROOT) -> bool:
     """Plant one ready mutant in a copy of the tree and return whether its test still passes."""
     with TemporaryDirectory() as folder:
         tree = Path(folder) / 'tree'
-        shutil.copytree(root, tree, ignore=LEFT_OUT)
+        copy_tree(root, tree)
         target = tree / item['file']
         text = target.read_text(encoding='utf-8')
         if text.count(item['old']) != 1:

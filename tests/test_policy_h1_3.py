@@ -397,7 +397,7 @@ class Entries(unittest.TestCase):
 
     def test_a_v170_workbook_has_no_basis(self) -> None:
         """The product reads a workbook of the older layout with a blank basis, and the engine then refuses its benefit. The test side says 1."""
-        held = replace(plan_inputs.load_plan_inputs(baseline.WORKBOOK), sources=saved_ledger.LAW_FIGURES)
+        held = replace(plan_inputs.load_plan_inputs(baseline.published_workbook()), sources=saved_ledger.LAW_FIGURES)
         self.assertEqual([held.values[row] for row in (BASIS, THEIR_BASIS)], [None, None])
         self.assertEqual(h11.refusal(held), ENGINE_SAYS[BASIS])
         self.assertEqual([saved_ledger.for_this_release(held).values[row] for row in (BASIS, THEIR_BASIS)], [1, 1])

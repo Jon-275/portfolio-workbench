@@ -256,21 +256,22 @@ def compare_inventory(reference: dict, current_ids: set[str], checks: dict, jobs
 # snapshot writer it tested.
 FIXTURE_MODULES = ('test_cutover_phase_2', 'test_cutover_phase_3m', 'test_macro_runner_contract', 'test_r1_one_model',
                    'test_risk_annual', 'test_risk_payroll_annual_cash', 'test_risk_scenario')
-# The other files a workflow command names that name the tracked v1.7.0 workbook in their own text. Some read
-# its formula sheets and others its saved values, its bytes, its size or its privacy: which is not sorted here.
+# Other workflow readers of the tracked release or published v1.7.0 record, including history setup.
 TRACKED_FILES = (
-    'tests/reference/test_isolation.py', 'tests/test_california_release_audit.py', 'tests/test_cutover_phase_3.py',
+    'tests/prepare_history.py',
+    'tests/reference/test_isolation.py', 'tests/test_audit_closure.py', 'tests/test_california_release_audit.py',
+    'tests/test_cutover_phase_3.py',
     'tests/test_engine_chart_cache.py', 'tests/test_engine_fixture.py', 'tests/test_engine_kernel_parity.py',
-    'tests/test_engine_skeleton.py', 'tests/test_engine_written_view.py',
+    'tests/test_engine_product_state.py', 'tests/test_engine_skeleton.py', 'tests/test_engine_written_view.py',
     'tests/test_first_shortfall_year.py', 'tests/test_native_capture_from_inputs.py',
-    'tests/test_reference_tables.py', 'tests/test_retired_sheet_readers.py',
+    'tests/test_native_release_receipts.py', 'tests/test_reference_tables.py', 'tests/test_retired_sheet_readers.py',
     'tests/test_risk_ledger_fields.py', 'tests/test_risk_market.py', 'tests/test_risk_reconcile_first_sale.py',
     'tests/test_risk_reconcile_shown_run.py', 'tests/test_risk_shared_state_editable_layout.py',
     'tests/test_six_state_release_matrix.py', 'tests/test_workbook_budget.py', 'tests/test_workbook_privacy.py')
-# Six commands run the fixture's modules, 16 others run the other files: 22 commands without a row. Unit K9-5
+# Six commands run the fixture's modules, 25 run the other files, including seven preparation steps. Unit K9-5
 # retired one of the 18, the comparison of report values with the formula draft, and RETIRED has its row. Task
 # cp4-l1b took another out: test_reader_refusal_parity copies the build, which has the inputs no rule uses yet.
-INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 20, 'tracked_commands': 16, 'commands': 22}
+INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 24, 'tracked_commands': 25, 'commands': 31}
 # Figures test_engine_release_laws reads from the Python engine's output and holds to the retired script's
 # expectation, by law. A figure the test only implies by arithmetic is not counted.
 HELD = {'survivor': 20, 'marketplace': 149}
@@ -736,7 +737,16 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          # Task cp6-freshness: no old number looks current, walked in Calc.
          "release_workbook: python -m unittest discover -s tests -p 'test_public_freshness.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
-         "release_workbook: python -m unittest discover -s tests -p 'test_social_security.py'")
+         "release_workbook: python -m unittest discover -s tests -p 'test_social_security.py'",
+         # Milestone L08: the release identity check, and the published test record for the jobs that read it.
+         "structure_and_reports: python tests/prepare_history.py",
+         "structure_and_reports: python -m unittest discover -s tests -p 'test_rc_identity.py'",
+         "risk_tests: python tests/prepare_history.py",
+         "published_workbook_calc: python tests/prepare_history.py",
+         "engine_facts_calc: python tests/prepare_history.py",
+         "engine_funding: python tests/prepare_history.py",
+         "engine_base_calc: python tests/prepare_history.py",
+         "release_workbook: python tests/prepare_history.py")
 # Each command that still names the tracked v1.7.0 workbook or builds a formula variant, and why it is kept.
 # Unit K9-4 closed the ordered build. Unit K9-5 closed the last, the draft built for the ordered inputs check:
 # the check reads the engine build now (RETARGETED), and the three commands that built the draft are in RETIRED.
@@ -1978,6 +1988,34 @@ CP6_STATUS_BAR = TaskCount('cp6-status-bar', added=1, tests=(
 CP6_SHOWN_SHEET = TaskCount('cp6-shown-sheet', added=1, tests=(
     'test_engine_skeleton.Sources.test_a_write_ends_on_the_sheet_that_was_shown',))
 
+# Milestone L08 (checkpoint CP7) prepares the release build and its checks.
+CP7_MAC = TaskCount('cp7-mac', added=29, modules=('test_native_release_receipts',), tests=(
+    'test_engine_packaging.EnginePackagingTests.test_what_excel_adds_to_a_project_is_refused_in_a_build',
+    'test_native_catalog_report_admission.CatalogReportAdmissionTests.test_an_engine_report_is_the_mac_save_held_to_the_independent_run',
+    'test_native_catalog_report_admission.CatalogReportAdmissionTests.test_an_engine_report_refuses_a_second_save_a_failed_audit_and_a_short_batch',
+    'test_native_catalog_report_admission.CatalogReportAdmissionTests.test_the_print_copy_drops_what_excel_adds_about_its_user',
+    'test_prepare_example_pdf.ExamplePdfTests.test_a_save_without_a_market_run_has_no_chart_to_print',
+    'test_prepare_example_pdf.ExamplePdfTests.test_the_chart_of_an_engine_save_prints_its_numeric_ages',
+    'test_six_state_release_matrix.WithheldChartTests.test_every_other_error_is_refused',
+    'test_six_state_release_matrix.WithheldChartTests.test_exactly_the_withheld_chart_sources_are_accepted',
+    'test_six_state_release_matrix.WithheldChartTests.test_only_the_stale_save_may_hold_them',
+    'test_workbook_privacy.EngineReleaseCommitTests.test_an_approved_engine_release_is_audited_and_admitted',
+    'test_workbook_privacy.EngineReleaseCommitTests.test_an_engine_file_without_an_engine_receipt_is_refused',
+    'test_workbook_privacy.EngineReleaseCommitTests.test_an_engine_template_is_refused_even_with_an_engine_receipt',
+    'test_workbook_privacy.WorkbookNameTests.test_templates_and_add_ins_are_workbooks_too'))
+CP7_R1 = TaskCount('cp7-r1', added=12, gone=1, modules=('test_rc_identity',), tests=(
+    'test_audit_closure.MutantCopy.test_the_copy_holds_the_published_workbook_after_the_release_too',
+    'test_site_release_manifest.SiteReleaseManifestTests.test_only_the_activated_version_and_source_deploys',
+    'test_site_release_manifest.SiteReleaseManifestTests.test_the_deployment_job_waits_for_the_activation',
+    'test_workbook_budget.MeasureTests.test_the_build_machine_is_no_part_of_the_size'), retired=(
+    RetiredTests(
+        'It ran this tree\'s engine put back to stages S2 and S3 on three audit cases and held it to the v1.7.0 workbook '
+        'in Calc. No workflow ran it, so it was missed when the tests like it retired with cp5-h7-a. The rules of CP5 '
+        'move those plans from the workbook, the senior deduction first (cp5-m1).',
+        (_CHAIN, 'test_risk_s3_record.RecordTests.test_the_s2_price_paths_with_the_s3_movement_are_the_record',
+         'test_risk_reconcile_shown_run.RecordedHouseholdTests.test_the_run_under_the_workbook_s_rule_is_the_stage_s3_record_by_hex'),
+        ('test_risk_state_reconcile_calc.ReconcileTests.test_s3_moves_the_reconcile_receipts_as_named',)),))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
@@ -1985,7 +2023,7 @@ LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE, CP6_U3,
                                        CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_LOOK_FIXES,
                                        CP6_SPEED, CP6_STATUS_BAR, CP6_SHOWN_SHEET,
-                                       CP6_GATE)
+                                       CP6_GATE, CP7_MAC, CP7_R1)
 
 
 def tests_now() -> int:

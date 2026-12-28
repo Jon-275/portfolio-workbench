@@ -15,6 +15,7 @@ from pyopenvba import ExcelFile
 
 from fresh_risk_fixture import fresh_formula_workbook
 import input_order
+from release_workbook import EngineReleaseReceipt, approved_workbook_receipt
 from xlsx_read import Workbook
 from r1_one_model import CASES, release_sheets, runner_routines, state_sheets
 
@@ -58,7 +59,9 @@ class ReleaseMarketResultsTests(TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         """Read the tracked release workbook's saved values once."""
-        with Workbook(ROOT / 'workbook/retirement-model.xlsm') as book:
+        release = ROOT / 'workbook/retirement-model.xlsm'
+        cls.engine = isinstance(approved_workbook_receipt(release), EngineReleaseReceipt)
+        with Workbook(release) as book:
             cls.book = {name: book[name] for name in (
                 'Risk_Data', 'Risk_Trials', 'Funding_Path_Data', 'Summary', 'Risk Results')}
 
@@ -72,7 +75,7 @@ class ReleaseMarketResultsTests(TestCase):
         """No completed run, run status, stamps, trials or ranked funding paths are saved."""
         self.assertEqual([value for value in self.values('Risk_Data', 6, 11, range(26, 27))
                           if value not in (None, '')], [])
-        self.assertEqual(self.book['Risk_Data']['Z1'].value, 'missing')
+        self.assertEqual(self.book['Risk_Data']['Z1'].value, 'none' if self.engine else 'missing')
         self.assertEqual(self.book['Risk_Data']['AB3'].value, 0)
         self.assertIn(self.book['Risk_Data']['BB2'].value, (None, ''))
         for sheet, last in (('Risk_Trials', 2040), ('Funding_Path_Data', 10)):

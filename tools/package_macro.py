@@ -131,11 +131,12 @@ def _vba_codenames(archive: ZipFile) -> dict[str, str]:
 ENGINE_SHEET = 'Engine_State'
 
 
-def verify_engine_candidate(path: str | Path) -> None:
+def verify_engine_candidate(path: str | Path, *, excel_saved: bool = False) -> None:
     """Require the engine candidate's project: the engine modules, each equal to its source, and nothing else.
 
     Any other standard module is refused, and a workbook without the ``Engine_State`` sheet is
-    not an engine workbook.
+    not an engine workbook. ``excel_saved`` admits the compiled copies that Excel adds to the project
+    when it saves; the modules are held to their sources as before.
     """
     engine_sources = _engine_sources(vba_modules.ENGINE)
     with ZipFile(path) as archive:
@@ -144,7 +145,8 @@ def verify_engine_candidate(path: str | Path) -> None:
         if book.find(f"{{*}}sheets/{{*}}sheet[@name='{ENGINE_SHEET}']") is None:
             raise ValueError(f'The engine candidate must have its {ENGINE_SHEET} sheet.')
         document_modules = set(_vba_codenames(archive).values())
-        audit_project_metadata(archive.read('xl/vbaProject.bin'), document_modules | set(engine_sources))
+        audit_project_metadata(archive.read('xl/vbaProject.bin'), document_modules | set(engine_sources),
+                               excel_saved=excel_saved)
     _audit_modules(path, document_modules, engine_sources, engine=vba_modules.ENGINE)
 
 

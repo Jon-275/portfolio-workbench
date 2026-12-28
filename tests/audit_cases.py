@@ -89,6 +89,7 @@ from tempfile import TemporaryDirectory
 from threading import Lock
 from typing import Any
 
+from fresh_risk_fixture import published_workbook
 import input_order
 from irmaa_history import HISTORY
 from native_capture_acceptance import prepare_trial_copy
@@ -101,7 +102,6 @@ from xlsx_values import write_values
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORD = ROOT / 'tests' / 'audit' / 'v170_cases.json'
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
 EXPECTED_MOVES = ROOT / 'tests' / 'golden' / 'expected_moves'
 SOFFICE = os.environ.get('SOFFICE_BIN') or which('soffice')
 REQUIRE_CALC = 'AUDIT_REQUIRE_CALC'
@@ -402,16 +402,18 @@ def judge(case: Case, cells: Mapping[str, Value], engine: Mapping[str, Any]) -> 
                   compared_years(engine))
 
 
-def identify(record: Mapping[str, Any], workbook: Path = WORKBOOK) -> str:
+def identify(record: Mapping[str, Any], workbook: Path | None = None) -> str:
     """Return the hash of the published workbook, and refuse any other file."""
+    workbook = workbook if workbook is not None else published_workbook()
     actual, recorded = sha256(workbook.read_bytes()).hexdigest(), record['workbook_sha256']
     if actual != recorded:
         raise ValueError(f'{workbook.name} has sha256 {actual}, not the recorded {record["tag"]} baseline {recorded}.')
     return actual
 
 
-def describe(record: Mapping[str, Any], workbook: Path = WORKBOOK) -> str:
+def describe(record: Mapping[str, Any], workbook: Path | None = None) -> str:
     """Write the line that says which workbook a run reads."""
+    workbook = workbook if workbook is not None else published_workbook()
     return f'workbook: baseline {record["tag"]}, {workbook.name}, sha256 {identify(record, workbook)}'
 
 
@@ -528,10 +530,10 @@ def _engine_receipt(file: Path, cells: Iterable[str]) -> dict[str, Any]:
                           'max_difference': max(undone['max_difference'], undone['known_h2_max_difference'])}}
 
 
-def run_case(case: Case, clean: Path, work: Path, workbook: Path = WORKBOOK) -> Result:
+def run_case(case: Case, clean: Path, work: Path, workbook: Path | None = None) -> Result:
     """Calculate and judge one case; any error is a named failure, never a pass."""
     try:
-        file = calculate(case, clean, work) if case['recalculate'] else workbook
+        file = calculate(case, clean, work) if case['recalculate'] else (workbook or published_workbook())
         cells = read_cells(file, [check['cell'] for check in case['checks']])
         return judge(case, cells, engine_receipt(file, [check['cell'] for check in engine_checks(case)]))
     except Exception as error:  # noqa: BLE001 - every failure is reported against its case
@@ -546,13 +548,14 @@ def require_valid(record: Mapping[str, Any]) -> None:
 
 
 def run(record: Mapping[str, Any], selected: Iterable[str] | None = None, *, workers: int = 1,
-        workbook: Path = WORKBOOK) -> list[Result]:
+        workbook: Path | None = None) -> list[Result]:
     """Run the selected cases (all by default); the rest, and Calc cases without Calc, are skipped.
 
     The workbook must be the published one. The record is validated first: an invalid record is refused
     before any workbook is read or copied.
     """
     require_valid(record)
+    workbook = workbook if workbook is not None else published_workbook()
     identify(record, workbook)
     cases = record['cases']
     chosen = {case['id'] for case in cases} if selected is None else set(selected)
@@ -590,8 +593,9 @@ def main(arguments: list[str]) -> int:
     options = parser.parse_args(arguments)
     arguments, record = options.cases, load()
     require_valid(record)
-    print(describe(record, WORKBOOK), flush=True)
-    results = run(record, arguments or None, workers=int(os.environ.get(WORKERS, '1')), workbook=WORKBOOK)
+    workbook = published_workbook()
+    print(describe(record, workbook), flush=True)
+    results = run(record, arguments or None, workers=int(os.environ.get(WORKERS, '1')), workbook=workbook)
     for result in results:
         print(f'{result.outcome} {result.case}', *result.messages, *([result.engine_years] if result.engine_years else []),
               sep='\n  ', flush=True)

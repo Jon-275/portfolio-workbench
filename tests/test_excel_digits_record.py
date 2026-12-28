@@ -56,7 +56,7 @@ ROW = re.compile(r'^\| (M\d+(?:-\w+)?) \| `(\w+)` \| (\d+) \| (\d+) \| (\d+) \| 
                  re.MULTILINE)
 FIELDS = ('n', 'exact', 'moved', 'refused', 'cent_flips', 'dollar_flips', 'max_ulp')
 # The SHA-256 of the committed evidence with `verified_at` left out (it names the commit that verified it).
-EVIDENCE_SHA256 = '1c7c27a602a4bf1272d6455376893227c80f64b8ef122cfbc964ca769e2ebdd3'
+EVIDENCE_SHA256 = 'db4a0460bbf094e37557a11a9eebb9b863ca92c424b5b1c32f2ebdd7b6b02213'
 PINNED = ('tests/ExcelDigits.bas', 'tests/excel_digits.py', 'tests/excel_digits_mac.applescript',
           'tests/excel_digits_mac.py')
 
@@ -235,7 +235,7 @@ class Record(TestCase):
             self.skipTest('the record says "not measured": the driver has not been run in Excel for Mac')
         channels = self.committed['channels']
         self.assertEqual((self.committed['host_build'], self.committed['commit'][:8], self.committed['tiny_values']),
-                         ('16.118.26121439', 'b7223182', 497))
+                         ('16.118.26121929', 'e15c66d3', 497))
         for name in ('M1', 'M7', 'M10', 'M11'):
             self.assertEqual((record.total(channels[name], 'exact'), channels[name]['moved_total'],
                               channels[name]['refused_total']), (136_001, 0, 0), name)
@@ -304,13 +304,17 @@ class Record(TestCase):
                       'return the eight lines of the same two files.', text)
         self.assertIn('Every count came out as in the first two runs; against the second run only the phase times, '
                       'the commit, the macOS build and the digests of the files differ.', text)
-        self.assertIn('The figures above are those of the fourth run, at `b7223182` (2026-12-26), on the same Excel and '
+        self.assertIn('The fourth run was at `b7223182` (2026-12-26), on the same Excel and '
                       'macOS builds as the third: it passed the narrowed gate and ended with exit 0. Every count came '
                       'out as in the third run; only the phase times, the commit and the digests of the files differ.',
                       text)
-        # The run the history calls the fourth is the one the evidence is of.
+        self.assertIn('The figures above are those of the fifth run, at `e15c66d3` (2026-12-27), in the updated Excel '
+                      '(16.118.26121929) and on the same macOS build: it passed the narrowed gate and ended with exit '
+                      '0. Every count came out as in the fourth run; only the phase times, the commit, the Excel build '
+                      'and the digests of the files differ.', text)
+        # The run the history calls the fifth is the one the evidence is of.
         self.assertEqual((self.committed['commit'][:8], self.committed['host_build'],
-                          self.committed['macos_build'].split(' ')[0]), ('b7223182', '16.118.26121439', '27.3.1'))
+                          self.committed['macos_build'].split(' ')[0]), ('e15c66d3', '16.118.26121929', '27.3.1'))
         self.assertIn('narrowed afterwards, at `db54ab19`', text)
         self.assertIn('The lead ruling of 2026-12-17 23:30 accepted the narrowing as a named limit, because no product '
                       'module reads a text file and Python never writes a line ended by CR alone.', text)
@@ -350,7 +354,11 @@ class Record(TestCase):
             'private/v18-evidence/excel-digits-mac-20261223-215608/receipt.json',
             'd2f411944fc9ed9fb6229ea9e9faf6bf270e6a5b5a953092258aa8497e3ef9e6', '8b4db115', '03d79ba8'))
         # The receipt the record verifies is a later run's than these.
-        self.assertNotIn(record.RECEIPT, (record.FIRST_RECEIPT, record.SECOND_RECEIPT, record.THIRD_RECEIPT))
+        self.assertEqual((record.FOURTH_RECEIPT, record.FOURTH_RECEIPT_SHA256, record.FOURTH_VERIFIED_AT), (
+            'private/v18-evidence/excel-digits-mac-20261226-061130/receipt.json',
+            '2bdc5b56c131f82110c80b5dbf5f265495c520a71e7d0c1462a1d92d643f7952', 'b7223182'))
+        self.assertNotIn(record.RECEIPT, (record.FIRST_RECEIPT, record.SECOND_RECEIPT, record.THIRD_RECEIPT,
+                                          record.FOURTH_RECEIPT))
         text = record.RECORD.read_text(encoding='utf-8')
         self.assertIn('That run\'s receipt (`excel-digits-mac-20261217-222445`, SHA-256 '
                       '`8b52868ad670e26a213767eacad9724a1f19236d732f4ff7bd37f2666efa9bff`, kept beside this run\'s) '
@@ -367,7 +375,8 @@ class Record(TestCase):
                       '`ParityCodec.bas`.', text)
         for name, kept, pinned in (('first', record.FIRST_RECEIPT, record.FIRST_RECEIPT_SHA256),
                                    ('second', record.SECOND_RECEIPT, record.SECOND_RECEIPT_SHA256),
-                                   ('third', record.THIRD_RECEIPT, record.THIRD_RECEIPT_SHA256)):
+                                   ('third', record.THIRD_RECEIPT, record.THIRD_RECEIPT_SHA256),
+                                   ('fourth', record.FOURTH_RECEIPT, record.FOURTH_RECEIPT_SHA256)):
             receipt = kept_receipt(kept)
             if receipt is None:
                 self.skipTest(f'the {name} receipt {kept} is not on this machine, so its SHA-256 cannot be '

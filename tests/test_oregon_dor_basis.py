@@ -350,7 +350,7 @@ class PricingPathTests(TestCase):
         compared whole. Once the tracked workbook has the guard row (the release rebuild), the version must move
         past v1, so a record priced on the LRO basis is refused as stale, and the source must be OR-ESTIMATE 2026.
         """
-        self.assertEqual(policy_problems(audit_cases.priced_before_or1(audit_cases.WORKBOOK)), [])
+        self.assertEqual(policy_problems(audit_cases.priced_before_or1(audit_cases.published_workbook())), [])
         self.assertIn('OR: DoR estimated 2026 figure (OR-ESTIMATE 2026)', table._SOURCES['deductions'])
         inputs = OregonIncomeInputs(federal_agi=50_000.0, federally_taxable_social_security=0.0,
                                     federal_tax=OregonFederalTaxInputs(federal_form_1040_line_22=0.0,
@@ -364,8 +364,8 @@ class PricingPathTests(TestCase):
         A freshly built workbook has the guard row and is replayed on the Department of Revenue basis. When the
         release rebuild adds the row to the tracked workbook, this test fails: remove it and the put-back with it.
         """
-        self.assertTrue(audit_cases.priced_before_or1(audit_cases.WORKBOOK))
-        with audit_cases.workbook_oregon_amounts(audit_cases.WORKBOOK):
+        self.assertTrue(audit_cases.priced_before_or1(audit_cases.published_workbook()))
+        with audit_cases.workbook_oregon_amounts(audit_cases.published_workbook()):
             self.assertEqual(oregon.amounts(1.0).joint_deduction, 5_820)
         self.assertEqual(oregon.amounts(1.0).joint_deduction, 5_800)
 

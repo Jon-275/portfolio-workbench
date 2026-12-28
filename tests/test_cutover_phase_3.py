@@ -46,7 +46,7 @@ from cutover.audit_map import audit_inventory
 from cutover.check_audit_chain import AuditChain  # noqa: F401  the chain's controls run here
 from cutover.check_audit_map import AuditMap  # noqa: F401  the map's controls run here
 import example_pdf_acceptance
-from release_workbook import WORKBOOK
+from release_workbook import WORKBOOK, EngineReleaseReceipt, approved_workbook_receipt
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github' / 'workflows' / 'workbook-checks.yml'
@@ -66,9 +66,9 @@ BEFORE = (229, 'd97ca0e0f9aacf7533fcbe0596a958ed42035347f886db4ab17b49fe4efbc923
 # values with the formula draft), dropped the second payroll selector, which selected tests that are deleted,
 # retargeted the ordered inputs check and added its own test: 206. Units K9-6 and K9-7 each added their own test.
 # The closeout and tasks cp4-l0, cp4-l1a1, cp4-l1a2, cp4-l2a, cp5-h6-2, cp5-h7-a, cp5-h7-b, cp5-c1,
-# cp5-h5a, cp5-h5b, cp5-h4-1 to cp5-h4-5 and cp5-h1-1 each added one. Task cp5-h1-2 added two, cp5-h1-3 to cp5-h1-5 one each, cp5-m1 three, audit-close one, cp6-u3 two, cp6-d1 two, cp6-d2 two, cp6-u2 one, cp6-u1 one, cp6-u4 one, cp6-freshness one, cp6-speed two.
-AFTER = 246
-ROWS = {'retired': 30, 'retired_tests': 2, 'retargeted': 9, 'replacements': 9, 'added': 47, 'open': 0}
+# cp5-h5a, cp5-h5b, cp5-h4-1 to cp5-h4-5 and cp5-h1-1 each added one. Task cp5-h1-2 added two, cp5-h1-3 to cp5-h1-5 one each, cp5-m1 three, audit-close one, cp6-u3 two, cp6-d1 two, cp6-d2 two, cp6-u2 one, cp6-u1 one, cp6-u4 one, cp6-freshness one, cp6-speed two, cp7-r1 eight.
+AFTER = 254
+ROWS = {'retired': 30, 'retired_tests': 2, 'retargeted': 9, 'replacements': 9, 'added': 55, 'open': 0}
 # Words that no workflow command may carry after this unit.
 GONE = ('R1_RECALCULATE', 'AUDIT_REQUIRE_CALC', 'native_closing_acceptance', 'native_flexible_policy_acceptance',
         'texas_annual_preview_acceptance', 'state_filing_preview_acceptance', 'xlsx_acceptance.py',
@@ -81,7 +81,8 @@ RUN = re.compile(r'( +)(?:- )?run: (.*)$')
 # The fixture's name is written in two parts so that this file is not one of its readers.
 READS = {'fixture': re.compile('fresh_formula' + '_workbook'),
          'tracked': re.compile(r"'workbook' / 'retirement-model\.xlsm'|workbook/retirement-model\.xlsm"
-                               r'|FORMULA_PUBLICATION|from release_workbook import WORKBOOK')}
+                               r'|FORMULA_PUBLICATION|from release_workbook import WORKBOOK'
+                               r'|from fresh_risk_fixture import published_workbook')}
 TRACKED_CHECK = 'release_workbook: python tools/check_workbook_commit.py --tracked'
 SUMMARY = {'households': 23, 'years': 975, 'checks': 190, 'checks_by_status': {'fixed': 50, 'control': 128, 'refused': 12},
            'checks_outside_ledger': 23, 'fields': {'common': 96, 'state': 100}, 'expected': 93660, 'mapped': 93660,
@@ -189,10 +190,14 @@ class TrackedCheck(TestCase):
                              wraps=check_workbook_commit.check_protection) as protection, \
                 redirect_stdout(StringIO()) as printed:
             self.assertEqual(check_workbook_commit.main(tracked=True), 0)
-        self.assertEqual(printed.getvalue(), 'Verified 2 tracked workbook files.\n')
+        engine = isinstance(approved_workbook_receipt(ROOT / WORKBOOK), EngineReleaseReceipt)
+        output = 'Verified 2 tracked workbook files.\n'
+        if engine:
+            output = f'ENGINE_CANDIDATE_SHA256 {sha256((ROOT / WORKBOOK).read_bytes()).hexdigest()}\n' + output
+        self.assertEqual(printed.getvalue(), output)
         self.assertEqual((receipt.call_count, protection.call_count), (1, 1))
         self.assertEqual([call.kwargs for call in privacy.call_args_list], [{'template': True}, {}])
-        self.assertEqual(check_workbook_commit.check_protection(ROOT / WORKBOOK), 34)
+        self.assertEqual(check_workbook_commit.check_protection(ROOT / WORKBOOK), 27 if engine else 34)
 
     def test_tracked_check_refuses_changed_bytes(self) -> None:
         """One added part in either tracked file changes its hash, and the check refuses it by name."""
@@ -214,7 +219,9 @@ class TrackedCheck(TestCase):
                 return copy.getvalue()
             return read
 
-        for target, message in ((WORKBOOK, 'approved synthetic artifact'),
+        engine = isinstance(approved_workbook_receipt(ROOT / WORKBOOK), EngineReleaseReceipt)
+        refusal = 'Only the engine candidate may carry engine parts' if engine else 'approved synthetic artifact'
+        for target, message in ((WORKBOOK, refusal),
                                 (check_workbook_commit.TEMPLATE, 'approved checksum')):
             with self.subTest(file=target), patch.object(check_workbook_commit, 'git', changed(target)), \
                     redirect_stderr(StringIO()) as refused, redirect_stdout(StringIO()):
@@ -229,8 +236,12 @@ class TrackedCheck(TestCase):
         done = subprocess.run([sys.executable, '-S', '-B', '-c', script, *sorted(DELETED)], cwd=ROOT, text=True,
                               capture_output=True, env={key: value for key, value in os.environ.items()
                                                         if key != 'PYTHONPATH'}, check=False)
+        # An engine release is audited too, and that audit prints the file's digest first.
+        release = ROOT / WORKBOOK
+        audited = (f'ENGINE_CANDIDATE_SHA256 {sha256(release.read_bytes()).hexdigest()}\n'
+                   if isinstance(approved_workbook_receipt(release), EngineReleaseReceipt) else '')
         self.assertEqual((done.returncode, done.stdout, done.stderr),
-                         (0, 'Verified 2 tracked workbook files.\n[]\n', ''))
+                         (0, audited + 'Verified 2 tracked workbook files.\n[]\n', ''))
 
 
 class ReleaseJobs(TestCase):

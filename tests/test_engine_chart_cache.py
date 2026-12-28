@@ -4,13 +4,14 @@ from pathlib import Path
 import unittest
 from zipfile import ZipFile
 
+from fresh_risk_fixture import published_workbook
+
 from lxml import etree
 
 import ledger_fields
 from workbook_formulas import FormulaView
 
 SUMMARY = 'xl/charts/chart1.xml'
-RELEASE = Path(__file__).resolve().parents[1] / 'workbook' / 'retirement-model.xlsm'
 SOURCES = ('RiskFloor', 'RiskBand', 'PortfolioBalance', 'RiskMedian')
 
 
@@ -41,8 +42,8 @@ class SummaryChartCache(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        """Read only the chart part from the tracked example."""
-        with ZipFile(RELEASE) as source:
+        """Read the historical chart with its original caches."""
+        with ZipFile(published_workbook()) as source:
             cls.original = source.read(SUMMARY)
 
     def test_only_the_series_caches_are_removed(self) -> None:

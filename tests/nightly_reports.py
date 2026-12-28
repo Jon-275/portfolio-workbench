@@ -108,11 +108,12 @@ def verdict(shard: int, of: int, limit: float) -> nightly_parity.Measured:
 
 def _recorded(name: str) -> Any:
     """Read entered values from the tracked Texas source, independently of the candidate copy."""
+    import base_population
     from input_order import V1_VERSION
     import python_baseline_model
     import shown_verdict as shown
 
-    plan = python_baseline_model.entered(shown.overrides(name, V1_VERSION))
+    plan = base_population.on_the_sheets(python_baseline_model.entered(shown.overrides(name, V1_VERSION)))
     if (plan.values[53], plan.values[36]) != CASES[name]:
         raise ValueError(f'{name}: wrong Texas control.')
     return plan

@@ -209,7 +209,8 @@ class Rule(unittest.TestCase):
         self.assertIn(said, (ROOT / 'tools/vba/engine/EngineSheetRead.bas').read_text('ascii'))
         # A v1.7.0 file has the entry on its own cell.
         with self.assertRaisesRegex(ScenarioError, 'D74|D67'):
-            load_plan_inputs(baseline.WORKBOOK, overrides=chain.record_of('refused', {START_AGE_ROW: 71})['entered']['overrides'])
+            overrides = chain.record_of('refused', {START_AGE_ROW: 71})['entered']['overrides']
+            load_plan_inputs(baseline.published_workbook(), overrides=overrides)
 
     def test_a_law_figure_that_cannot_be_used_is_refused(self) -> None:
         """A figure of the two law blocks that is missing or makes no sense stops the plan and names its cell."""

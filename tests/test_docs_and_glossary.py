@@ -126,7 +126,7 @@ class TestDocsAndGlossary(unittest.TestCase):
         )
 
     def test_current_walkthroughs_use_the_ordered_input_sheet(self) -> None:
-        """Send readers to the editable worksheet used in the current release."""
+        """Show where to edit and how to calculate after each change."""
         for filename, section in (
             ('docs/risk-analysis.md', '# Market risk'),
             ('tests/README.md', '## Verify a changed workbook in Excel'),
@@ -135,6 +135,13 @@ class TestDocsAndGlossary(unittest.TestCase):
                 text = (ROOT / filename).read_text(encoding='utf-8')
                 first_paragraph = text.split(section + '\n\n', 1)[1].split('\n\n', 1)[0]
                 self.assertIn('**Plan Inputs**', first_paragraph)
+
+        for filename in ('README.md', 'site/index.html'):
+            with self.subTest(filename=filename):
+                text = ' '.join(_plain_text(ROOT / filename).split())
+                self.assertIn('enable macros to calculate the plan and run market risk', text.lower())
+                self.assertRegex(text, r'After (?:each|every) change, choose Calculate plan on Summary')
+                self.assertIn('Automatic', text)
 
     def test_guides_name_the_release_example_scenario(self) -> None:
         """The release opens on scenario 1, and every scenario has the state and filing dropdowns."""

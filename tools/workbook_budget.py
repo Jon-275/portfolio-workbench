@@ -2,8 +2,8 @@
 
 Run ``python3 tools/workbook_budget.py workbook/retirement-model.xlsm`` to print the
 per-sheet figures. ``tests/workbook_budget.json`` holds three sets of ceilings: ``tracked``
-for the released workbook in the repository, ``build`` for a workbook built from the
-current source and ``engine_candidate`` for the candidate the engine checks build. A workbook
+for the published v1.7.0 workbook, ``build`` for fresh builds and the approved engine
+release and ``engine_candidate`` for the candidate the engine checks build. A workbook
 that exceeds one fails its test (``tests/test_workbook_budget.py``, or
 ``tests/test_retired_sheet_readers.py`` for the candidate). So does one more than 2% under
 one: lower the ceiling in the same change, so the gain cannot be lost later.
@@ -18,6 +18,9 @@ cell that holds the text. An array or data-table formula is one formula cell wha
 range it fills, so those are counted separately, as are formulas that call a function
 Excel recalculates on every change. Only cell formulas are measured: names, conditional
 formats and validations show up in the byte figures alone.
+
+The build's stamp on ``Engine_State`` describes the machine that built it. Its length differs between machines, so the
+bytes of that description are left out of a sheet's size: a build of one source has the same figures on a Mac and on Linux.
 
 The measure refuses a worksheet it cannot read in full, because a missed formula would
 lower the figures and pass.
@@ -44,6 +47,7 @@ _FORMULA = re.compile(rb'<f[\s>/]')
 _EMPTY = re.compile(rb'<f(?:\s[^>]*)?(?:/>|>\s*</f>)')
 _TEXT = re.compile(rb'<c r="([A-Z]+[0-9]+)"[^>]*>\s*<f(?:\s[^>]*)?>([^<]+)</f>')
 _ARRAY = re.compile(rb'<f\s[^>]*\bt=["\'](?:array|dataTable)["\']')
+_HOST = re.compile(rb'(?<=,)"host_key":\{[^{}<>]*\},')
 _PREFIXED = re.compile(rb'<\w+:[cf][\s>/]')
 _QUOTED = re.compile(r'"(?:[^"]|"")*"|\'(?:[^\']|\'\')*\'')  # Text and quoted sheet names.
 _VOLATILE = re.compile(r'\b(?:NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY|OFFSET|INDIRECT|CELL|INFO)\(', re.IGNORECASE)
@@ -108,7 +112,7 @@ def measure_sheet(xml: bytes, compressed_bytes: int) -> SheetMeasure:
     formula_cells = len(_FORMULA.findall(xml))
     if _PREFIXED.search(xml) or texts + len(_EMPTY.findall(xml)) != formula_cells:
         raise ValueError('a worksheet stores formulas in a form this measure cannot read')
-    return SheetMeasure(len(xml), compressed_bytes, formula_cells, longest, cell, long_formulas, characters,
+    return SheetMeasure(len(_HOST.sub(b'', xml, count=1)), compressed_bytes, formula_cells, longest, cell, long_formulas, characters,
                         len(_ARRAY.findall(xml)), volatile)
 
 

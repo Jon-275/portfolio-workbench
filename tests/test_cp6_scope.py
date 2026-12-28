@@ -112,7 +112,7 @@ CODE: dict[str, str] = {
     'EngineLedger': '5db75e7a8f3753702e1b87db5e13404084f91e22d06c16716dd665802b662514',  # cp6-speed: storage read without a call
     'EngineRandom': 'b20d78e8a0767ace2c895f01a9f6deaaeae2858cad8ebdbe3af407e821754043',
     'EnginePaths': '20eed2e0f80178f7479fd00bb7cc510178a086bef3df2af6f52bd0ba80fa9f2c',
-    'EngineMarket': 'c6f5802df322e95fc7032e672061ef4bbccc242eba22de30957216eac13eea44',
+    'EngineMarket': '212e6caa10c71ccd1fb551f6d69bc01028079b51ed5a8024b3b06bb10bc1b940',  # cp7-r1: every argument is passed
     'EngineConversion': '28b12655849b6593e4a11e527d9ef203fec711f877fbb1e2cb27166ffb3a65f3',
     'EngineSocialSecurity': '3af8f67fc8ff9a4cabee9546939337008346a5e0fc9872569ad0ca7f10ffc63b',
     'EngineMarketRows': '8ffd611009e76cf3ee4d3dc933d3ff4ea6de3e65c8f2411b18955e53833b10ed',

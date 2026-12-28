@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import input_order
 import python_baseline_model
-from python_baseline import WORKBOOK
+from python_baseline import published_workbook
 from risk_engine import scenario
 from risk_engine.ledger import HEALTHCARE_MEDICARE_INCOME_SURCHARGE as SURCHARGE
 from risk_engine.facts import assumptions, plan_facts
@@ -69,7 +69,7 @@ class LongevityHistory(TestCase):
         """The native saved-scenario reader must pass its validated inputs to pricing and the digest."""
         with (patch.object(scenario, '_read_irmaa_history', wraps=scenario._read_irmaa_history) as history,
               patch.object(scenario, '_digest', wraps=scenario._digest) as digest):
-            scenario.load_state_runtime_scenario(WORKBOOK)
+            scenario.load_state_runtime_scenario(published_workbook())
         self.assertEqual(history.call_args.kwargs['end_age'], MAX_STRESS_END_AGE)
         self.assertIs(history.call_args.args[2], digest.call_args.args[0])
 

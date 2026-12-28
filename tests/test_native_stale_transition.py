@@ -10,7 +10,7 @@ from lxml import etree
 
 import engine_context
 import input_order
-from six_state_release_matrix import STALE_EDIT_ROW, STALE_EDIT_STEP, stale_edit, verify_stale_transition
+from six_state_release_matrix import CHART_SOURCES, STALE_EDIT_ROW, STALE_EDIT_STEP, stale_edit, verify_stale_transition
 from xlsx_read import Workbook, q, sheet_parts
 from xlsx_values import write_values
 from fresh_risk_fixture import fresh_risk_run
@@ -26,6 +26,7 @@ RESTORED = 'restored base inputs'
 WITHHELD = {
     'Risk_Data': {'Z1': 'stale'}, 'Engine_State': {'BB3': NEW_RECORD, 'B2': 'stale', LIVE: RESTORED},
     'Summary': {'F12': '', 'K24': ''}, 'Risk Results': {'B7': '', 'F7': ''}, 'Funding_Paths': {'A6': '', 'B6': ''},
+    'Report_Data': dict.fromkeys(CHART_SOURCES, '#N/A'),
 }
 
 
@@ -41,7 +42,7 @@ def with_cached_values(source: Path, destination: Path, values: dict[str, dict[s
                     if cell.get('r') in parts[entry.filename]:
                         if cell.find(q('f')) is None:
                             raise ValueError(f'{cell.get("r")} is not a formula cell.')
-                        cell.set('t', 'str')
+                        cell.set('t', 'e' if parts[entry.filename][cell.get('r')] == '#N/A' else 'str')
                         cached = cell.find(q('v'))
                         if cached is None:
                             cached = etree.SubElement(cell, q('v'))

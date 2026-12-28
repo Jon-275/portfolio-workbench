@@ -43,6 +43,8 @@ Inspect each image. Use fictional figures and label report pages clearly; they a
 
 ## Workbook releases
 
+Ship only `workbook/retirement-model.xlsm`. Historical audit tests read the published v1.7.0 record from local Git history after the switch. Keep that temporary fixture out of release assets.
+
 1. Complete the [workbook release checks](../tests/README.md#share-an-updated-workbook), including native Excel checks as needed. A documentation change does not establish new workbook validation.
 2. Choose the reviewed artifact source commit and a version tag. Use a patch version for corrections, a minor version for compatible features and a major version for incompatible changes. The manifest identifies the commit that supplies the release bytes. If those bytes change in the activation PR, put them in an earlier commit so the manifest can point to that commit.
 3. Update `site/release-manifest.json` with the approved version, artifact source commit, guide commit, file digests and platform evidence. For v1.8, take the Excel build and both run counts from the independently checked Mac release records for this workbook. Count the first-open example once and the twelve restored market cases once each, Single and Joint in CA, FL, TX, KS, OR and MO. All 13 must match the Python values exactly. Exclude previews, retries, timing runs and platform comparisons. Keep the earlier manifests as published. Keep the public guide and site claims within the recorded scope.

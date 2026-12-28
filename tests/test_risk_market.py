@@ -37,7 +37,8 @@ import python_baseline
 import v170_precision
 import python_baseline_model
 import saved_ledger
-from baseline_diff import ROOT, TEXAS_FILE
+from baseline_diff import TEXAS_FILE
+from fresh_risk_fixture import published_workbook
 from risk_engine.market_batch import MarketTapeReceipt
 from risk_engine import market
 from risk_engine.annual import PathResult
@@ -52,7 +53,6 @@ from risk_engine.scenario import Scenario
 from xlsx_read import Workbook
 
 
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
 PAIRS = 1000
 # Recorded from the v1.7.0 loader and the v1.7.0 route before market.py was written.
 SCENARIO_DIGEST = '1a22fd107bd2ba221b7d0f2fad61fb9625fba3329b3555cc5bf1d5a41ce7584f'
@@ -186,8 +186,8 @@ def assumptions(scenario: Scenario) -> Assumptions:
 @cache
 def example() -> tuple[Scenario, PlanInputs, Assumptions]:
     """Load the shipped example once, with its run settings from ``Risk_Settings``."""
-    scenario = saved_ledger.live(WORKBOOK)
-    with Workbook(WORKBOOK) as book:
+    scenario = saved_ledger.live(published_workbook())
+    with Workbook(published_workbook()) as book:
         pairs, seed, volatility, vary, deviation, persistence, lower, upper = (
             book['Risk_Settings'][f'B{row}'].value for row in range(29, 37))
     stand_in = plan_inputs(scenario)

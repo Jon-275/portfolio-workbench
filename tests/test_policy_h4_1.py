@@ -402,7 +402,7 @@ def read_back(entries: Mapping[int, Any], changes: Mapping[str, Mapping[str, Any
         laid[cell[1]] = value
     saved = {name: {**cells, **changes.get(name, {})} for name, cells in as_saved(found).items()}
     with (closing(load_workbook(gate.authored(), read_only=True)) as raw,
-          closing(load_workbook(baseline.WORKBOOK, read_only=True, data_only=True)) as cached):
+          closing(load_workbook(baseline.published_workbook(), read_only=True, data_only=True)) as cached):
         return found, scenario._read(_Book(raw, {input_order.SHEET: laid, law_sources.SHEET: figures}),
                                      _Book(cached, {'Inputs': active, **saved}), '0' * 64, native_state_runtime=True)
 

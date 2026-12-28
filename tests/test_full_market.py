@@ -48,7 +48,7 @@ class RankPersistence(TestCase):
         from v170_precision import saved_precision
 
         plan = python_baseline_model.entered({
-            'Plan Inputs': {'D15': 36}, 'Risk_Settings': {'B29': 2, 'B30': 19, 'B31': 1.77866056326401e-06}})
+            'Plan Inputs': {'D15': 36}, 'Risk_Settings': {'B29': 2, 'B30': 19, 'B31': 1.77866056326e-06}})
         numbers, labels = full._expected(plan)
         endings = [numbers[1, i, 0, 6] for i in (1, 2)]
         self.assertEqual(list(map(ending_cents, endings)), [6737232, 6737231])
@@ -82,7 +82,7 @@ class RankPersistence(TestCase):
         from workbook_formulas import X
         from xlsx_values import sheet_parts
 
-        with ZipFile(python_baseline.WORKBOOK) as book:
+        with ZipFile(python_baseline.published_workbook()) as book:
             data = book.read(sheet_parts(book)['Risk_Data'])
         root = etree.fromstring(data)
         cells = {c.get('r'): c for c in root.iter(X + 'c')}

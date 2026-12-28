@@ -21,6 +21,7 @@ from pathlib import Path
 
 import ledger_fields
 import python_baseline_model
+from fresh_risk_fixture import published_workbook
 import shared_state_baseline as baseline
 import v170_surcharge
 from risk_engine.market_batch import planned_openings
@@ -370,7 +371,7 @@ def texas_record() -> dict[str, object]:
     so a last-digit difference between machines' math libraries does not read as a move. A trial with a high income
     pays a Medicare surcharge, so the rule of v1.7.0 is put back; the policy movement chain holds the figures of this release.
     """
-    workbook = ROOT / 'workbook' / 'retirement-model.xlsm'
+    workbook = published_workbook()
     inputs = python_baseline_model.entered()
     pairs, seed = inputs.risk.pairs, inputs.risk.seed
     if inputs.risk.vary_inflation:

@@ -47,8 +47,8 @@ BRANCHES = {'M2': CELL_BRANCHES, 'M3': CELL_BRANCHES,
                     'R-a10-not-exact')}
 NAMED_AT_MOST = 50
 # The run's receipt, kept in the repository's ignored private/ folder (in the main checkout), and its SHA-256.
-RECEIPT = 'private/v18-evidence/excel-digits-mac-20261226-061130/receipt.json'
-RECEIPT_SHA256 = '2bdc5b56c131f82110c80b5dbf5f265495c520a71e7d0c1462a1d92d643f7952'
+RECEIPT = 'private/v18-evidence/excel-digits-mac-20261227-191540/receipt.json'
+RECEIPT_SHA256 = 'ed70605b7e6767bc9a2573e4881b01aea35fe03ad44e8c57420004dcd39c88f6'
 # None while the kept receipt verifies at this commit; otherwise the change after which it does not, and the
 # problem `--verify` prints for it.
 STALE: Mapping[str, str] | None = None
@@ -69,8 +69,13 @@ THIRD_RECEIPT = 'private/v18-evidence/excel-digits-mac-20261223-215608/receipt.j
 THIRD_RECEIPT_SHA256 = 'd2f411944fc9ed9fb6229ea9e9faf6bf270e6a5b5a953092258aa8497e3ef9e6'
 THIRD_VERIFIED_AT = '8b4db115'
 THIRD_STALE_SINCE = '03d79ba8'
+# The fourth run's receipt, kept beside this one, its SHA-256 and the commit at which it verified. Nothing it holds
+# changed: Excel was updated after it.
+FOURTH_RECEIPT = 'private/v18-evidence/excel-digits-mac-20261226-061130/receipt.json'
+FOURTH_RECEIPT_SHA256 = '2bdc5b56c131f82110c80b5dbf5f265495c520a71e7d0c1462a1d92d643f7952'
+FOURTH_VERIFIED_AT = 'b7223182'
 # What the first run did to the designed M6 gate, why the gate is narrower now (lead ruling, 2026-12-17 23:30),
-# and how the second run, the third and the fourth, whose figures the record gives, fared under the narrowed gate.
+# and how the second run, the third, the fourth and the fifth, whose figures the record gives, fared under the narrowed gate.
 GATE_HISTORY = (
     'The first run failed the designed M6 gate (all five files) at its own commit, `51981fa4`: `ReadLines` did not '
     'return the eight lines of `ends-cr.txt` and `ends-mixed.txt` (2 of 5 files), and the run ended with exit 1. The '
@@ -94,9 +99,13 @@ GATE_HISTORY = (
     'commit, the macOS build and the digests of the files differ. That run\'s receipt '
     f'(`{THIRD_RECEIPT.split("/")[-2]}`, SHA-256 `{THIRD_RECEIPT_SHA256}`, kept beside this run\'s) verified at '
     f'`{THIRD_VERIFIED_AT}` and stopped verifying when `{THIRD_STALE_SINCE}` added comments to `ParityCodec.bas`. '
-    'The figures above are those of the fourth run, at `b7223182` (2026-12-26), on the same Excel and macOS builds as '
+    f'The fourth run was at `{FOURTH_VERIFIED_AT}` (2026-12-26), on the same Excel and macOS builds as '
     'the third: it passed the narrowed gate and ended with exit 0. Every count came out as in the third run; only the '
-    'phase times, the commit and the digests of the files differ.')
+    'phase times, the commit and the digests of the files differ. Excel was updated after it. That run\'s receipt '
+    f'(`{FOURTH_RECEIPT.split("/")[-2]}`, SHA-256 `{FOURTH_RECEIPT_SHA256}`) is kept beside this run\'s. '
+    'The figures above are those of the fifth run, at `e15c66d3` (2026-12-27), in the updated Excel (16.118.26121929) '
+    'and on the same macOS build: it passed the narrowed gate and ended with exit 0. Every count came out as in the '
+    'fourth run; only the phase times, the commit, the Excel build and the digests of the files differ.')
 # The design (r3/design-digits.md) has two outcomes for a cell channel; the lead ruling of 2026-12-17 23:30 amends it.
 AMENDMENT = (
     'Design amendment. The design gives a cell channel two outcomes: R-cells-exact, or R-cells-move when any class or '

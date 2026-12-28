@@ -150,12 +150,11 @@ The check verifies the state and filing dropdowns in all three slots and traces 
 
 ## Check the workbook budget
 
-`tests/workbook_budget.json` holds three sets of ceilings, and `test_workbook_budget` measures a
-workbook against each:
+`test_workbook_budget` uses the approved receipt for `workbook/retirement-model.xlsm`
+to select the matching ceilings in `tests/workbook_budget.json`. An unapproved file fails.
 
-- `tracked` is the published workbook in the repository, `workbook/retirement-model.xlsm`. It is
-  v1.7.0, the formula workbook, until the release replaces it, and its ceilings are the v1.7.0 values.
-- `build` is a workbook built from the current source, the engine workbook.
+- `tracked` records the ceilings for the published v1.7.0 workbook.
+- `build` covers both a fresh build and the approved engine release.
 - `engine_candidate` is the candidate the `engine_base_calc` job builds and checks.
 
 The figures are file size, worksheet XML, formula cells, the longest formula, formulas over 500
@@ -173,9 +172,9 @@ The v1.8.0 plan sets four ceilings of its own, and they are literal numbers in t
 file: no formula over 800 characters, no more than 150,000 formula cells, 27 sheets, and a file of
 no more than 3,000,000 bytes. `test_the_plan_ceilings_hold_on_a_fresh_build` measures a fresh build
 against them and prints the figures, and `test_no_budget_block_exceeds_a_plan_ceiling` keeps the
-`build` and `engine_candidate` ceilings in the file from being raised past them. The `tracked` block
-is held to them once the published workbook is no longer v1.7.0. The size of the VBA project has
-no ceiling.
+`build` and `engine_candidate` ceilings in the file from being raised past them. The engine release
+must also meet the 3,000,000-byte file limit, regardless of compressor. There is no separate
+limit for the VBA project.
 
 The two tests of a fresh build read the workbook `RISK_FRESH_WORKBOOK` names, as in the
 `structure_and_reports` job. With `ENGINE_PARITY_REQUIRE_CALC=1` and no such variable they build one
@@ -359,8 +358,7 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   moved by half a cent or more), holds every move before its path's first selection flip to
   the U3 bound (4 units in the last place of the largest amount to date, times the years since
   the first move plus one), and refuses a move above it or any move in a plan with no state
-  income tax. `tests/test_risk_state_reconcile_calc.py` (Calc) compares the `annual.reconcile`
-  receipts at S2 and S3 of the audit cases S3 moves.
+  income tax. `tests/test_risk_state_reconcile_calc.py` names the three audit cases S3 moves.
   `tests/golden/python_s3/` is the record of the engine after stage `S3`, written under the
   recorder rule (`tests/s3_record.py --write`); `tests/test_risk_s3_record.py` requires the
   `S2` record with the `S3` movement applied to equal it.
@@ -615,20 +613,19 @@ cent-level comparison still runs.
   references; `origin` says so. The test compares each fixture's hash with
   that record. It does not hash the source files: the saved downloads are not in the
   repository, so a test run cannot show that a hash matches its document. `tests/test_reference_tables.py` lists each
-  difference between the fixtures and `Tax_Tables`: seven, of which the table's own rule
-  reconciles four. Three are expected and open. Two wait for the release rebuild of the
-  saved workbook: its table still prices the Legislative Revenue Office's deduction and
-  exemption credit, and the owner chose the Department of Revenue's, which the table the
-  source writes holds since unit OR-1 (`tests/test_oregon_dor_basis.py` compares it with the
-  fixtures). The third is the Oregon joint chart's base tax: the saved workbook
-  prices 432.25 where the chart prints 432; since unit OR-2 the source table prices 432
-  (row 407, modelled by the comparison), and the entry also closes with the rebuild.
+  difference between the fixtures and the published v1.7.0 `Tax_Tables`. Four of seven
+  reconcile through the table rules. The three historical differences concern Oregon’s
+  deduction, exemption credit and joint chart base tax. On the engine release, a separate
+  comparison requires all three to close. The Department of Revenue amounts replace the
+  two alternative Legislative Revenue Office figures and row 407 selects rounded chart
+  amounts. The test lists the two alternative figures and the bracket limits that reconcile
+  through the joint filing rule.
 
-The public example PDF is unchanged since v1.7.0: `docs/examples/retirement-plan-example.pdf`
-has the SHA-256 it had at the v1.7.0 tag
-(`770a27671b7c912428167d0b2a302165274fcbabef11a831ee501afb3cc0d453`), has six pages, and is
-checked by `tests/example_pdf_acceptance.py` in the `release_workbook` job against a run of the
-current build under the v1.7.0 rules (`tests/release_example_run.py --h2-undone`).
+The `release_workbook` job checks all six pages of `docs/examples/retirement-plan-example.pdf`.
+It passes a fresh build and two independent runs to `tests/example_pdf_acceptance.py`.
+The approved receipt for the tracked workbook selects the comparison. The v1.7.0 PDF uses
+`--run-h2-undone`. The engine release PDF uses `--run`. Both runs must match the build’s
+assumption record, pair count and seed. An unapproved tracked file stops the check.
 
 ```sh
 PYTHONPATH=tools:tests python3 -m unittest test_audit_cases test_audit_record_figures test_baseline_diff test_python_baseline test_reference_tables
@@ -658,9 +655,18 @@ command taken out of the workflow. Some of that coverage is retired with a recor
 replacement tests run in Calc only in the `full` route (`engine_funding`, `engine_base_calc`), where the
 retired steps ran on integration pull requests too. Thirteen cases of the retired payroll and Texas checks
 are kept as `LAW_CASES`: nine name the test that prices them and four say that none does. They are kept
-beside their rows and carry no source citation, because neither retired check had one. The 22 commands
-that read the formula model only inside their own script or test have no row; `INSIDE` counts them, with
-the seven test modules that still name `fresh_formula_workbook()`.
+beside their rows and carry no source citation, because neither retired check had one. The 29 workbook commands
+that read a release or its record inside a script or test include seven history setup steps.
+`INSIDE` counts them, with the seven test modules that still name `fresh_formula_workbook()`.
+
+For the historical audit and Python baseline, use a checkout containing the published
+commit `daa3c5618e70bf5820f2cc2790839da5d31c2545`. After the switch, `published_workbook()`
+reads that record from local Git on first use, checks its digest and removes the temporary
+file on process exit. In shallow hosted checkouts, `tests/prepare_history.py` fetches just
+the pinned commit from the repository if it is missing. The local ARM Linux runner uses
+its existing Git objects and fails if the record is missing. Neither setup changes the
+checked-out workbook or adds a second workbook to the release.
+
 `OPEN` is empty: cutover unit K9-4 closed the ordered build and unit K9-5 the last command that authored a
 formula draft, and their rows are in `RETIRED`. The same module records
 what K9-4 retired with the trial model: `TRIAL_MODEL_TESTS` names 159 tests in 17 rows, each with the
@@ -1287,12 +1293,15 @@ PYTHONPATH=tools:tests python tests/nightly_parity.py --verify ../nightly-receip
 
 #### Mac cutover checks at P1 and P6
 
-Keep the standard 63 nightly jobs, including five pairs per plan and all 20 Texas blocks.
-At each of these two checkpoints also capture the 13 plans with 1,000 pairs and 33 stresses
-each. Use the original and observed loaders in separate fresh profiles on the approved Mac
-checkout. Keep the full pilot directory, including unsuccessful attempts. Review the worker
-logs and archive digest independently before starting the nightly. Neither command below
-starts a new pilot session.
+For v1.8 at P6, run all 62 nightly jobs, including five pairs per plan and all 20 Texas
+blocks. Use the ordinary nightly commands above. Also capture the twelve Excel for Mac
+households and the Example, each with 1,000 pairs and 33 stresses. See the
+[market evidence decision](../docs/decisions/engine-architecture.md#native-arm64-qualification).
+
+The remaining instructions describe the historical B3 pilot. Keep the P1 receipt as a
+record of the method only. The v1.8 release needs no second pilot. For a historical replay,
+keep the full pilot directory, including unsuccessful attempts. Review the worker logs and
+archive digest independently. Neither command below starts a new pilot session.
 
 Use one reviewed JSON manifest per phase with these exact fields.
 
@@ -1321,9 +1330,9 @@ the retained captures. It never writes a phase pin.
 python tests/nightly_parity.py --verify "$NIGHTLY" --b3-phase "$MANIFEST" --b3-sha256 "$REVIEWED" --b3-result-sha256 "$RESULT"
 ```
 
-Require both successful exits. A green ordinary nightly alone gives no phase credit.
-Keep the P1 manifest, nightly, pilot and result files in place through P6. Preserve
-unsuccessful attempts and investigate before using a fresh destination.
+A historical phase comparison requires both successful exits. Keep the original manifest,
+nightly, pilot and result files together. Preserve unsuccessful attempts and investigate
+before using a fresh destination.
 
 #### Texas checks
 
@@ -1460,8 +1469,8 @@ active workbook and manual calculation.
 
 ### Record the Excel for Mac receipt
 
-Excel for Mac is the authority for the Runner and the Writer. The receipts on record are stale: they were
-taken before unit K9-5 deleted one line of `EngineSheetRead`, and they are retaken at the Mac walkthrough.
+Use the frozen build commit for the Excel for Mac run-state check. Keep the
+receipt and private saves together outside the release package.
 Close every workbook in Excel, set calculation to Automatic, and name a folder that does not exist yet:
 
 ```sh
@@ -1486,13 +1495,10 @@ current commit and prints the table for the pull request. The receipt holds:
 
 `--verify` exits 0 only for a receipt of this commit and these files in which every case passed
 with cells compared and no failure listed, the settings and the protection of all 13 fixture sheets
-were compared and restored, Excel's save changed no module but the old runner, and the parity counts
-are the stub's. A commit after the run makes the receipt fail to verify, so run the driver on the
-commit the pull request holds.
-
-The latest receipt:
-
-On commit `2df728a7` (the commit after it changes only this paragraph), Excel for Mac 16.115.26112915 on macOS 26.7.3 (arm64), started cold, passed 18 of 18 run-state cases: 16,568 cells compared with 0 differing; 6 settings and the protection of 13 sheets were the same after every run as before it; the cursor was not checked; Excel's own save changed 1 module, the old runner `MarketRiskRunner`, and no engine or harness module; the receipt verified against that commit. No parity run is in the receipt, because the kernel is a stub.
+were compared and restored, and Excel’s save changed no packaged module.
+This fixture checks state transitions. Its financial parity counters must stay
+at zero. Record the verified receipt’s SHA-256 in the Mac qualification notes
+before moving to the artifact commit. Later commits have different identities.
 
 ### Record the Excel for Mac facts receipt
 
@@ -1515,7 +1521,7 @@ PYTHONPATH=tools:tests python3 tests/engine_market_mac.py --mode hostmath scratc
 PYTHONPATH=tools:tests python3 tests/engine_market_mac.py --verify scratch/engine-market-mac/receipt.json
 ```
 
-The first command packages a test workbook (the fixture workbook with every engine module and the
+The facts driver packages a test workbook (the fixture workbook with every engine module and the
 four harness modules), exports the facts fixture of all 71 households (about 22 MB) into a new
 folder inside Excel's container, opens the workbook in Excel, calls `ParityFacts_RunIn` on that
 folder, closes the workbook without saving, compares every value with Python's and writes
@@ -1532,6 +1538,14 @@ this commit and these files, with the run done, no household error, 71 household
 values compared, none differing, missing, extra or repeated, and the 86 refusal cases answered as
 Python answers them. With `--calc` in place of Excel
 the same route runs in headless LibreOffice; its receipt is refused only for its host.
+
+Use a separate folder to check the funding year in Excel. The verifier
+checks the year counts and compares the saved values with the Python ledger.
+
+```sh
+PYTHONPATH=tools:tests python3 tests/engine_funding_mac.py scratch/engine-funding-mac
+PYTHONPATH=tools:tests python3 tests/engine_funding_mac.py --verify scratch/engine-funding-mac/receipt.json
+```
 
 ### Record the Excel for Mac 17-digit measurement
 
@@ -1778,24 +1792,36 @@ in the new folder. To inspect those records without opening Excel, use
 
 The release is qualified by 12 [shared ordinary plans](../docs/development/shared-state-fixture-design.md), Single and Joint for each state, run in Excel for Mac with 1,000 pairs and 33 stresses. Write the spec for the exact release workbook, then stage one input per case. Staging checks the shared editor, including that every scenario's state dropdown lists the state table header `Tax_Tables!$B$282:$G$282`, and that each profile's household matches across states.
 
+Set `book` to the absolute path of the reviewed release build. At this stage the tracked workbook may still be the previous release. Use fresh absolute paths outside the checkout for `spec` and `bundle`. Keep the raw Excel saves private.
+
 ```sh
 cd tests
 export PYTHONPATH=../tools:.
-python3 six_state_release_matrix.py spec ../workbook/retirement-model.xlsm "$spec"
-python3 six_state_release_matrix.py stage ../workbook/retirement-model.xlsm "$spec" "$bundle"
+python3 six_state_release_matrix.py spec "$book" "$spec" &&
+python3 six_state_release_matrix.py stage "$book" "$spec" "$bundle"
 ```
 
 Run each case in an Excel session with no open workbooks, one case at a time. The [Mac session command](shared_state_mac.py) first runs the case with the selected scenario's retirement spending raised by 1,000 and saves `first.xlsm`. It restores the staged amount, requires Excel to mark that result stale, and saves `stale.xlsm`. It then reruns, saves, closes and reopens `reopened.xlsm` and records `before.txt`, `reopened.txt` and `native.json`.
 
 The audit checks the saved files and runs the case's verifier, [shared_state_verify.py](shared_state_verify.py). The verifier builds an independent reference from the staged input in LibreOffice, then compares the saved base projection, every outcome and the three ranked funding histories with it. Its last line reports `outcomes`, `ranked_histories`, `compared_fields`, `base_years` (43), `base_compared_fields` and the two market tape hashes, which must agree across states within each profile. The Python annual model prices all six states, so the verifier checks every case.
 
+Audit California Single first so a problem with the shared inputs or verifier stops the run early. Let LibreOffice exit before timing the other eleven plans. Run their audits after the last capture. Reserve the local calculation lock during each audit phase. Stop on the first failure and keep the failed case for diagnosis.
+
 ```sh
-for case in ca-single ca-joint fl-single fl-joint tx-single tx-joint \
-            ks-single ks-joint or-single or-joint mo-single mo-joint; do
-  python3 shared_state_mac.py "$bundle" "$case" &&
-  python3 six_state_release_matrix.py audit "$bundle" "$case" || break
-done
-python3 six_state_release_matrix.py verify-matrix "$bundle"
+(
+  set -e
+  python3 shared_state_mac.py "$bundle" ca-single
+  python3 six_state_release_matrix.py audit "$bundle" ca-single
+  set -- ca-joint fl-single fl-joint tx-single tx-joint \
+         ks-single ks-joint or-single or-joint mo-single mo-joint
+  for plan in "$@"; do
+    python3 shared_state_mac.py "$bundle" "$plan"
+  done
+  for plan in "$@"; do
+    python3 six_state_release_matrix.py audit "$bundle" "$plan"
+  done
+  python3 six_state_release_matrix.py verify-matrix "$bundle"
+)
 ```
 
 After every case passes, prepare the public workbook and its tagged PDF as described in [Audit an updated workbook](#audit-an-updated-workbook) and [Prepare a tagged fictional example PDF](#prepare-a-tagged-fictional-example-pdf). Windows remains unverified.
@@ -1816,32 +1842,45 @@ PY
 
 Review the results, then record the release checksum and reviewed runner mode in `tools/release_workbook.py`. Stage the files and run `python3 -S -B tools/check_workbook_commit.py --tracked` to verify the staged workbook and template. It holds the template to its checksum and the privacy audit, and the workbook to its approved hash, the privacy audit and sheet protection; it reads nothing of the formula model. [Workbook privacy check](../tools/check_workbook_commit.py) · [VBA verification](../tools/package_macro.py)
 
-Print the sample PDF from a run of the same workbook. The published PDF was printed from the v1.7.0 workbook, so the check holds it to a run of the current build under that workbook's rules (`--h2-undone`: brokerage income before H2 and each draw to the cent). It names every figure where the build's own run differs. The build must show market risk as not run, its own run must show the build's plan figures, and both runs must use the build's assumption record, pair count and seed. The `release_workbook` job uses the run `fresh_workbooks` made as the first run. Run times and the preparation date are not compared. Include the license with shared workbooks. [Apache License 2.0](../LICENSE)
+Check the report against the approved version in the checkout. For v1.8.0, wait until the tracked workbook, its engine receipt and the new PDF are together. The check reads the tracked receipt to select the run. It uses the current calculation for the engine release and the historical calculation for the v1.7.0 PDF. Both runs must match the same example inputs, pair count and seed. The check reports each changed market figure and ignores run times and preparation dates.
+
+Run from the repository root. Set `workbook` to the reviewed build with empty market results. Reuse the independent run from the print instructions below. The historical run below uses the earlier calculation rules to produce a comparison from the same build. Include the [license](../LICENSE) with shared workbooks.
 
 ```sh
-python3 -m pip install --require-hashes -r tools/requirements-test.txt
-python3 tests/release_example_run.py "$workbook" "$scratch/release-run.xlsx"
-python3 tests/release_example_run.py "$workbook" "$scratch/release-run-h2-undone.xlsx" --h2-undone
-python3 tests/example_pdf_acceptance.py "$workbook" docs/examples/retirement-plan-example.pdf --run "$scratch/release-run.xlsx" \
-  --run-h2-undone "$scratch/release-run-h2-undone.xlsx"
+(
+  set -e
+  export PYTHONPATH=tools:tests
+  python3 tests/release_example_run.py "$workbook" "$scratch/release-run-h2-undone.xlsx" --h2-undone
+  python3 tests/example_pdf_acceptance.py "$workbook" docs/examples/retirement-plan-example.pdf \
+    --run "$scratch/release-run.xlsx" --run-h2-undone "$scratch/release-run-h2-undone.xlsx"
+)
 ```
 
 ### Prepare a tagged fictional example PDF
 
-Use the independent run of the release workbook (`tests/release_example_run.py`) as `workbook` and the source checkout that produced it. The temporary print workbook keeps the saved preparation date with only **Summary** visible. For Calc, it uses the cached chart values and sets sparse age labels on the temporary chart. LibreOffice exports the projection offline with tagged content. The final pass preserves the page streams, adds section bookmarks, headings, column headers and a chart description, and checks the printed values, age labels and vectors against the saved workbook.
+Use the checkout that built the engine workbook. Set these absolute paths outside the checkout before running the commands from its root.
 
-Save the desired **Dollar view** on **Summary** before preparing a Calc export. Calc export uses the saved chart values in that view. For the Texas example, set `mac_capture` to the separate, reconciled 1,000-pair Texas Single workbook saved by Mac Excel. Use the **Annual Detail** and dollar-view override options for native Excel previews that can recalculate the chart.
+- `workbook` holds the reviewed release build with no saved market run.
+- `mac_capture` holds the Excel for Mac save of **Example plan**, scenario 1, from that build. Run 1,000 pairs with seed 2026 and save the desired **Dollar view** on **Summary**. The Texas Single matrix case uses a different household.
+- `scratch` names a new folder for the independent calculation, the Calc profile, the print workbook and the PDFs.
+
+Both print steps read the Mac save, check the entries and protection against the release workbook, and compare the saved market results with the independent calculation. The temporary print workbook shows only **Summary**. It uses cached chart values and sparse age labels for the Calc export. The final pass adds bookmarks, headings, column headers and a chart description, then checks the values, age labels and vectors.
 
 ```sh
-scratch=$(mktemp -d)
-profile=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).as_uri())' "$scratch/calc")
-python3 tests/prepare_report_print.py "$workbook" "$scratch/summary.xlsx" \
-  --fictional-footer --calc-export --state-catalog-desktop "$mac_capture"
-soffice "-env:UserInstallation=$profile" --headless \
-  --convert-to 'pdf:calc_pdf_Export:{"UseTaggedPDF":{"type":"boolean","value":"true"},"ExportBookmarks":{"type":"boolean","value":"true"}}' \
-  --outdir "$scratch" "$scratch/summary.xlsx"
-python3 tests/prepare_example_pdf.py "$workbook" "$scratch/summary.pdf" "$scratch/retirement-plan-example.pdf" \
-  --state-catalog-desktop "$mac_capture"
+(
+  set -e
+  export PYTHONPATH=tools:tests
+  mkdir "$scratch"
+  profile=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).as_uri())' "$scratch/calc")
+  python3 tests/release_example_run.py "$workbook" "$scratch/release-run.xlsx"
+  python3 tests/prepare_report_print.py "$mac_capture" "$scratch/summary.xlsx" \
+    --fictional-footer --calc-export --state-catalog-desktop "$scratch/release-run.xlsx" --release "$workbook"
+  soffice "-env:UserInstallation=$profile" --headless \
+    --convert-to 'pdf:calc_pdf_Export:{"UseTaggedPDF":{"type":"boolean","value":"true"},"ExportBookmarks":{"type":"boolean","value":"true"}}' \
+    --outdir "$scratch" "$scratch/summary.xlsx"
+  python3 tests/prepare_example_pdf.py "$mac_capture" "$scratch/summary.pdf" "$scratch/retirement-plan-example.pdf" \
+    --state-catalog-desktop "$scratch/release-run.xlsx" --release "$workbook"
+)
 ```
 
 Inspect all six pages and the reading order. Use the verified PDF to generate the website previews. Keep the workbook and PDF hashes together in the release record. Verify native Excel display, printing and save and reopen separately. [Report preview commands](../docs/publishing.md#report-previews)
@@ -1893,3 +1932,30 @@ workbook commit. This avoids a circular reference to the manifest itself.
 Use `PYTHONPATH=tools:tests python3 -m unittest test_release_workbook` for the
 fictional release history. The historical path classification in
 `cutover.check_release_replay` requires the full local Git history.
+
+Keep the SHA-256 printed by `mac_release_rows.py write` with the reviewed
+base receipt digest. The release auditor uses that earlier row digest when
+constructing `MacRelease`. The two commits have different checks.
+
+- **Artifact commit.** Check all eleven paths against the build. Review all
+  six PDF pages, the three previews and the release text. The manifest still
+  describes the previous release, so wait to build the site.
+- **Manifest commit.** Set both `source_commit` and `guides_revision` to the
+  full artifact commit ID. Keep `site/activation.json` unchanged. Check the
+  thirteen native rows against the manifest and require
+  `release_workbook.validate_release` to return the approved workbook digest.
+  A fixture result from before the artifact commit cannot qualify the release.
+
+Build locally from the manifest commit. Confirm that the builder reports
+the deployment hold. Inspect the generated site, including the guide links
+and previews, and check the three downloads against the checksum file.
+
+```sh
+(
+  set -e
+  output=$(mktemp -d)
+  python3 tools/build_site.py --output "$output"
+  (cd "$output/downloads" && shasum -a 256 -c SHA256SUMS.txt)
+  printf 'Local site at %s\n' "$output"
+)
+```

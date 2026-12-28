@@ -246,6 +246,9 @@ class RunTimes(unittest.TestCase):
                          {state: [times['Single'], times['Joint']] for state, times in measured.items()})
         words = plain('\n'.join(line for line in part.splitlines() if not line.startswith('|')))
         self.assertIsNone(re.search(TIME, words), 'a time outside the table')
+        site = (ROOT / 'site/index.html').read_text(encoding='utf-8')
+        for state, filing in (('Texas', 'Single'), ('Missouri', 'Joint')):
+            self.assertIn(f'{measured[state][filing]} for the {state} {filing}', site)
         self.assertIn('Your Mac may differ', words)
         mac = re.search(r'an (Apple .+?) with (\d+ GB) of memory, in (Excel for Mac [\d.]+)', plain(record))
         self.assertEqual([text for text in mac.groups() if text not in words], [])

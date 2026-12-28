@@ -77,7 +77,7 @@ _LOADED: dict[str, tuple[PlanInputs, str, Entries]] = {}
 @cache
 def _tracked_entry(address: str) -> Any:
     """Return what the tracked workbook holds in a cell of its Plan Inputs."""
-    book = load_workbook(baseline.WORKBOOK, read_only=True)
+    book = load_workbook(baseline.published_workbook(), read_only=True)
     try:
         return book[input_order.SHEET][address].value
     finally:
@@ -148,11 +148,11 @@ def _read(record: Record) -> tuple[PlanInputs, str, Entries]:
     if name not in _LOADED:
         overrides, refused = record['entered']['overrides'], ''
         try:
-            found = load_plan_inputs(baseline.WORKBOOK, overrides=overrides)
+            found = load_plan_inputs(baseline.published_workbook(), overrides=overrides)
         except ScenarioError as error:
             refused = str(error)
             overrides = _twin(overrides, refused)
-            found = load_plan_inputs(baseline.WORKBOOK, overrides=overrides)
+            found = load_plan_inputs(baseline.published_workbook(), overrides=overrides)
         _LOADED[name] = for_this_release(found), refused, overrides
     return _LOADED[name]
 

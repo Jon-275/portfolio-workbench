@@ -60,6 +60,8 @@ from typing import Any
 from unittest import TestCase
 from unittest.mock import patch
 
+from fresh_risk_fixture import published_workbook
+
 import funding_s3
 import h2_undone
 import or1_undone
@@ -84,7 +86,6 @@ from workbook_cent_requests import cent_run
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / 'tools'
 TESTS = ROOT / 'tests'
-SHIPPED = ROOT / 'workbook' / 'retirement-model.xlsm'
 SHEETS = ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access')
 MODULE = 'workbook_cent_requests'
 THIS = Path(__file__).name
@@ -606,7 +607,7 @@ class EndedRuleTests(TestCase):
 
     def test_the_block_refuses_a_rule_that_ends_in_a_held_year(self) -> None:
         """The shipped example with the rule ending in 2030: the block names the year, and no receipt is made."""
-        model = AnnualModel(saved_ledger.with_law_figures(load_scenario(SHIPPED)))
+        model = AnnualModel(saved_ledger.with_law_figures(load_scenario(published_workbook())))
         self.assertIn(2030, {period.sheet.year for period in model.periods})
         original = workbook_cent_requests.request_to_the_cent
         calls = [0]
@@ -623,7 +624,7 @@ class EndedRuleTests(TestCase):
 
     def test_a_rule_that_ends_at_or_after_the_first_yielding_sale_is_refused_too(self) -> None:
         """The shipped example: ending in 2050, in 2051 (its first sale year) or in 2060 refuses, naming the year."""
-        model = NativeAnnualModel(saved_ledger.with_law_figures(load_scenario(SHIPPED)))
+        model = NativeAnnualModel(saved_ledger.with_law_figures(load_scenario(published_workbook())))
 
         def converge(result: Any) -> Any:
             """End the search as the released bisection does."""
@@ -760,7 +761,7 @@ class ShownResultsTests(TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         """Load the shipped example once."""
-        cls.scenario = saved_ledger.with_law_figures(load_scenario(SHIPPED))
+        cls.scenario = saved_ledger.with_law_figures(load_scenario(published_workbook()))
 
     def analysed(self, trials: int) -> dict[str, Any]:
         """Run the report on the shipped example."""

@@ -15,7 +15,7 @@ class Flags(TestCase):
         with TemporaryDirectory() as tmp:
             for name, (address, expected) in flags.CASES.items():
                 path = Path(tmp) / f'{name}.xlsm'
-                flags.prepare(baseline.WORKBOOK, path, address, expected)
+                flags.prepare(baseline.published_workbook(), path, address, expected)
                 with FormulaView(path) as view:
                     cell = view.cell('Income_Targeting', address)
                     self.assertIs(cell.value, expected)
