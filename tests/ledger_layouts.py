@@ -6,10 +6,10 @@ after them moved left into their place. No value and no header is changed here.
 from __future__ import annotations
 
 from pathlib import Path
-import re
 from zipfile import ZipFile
 
 from lxml import etree
+from openpyxl.utils.cell import coordinate_from_string
 
 import ledger_fields
 from xlsx_values import sheet_parts
@@ -30,7 +30,7 @@ def present_layout(source: Path, destination: Path) -> None:
             if entry.filename == part:
                 root = etree.fromstring(payload)
                 for cell in list(root.iter(X + 'c')):
-                    column, row = re.fullmatch(r'([A-Z]+)(\d+)', cell.get('r')).groups()
+                    column, row = coordinate_from_string(cell.get('r'))
                     if column in gone:
                         cell.getparent().remove(cell)
                     elif column in letters:
