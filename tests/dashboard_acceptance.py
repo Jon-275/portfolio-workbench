@@ -313,12 +313,15 @@ def _validate_report(wb, data, summary, status, horizon, retirement, cash_count,
         assert isclose(wb['Risk_Settings']['B10'].value,
                        wb['Risk_Settings']['B7'].value * wb['Risk_Settings']['B8'].value,
                        abs_tol=1e-13)
+        # The income sources stand ten columns further left since the checks left Cash_Flow.
+        sources = next(columns for columns in (('AD', 'AE', 'AF', 'AG'), ('AN', 'AO', 'AP', 'AQ'))
+                       if cash[f'{columns[0]}4'].value == 'Pay after pre-tax savings')
         for row in range(6, 5 + horizon):
             p = lambda col: projection[f'{col}{row}'].value
             flow = lambda col: cash[f'{col}{row}'].value
             expected = (p('I') - p('J') - p('K'), p('N'), p('O') * inputs['B86'].value,
                         p('AG') * inputs['B89'].value)
-            for column, amount in zip(('AN', 'AO', 'AP', 'AQ'), expected):
+            for column, amount in zip(sources, expected):
                 assert isclose(flow(column), amount, rel_tol=1e-13, abs_tol=tolerance)
             assert isclose(flow('AB'), sum(expected), rel_tol=1e-13, abs_tol=tolerance)
             assert isclose(flow('C'), flow('AB') + flow('AC'), rel_tol=1e-13, abs_tol=tolerance)

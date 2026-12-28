@@ -423,7 +423,7 @@ class Registry(TestCase):
         self.assertEqual(suites['quote'].pins['compared'], 4129145)
         self.assertEqual(suites['seeded-python'].pins['seeds'], 10000)
         self.assertFalse(suites['seeded-python'].needs_calc)
-        self.assertEqual(suites['base-plan'].pins['compared'], 798694)
+        self.assertEqual(suites['base-plan'].pins['compared'], 782314)
         self.assertEqual((suites['run-states'].pins['cases'], suites['run-states'].pins['read']),
                          (len(CASES), SAMPLE_ROWS))
         self.assertEqual(suites['run-states'].read_changes, tuple(' -> '.join(pair) for pair in calc.VALUE2_CHANGES))
@@ -1377,7 +1377,7 @@ class LedgerNightly(TestCase):
     def test_registry_and_bad_partitions(self) -> None:
         suite = next(s for s in nightly.REGISTRY if s.id == 'ledger')
         self.assertTrue(suite.built)
-        self.assertEqual(suite.pins['compared'], 1456189)
+        self.assertEqual(suite.pins['compared'], 1424779)
         self.assertEqual(suite.pins['years'], 3070)
         self.assertEqual(suite.pins['plans'], 71)
         self.assertEqual(suite.pins['negative_zeros'], 61)

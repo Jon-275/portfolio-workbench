@@ -60,7 +60,7 @@ def expected(model: annual.AnnualModel) -> ledger_view.View:
             model.run(model.baseline_returns, audit=True)
         except annual.YearNeedsReview as error:
             view = ledger_view.written_view(model, error.written, error)
-            if view.rows != 2 or view.review != 7 or len(view.cells) != 60228:
+            if view.rows != 2 or view.review != 7 or len(view.cells) != 58968:
                 raise ValueError('Unexpected review prefix.')
             return view
     raise ValueError('Review was not reached.')
@@ -321,7 +321,7 @@ def check_ledgers(folder: Path, view: ledger_view.View, comparison: base_populat
                 label = f'{key[0]}!{key[2]}{key[1]}'
                 changes.append({'cell': label, 'before': float(want).hex(), 'after': float(got).hex()})
             checked += 1
-    if checked != 60228 + 1210:
+    if checked != 58968 + 1210:
         raise ValueError(f'Wrong review population: {checked}')
     return {'base_cells_per_read': len(view.cells), 'comparison_cells_per_read': len(grid),
             'review_row': view.review, 'blank_base_cells': sum(x is None for x in view.cells.values()),

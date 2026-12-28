@@ -62,8 +62,8 @@ class MacRelease:
 def mac_counts(case: str) -> dict[str, int]:
     """Return what one Mac run must compare, by kind: the base plan for all, the market for the twelve cases."""
     if case == "shipped-base":
-        return dict(base=60_228, comparison_blanks=1_210)
-    return dict(base=60_228, years=43, pairs=1_000, stresses=33, outcomes=2_033, histories=3, positions=595_820,
+        return dict(base=58_968, comparison_blanks=1_210)
+    return dict(base=58_968, years=43, pairs=1_000, stresses=33, outcomes=2_033, histories=3, positions=595_820,
                 rank_ids=3, contexts=4_073, returns=2_033, inflation=2_033)
 
 

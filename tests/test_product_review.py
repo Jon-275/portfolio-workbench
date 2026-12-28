@@ -109,8 +109,8 @@ class ReviewControls(unittest.TestCase):
         self.assertIs(annual.solve_funding_recorded, original)
         self.assertEqual(len(model.run(model.baseline_returns, audit=True).years), 60)
         self.assertEqual(view.review, 7)
-        self.assertEqual(len(view.cells), 60228)
-        self.assertEqual(sum(value is not None for value in view.cells.values()), 1193)
+        self.assertEqual(len(view.cells), 58968)
+        self.assertEqual(sum(value is not None for value in view.cells.values()), 1163)
         actual = {col: value for (sheet, row, col), value in view.cells.items()
                   if sheet == 'Funding_Detail' and row == 7 and value is not None}
         self.assertEqual(actual, {'A': 2029., 'C': 'Needs review', 'AS': 'StepBudget', 'AT': 13.,
@@ -175,7 +175,7 @@ class ReviewControls(unittest.TestCase):
                 for tag in ('live', 'reopened'):
                     (root / f'{tag}-{sheet}.txt').write_text(text)
             counts = review.check_ledgers(root, view, comparison)
-            self.assertEqual(counts['blank_base_cells'], 59035)
+            self.assertEqual(counts['blank_base_cells'], 57805)
             self.assertEqual(counts['save_changes'], [])
             for tag, row, column in [('live', 7, 15), ('reopened', 130, 1)]:
                 target = root / f'{tag}-Funding_Detail.txt'

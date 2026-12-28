@@ -527,8 +527,8 @@ def quote_population(shard: int, of: int, limit: float) -> Measured:
     return nightly_quote.run(shard, of, limit)
 
 
-LEDGER_PINS = {'plans': 71, 'years': 3070, 'compared': 1_456_189, 'Year_Policy': 538_818,
-               'Projection': 357_602, 'Cash_Flow': 150_839, 'Funding_Detail': 132_010,
+LEDGER_PINS = {'plans': 71, 'years': 3070, 'compared': 1_424_779, 'Year_Policy': 538_818,
+               'Projection': 357_602, 'Cash_Flow': 119_429, 'Funding_Detail': 132_010,
                'Roth_Access': 131_922, 'Healthcare': 104_165, 'Checks': 40_833,
                'negative_zeros': 61, 'subnormals': 129, 'mandatory': 740, 'retry': 1,
                'funded': 2387, 'unfunded': 683, 'controls': 7,

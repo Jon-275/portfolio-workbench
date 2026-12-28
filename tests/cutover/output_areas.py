@@ -13,7 +13,7 @@ from workbook_protection import require_locked_default_format
 # Reviewed package bindings, independent of the current VBA writer and layout generators.
 OUTPUTS = {
     'Engine_Out_Projection': 'Projection!$A$5:$DJ$130',
-    'Engine_Out_Cash_Flow': 'Cash_Flow!$A$5:$AW$130',
+    'Engine_Out_Cash_Flow': 'Cash_Flow!$A$5:$AM$130',
     'Engine_Out_Healthcare': 'Healthcare!$A$5:$AH$130',
     'Engine_Out_Roth_Access': 'Roth_Access!$A$5:$AP$130',
     'Engine_Out_Checks': 'Checks!$A$5:$M$130',

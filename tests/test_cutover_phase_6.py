@@ -963,9 +963,9 @@ def states(book: Path) -> dict[str, dict[str, dict[str, object]]]:
         'unpaid spending in future dollars': {'Funding_Detail': {'M20': 1}, 'Cash_Flow': {'Q21': 200},
                                               'Summary': {'K18': 'Future dollars'}},
         'unpaid taxes under a cent': {'Funding_Detail': {'M20': 1}, 'Cash_Flow': {'O21': 0.004}},
-        'a year the funding check flags': {'Cash_Flow': {'AM20': 'Check'}},
+        'a year the funding check flags': {'Checks': {'J20': 'Check'}},
         'a stored plan of one year': {engine_context.STATE_SHEET: {'B8': 1},
-                                      'Cash_Flow': {f'AM{row}': None for row in range(6, 131)}},
+                                      'Checks': {f'J{row}': None for row in range(6, 131)}},
     }
     for case in readiness.CASES:
         found[f'readiness: {case[0]}'] = readiness.case_entries(book, case)[1]

@@ -221,7 +221,7 @@ class LiveTransaction(unittest.TestCase):
                 keys = [(sheet, row, col) for row in range(5, 131) for col, _ in columns]
                 lines = (run / f'{sheet}.txt').read_text(encoding='ascii').splitlines()
                 checked.update(zip(keys, lines, strict=True))
-            self.assertEqual(len(checked), 60228)
+            self.assertEqual(len(checked), 58968)
             self.assertEqual(checked.keys(), view.cells.keys())
             differences = [(key, token, encode_cell(view.cells[key])) for key, token in checked.items()
                            if token != encode_cell(view.cells[key])]

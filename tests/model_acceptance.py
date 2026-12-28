@@ -271,6 +271,10 @@ def check_plan_print_layout(workbook: Path) -> None:
             check_schedule_layout(archive, parts)
 
 
+# The last column of Cash_Flow: in v1.7.0, and since the checks stand on Checks alone.
+CASH_ENDS = ('AW', 'AM')
+
+
 def check_schedule_layout(archive, parts):
     sheets = {
         'Annual Detail': ('B6:J131', '$B6', 'D131'), 'Risk Results': ('B58:K183', '$B58', 'F183'),
@@ -286,7 +290,9 @@ def check_schedule_layout(archive, parts):
             del sheets[name]
     cash = ET.fromstring(archive.read(parts['Cash_Flow']))
     if cash.find(f".//{q('c')}[@r='AR4']") is not None:
-        sheets['Cash_Flow'] = ('A5:AW130', '$A5', 'C130')
+        sheets['Cash_Flow'] = (f'A5:{CASH_ENDS[0]}130', '$A5', 'C130')
+    elif cash.find(f".//{q('c')}[@r='AH4']") is not None:
+        sheets['Cash_Flow'] = (f'A5:{CASH_ENDS[1]}130', '$A5', 'C130')
     projection = ET.fromstring(archive.read(parts['Projection']))
     if projection.find(f".//{q('c')}[@r='CG4']") is not None:
         sheets['Projection'] = ('A5:CG130', '$A5', 'C130')
@@ -400,7 +406,7 @@ def validate_model(wb: Workbook, tolerance: float = 0.01, *, include_reports=Tru
     previous_tax_payable = 0.0
     previous_spending_payable = 0.0
     cumulative_unpaid_spending = 0.0
-    carries_spending = cash['AR4'].value == 'Opening unpaid spending'
+    carries_spending = 'Opening unpaid spending' in (cash['AR4'].value, cash['AH4'].value)
     max_shortfall = 0.0
     first_shortfall = None
     first_retirement_row = None

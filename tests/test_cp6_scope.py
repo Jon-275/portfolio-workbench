@@ -51,7 +51,11 @@ DISPLAY: dict[str, tuple[str, ...]] = {
                     'C75', 'C79:C88', 'C91:C93', 'C96:C97', 'C99:C118', 'C120', 'C122', 'C126', 'C129', 'G8', 'G60:G61',
                     'G100:G101', 'G106:G107', 'G114:G115',
                     'H12', 'H14', 'H32', 'H34'),
-    'Planning Metrics': ('A2', 'C30'),
+    # Tab cleanup: the verdict counts the OK texts of Checks, which Cash_Flow repeated. test_retired_sheet_readers holds the rest of it.
+    'Planning Metrics': ('A2', 'B25', 'C30'),
+    # Tab cleanup: ten columns that repeated Checks are gone and ten moved left. test_tab_cleanup_ledger holds the sheet, and the
+    # Python registry its headers.
+    'Cash_Flow': ('A2', 'AD1:AW4'),
     'Income_Targeting': ('B7',),
     'Path_Ledger': ('A4',),
     'Annual Detail': ('B3',),
@@ -63,7 +67,7 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     'Funding_Path_Data': ('A3',),
     'Funding_Paths': ('A2',),
     'Tax_Tables': ('D68', 'D76'),
-    'names': ('Summary!_xlnm.Print_Area',),
+    'names': ('Summary!_xlnm.Print_Area', 'Engine_Out_Cash_Flow'),
 }
 # The parts of a sheet's look that may change on every sheet (the tab colour), and those of one sheet by its name.
 TAB = 'sheetPr'
@@ -82,6 +86,8 @@ LOOKS: dict[str, tuple[str, ...]] = {
     'Risk_Settings': ('conditionalFormatting',),
     # cp6-shown-sheet: the row that keeps the run's record has a set height. test_engine_cutover holds it.
     'Risk_Data': ('sheetData',),
+    # Tab cleanup: the ten hidden columns are gone, and the ranges, merges and links of the ten that moved follow them.
+    'Cash_Flow': ('cols', 'conditionalFormatting', 'dimension', 'hyperlinks', 'mergeCells', 'sheetData'),
 }
 # Column layouts of L06 with the General schedule style on B and JZ or GBH. test_report_structure checks the alignment.
 COLUMN_LOOKS = {
@@ -108,8 +114,8 @@ CODE: dict[str, str] = {
     'EngineFunding': '4baacd26c51b181bc3293aba26b0972a9203caaa644c5b66f2d40b34efdeb81b',  # cp6-speed: storage read without a call
     'EngineYear': '5f0444e05ba55a360d50d6aa05ec51365b7685c4de535d4105be51dc92005ad3',  # cp6-speed: storage read without a call
     'EngineSettle': 'f71b0e7bf1885132b8cac434fcecacc6407a31c74fc82e74e8a16cac1666f2d9',  # cp6-speed: storage read without a call
-    'EngineLedgerFields': 'bf0bf822f117f99e3ca38dc2bbc92bb285611a1c2bb0e9989d7673e4ec14d5a8',
-    'EngineLedger': '5db75e7a8f3753702e1b87db5e13404084f91e22d06c16716dd665802b662514',  # cp6-speed: storage read without a call
+    'EngineLedgerFields': 'dcd5275c96b7520a732cb5edadaec7869fb25f4babd7d9ed65ccabd7e02ea9f7',  # tab cleanup: ten columns of Cash_Flow are gone
+    'EngineLedger': 'bfb32b0ea3305b7d825b35cd12203e035f931c04becbce6bf66624f76f75cf46',  # cp6-speed: storage read without a call; tab cleanup: the checks go to Checks alone
     'EngineRandom': 'b20d78e8a0767ace2c895f01a9f6deaaeae2858cad8ebdbe3af407e821754043',
     'EnginePaths': '20eed2e0f80178f7479fd00bb7cc510178a086bef3df2af6f52bd0ba80fa9f2c',
     'EngineMarket': '212e6caa10c71ccd1fb551f6d69bc01028079b51ed5a8024b3b06bb10bc1b940',  # cp7-r1: every argument is passed
@@ -121,13 +127,13 @@ CODE: dict[str, str] = {
     'EngineCompare': 'f5b7efc0d882da12ab96f31f43899c64d43aa361ada0575ee36c7da6be2443e8',
     'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
     'EngineRunner': '4af7d9bada91701018e35232a780cbc8d99d4b27775bab5ff2ee82bd42f09a0f',  # cp6-u2, cp6-speed: message text; cp6-status-bar
-    'EngineWriter': 'd336b797321121a848424f3650be0df031af1338e301494f3836c42d4b56cde1',  # cp6-speed: message text; cp6-shown-sheet
+    'EngineWriter': 'd3bb779d113d6db2a1e4af570fce8cc90c2a77166caf0d9eee6370a683edf077',  # cp6-speed: message text; cp6-shown-sheet; tab cleanup: Cash_Flow ends at AM
     'ParityCodec': '759431207a25b52a5f1a6e944c5d0014baa4e114c586c7b5ae22deee490f458c',
     'ParityHarness': '094f0bd25343a0707391a5b9b237f0234118fb81c981945770ca6b3b6e953453',
     'ParityLoader': '4dcadf62b92f521f759da35b34140990b2a8122eeb22484ba541d8153c68bda5',
     'ParityFacts': '6a83412e5d02a53d3a7231d34e19d75aef7a95ad3d835ad9ca23543be801c13c',
     'ParityQuote': '3d3483137d17510fc55b6b0939fc4eca4692acf7e1fd3d66968c6e5c51978823',
-    'ParityFunding': '6877ce5e63d67fe6f0db82c2e4535af3e40296cc39b6c38792e8270270b1b538',
+    'ParityFunding': 'cadf71674b673445e9e8875b4381f1ed233e27e1b6a853f07ee3a5740c4339c2',  # tab cleanup: the digest of the ledger fields
     'ParityMarket': '946bba12e2ccc13ce4047d92ef6352a7bb5095ad8aac3ee0599e05b677a5b5a4',
     'ParityConversion': 'fd308d6b3fa875a44ff8598b8eee7ac76cfadd33adf14306416f27b8614cb315',
 }

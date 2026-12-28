@@ -29,7 +29,7 @@ TAB_COLORS = {
     'README': ACCENT, INDEX: '718090', 'Tax_Tables': '7A5C1E',
 }
 DETAIL_SHEETS = {*DECISION_TABS, *(name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules)}
-ANNUAL_TABLES = {'Cash_Flow': 'AW', 'Projection': 'CG', 'Roth_Access': 'AP',
+ANNUAL_TABLES = {'Cash_Flow': 'AM', 'Projection': 'CG', 'Roth_Access': 'AP',
                  'Healthcare': 'AF', 'Checks': 'M'}
 FORMATS = {
     'detail_title': (17, INK, True, None, None),
@@ -651,8 +651,8 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         if name == 'Income_Targeting':
             _link(root, {'A41': "'Conversion Detail'!A1"})
         if name == 'Cash_Flow':
-            _merges(root, ['A2:I2', 'AN1:AQ1', 'AN2:AQ2', 'AR1:AW1', 'AR2:AW2'])
-            _link(root, {'A3': 'Cash_Flow!AN1', 'AN3': 'Cash_Flow!A1'})
+            _merges(root, ['A2:I2', 'AD1:AG1', 'AD2:AG2', 'AH1:AM1', 'AH2:AM2'])
+            _link(root, {'A3': 'Cash_Flow!AD1', 'AD3': 'Cash_Flow!A1'})
         if name == 'Risk_Settings':
             _merges(root, ['A2:C2', 'A3:C3'])
         if name == 'Tax_Tables':

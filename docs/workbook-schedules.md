@@ -45,7 +45,7 @@ The sheet list below shows where to inspect each calculation in Excel.
 
 In a retired year the HSA pays eligible healthcare and long-term care, up to its balance. From the year its owner turns 65 it also pays any Medicare income surcharge. It pays nothing else. [What an HSA pays](model-methods.md#what-an-hsa-pays) Income and available withdrawals then pay taxes, prior unpaid spending and current bills. During working years, cash left after these costs can fund eligible Roth IRA savings; the rest goes to taxable savings.
 
-On **Cash_Flow**, use **Open income sources** to see pay after pre-tax contributions, Social Security and spendable outside income. The model also includes any Marketplace premium credit. Columns **AR–AW** separate prior unpaid spending, repayments, current bills paid and new unpaid amounts. Bills unpaid in their due year still count as shortfalls after repayment. Unpaid spending carries forward without interest.
+On **Cash_Flow**, use **Open income sources** to see pay after pre-tax contributions, Social Security and spendable outside income. The model also includes any Marketplace premium credit. Columns **AH–AM** separate prior unpaid spending, repayments, current bills paid and new unpaid amounts. Bills unpaid in their due year still count as shortfalls after repayment. Unpaid spending carries forward without interest.
 
 On **Projection**, a sale removes the same share of taxable cost basis as the share of the account sold. New deposits and reinvested income on remaining investments add to basis. After a full sale, a new deposit starts with its own basis.
 

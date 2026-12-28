@@ -77,7 +77,7 @@ so the planted defects also run. Actual Excel evidence and the separate market m
 
 Run `devloop tasks verify --task cp3-k6` for publication alone. Set `ENGINE_BASE_EVIDENCE`
 to a new directory outside the checkout to retain the full run. Each household gets a fresh candidate.
-The 13 reports cover 620 annual postings and 782,964 report positions including blank trailing cells.
+The 13 reports cover 620 annual postings and 766,584 report positions including blank trailing cells.
 The check compares five input blocks to both the staged and recorded plans. It also verifies each
 published amount, shortfall reason, implied return, status and stored context, and detects unrelated
 edits between saves. Partial runs cannot satisfy this check. `engine_funding`, the VBA funding
@@ -231,7 +231,7 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
   each of the 190 checks. `fixed`: v1.7.0 was wrong, `correct` has the value with its basis, and a move file names the check.
   `control`: the v1.7.0 value stands. `refused`: this release refuses the plan (a claim age of 45). None is open.
   `tests/test_audit_closure.py` holds every value, and every year of every case to its end and to age 125, to
-  `tests/reference/annual.py`, a price worked out without the engine: 25 amounts a year of the 478 registered fields.
+  `tests/reference/annual.py`, a price worked out without the engine: 25 amounts a year of the 468 registered fields.
   To age 125, `other/oregon` and `control/smaller` first fall short at 73, beyond their plan end of 70.
   `tests/test_audit_record_figures.py` prices each Oregon figure the record quotes and finds it in
   the record's text. The replay reads the published v1.7.0 workbook, where every check must show its v1.7.0 value, and
@@ -547,7 +547,8 @@ Seven records freeze what v1.7.0 does, so a later change can show exactly what i
 
 Three checks keep the engine on entered inputs and named fields.
 
-- `contracts/ledger_fields.json` is the registry of the annual sheets' columns.
+- `contracts/ledger_fields.json` is the registry of the annual sheets' columns. Its `retired` list keeps each
+  v1.7.0 column that is gone, with the field that holds the same value now, so a saved v1.7.0 cell is still compared.
   `PYTHONPATH=tools python3 tools/ledger_fields.py` writes `tools/risk_engine/ledger.py`
   from it, `--check` fails when that file is stale, `--names` and `--vba` print the names,
   and `--census` prints the coordinate census and fails when it is broken. It writes nothing.

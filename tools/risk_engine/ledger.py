@@ -154,26 +154,16 @@ CASH_FLOW_DRAW_SEARCH_WIDTH = Field('cash_flow.draw_search_width', 'Cash_Flow', 
 CASH_FLOW_ELIGIBLE_ASSETS_BEFORE_DRAWS = Field('cash_flow.eligible_assets_before_draws', 'Cash_Flow', 'AA', 'AA', 27, 'Eligible assets before draws', 'usd_nominal', 'number', 'facts')
 CASH_FLOW_CASH_INCOME_BEFORE_PREMIUM_CREDIT = Field('cash_flow.cash_income_before_premium_credit', 'Cash_Flow', 'AB', 'AB', 28, 'Cash income before premium credit', 'usd_nominal', 'number', 'facts')
 CASH_FLOW_ACA_PREMIUM_CREDIT = Field('cash_flow.aca_premium_credit', 'Cash_Flow', 'AC', 'AC', 29, 'ACA premium credit', 'usd_nominal', 'number', 'funding')
-CASH_FLOW_CASH_BALANCE_ERROR = Field('cash_flow.cash_balance_error', 'Cash_Flow', 'AD', 'AD', 30, 'Cash balance error', 'usd_nominal', 'number', 'identity')
-CASH_FLOW_TAX_BALANCE_ERROR = Field('cash_flow.tax_balance_error', 'Cash_Flow', 'AE', 'AE', 31, 'Tax balance error', 'usd_nominal', 'number', 'identity')
-CASH_FLOW_ROTH_BALANCE_ERROR = Field('cash_flow.roth_balance_error', 'Cash_Flow', 'AF', 'AF', 32, 'Roth balance error', 'usd_nominal', 'number', 'identity')
-CASH_FLOW_PORTFOLIO_FLOW_ERROR = Field('cash_flow.portfolio_flow_error', 'Cash_Flow', 'AG', 'AG', 33, 'Portfolio flow error', 'usd_nominal', 'number', 'identity')
-CASH_FLOW_ROTH_DRAW_OVER_ACCESS = Field('cash_flow.roth_draw_over_access', 'Cash_Flow', 'AH', 'AH', 34, 'Roth draw over access', 'usd_nominal', 'number', 'identity')
-CASH_FLOW_NEGATIVE_ACCOUNT_BALANCE = Field('cash_flow.negative_account_balance', 'Cash_Flow', 'AI', 'AI', 35, 'Negative account balance', 'usd_nominal', 'number', 'identity')
-CASH_FLOW_ACA_CREDIT_RECONCILIATION = Field('cash_flow.aca_credit_reconciliation', 'Cash_Flow', 'AJ', 'AJ', 36, 'ACA credit reconciliation', 'usd_nominal', 'number', 'identity')
-CASH_FLOW_HSA_OVER_ELIGIBLE_COSTS = Field('cash_flow.hsa_over_eligible_costs', 'Cash_Flow', 'AK', 'AK', 37, 'HSA over eligible costs', 'usd_nominal', 'number', 'identity')
-CASH_FLOW_TAXABLE_BASIS_RECONCILIATION = Field('cash_flow.taxable_basis_reconciliation', 'Cash_Flow', 'AL', 'AL', 38, 'Taxable basis reconciliation', 'usd_nominal', 'number', 'identity')
-CASH_FLOW_RECONCILIATION = Field('cash_flow.reconciliation', 'Cash_Flow', 'AM', 'AM', 39, 'Reconciliation', 'text', 'text', 'identity')
-CASH_FLOW_PAY_AFTER_PRE_TAX_SAVINGS = Field('cash_flow.pay_after_pre_tax_savings', 'Cash_Flow', 'AN', 'AN', 40, 'Pay after pre-tax savings', 'usd_nominal', 'number', 'facts')
-CASH_FLOW_SOCIAL_SECURITY = Field('cash_flow.social_security', 'Cash_Flow', 'AO', 'AO', 41, 'Social Security', 'usd_nominal', 'number', 'facts')
-CASH_FLOW_OTHER_SPENDABLE_INCOME = Field('cash_flow.other_spendable_income', 'Cash_Flow', 'AP', 'AP', 42, 'Other spendable income', 'usd_nominal', 'number', 'facts')
-CASH_FLOW_OUTSIDE_CASH_INTEREST = Field('cash_flow.outside_cash_interest', 'Cash_Flow', 'AQ', 'AQ', 43, 'Outside cash interest', 'usd_nominal', 'number', 'facts')
-CASH_FLOW_OPENING_UNPAID_SPENDING = Field('cash_flow.opening_unpaid_spending', 'Cash_Flow', 'AR', 'AR', 44, 'Opening unpaid spending', 'usd_nominal', 'number', 'facts')
-CASH_FLOW_PRIOR_SPENDING_REPAID = Field('cash_flow.prior_spending_repaid', 'Cash_Flow', 'AS', 'AS', 45, 'Prior spending repaid', 'usd_nominal', 'number', 'settle')
-CASH_FLOW_CURRENT_SPENDING_PAID = Field('cash_flow.current_spending_paid', 'Cash_Flow', 'AT', 'AT', 46, 'Current spending paid', 'usd_nominal', 'number', 'settle')
-CASH_FLOW_NEWLY_UNPAID_SPENDING = Field('cash_flow.newly_unpaid_spending', 'Cash_Flow', 'AU', 'AU', 47, 'Newly unpaid spending', 'usd_nominal', 'number', 'settle')
-CASH_FLOW_CUMULATIVE_NEWLY_UNPAID_SPENDING = Field('cash_flow.cumulative_newly_unpaid_spending', 'Cash_Flow', 'AV', 'AV', 48, 'Cumulative newly unpaid spending', 'usd_nominal', 'number', 'settle')
-CASH_FLOW_SPENDING_OBLIGATION_RECONCILIATION = Field('cash_flow.spending_obligation_reconciliation', 'Cash_Flow', 'AW', 'AW', 49, 'Spending obligation reconciliation', 'usd_nominal', 'number', 'identity')
+CASH_FLOW_PAY_AFTER_PRE_TAX_SAVINGS = Field('cash_flow.pay_after_pre_tax_savings', 'Cash_Flow', 'AD', 'AN', 30, 'Pay after pre-tax savings', 'usd_nominal', 'number', 'facts')
+CASH_FLOW_SOCIAL_SECURITY = Field('cash_flow.social_security', 'Cash_Flow', 'AE', 'AO', 31, 'Social Security', 'usd_nominal', 'number', 'facts')
+CASH_FLOW_OTHER_SPENDABLE_INCOME = Field('cash_flow.other_spendable_income', 'Cash_Flow', 'AF', 'AP', 32, 'Other spendable income', 'usd_nominal', 'number', 'facts')
+CASH_FLOW_OUTSIDE_CASH_INTEREST = Field('cash_flow.outside_cash_interest', 'Cash_Flow', 'AG', 'AQ', 33, 'Outside cash interest', 'usd_nominal', 'number', 'facts')
+CASH_FLOW_OPENING_UNPAID_SPENDING = Field('cash_flow.opening_unpaid_spending', 'Cash_Flow', 'AH', 'AR', 34, 'Opening unpaid spending', 'usd_nominal', 'number', 'facts')
+CASH_FLOW_PRIOR_SPENDING_REPAID = Field('cash_flow.prior_spending_repaid', 'Cash_Flow', 'AI', 'AS', 35, 'Prior spending repaid', 'usd_nominal', 'number', 'settle')
+CASH_FLOW_CURRENT_SPENDING_PAID = Field('cash_flow.current_spending_paid', 'Cash_Flow', 'AJ', 'AT', 36, 'Current spending paid', 'usd_nominal', 'number', 'settle')
+CASH_FLOW_NEWLY_UNPAID_SPENDING = Field('cash_flow.newly_unpaid_spending', 'Cash_Flow', 'AK', 'AU', 37, 'Newly unpaid spending', 'usd_nominal', 'number', 'settle')
+CASH_FLOW_CUMULATIVE_NEWLY_UNPAID_SPENDING = Field('cash_flow.cumulative_newly_unpaid_spending', 'Cash_Flow', 'AL', 'AV', 38, 'Cumulative newly unpaid spending', 'usd_nominal', 'number', 'settle')
+CASH_FLOW_SPENDING_OBLIGATION_RECONCILIATION = Field('cash_flow.spending_obligation_reconciliation', 'Cash_Flow', 'AM', 'AW', 39, 'Spending obligation reconciliation', 'usd_nominal', 'number', 'identity')
 HEALTHCARE_YEAR = Field('healthcare.year', 'Healthcare', 'A', 'A', 1, 'Year', 'year', 'integer', 'facts')
 HEALTHCARE_PRIMARY_AGE = Field('healthcare.primary_age', 'Healthcare', 'B', 'B', 2, 'Primary age', 'age', 'integer', 'facts')
 HEALTHCARE_SPOUSE_AGE = Field('healthcare.spouse_age', 'Healthcare', 'C', 'C', 3, 'Spouse age', 'age', 'integer', 'facts')
@@ -637,16 +627,6 @@ COLUMNS: dict[str, tuple[Field, ...]] = {
         CASH_FLOW_ELIGIBLE_ASSETS_BEFORE_DRAWS,
         CASH_FLOW_CASH_INCOME_BEFORE_PREMIUM_CREDIT,
         CASH_FLOW_ACA_PREMIUM_CREDIT,
-        CASH_FLOW_CASH_BALANCE_ERROR,
-        CASH_FLOW_TAX_BALANCE_ERROR,
-        CASH_FLOW_ROTH_BALANCE_ERROR,
-        CASH_FLOW_PORTFOLIO_FLOW_ERROR,
-        CASH_FLOW_ROTH_DRAW_OVER_ACCESS,
-        CASH_FLOW_NEGATIVE_ACCOUNT_BALANCE,
-        CASH_FLOW_ACA_CREDIT_RECONCILIATION,
-        CASH_FLOW_HSA_OVER_ELIGIBLE_COSTS,
-        CASH_FLOW_TAXABLE_BASIS_RECONCILIATION,
-        CASH_FLOW_RECONCILIATION,
         CASH_FLOW_PAY_AFTER_PRE_TAX_SAVINGS,
         CASH_FLOW_SOCIAL_SECURITY,
         CASH_FLOW_OTHER_SPENDABLE_INCOME,

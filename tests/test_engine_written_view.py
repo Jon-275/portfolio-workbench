@@ -169,12 +169,12 @@ class FieldSourceTests(unittest.TestCase):
         rows = [(f.name, f.sheet, f.column, f.v170_column, f.index, f.unit, f.type, f.written_by,
                  ledger_view.field_source(f.name)) for f in ledger.BY_NAME.values()]
         self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
-                         'f5da6f3cb107d5805ad6fe41a30ba9cb2552d6be5fced9867196985c3ccf8f3b')
+                         'be0831d6444da2feeaf1a0cfc8d9e8912d42c4c313934895eedf90a4bb08e0c0')
 
     def test_every_field_has_one_known_source(self) -> None:
-        """Every one of the 478 registered fields names one source kind; the not-sourced and staged ones are named."""
+        """Every one of the 468 registered fields names one source kind; the not-sourced and staged ones are named."""
         sources = {name: ledger_view.field_source(name) for name in ledger.BY_NAME}
-        self.assertEqual(len(sources), 478)
+        self.assertEqual(len(sources), 468)
         unknown = {name: kind for name, kind in sources.items() if kind not in SOURCE_KINDS}
         self.assertEqual(unknown, {})
         self.assertEqual({name for name, kind in sources.items() if kind == 'not sourced'},
@@ -244,17 +244,17 @@ class FieldSourceTests(unittest.TestCase):
 
 
 class LedgerFieldsTests(unittest.TestCase):
-    """``parity_fields.LEDGER_FIELDS``: the registry's 478 fields in its order, and their pinned digest."""
+    """``parity_fields.LEDGER_FIELDS``: the registry's 468 fields in its order, and their pinned digest."""
 
-    DIGEST = '004969c7d30548bb3e3927cdca181c2c6c2d2ecda5b3adae81173b85054ca643'
+    DIGEST = 'a6f31d0572f8850352b93c95ec9ff26523dc043f36359190228b14d0669277b6'
 
     def test_ledger_fields_follow_the_registry(self) -> None:
         """The list is every registered field as ``sheet!column``, sheet by sheet in the registry's order."""
         self.assertEqual(tuple(ledger.COLUMNS), ledger_fields.SHEETS)
         self.assertEqual(parity_fields.LEDGER_FIELDS,
                          tuple(f'{item.sheet}!{item.column}' for item in ledger.BY_NAME.values()))
-        self.assertEqual(len(parity_fields.LEDGER_FIELDS), 478)
-        self.assertEqual(len(set(parity_fields.LEDGER_FIELDS)), 478)
+        self.assertEqual(len(parity_fields.LEDGER_FIELDS), 468)
+        self.assertEqual(len(set(parity_fields.LEDGER_FIELDS)), 468)
 
     def test_digest_is_pinned(self) -> None:
         """A change of the list changes the digest, which ParityLedger (K-6b) holds; this pin moves with it."""
@@ -816,11 +816,10 @@ class FormulaBranchTests(unittest.TestCase):
 
     def test_reconciliation_flags_a_check_more_than_a_cent_off(self) -> None:
         """``Review`` when a check is more than $0.01 from 0, ``OK`` at $0.01."""
-        flow = {column: 0.0 for column in ('AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK', 'AL', 'AW')}
-        flow['L'] = 'Funded'
-        self.assertEqual(ledger_view._reconciliation({**flow, 'AD': 0.01}), 'OK')
-        self.assertEqual(ledger_view._reconciliation({**flow, 'AD': 0.0101}), 'Review')
-        self.assertEqual(ledger_view._reconciliation({**flow, 'AW': -0.0101}), 'Review')
+        errors = dict.fromkeys('CDEFGHKLM', 0.0)
+        self.assertEqual(ledger_view._reconciliation({**errors, 'C': 0.01}, 0.0, 'Funded'), 'OK')
+        self.assertEqual(ledger_view._reconciliation({**errors, 'C': 0.0101}, 0.0, 'Funded'), 'Review')
+        self.assertEqual(ledger_view._reconciliation(errors, -0.0101, 'Funded'), 'Review')
 
     def test_qualified_premiums_count_medicare_from_65(self) -> None:
         """The owner's Medicare premiums count from age 65: ``IF(owner age>=65, ...)``."""
@@ -865,7 +864,7 @@ class FormulaBranchTests(unittest.TestCase):
         self.assertIsNone(ledger_view._funding_row(result)['shortfall_reason'])
 
     def test_check_residuals_are_zero_when_each_account_earns_its_own_return(self) -> None:
-        """Every check of Cash_Flow is within $0.01 of 0 and reconciles, on every year of the 52 plans."""
+        """Every amount of Checks is within $0.01 of 0 and reconciles, on every year of the 52 plans."""
         years = roth_years = 0
         worst: dict[str, float] = {}
         for household in python_baseline.households():
@@ -876,11 +875,11 @@ class FormulaBranchTests(unittest.TestCase):
             view = ledger_view.written_view(model, run)
             for position in range(len(run)):
                 row = ledger.FIRST_ROW + 1 + position
-                for column in ('AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK', 'AL'):
-                    value = abs(float(view.values['Cash_Flow', row, column]))
+                for column in 'CDEFGHKLM':
+                    value = abs(float(view.values['Checks', row, column]))
                     worst[column] = max(worst.get(column, 0.0), value)
-                    self.assertLessEqual(value, annual.SHORTFALL, f'{household.name} Cash_Flow!{column}{row}')
-                self.assertEqual(view.values['Cash_Flow', row, 'AM'], 'OK')
+                    self.assertLessEqual(value, annual.SHORTFALL, f'{household.name} Checks!{column}{row}')
+                self.assertEqual(view.values['Checks', row, 'J'], 'OK')
                 roth_years += any(float(view.values['Roth_Access', row, column]) for column in 'UVWX')
                 years += 1
         self.assertGreater(roth_years, 0)

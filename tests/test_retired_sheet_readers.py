@@ -43,7 +43,10 @@ ROOT = Path(__file__).resolve().parents[1]
 RATCHET = json.loads((Path(__file__).with_name('retired_sheet_readers.json')).read_text(encoding='utf-8'))
 SHORT = json.loads((Path(__file__).parent / 'reference/short.json').read_text(encoding='utf-8'))
 # SHORT holds the texts of the published workbook. Since task cp5-c1 the verdict of the build also shows the status in Inputs!B154.
-METRICS = {cell: [text.replace(',Inputs!$B$133)', ',IF(Inputs!$B$133<>"OK",Inputs!$B$133,Inputs!$B$154))') for text in texts]
+# Since the tab cleanup it counts the checks on Checks alone, which Cash_Flow repeated.
+CHECKED = [f'{sheet}!${column}$5:${column}$130' for sheet, column in (('Cash_Flow', 'AM'), ('Checks', 'J'))]
+METRICS = {cell: [text.replace(',Inputs!$B$133)', ',IF(Inputs!$B$133<>"OK",Inputs!$B$133,Inputs!$B$154))')
+                  .replace(*CHECKED) for text in texts]
            for cell, texts in SHORT['metrics'].items()}
 TRACKED = ROOT / 'workbook' / 'retirement-model.xlsm'
 BUDGET = ROOT / 'tests' / 'workbook_budget.json'
@@ -84,10 +87,11 @@ class CandidateRulesTest(unittest.TestCase):
         self.assertEqual(report_census.LEDGERS, historical)
         self.assertEqual(report_census.RESULT_SHEETS, historical + ('Year_Policy', 'Funding_Detail'))
         # Moved from 7f9d5b79... by cp5-h4-3, which changed two headings to "Match not made", and then
-        # from 4fd96d8d... by cp5-h4-5, which changed one to "HSA amount not saved".
+        # from 4fd96d8d... by cp5-h4-5, which changed one to "HSA amount not saved". Then from 423f56a5... by the
+        # tab cleanup, which took ten columns out of Cash_Flow and moved ten.
         rows = [(f.sheet, f.name, f.header, f.type, f.column) for f in ledger_fields.load()]
         self.assertEqual(sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest(),
-                         '423f56a5d83818194f0edd0ea530ede21f957a9f8ad75ed2874f87b40715ad56')
+                         '025c537c076b6083d5192b357c37c014a187c48dfe19b9b77aee0b5af09a43e4')
 
     def test_draft_refuses_prebuilt_duplicate_or_renamed_sheets(self) -> None:
         """Reject malformed input before writing the first candidate part."""
@@ -290,7 +294,7 @@ class CandidateWorkbookTest(unittest.TestCase):
     def test_seven_blank_output_ranges(self) -> None:
         """Check real worksheet targets, locked cells, widths and headers with independent range endpoints."""
         from xml.etree import ElementTree
-        ends = dict(Projection='DJ', Cash_Flow='AW', Healthcare='AH', Roth_Access='AP',
+        ends = dict(Projection='DJ', Cash_Flow='AM', Healthcare='AH', Roth_Access='AP',
                     Checks='M', Year_Policy='FW', Funding_Detail='AU')
         self.assertEqual({n for n in self.candidate.names if n.startswith('Engine_Out_')},
                          {'Engine_Out_' + s for s in ends} | {'Engine_Out_Conversion_Detail', 'Engine_Out_Path_Ledger'} | {
@@ -341,7 +345,7 @@ class CandidateWorkbookTest(unittest.TestCase):
         with ZipFile(self.candidate.path) as archive:
             styles = ElementTree.fromstring(archive.read('xl/styles.xml')).find('{*}dxfs')
             for sheet, last in zip(('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks',
-                                    'Year_Policy', 'Funding_Detail'), ('DJ', 'AW', 'AH', 'AP', 'M', 'FW', 'AU'),
+                                    'Year_Policy', 'Funding_Detail'), ('DJ', 'AM', 'AH', 'AP', 'M', 'FW', 'AU'),
                                    strict=True):
                 self.assertEqual(candidate_layout.headers()[sheet][-1][0], last, 'the last ledger column')
                 root = ElementTree.fromstring(archive.read(self.candidate.parts[sheet]))

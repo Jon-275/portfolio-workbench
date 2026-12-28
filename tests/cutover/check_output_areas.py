@@ -20,7 +20,7 @@ class EmptyOutputs(TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / 'areas.zip'
-        ends = dict(Projection='DJ', Cash_Flow='AW', Healthcare='AH', Roth_Access='AP', Checks='M',
+        ends = dict(Projection='DJ', Cash_Flow='AM', Healthcare='AH', Roth_Access='AP', Checks='M',
                     Year_Policy='FW', Funding_Detail='AU')
         outputs = {name: f'{name}!A5:{end}130' for name, end in ends.items()}
         outputs.update(Conversion_Detail="'Conversion Detail'!A5:V59", Path_Ledger='Path_Ledger!A7:H131',

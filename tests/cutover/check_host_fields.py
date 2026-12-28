@@ -29,7 +29,7 @@ class HostFields(TestCase):
         changed['Funding_Detail', 130, 'A'] = 5.
         report = compare(original, changed)
         self.assertEqual(json.loads(json.dumps(report, allow_nan=False)), report)
-        self.assertEqual(report['positions'], 60228)
+        self.assertEqual(report['positions'], 58968)
         self.assertEqual(report['changed'], 7)
         self.assertEqual(report['fields'], ['Funding_Detail!A', *('Projection!' + c for c in 'ABCDE')])
         self.assertEqual([entry['cell'] for entry in report['first']], [f'Projection!{c}5' for c in 'ABCDE'])
@@ -37,7 +37,7 @@ class HostFields(TestCase):
         self.assertEqual(report['first'][1]['changed']['value'], '-0x0.0p+0')
         self.assertEqual(report['first'][2]['baseline'], {'kind': 'bool', 'value': False})
         self.assertEqual(report['first'][3]['baseline'], {'kind': 'blank', 'value': None})
-        self.assertEqual(compare(original, original), dict(positions=60228, changed=0, fields=[], first=[]))
+        self.assertEqual(compare(original, original), dict(positions=58968, changed=0, fields=[], first=[]))
 
     def test_exact_coverage(self) -> None:
         """Reject identical omissions and count-preserving substitutions on either side."""

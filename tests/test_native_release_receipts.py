@@ -71,7 +71,7 @@ class OwnerBuild(unittest.TestCase):
             """Copy a workbook that holds VBA modules."""
             stamp = example_values.build_stamp(owner_pin)
             shutil.copyfile(template, destination)
-            return example_values.ExampleReceipt(stamp, 60, 60_228, ())
+            return example_values.ExampleReceipt(stamp, 60, 58_968, ())
 
         self.build = self.enterContext(patch.object(example_values, 'build_from_template', side_effect=build))
 
@@ -174,7 +174,7 @@ class Rows(unittest.TestCase):
         """A changed value changes the digests of the kinds that hold it, on both sides."""
         first = self.compared()
         self.assertEqual({kind: item[0] for kind, item in first.items()},
-                         dict(base=60_228, years=43, pairs=1_000, stresses=33, outcomes=2_033, histories=3,
+                         dict(base=58_968, years=43, pairs=1_000, stresses=33, outcomes=2_033, histories=3,
                               positions=595_820, rank_ids=3, contexts=4_073, returns=2_033, inflation=2_033))
         self.assertTrue(all(item[1] == item[2] for item in first.values()))
         self.assertEqual(len({item[1] for item in first.values()}), 11)
@@ -227,7 +227,7 @@ class Rows(unittest.TestCase):
             grid = [[''] * 22 for _ in range(55)]
             (folder / 'open.json').write_text(json.dumps([[], [], [], grid, []]))
             found = rows.base_comparisons(Path('book.xlsm'), folder)
-            self.assertEqual({kind: item[0] for kind, item in found.items()}, dict(base=60_228, comparison_blanks=1_210))
+            self.assertEqual({kind: item[0] for kind, item in found.items()}, dict(base=58_968, comparison_blanks=1_210))
             for changed, message in ((grid[:-1], 'compared 1,188 instead of 1,210'),
                                      ([*grid[:-1], [0, *grid[-1][1:]]], 'comparison_blanks: Excel and Python differ at .*59')):
                 (folder / 'open.json').write_text(json.dumps([[], [], [], changed, []]))
@@ -305,7 +305,7 @@ class Records(unittest.TestCase):
         self.refused('ca-single: wrong or missing', lambda e, _: e['cases'][1]['comparisons'].pop('returns'))
         self.refused('shipped-base: wrong or missing', lambda e, _: e['cases'][0]['comparisons'].pop('comparison_blanks'))
         self.refused('digests differ', lambda e, _: e['cases'][2]['comparisons']['base'].__setitem__(1, sha('other')))
-        self.refused('digests differ', lambda e, _: e['cases'][2]['comparisons'].update(base=[60_228, 'x', 'x']))
+        self.refused('digests differ', lambda e, _: e['cases'][2]['comparisons'].update(base=[58_968, 'x', 'x']))
         self.refused('same Excel session', lambda e, _: (
             e['cases'][3].update(session_sha256=e['cases'][4]['session_sha256']),
             e['cases'][3]['files'].update({'evidence.json': e['cases'][4]['session_sha256']})))

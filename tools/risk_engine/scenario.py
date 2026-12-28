@@ -82,6 +82,15 @@ _MODEL_RANGES = {'Projection': 84, 'Cash_Flow': 49, 'Healthcare': 32,
                  'Roth_Access': 42, 'Checks': 13}
 _MODEL_TEXT = {'Projection': frozenset(('E', 'F')), 'Cash_Flow': frozenset(('L', 'AM')),
                'Healthcare': frozenset(('D', 'E', 'T', 'Z')), 'Roth_Access': frozenset()}
+# Snapshots key Cash_Flow by its v1.7.0 columns. Where a later workbook keeps the ones that moved: the checks on Checks
+# alone, and the income sources and unpaid bills ten columns to the left.
+_CASH_COLUMNS = 39
+_CASH_NOW = {
+    **{old: ('Checks', new) for old, new in zip(('AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK', 'AL', 'AM'), 'CDEFGHKLMJ')},
+    **{old: ('Cash_Flow', new) for old, new in zip(('AN', 'AO', 'AP', 'AQ', 'AR', 'AS', 'AT', 'AU', 'AV', 'AW'),
+                                                   ('AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK', 'AL', 'AM'))},
+}
+_UNPAID_HEADER = 'Opening unpaid spending'
 _MULTI_STATE_CA_LOSS_FORMULA = '=IF(EXACT(Inputs!$B$136,"CA"),INDEX($D128:$F128,1,$B$4),0)'
 _CALIFORNIA_ONLY_OUTPUTS = ('AS', 'AT', 'AU', 'BX', 'BY', 'CC', 'CD')
 # A state with its own income tax shows state amounts; only California's capital columns stay zero.
@@ -1449,18 +1458,21 @@ def _engine_blank(sheet: str, column: str, row: int, projection: Cells, prior: C
 
 def _model_rows(cached, inputs, one_offs, *, real_wage_growth, benefit_floor,
                 non_california: bool = False, state_income_tax: bool = False,
-                engine: bool = False,
+                engine: bool = False, moved_cash: bool = False,
                 computed: tuple[Mapping[tuple[str, str], Cell], ...] = ()) -> tuple[YearSnapshot, ...]:
     """Read the saved rows of the plan, refusing a row that is incomplete or does not reconcile.
 
     ``engine`` says that the workbook is an engine workbook, whose run leaves two fields of a plan year blank
     by rule (``_engine_blank``). In any other layout, the published v1.7.0 one among them, every cell of an
     active year but the Medicare return status must hold a saved value. ``computed`` has the cells of each plan
-    year by the engine's rules (``_engine_years``), and nothing for another layout.
+    year by the engine's rules (``_engine_years``), and nothing for another layout. ``moved_cash`` says that the
+    workbook has the shorter Cash_Flow (``_CASH_NOW``).
     """
     household_profile = PROFILE_ROW in inputs
     columns_by_sheet = dict(_MODEL_RANGES)
     columns_by_sheet['Projection'] += int(benefit_floor) + int(household_profile)
+    if moved_cash:
+        columns_by_sheet['Cash_Flow'] = _CASH_COLUMNS
     ranges = {sheet: _grid(cached[sheet], _FIRST_ROW, _LAST_ROW, columns)
               for sheet, columns in columns_by_sheet.items()}
     active_last = int(inputs[70]) + _FIRST_ROW - 1
@@ -1472,6 +1484,11 @@ def _model_rows(cached, inputs, one_offs, *, real_wage_growth, benefit_floor,
                 if any(value not in (None, '') for value in values.values()):
                     _invalid(f'{sheet}!{row}', 'saved results extend beyond the active horizon')
             continue
+        if moved_cash:
+            grids = {'Cash_Flow': cash, 'Checks': checks}
+            places = {column: _CASH_NOW.get(column, ('Cash_Flow', column))
+                      for column in map(get_column_letter, range(1, _MODEL_RANGES['Cash_Flow'] + 1))}
+            cash = {column: grids[sheet][now] for column, (sheet, now) in places.items()}
         if non_california:
             columns = ('BY',) if row == _FIRST_ROW else (
                 _CALIFORNIA_CAPITAL_OUTPUTS if state_income_tax else _CALIFORNIA_ONLY_OUTPUTS)
@@ -1480,7 +1497,8 @@ def _model_rows(cached, inputs, one_offs, *, real_wage_growth, benefit_floor,
                     _invalid(f'Projection!{column}{row}', 'expected zero California amounts outside California')
         for (sheet, text_columns), cells in zip(_MODEL_TEXT.items(), (p, cash, health, roth)):
             for col, value in cells.items():
-                location = f'{sheet}!{col}{row}'
+                home, now = _CASH_NOW.get(col, (sheet, col)) if moved_cash and sheet == 'Cash_Flow' else (sheet, col)
+                location = f'{home}!{now}{row}'
                 if sheet == 'Healthcare' and col == 'Z' and value in (None, ''):
                     continue
                 if value in (None, ''):
@@ -1662,11 +1680,13 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
     refuse_entries_above_cap(raw['Inputs'])
     if ordered and not _has_state_runtime_schema(raw):
         _invalid(input_order.SHEET, 'use the native market route for this ordered workbook')
+    # An engine workbook must have the shorter Cash_Flow; any other shows by its header which one it has.
+    moved_cash = _MARKET_CONTROL_SHEETS[0] in raw.sheetnames or raw['Cash_Flow']['AH4'].value == _UNPAID_HEADER
     # Stable model headers guard fixed-coordinate reads against moved or replaced sheets.
     for sheet, cell, expected in (
         ('Roth_Access', 'AP4', 'Roth net transfer'),
         ('Healthcare', 'AF4', 'Healthcare paid from cash'), ('Cash_Flow', 'AC4', 'ACA premium credit'),
-        ('Cash_Flow', 'AR4', 'Opening unpaid spending'),
+        ('Cash_Flow', 'AH4' if moved_cash else 'AR4', _UNPAID_HEADER),
         ('Checks', 'M4', 'Taxable basis reconciliation'), ('Inputs', 'A129', 'Tax inputs'),
         ('Tax_Tables', 'A230', 'PUBLISHED TAX-YEAR AMOUNTS'),
     ):
@@ -1758,6 +1778,6 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
     opening, *years = _model_rows(cached, inputs, one_offs, real_wage_growth=real_wage_growth,
                                  benefit_floor=benefit_floor, non_california=non_california,
                                  state_income_tax=explicit_policy in SHARED_POLICIES,
-                                 engine=engine, computed=_engine_years(entered) if engine and sources else ())
+                                 engine=engine, moved_cash=moved_cash, computed=_engine_years(entered) if engine and sources else ())
     return replace(entered, opening_projection=opening.projection, opening_cash=opening.cash, opening_health=opening.health,
                    opening_roth=opening.roth, years=tuple(years))

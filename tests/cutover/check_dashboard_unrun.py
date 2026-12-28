@@ -47,7 +47,7 @@ class DashboardUnrun(TestCase):
             book.put('Checks', **{f'J{row}': 'OK'})
             for name, index, columns, values in [
                 ('Projection', row, 'B C BN G BA I J K N O AG', [year, age, 100., 1.] + [0.] * 7),
-                ('Cash_Flow', row, 'A B C D E F M N P V AB AC AN AO AP AQ', [year, age] + [0.] * 14),
+                ('Cash_Flow', row, 'A B C D E F M N P V AB AC AD AE AF AG', [year, age] + [0.] * 14),
                 ('Annual Detail', row + 1, 'B C D E F G H I J', [year, age] + [0.] * 6 + [100.]),
                 ('Report_Data', row - 3, 'A B E F G H I J K L M N AE',
                  [age, 100., year] + [0.] * 4 + [offset + 1.] + [0.] * 4 + [100.]),

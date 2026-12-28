@@ -55,8 +55,10 @@ NOT_SOURCED: dict[str, str] = {
                                    'interval, so the engine has no value for it (a lead decision: drop or write 0)',
 }
 
-# The audited columns of ``annual``'s ``audit`` (the parity field list holds the same; a test pins it), and the
-# columns audited for some plans only (payroll, a state quote, a shared state quote) with their source otherwise.
+# The columns of ``Checks`` that hold an amount: the nine checks, in their order.
+_CHECK_COLUMNS = ('C', 'D', 'E', 'F', 'G', 'H', 'K', 'L', 'M')
+# The audited columns of ``annual``'s ``audit``, by their v1.7.0 letters (the parity field list holds the same; a test pins
+# it), and the columns audited for some plans only (payroll, a state quote, a shared state quote) with their source otherwise.
 AUDITED: dict[str, tuple[str, ...]] = {
     'Projection': tuple('M P R S T U V W X Y Z AA AC AE AF AI AK AL AR AU AV AZ BA BB BC BD BE BF BG BH BJ BL BN BW BY '
                         'CE CF'.split()),
@@ -229,6 +231,12 @@ def _zeros(sheet: str) -> dict[str, Value]:
     return {field.column: 0.0 for field in ledger.COLUMNS[sheet] if field.name not in ledger.STAGED}
 
 
+def _audited(sheet: str, values: Mapping[str, Value]) -> dict[str, Value]:
+    """Return a sheet's audited values of one year by the columns of today; the audit keys each by its v1.7.0 column."""
+    now = {field.v170_column: field.column for field in ledger.COLUMNS[sheet] if field.v170_column}
+    return {now[column]: value for column, value in values.items()}
+
+
 def _opening(plan: _Plan) -> dict[str, dict[str, Value]]:
     """Return row 5 of the five ledgers: the opening row, by the v1.7.0 row-5 formulas."""
     b = plan.b
@@ -280,25 +288,28 @@ def _opening(plan: _Plan) -> dict[str, dict[str, Value]]:
         proj[column] = plan.opening['Projection', column]
     flow = _zeros('Cash_Flow')
     flow.update(A=year, B=age, L='Opening balances')
-    flow['AI'] = min(0.0, proj['BC'], proj['BE'], proj['BF'], proj['BG'])
-    flow['AM'] = _reconciliation(flow)
+    errors: dict[str, Value] = dict.fromkeys(_CHECK_COLUMNS, 0.0)
+    errors['H'] = min(0.0, proj['BC'], proj['BE'], proj['BF'], proj['BG'])
     care = _zeros('Healthcare')
     care.update(A=year, B=age, C=proj['D'], D='Opening balances', E='Opening balances', T='Opening balances', Z=proj['F'])
-    checks = _checks(year, age, flow)
+    checks = _checks(year, age, flow['L'], flow['AM'], errors)
     return {'Projection': proj, 'Cash_Flow': flow, 'Healthcare': care, 'Roth_Access': access, 'Checks': checks}
 
 
-def _reconciliation(flow: Mapping[str, Value]) -> str:
-    """Return the reconciliation text (``cash_flow.reconciliation``): Review when any check is more than a cent off, else OK."""
-    checks = [float(flow[column]) for column in ('AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK', 'AL')]
-    off = max(checks) > 0.01 or min(checks) < -0.01 or abs(float(flow['AW'])) > 0.01
-    return 'Review' if off or flow['L'] == 'Check funding convergence' else 'OK'
+def _reconciliation(errors: Mapping[str, Value], obligation: Value, status: Value) -> str:
+    """Return the reconciliation text (``checks.reconciliation``): Review when any check is more than a cent off, else OK.
+
+    ``errors`` holds the nine checks by their column of ``Checks``, ``obligation`` the flow sheet's spending obligation
+    reconciliation and ``status`` its funding status.
+    """
+    checks = [float(errors[column]) for column in _CHECK_COLUMNS]
+    off = max(checks) > 0.01 or min(checks) < -0.01 or abs(float(obligation)) > 0.01
+    return 'Review' if off or status == 'Check funding convergence' else 'OK'
 
 
-def _checks(year: Value, age: Value, flow: Mapping[str, Value]) -> dict[str, Value]:
-    """Return a ``Checks`` row: the year, the age and the flow sheet's checks."""
-    return {'A': year, 'B': age, 'C': flow['AD'], 'D': flow['AE'], 'E': flow['AF'], 'F': flow['AG'], 'G': flow['AH'],
-            'H': flow['AI'], 'I': flow['L'], 'J': flow['AM'], 'K': flow['AJ'], 'L': flow['AK'], 'M': flow['AL']}
+def _checks(year: Value, age: Value, status: Value, obligation: Value, errors: Mapping[str, Value]) -> dict[str, Value]:
+    """Return a ``Checks`` row: the year, the age, the nine checks, the funding status and the reconciliation text."""
+    return {'A': year, 'B': age, **errors, 'I': status, 'J': _reconciliation(errors, obligation, status)}
 
 
 def implied_return(position: int, capital: float, closing: float, rates: Sequence[float]) -> float | None:
@@ -384,7 +395,7 @@ def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapp
     care['T'] = _health_status(plan, care, proj['CH'] == 'Survivor', float(proj_before['BG']), position)
 
     flow: dict[str, Value] = {'A': proj['B'], 'B': proj['C']}
-    flow.update(audit['Cash_Flow'])
+    flow.update(_audited('Cash_Flow', audit['Cash_Flow']))
     flow['K'] = float(flow['H']) + float(flow['I']) + float(flow['J'])
     flow['AA'] = float(flow['H']) + float(flow['I']) + float(flow['J'])
     flow['L'] = extra['status']
@@ -392,25 +403,25 @@ def _year_rows(plan: _Plan, position: int, result: Any, prior: Mapping[str, Mapp
     flow['W'] = float(flow['D']) - float(flow['E']) + float(flow['F']) - float(flow['C'])
     flow['Z'] = None
     proj['Q'] = max(0.0, float(flow['W']))
-    flow['AD'] = (float(flow['C']) + (float(proj['V']) + float(proj['W']) + float(proj['Y']))
-                  - (float(flow['N']) + float(flow['P']) + float(flow['R']) + float(flow['T'])))
-    flow['AE'] = (float(flow['F']) + float(flow['M'])) - (float(flow['N']) + float(flow['O']))
-    flow['AF'] = float(proj['BF']) - (float(proj_before['BF']) + float(access['AP'])) * (1 + extra['rates'][2])
-    flow['AG'] = (float(proj['BO']) - (float(proj['J']) + float(proj['K']) + float(proj['L']) + float(proj['M']) + float(proj['BB']))
-                  + (float(proj['V']) + float(proj['W']) + float(proj['Y']) + float(proj['P'])))
-    flow['AH'] = max(0.0, float(proj['Y']) - float(access['T']))
-    flow['AI'] = min(0.0, float(proj['BC']), float(proj['BE']), float(proj['BF']), float(proj['BG']))
-    flow['AJ'] = float(flow['AC']) - float(care['R'])
-    flow['AK'] = max(0.0, float(proj['P']) - float(care['Q']))
-    flow['AL'] = float(proj['BD']) - (max(0.0, float(proj_before['BD']) - float(proj['CE'])) + float(proj['CF'])
-                                   if float(proj['BC']) > 0 else 0.0)
-    flow['AM'] = _reconciliation(flow)
-    flow['AN'] = float(proj['I']) - float(proj['J']) - float(proj['K'])
-    flow['AO'] = proj['N']
-    flow['AP'] = float(proj['O']) * b(86)
-    flow['AQ'] = float(proj['AG']) * b(89)
+    errors: dict[str, Value] = {}
+    errors['C'] = (float(flow['C']) + (float(proj['V']) + float(proj['W']) + float(proj['Y']))
+                   - (float(flow['N']) + float(flow['P']) + float(flow['R']) + float(flow['T'])))
+    errors['D'] = (float(flow['F']) + float(flow['M'])) - (float(flow['N']) + float(flow['O']))
+    errors['E'] = float(proj['BF']) - (float(proj_before['BF']) + float(access['AP'])) * (1 + extra['rates'][2])
+    errors['F'] = (float(proj['BO']) - (float(proj['J']) + float(proj['K']) + float(proj['L']) + float(proj['M']) + float(proj['BB']))
+                   + (float(proj['V']) + float(proj['W']) + float(proj['Y']) + float(proj['P'])))
+    errors['G'] = max(0.0, float(proj['Y']) - float(access['T']))
+    errors['H'] = min(0.0, float(proj['BC']), float(proj['BE']), float(proj['BF']), float(proj['BG']))
+    errors['K'] = float(flow['AC']) - float(care['R'])
+    errors['L'] = max(0.0, float(proj['P']) - float(care['Q']))
+    errors['M'] = float(proj['BD']) - (max(0.0, float(proj_before['BD']) - float(proj['CE'])) + float(proj['CF'])
+                                     if float(proj['BC']) > 0 else 0.0)
+    flow['AD'] = float(proj['I']) - float(proj['J']) - float(proj['K'])
+    flow['AE'] = proj['N']
+    flow['AF'] = float(proj['O']) * b(86)
+    flow['AG'] = float(proj['AG']) * b(89)
     return {'Projection': proj, 'Cash_Flow': flow, 'Healthcare': care, 'Roth_Access': access,
-            'Checks': _checks(proj['B'], proj['C'], flow)}
+            'Checks': _checks(proj['B'], proj['C'], flow['L'], flow['AM'], errors)}
 
 
 def _credit_eligible(plan: _Plan, care: Mapping[str, Value], proj: Mapping[str, Value],

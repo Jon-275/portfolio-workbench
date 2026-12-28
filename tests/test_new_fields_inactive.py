@@ -11,7 +11,8 @@ Invariants:
   field is registered and has no v1.7.0 column. Here every one of them also comes after the last CP3 column
   of its sheet, and its task is in ``.devloop/tasks.json`` and is the one ``WRITTEN_BY_TASK`` lists. No key of
   the registry is repeated.
-- F2. The 414 fields of CP3 keep their name, sheet and column.
+- F2. The 404 fields of CP3 keep their name, sheet and column. CP3 had 414. The tab cleanup took away ten columns of
+  Cash_Flow that repeated Checks and moved the ten after them left, and nothing else.
 - F3. Both engines write a staged field blank in every row of every plan. In Python the view holds ``None``
   and refuses a value; in VBA a generated procedure sets the cell kinds back to blank after ``RowKinds``
   has made each release sheet's columns numbers. ``EngineLedger`` sets a kind by a column's name only, or by a
@@ -64,6 +65,7 @@ import engine_context
 import input_order
 import law_sources
 import ledger_fields
+import ledger_layouts
 from ledger_fields import Field
 import precision_moves
 import python_baseline
@@ -79,7 +81,7 @@ from xlsx_values import sheet_parts
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / 'tools' / 'vba' / 'engine'
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
-CP3_WIDTHS = {'Projection': 86, 'Cash_Flow': 49, 'Healthcare': 32, 'Roth_Access': 42, 'Checks': 13,
+CP3_WIDTHS = {'Projection': 86, 'Cash_Flow': 39, 'Healthcare': 32, 'Roth_Access': 42, 'Checks': 13,
               'Year_Policy': 145, 'Funding_Detail': 47}
 STAGED_WIDTHS: dict[str, int] = {}
 # The fields that were staged at CP4 and that a task has written since, in the registry's order.
@@ -128,13 +130,14 @@ WRITTEN = {
 WRITTEN_NAMES = frozenset(name for names in WRITTEN.values() for name in names.split())
 # The last column the grey rule for old results covers: the last one that is written.
 GREYED_TO = {'Projection': 'DJ', 'Healthcare': 'AH', 'Year_Policy': 'FW'}
-# Name, sheet and column of the 414 fields of CP3, a line each, in the registry's order.
+# Name, sheet and column of the 414 fields of CP3, a line each, in the registry's order, and of the 404 that are left.
 CP3_FIELDS = 'cd4e54a6ee4c9d02d1255f043807b7b454e9ba220da72b8bd4f5459e2ce5a5b8'
+CP3_FIELDS_LEFT = '9ca9f7b298f641d81302d08b147b22f0d6882f12bb8f09190cb54abfd3029042'
 # The task that will write each staged field, held apart from the registry. A task takes its own fields out.
 WRITTEN_BY_TASK: dict[str, str] = {}
 # Two fields the controls stage again: the last column of each sheet that had one.
 PLANTED = {'projection.senior_deduction': 'cp5-m1', 'year_policy.senior_deduction_qualified_count': 'cp5-m1'}
-AREAS = {'Projection': '$A$5:$DJ$130', 'Cash_Flow': '$A$5:$AW$130', 'Healthcare': '$A$5:$AH$130', 'Roth_Access': '$A$5:$AP$130',
+AREAS = {'Projection': '$A$5:$DJ$130', 'Cash_Flow': '$A$5:$AM$130', 'Healthcare': '$A$5:$AH$130', 'Roth_Access': '$A$5:$AP$130',
          'Checks': '$A$5:$M$130', 'Year_Policy': '$A$5:$FW$130', 'Funding_Detail': '$A$5:$AU$130'}
 MARKER = 'Not used yet'
 USED = {'contribution_limits': 'cp5-h4-1', 'medicare_surcharge': 'cp5-h5a', 'social_security_claim_factors': 'cp5-h1-3',
@@ -326,11 +329,17 @@ class Registry(TestCase):
                         read(path)
 
     def test_cp3_fields_do_not_move(self) -> None:
-        """F2: the 414 fields of CP3 keep their name, sheet and column."""
+        """F2: the 404 fields of CP3 keep their name, sheet and column; put back the ten columns and it is the list of CP3."""
         fields = list(ledger_fields.load())
         self.assertEqual(dict(Counter(field.sheet for field in fields
                                       if field.name not in ledger_fields.staged() and field.name not in WRITTEN_NAMES)), CP3_WIDTHS)
-        self.assertEqual(cp3_digest(fields), CP3_FIELDS)
+        self.assertEqual(cp3_digest(fields), CP3_FIELDS_LEFT)
+        # Cash_Flow with every field at its v1.7.0 column, the retired ones in their place before the ones that moved.
+        kept = [replace(field, column=field.v170_column) if field.sheet == 'Cash_Flow' else field for field in fields]
+        gone = [replace(ledger.BY_NAME[item.now], name=item.name, sheet=item.sheet, column=item.v170_column)
+                for item in ledger_fields.retired()]
+        first = [field.name for field in fields].index('cash_flow.pay_after_pre_tax_savings')
+        self.assertEqual(cp3_digest([*kept[:first], *gone, *kept[first:]]), CP3_FIELDS)
 
     def test_constants_are_fresh(self) -> None:
         """F4: the Python constants, the VBA constants and the writer's areas are what the generators write now."""
@@ -354,7 +363,7 @@ class View(TestCase):
         self.assertEqual(len(plans), 59)
         for plan, view in plans:
             with self.subTest(plan=plan):
-                self.assertEqual(len(view.cells), 478 * 126)
+                self.assertEqual(len(view.cells), 468 * 126)
                 for cells in (view.values, view.cells):
                     held = [(sheet, row, column) for sheet, column in places
                             for row in range(ledger.FIRST_ROW, ledger.LAST_ROW + 1) if cells[sheet, row, column] is not None]
@@ -525,8 +534,12 @@ def saved_scenario() -> Scenario:
     # The tracked file still holds 75 as the start age; the build leaves it blank. It has no row for the basis of the benefit.
     active = {f'B{entry.row}': entry.carry for entry in input_order.STAGED if not entry.optional} | {'B67': None, 'B148': 1}
     with (closing(load_workbook(gate.authored(), read_only=True)) as entries,
-          closing(load_workbook(python_baseline.published_workbook(), read_only=True, data_only=True)) as saved):
-        return reader._read(_Book(entries, {}), _Book(saved, {'Inputs': active}), '0' * 64, native_state_runtime=True)
+          TemporaryDirectory() as folder):
+        # The build has the shorter Cash_Flow, so the saved cells are put in its columns.
+        example = Path(folder) / 'example.xlsm'
+        ledger_layouts.present_layout(python_baseline.published_workbook(), example)
+        with closing(load_workbook(example, read_only=True, data_only=True)) as saved:
+            return reader._read(_Book(entries, {}), _Book(saved, {'Inputs': active}), '0' * 64, native_state_runtime=True)
 
 
 def with_cell(place: str, cell: str, folder: Path) -> Path:
@@ -785,8 +798,8 @@ class Controls(TestCase):
                         'j = 146\n    kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER'):
             with self.subTest(planted=planted), self.assertRaisesRegex(ValueError, 'something else than a named column'):
                 written_kinds(rows.replace(text, f'{text}    {planted}\n'), held)
-        for planted, place in (('kinds(r, POLICY_AT + YEAR_POLICY_RMD_DIVISOR) = ENGINE_CELL_NUMBER', 252 + 174),
-                               ('For j = 1 To YEAR_POLICY_DEFERRAL_LIMIT\n    kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER', 252 + 146)):
+        for planted, place in (('kinds(r, POLICY_AT + YEAR_POLICY_RMD_DIVISOR) = ENGINE_CELL_NUMBER', 242 + 174),
+                               ('For j = 1 To YEAR_POLICY_DEFERRAL_LIMIT\n    kinds(r, POLICY_AT + j) = ENGINE_CELL_NUMBER', 242 + 146)):
             with self.subTest(planted=planted):
                 self.assertIn(place, written_kinds(rows.replace(text, f'{text}    {planted}\n'), held))
 
@@ -794,7 +807,7 @@ class Controls(TestCase):
         """A CP3 field moved one column changes the digest, and a registry that differs makes each output stale."""
         fields = list(ledger_fields.load())
         moved = [replace(field, column='J', index=10) if field.name == 'projection.gross_wages' else field for field in fields]
-        self.assertNotEqual(cp3_digest(moved), CP3_FIELDS)
+        self.assertNotEqual(cp3_digest(moved), CP3_FIELDS_LEFT)
         self.assertEqual(wrong_tasks(PLANTED), [f'{name}: cp5-m1, listed None' for name in PLANTED])
         self.assertNotEqual(ledger_fields.emit_vba(moved), (ENGINE / 'EngineLedgerFields.bas').read_text(encoding='ascii'))
         shorter = {sheet: columns[:-1] if sheet == 'Year_Policy' else columns for sheet, columns in ledger.COLUMNS.items()}

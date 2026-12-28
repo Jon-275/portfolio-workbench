@@ -248,7 +248,7 @@ Private Function ReadManifest(ByVal folderName As String, ByRef probes As Long, 
         If households <> 1 Or years < 0 Then Refuse "Missing audit horizon."
     End If
     If found = "ledger" Or found = "blocks" Then
-        If carried <> "004969c7d30548bb3e3927cdca181c2c6c2d2ecda5b3adae81173b85054ca643" Then Refuse "Wrong ledger fields."
+        If carried <> "a6f31d0572f8850352b93c95ec9ff26523dc043f36359190228b14d0669277b6" Then Refuse "Wrong ledger fields."
         If households <> 1 Or years < 0 Then Refuse "Missing ledger horizon."
     End If
     If found = "supplied" Then

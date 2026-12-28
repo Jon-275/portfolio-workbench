@@ -36,7 +36,7 @@ class Registration(TestCase):
         self.assertEqual(set(result['fields']), set(
             'facts quote policy legal funding table base audit full conversion draws exact words record '
             'written_view walk'.split()))
-        self.assertEqual(result['fields']['written_view']['count'], 478)
+        self.assertEqual(result['fields']['written_view']['count'], 468)
         self.assertEqual(result['legacy']['paths']['error'], 20702)
         self.assertEqual(result['nightly']['shards'], 62)
         self.assertEqual(len(result['nightly']['kernel_tests']), 3)
