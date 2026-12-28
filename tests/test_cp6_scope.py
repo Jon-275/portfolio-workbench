@@ -126,7 +126,7 @@ CODE: dict[str, str] = {
     'EngineSheetRead': '13172301440ac89f41560d7e10dfecb90cf51fa691c4d4bdca1406da069f5360',  # cp6-u2: message text; cp6-speed: two sheets are calculated once more
     'EngineCompare': 'f5b7efc0d882da12ab96f31f43899c64d43aa361ada0575ee36c7da6be2443e8',
     'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
-    'EngineRunner': '4af7d9bada91701018e35232a780cbc8d99d4b27775bab5ff2ee82bd42f09a0f',  # cp6-u2, cp6-speed: message text; cp6-status-bar
+    'EngineRunner': '01897267b319dd0d0fa49ed3d3fce1d254568b4ddc5384b17a7dbece279bfaea',  # cp6-u2, cp6-speed: message text; cp6-status-bar; product-name: title of the message box
     'EngineWriter': 'd3bb779d113d6db2a1e4af570fce8cc90c2a77166caf0d9eee6370a683edf077',  # cp6-speed: message text; cp6-shown-sheet; tab cleanup: Cash_Flow ends at AM
     'ParityCodec': '759431207a25b52a5f1a6e944c5d0014baa4e114c586c7b5ae22deee490f458c',
     'ParityHarness': '094f0bd25343a0707391a5b9b237f0234118fb81c981945770ca6b3b6e953453',

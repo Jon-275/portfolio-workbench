@@ -567,7 +567,7 @@ class FixtureWorkbook(TestCase):
 
     def test_the_product_workbook_holds_no_engine_module(self) -> None:
         # The new release must contain the exact engine set.
-        release = ROOT / 'workbook' / 'retirement-model.xlsm'
+        release = ROOT / 'workbook' / 'portfolioworkbench-model.xlsm'
         engine = isinstance(approved_workbook_receipt(release), EngineReleaseReceipt)
         with ExcelFile(release) as workbook:
             modules = set(workbook.vba_modules())

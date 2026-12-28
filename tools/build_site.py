@@ -14,11 +14,11 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 DOWNLOAD_SOURCES = {
     "LICENSE.txt": "LICENSE",
-    "retirement-model.xlsm": "workbook/retirement-model.xlsm",
+    "portfolioworkbench-model.xlsm": "workbook/portfolioworkbench-model.xlsm",
     "retirement-plan-example.pdf": "docs/examples/retirement-plan-example.pdf",
 }
 PREVIEWS = {"input-decisions.png", "market-risk.png", "social-preview.png", "summary.png"}
-GUIDE_REPO = "https://github.com/Jon-275/financial-model/blob/"
+GUIDE_REPO = "https://github.com/Jon-275/portfolio-workbench/blob/"
 GUIDE_PLACEHOLDER = f"{GUIDE_REPO}main/docs/"
 
 
@@ -145,7 +145,7 @@ def verify_mac_runs(manifest_bytes: bytes, *, release: MacRelease, rows: Sequenc
     identity = release.identity
     if (tuple(map(int, version[1:].split("."))) < (1, 8, 0)
             or doc["source_commit"] != release.source_commit or guides != release.guides_revision
-            or downloads["retirement-model.xlsm"] != identity.workbook_sha256
+            or downloads["portfolioworkbench-model.xlsm"] != identity.workbook_sha256
             or release.evidence != {k: public[k] for k in MAC_FIELDS}
             or public["architecture"] != "Apple Silicon"):
         raise ValueError("Manifest does not match the reviewed Mac release")

@@ -97,7 +97,7 @@ from xlsx_read import Workbook
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = ROOT / 'tests' / 'golden' / 'python_v170'
 MANIFEST_FILE = 'MANIFEST.json'
-RELEASE_PATH = ROOT / 'workbook' / 'retirement-model.xlsm'
+RELEASE_PATH = ROOT / 'workbook' / 'portfolioworkbench-model.xlsm'
 EXAMPLE = 'texas-example'
 # The ``tools`` tree of the v1.7.0 engine: the only engine that may write the record.
 ENGINE_TREE = 'ab9ea2901a7259e3951a1da70fda316e0b7cb0e3'

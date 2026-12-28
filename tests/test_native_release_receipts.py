@@ -32,7 +32,7 @@ from workbook_evidence import digest, read_json, write_json
 from workbook_formulas import EMPTY, Cell
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKBOOK = 'workbook/retirement-model.xlsm'
+WORKBOOK = 'workbook/portfolioworkbench-model.xlsm'
 PIN = dict(machine='arm64', macos='26.7.3', build='25G342', python='3.12.0')
 LIVE = 'native-risk-v6|fictional'
 RECORDS = (f'docs/releases/{rows.RELEASE}.md', f'docs/development/{rows.RELEASE}-mac-qualification.md',

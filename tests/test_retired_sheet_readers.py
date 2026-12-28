@@ -48,7 +48,7 @@ CHECKED = [f'{sheet}!${column}$5:${column}$130' for sheet, column in (('Cash_Flo
 METRICS = {cell: [text.replace(',Inputs!$B$133)', ',IF(Inputs!$B$133<>"OK",Inputs!$B$133,Inputs!$B$154))')
                   .replace(*CHECKED) for text in texts]
            for cell, texts in SHORT['metrics'].items()}
-TRACKED = ROOT / 'workbook' / 'retirement-model.xlsm'
+TRACKED = ROOT / 'workbook' / 'portfolioworkbench-model.xlsm'
 BUDGET = ROOT / 'tests' / 'workbook_budget.json'
 RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() for sheet in sheets})
 # The two search sheets no build holds (cutover units K-6 and K9-5); no part of the candidate may name either.
@@ -159,7 +159,7 @@ class CandidateRulesTest(unittest.TestCase):
         source = Path(str(engine_candidate_workbook.__file__)).read_text(encoding='utf-8')
         self.assertNotIn('build_model.sh', source)
         self.assertEqual(source.count('CACHE / '), 2)
-        ignored = subprocess.run(['git', 'check-ignore', '-q', 'scratch/engine-candidate/x/retirement-model.xlsm'],
+        ignored = subprocess.run(['git', 'check-ignore', '-q', 'scratch/engine-candidate/x/portfolioworkbench-model.xlsm'],
                                  cwd=ROOT, check=False)
         self.assertEqual(ignored.returncode, 0)
 

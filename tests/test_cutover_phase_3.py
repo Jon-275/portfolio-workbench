@@ -66,21 +66,21 @@ BEFORE = (229, 'd97ca0e0f9aacf7533fcbe0596a958ed42035347f886db4ab17b49fe4efbc923
 # values with the formula draft), dropped the second payroll selector, which selected tests that are deleted,
 # retargeted the ordered inputs check and added its own test: 206. Units K9-6 and K9-7 each added their own test.
 # The closeout and tasks cp4-l0, cp4-l1a1, cp4-l1a2, cp4-l2a, cp5-h6-2, cp5-h7-a, cp5-h7-b, cp5-c1,
-# cp5-h5a, cp5-h5b, cp5-h4-1 to cp5-h4-5 and cp5-h1-1 each added one. Task cp5-h1-2 added two, cp5-h1-3 to cp5-h1-5 one each, cp5-m1 three, audit-close one, cp6-u3 two, cp6-d1 two, cp6-d2 two, cp6-u2 one, cp6-u1 one, cp6-u4 one, cp6-freshness one, cp6-speed two, cp7-r1 eight.
-AFTER = 254
-ROWS = {'retired': 30, 'retired_tests': 2, 'retargeted': 9, 'replacements': 9, 'added': 55, 'open': 0}
+# cp5-h5a, cp5-h5b, cp5-h4-1 to cp5-h4-5 and cp5-h1-1 each added one. Task cp5-h1-2 added two, cp5-h1-3 to cp5-h1-5 one each, cp5-m1 three, audit-close one, cp6-u3 two, cp6-d1 two, cp6-d2 two, cp6-u2 one, cp6-u1 one, cp6-u4 one, cp6-freshness one, cp6-speed two, cp7-r1 eight, the ledger part of the tab cleanup one.
+AFTER = 256
+ROWS = {'retired': 30, 'retired_tests': 2, 'retargeted': 9, 'replacements': 9, 'added': 57, 'open': 0}
 # Words that no workflow command may carry after this unit.
 GONE = ('R1_RECALCULATE', 'AUDIT_REQUIRE_CALC', 'native_closing_acceptance', 'native_flexible_policy_acceptance',
         'texas_annual_preview_acceptance', 'state_filing_preview_acceptance', 'xlsx_acceptance.py',
         'verify_released_project', '--codes 1,1001,2205', '$RELEASE_RUN"')
 # A command that names the tracked workbook or builds a formula variant, by its own text.
-FORMULA_MODEL = re.compile(r'\$RELEASE_WORKBOOK|(?<![\w/-])workbook/retirement-model\.xlsm|--test-|--[\w-]+-candidate\b')
+FORMULA_MODEL = re.compile(r'\$RELEASE_WORKBOOK|(?<![\w/-])workbook/portfolioworkbench-model\.xlsm|--test-|--[\w-]+-candidate\b')
 INVOKES = re.compile(r'(?:[A-Z_]+=\S+\s+)*(?:env -u PYTHONPATH\s+)?(?:python|node|bash)\s|candidate = Path\(')
 RUN = re.compile(r'( +)(?:- )?run: (.*)$')
 # How a file's own text shows that it reads the formula model: the transitional fixture, or the tracked workbook.
 # The fixture's name is written in two parts so that this file is not one of its readers.
 READS = {'fixture': re.compile('fresh_formula' + '_workbook'),
-         'tracked': re.compile(r"'workbook' / 'retirement-model\.xlsm'|workbook/retirement-model\.xlsm"
+         'tracked': re.compile(r"'workbook' / 'portfolioworkbench-model\.xlsm'|workbook/(?:portfolioworkbench|retirement)-model\.xlsm"
                                r'|FORMULA_PUBLICATION|from release_workbook import WORKBOOK'
                                r'|from fresh_risk_fixture import published_workbook')}
 TRACKED_CHECK = 'release_workbook: python tools/check_workbook_commit.py --tracked'
@@ -337,6 +337,8 @@ class ReleaseJobs(TestCase):
         self.assertEqual(set(retired) & set(moved), set())
         self.assertEqual((set(retired) | set(moved)) & current, set())
         before = (current - replacements - set(dispositions.ADDED)) | set(retired) | set(moved)
+        # The release file has a new name since task product-name. The record of the commands before this unit holds the old one.
+        before = {command.replace('portfolioworkbench-model.xlsm', 'retirement-model.xlsm') for command in before}
         self.assertEqual((len(before), sha256('\n'.join(sorted(before)).encode()).hexdigest()), BEFORE)
         self.assertEqual(len(current), AFTER)
         self.assertEqual(dispositions.release_jobs(), ROWS)

@@ -1,6 +1,6 @@
 """Measure a workbook's size and formulas, and compare them with a budget.
 
-Run ``python3 tools/workbook_budget.py workbook/retirement-model.xlsm`` to print the
+Run ``python3 tools/workbook_budget.py workbook/portfolioworkbench-model.xlsm`` to print the
 per-sheet figures. ``tests/workbook_budget.json`` holds three sets of ceilings: ``tracked``
 for the published v1.7.0 workbook, ``build`` for fresh builds and the approved engine
 release and ``engine_candidate`` for the candidate the engine checks build. A workbook

@@ -71,7 +71,7 @@ Published amounts are used where the workbook has them, up to 2027. Later amount
 Each row is one year. You need this sheet in two cases:
 
 - **A shortfall.** **Short** is 1 in a year with an unpaid cost. **Shortfall reason** is blank unless the unpaid amount is under one cent. To see what went unpaid, open **Cash_Flow**.
-- **A review.** **Review rule** names the check that failed. Give that name when you [report it](https://github.com/Jon-275/financial-model/issues/new/choose).
+- **A review.** **Review rule** names the check that failed. Give that name when you [report it](https://github.com/Jon-275/portfolio-workbench/issues/new/choose).
 
 **Selected draw** is the withdrawal the plan chose for the year. The other columns count the steps of the search. [How a withdrawal is found](model-methods.md#how-a-withdrawal-is-found)
 

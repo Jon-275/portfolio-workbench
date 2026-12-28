@@ -120,7 +120,7 @@ def capture(book: Path, folder: Path, approved: dict, expected_build: str) -> No
     if not pid:
         raise ValueError('Start an empty Excel for Mac session.')
     folder.mkdir(parents=True)
-    working = excel_working_copy('retirement-model.xlsm')
+    working = excel_working_copy('portfolioworkbench-model.xlsm')
     copy_new(book, working)
     excel = Guarded(pid, working)
     with session(excel, working, owner=pid, pinned=approved['sha256']) as trial:

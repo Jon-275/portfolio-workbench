@@ -115,7 +115,7 @@ class Inventory(unittest.TestCase):
     def test_stale_candidate_refused_before_open(self) -> None:
         """A stale product must not supply frozen formulas, even when its path looks right."""
         with TemporaryDirectory() as folder:
-            book = Path(folder, 'retirement-model.xlsm')
+            book = Path(folder, 'portfolioworkbench-model.xlsm')
             book.write_bytes(b'stale')
             book.with_name('tree-hash.txt').write_text('old')
             with self.assertRaisesRegex(ValueError, 'build hash differs'):

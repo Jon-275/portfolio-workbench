@@ -148,7 +148,7 @@ class FirstShortfallYearTests(TestCase):
 
     def test_release_workbook_has_no_if_over_a_range_in_an_array_parameter(self) -> None:
         """Keep every ordinary formula of the tracked release equal in Excel and Calc."""
-        self.assertEqual(workbook_formula_hazards(ROOT / 'workbook/retirement-model.xlsm'), [])
+        self.assertEqual(workbook_formula_hazards(ROOT / 'workbook/portfolioworkbench-model.xlsm'), [])
 
     def test_calc_uses_first_threshold_and_preserves_invalid_result(self) -> None:
         """Exercise status, threshold, unused rows, and a broken projection value."""

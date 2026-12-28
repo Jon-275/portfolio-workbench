@@ -31,7 +31,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / 'scratch' / 'engine-candidate'
-NAME = 'retirement-model.xlsm'
+NAME = 'portfolioworkbench-model.xlsm'
 # The calculated draft the candidate is built from, kept beside it.
 EXAMPLE = 'release-example.xlsx'
 HASH_FILE = 'tree-hash.txt'

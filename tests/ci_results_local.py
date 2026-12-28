@@ -319,7 +319,7 @@ def _interruption(key: str, text: str, following: list[str], position: int) -> b
         return following == ['  _warn("subprocess %s is still running" % self.pid,', trace]
     if key == 'test_engine_written_view.py' and re.fullmatch(
             r"/usr/lib/python3\.12/xml/etree/ElementTree\.py:\d+: ResourceWarning: unclosed file "
-            r"<_io\.BufferedReader name='/tmp/job-[a-z0-9_]+/work/workbook/retirement-model\.xlsm'>", text):
+            r"<_io\.BufferedReader name='/tmp/job-[a-z0-9_]+/work/workbook/portfolioworkbench-model\.xlsm'>", text):
         return following == ['  self._parser.feed(data)', trace]
     return False
 

@@ -1,6 +1,6 @@
 # Documentation
 
-Use desktop Excel for Mac and keep a private `.xlsm` copy. Windows is unverified. [Download the workbook](https://github.com/Jon-275/financial-model/releases/latest) · [Check state and filing options](model-guide.md#state-choices)
+Use desktop Excel for Mac and keep a private `.xlsm` copy. Windows is unverified. [Download the workbook](https://github.com/Jon-275/portfolio-workbench/releases/latest) · [Check state and filing options](model-guide.md#state-choices)
 
 ## Learn by doing
 
@@ -34,7 +34,7 @@ Use desktop Excel for Mac and keep a private `.xlsm` copy. Windows is unverified
 - [How the Monte Carlo simulation works](model-methods.md#how-the-monte-carlo-simulation-works)
 - [What the model leaves out](model-guide.md#items-to-estimate-separately)
 - [Optional portfolio notes](portfolio-management.md)
-- [Report a problem](https://github.com/Jon-275/financial-model/issues/new/choose)
+- [Report a problem](https://github.com/Jon-275/portfolio-workbench/issues/new/choose)
 
 ## Development
 

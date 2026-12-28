@@ -118,7 +118,7 @@ End Function
 ' Rule: only the dialog puts the message of a run in words.
 ' Source: record:what-the-dialog-says
 Private Sub Announce()
-    If Len(mMessage) > 0 Then MsgBox DialogText(mMessage), vbInformation, "Retirement Planner"
+    If Len(mMessage) > 0 Then MsgBox DialogText(mMessage), vbInformation, "PortfolioWorkbench"
 End Sub
 
 ' Put a message in words for the dialog.

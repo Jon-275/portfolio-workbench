@@ -237,7 +237,7 @@ class ReferenceTableTest(unittest.TestCase):
     def test_differences_match_the_committed_record(self) -> None:
         law = load_law()
         observed = observe(law)
-        release = ROOT / 'workbook/retirement-model.xlsm'
+        release = ROOT / 'workbook/portfolioworkbench-model.xlsm'
         if isinstance(approved_workbook_receipt(release), EngineReleaseReceipt):
             # Keep all v1.7.0 observations below. On the engine release require the three
             # old differences to close. The two alternative LRO inputs now differ by design.

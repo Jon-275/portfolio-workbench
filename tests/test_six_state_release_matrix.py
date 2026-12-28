@@ -26,7 +26,7 @@ from xlsx_values import write_values
 from fresh_risk_fixture import fresh_risk_run
 
 
-RELEASE = Path(__file__).resolve().parents[1] / 'workbook' / 'retirement-model.xlsm'
+RELEASE = Path(__file__).resolve().parents[1] / 'workbook' / 'portfolioworkbench-model.xlsm'
 
 
 REPORT = dumps({'outcomes': 2033, 'ranked_histories': 3, 'compared_fields': 595823, 'base_years': 43,

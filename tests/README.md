@@ -150,7 +150,7 @@ The check verifies the state and filing dropdowns in all three slots and traces 
 
 ## Check the workbook budget
 
-`test_workbook_budget` uses the approved receipt for `workbook/retirement-model.xlsm`
+`test_workbook_budget` uses the approved receipt for `workbook/portfolioworkbench-model.xlsm`
 to select the matching ceilings in `tests/workbook_budget.json`. An unapproved file fails.
 
 - `tracked` records the ceilings for the published v1.7.0 workbook.
@@ -187,7 +187,7 @@ units to the cutover, are in `CHANGELOG.md`, the notes under `changes/` and the 
 file.
 
 ```sh
-python3 tools/workbook_budget.py workbook/retirement-model.xlsm
+python3 tools/workbook_budget.py workbook/portfolioworkbench-model.xlsm
 PYTHONPATH=tools:tests python3 -m unittest test_workbook_budget
 ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests python3 -m unittest test_workbook_budget test_engine_cutover
 ```
@@ -206,10 +206,10 @@ Rebuild after changing the source or template. The builder uses the fictional `w
 ```sh
 mkdir -p scratch
 build_dir=$(mktemp -d scratch/build.XXXXXXXX)
-bash tools/build_model.sh workbook/build-template.xlsx "$build_dir/retirement-model.xlsm"
+bash tools/build_model.sh workbook/build-template.xlsx "$build_dir/portfolioworkbench-model.xlsm"
 ```
 
-The build produces an audited Texas Single plan with empty market results (owner rule R1). The other two scenarios are California Joint. To check a completed 1,000-pair run, run the market analysis on the build with the independent runner: `python3 tests/release_example_run.py "$build_dir/retirement-model.xlsm" "$build_dir/run.xlsx"`. The script has one route and takes no option: the options that built formula variants went with the trial model in cutover unit K9-4.
+The build produces an audited Texas Single plan with empty market results (owner rule R1). The other two scenarios are California Joint. To check a completed 1,000-pair run, run the market analysis on the build with the independent runner: `python3 tests/release_example_run.py "$build_dir/portfolioworkbench-model.xlsm" "$build_dir/run.xlsx"`. The script has one route and takes no option: the options that built formula variants went with the trial model in cutover unit K9-4.
 
 ## Check owner brokerage calculations
 
@@ -848,7 +848,7 @@ times 2.55, never under 60). Phase 6 recalculates 42 states in one session and h
 the variable the test builds one with LibreOffice first.
 
 ```sh
-RISK_FRESH_WORKBOOK=/path/to/retirement-model.xlsm PYTHONPATH=tools:tests python3 -m unittest test_engine_release_laws
+RISK_FRESH_WORKBOOK=/path/to/portfolioworkbench-model.xlsm PYTHONPATH=tools:tests python3 -m unittest test_engine_release_laws
 PYTHONPATH=tools:tests python3 -m unittest test_cutover_phase_3
 PYTHONPATH=tools:tests python3 -m unittest discover -s tests/cutover -p 'check_*.py'
 ENGINE_PARITY_REQUIRE_CALC=1 PYTHONPATH=tools:tests python3 -m unittest test_cutover_phase_3m
@@ -969,6 +969,7 @@ cases run in headless LibreOffice on every pull request and in Excel for Mac whe
 | `test_combined_households` | Six households where the policy rules meet (CX1 to CX6): the first year against the figures worked by hand, the identities of every year, the points of the quote, and VBA against Python | Python; the VBA comparison in Calc |
 | `test_audit_closure` | The July 2026 audit is closed (audit-close): the result of each of the 190 checks and 23 cases, 25 amounts of every year to the plan's end and to age 125 against `tests/reference/annual.py`, each first gap before and after, no mutant that waits, and `golden/policy_final` as the v1.7.0 base with every unit's moves | Python |
 | `test_sheet_layers` | Every tab has the color of its group, and Appendix names the colors. Appendix links every detail sheet, no link is dead, and the order, names and properties of the sheets are those of before (cp6-u3). Start Here shows each text of its list and names only buttons and sheets that exist | Python |
+| `test_tab_cleanup_ledger` | The checks of a year are on Checks alone, and Cash_Flow ends at its unpaid bills (tab-cleanup-ledger). Every v1.7.0 address is still known and compared, the moved columns hold their own values, and the reader takes both layouts. |
 | `test_cp6_scope` | What L07 may change (cp6-u3): no figure moved from `golden/policy_final` (two notes of `Tax_Tables` have a new text there, and only their texts are left out), only the cells and looks named in `DISPLAY` and `LOOKS` changed, no formula is on Start Here or Appendix, and the code of each engine and harness module is the code of the L06 close but for the rows of `CODE`. A comment is not code, and one continued on the next line hides none. A task that changes a display cell or a module adds or changes its own row | Python; `golden/policy_final` |
 | `test_summary_assumptions` | Summary says on page 1 what state the result is in, and page 6 ends with how to read the results (cp6-u2). The dialog has a sentence for each stop code, names an entry by its cell on Plan Inputs and quotes what the page asks for; the message a run keeps does not change. Both readers refuse a Medicare start age outside 0 to 126 when healthcare is priced by person | Python; one live test needs LibreOffice and `RISK_FRESH_WORKBOOK` |
 | `test_plan_inputs_layout` | Each number on Plan Inputs has a unit from one short list. The age beside a birth year is that of the scenario in use, and the savings limits are those of the first plan year and show only for a current result (cp6-u1). No row is taller than 58 points, nothing on the page is hidden and nothing in the build reads its status column. | Python |
@@ -1580,7 +1581,7 @@ and no base projection, because the workbook holds no formula model; the
 engines' tests hold the projection.
 
 ```sh
-PYTHONPATH=tools python3 tests/ordered_inputs_acceptance.py "$build_dir/retirement-model.xlsm"
+PYTHONPATH=tools python3 tests/ordered_inputs_acceptance.py "$build_dir/portfolioworkbench-model.xlsm"
 ```
 
 In Mac Excel, use **Start Here** to open **Plan Inputs**. Confirm the shared
@@ -1680,7 +1681,7 @@ log, which includes the host, normalized zeros and report cache changes.
 
 ```sh
 scratch=$(mktemp -d)
-export RISK_FRESH_WORKBOOK="$scratch/retirement-model.xlsm"
+export RISK_FRESH_WORKBOOK="$scratch/portfolioworkbench-model.xlsm"
 export PYTHONPATH=tools:tests
 python3 tools/example_values.py workbook/build-template.xlsx "$RISK_FRESH_WORKBOOK" > "$scratch/build.log"
 python3 -m unittest test_engine_cutover.Cutover.test_shipped_values_equal_python \
@@ -1703,7 +1704,7 @@ Every saved position still has to match on the build host.
 
 GitHub recalculates sample plans in LibreOffice and compares them with expected results. A failure lists the command and case. Follow the separate annual review for tax changes. [Workbook checks workflow](../.github/workflows/workbook-checks.yml) · [Annual tax review](../docs/annual-tax-review.md)
 
-Open a pull request into `main`. **Workbook checks**, **Greptile Review**, **Gemini Review** and **drift / Repository drift check** must pass on the latest commit. Address every open review thread before merging. [Branch rules](https://github.com/Jon-275/financial-model/rules)
+Open a pull request into `main`. **Workbook checks**, **Greptile Review**, **Gemini Review** and **drift / Repository drift check** must pass on the latest commit. Address every open review thread before merging. [Branch rules](https://github.com/Jon-275/portfolio-workbench/rules)
 
 Keep the PR up to date with `main` and check the tested commit and tree
 in the workbook run summary. Submit one full workbook run at a time.

@@ -30,7 +30,7 @@ X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 
 class WorkbookPrivacyTests(unittest.TestCase):
     def test_tracked_audit_checks_unchanged_files_and_requires_both_artifacts(self):
-        required = b'workbook/build-template.xlsx\0workbook/retirement-model.xlsm\0'
+        required = b'workbook/build-template.xlsx\0workbook/portfolioworkbench-model.xlsm\0'
         for listing, message in ((b'README.md\0', 'both the shared workbook'),
                                  (b'personal.xlsx\0' + required, 'Keep extra workbook copies')):
             with self.subTest(listing=listing), patch('check_workbook_commit.git', return_value=listing) as git:
@@ -51,7 +51,7 @@ class WorkbookPrivacyTests(unittest.TestCase):
 
     def test_release_workbook_saves_without_the_privacy_prompt(self):
         """Excel for Mac asks about personal information on every save when filterPrivacy is set."""
-        with ZipFile(ROOT / 'workbook/retirement-model.xlsm') as archive:
+        with ZipFile(ROOT / 'workbook/portfolioworkbench-model.xlsm') as archive:
             properties = E.fromstring(archive.read('xl/workbook.xml')).find(X + 'workbookPr')
         self.assertIsNotNone(properties)
         self.assertNotIn('filterPrivacy', properties.attrib)
@@ -189,7 +189,7 @@ class WorkbookPrivacyTests(unittest.TestCase):
                     audit_fixture(workbook)
                 with ZipFile(path, 'a') as archive:
                     archive.comment = b'The introduction is identical but the package changed.'
-                with Workbook(path) as workbook, self.assertRaisesRegex(ValueError, 'Start Here!B5'):
+                with Workbook(path) as workbook, self.assertRaisesRegex(ValueError, 'Start Here!B3'):
                     audit_fixture(workbook)
 
     def test_unused_shared_string_is_rejected(self):
@@ -264,7 +264,7 @@ class EngineReleaseCommitTests(unittest.TestCase):
     def index(self, release: bytes, template: bytes | None = None) -> tuple[int, str]:
         """Run the index check on a release and a template held in memory; return its exit code and its errors."""
         files = {'workbook/build-template.xlsx': TEMPLATE.read_bytes() if template is None else template,
-                 'workbook/retirement-model.xlsm': release}
+                 'workbook/portfolioworkbench-model.xlsm': release}
 
         def git(*arguments: str) -> bytes:
             """Answer the three questions the check asks of the index."""
@@ -325,7 +325,7 @@ class EngineReleaseCommitTests(unittest.TestCase):
         """The approval belongs to the release's own path."""
         template = self.engine_file(TEMPLATE)
         self.approve(template, EngineReleaseReceipt('v1.8.0'))
-        code, errors = self.index((ROOT / 'workbook/retirement-model.xlsm').read_bytes(), template)
+        code, errors = self.index((ROOT / 'workbook/portfolioworkbench-model.xlsm').read_bytes(), template)
         self.assertEqual(code, 1)
         self.assertIn('workbook/build-template.xlsx: Only the engine candidate may carry engine parts', errors)
 

@@ -145,22 +145,20 @@ class Texts(TestCase):
     def test_start_here_names_what_the_workbook_has(self) -> None:
         page, entries, summary = (built().cells[sheet] for sheet in ('Start Here', 'Plan Inputs', 'Summary'))
         labels = [label for _, label, _, _ in engine_candidate.ACTIONS]
-        for address, named in (('B11', ['Calculate plan']), ('B15', ['Calculate plan', 'Run market risk'])):
+        for address, named in (('B11', ['Calculate plan']), ('B15', ['Calculate plan'])):
             self.assertEqual([label for label in labels if label in page[address]], named)
-        self.assertIn('The buttons are on the right of Summary.', page['B15'])
+        self.assertIn('the Calculate plan button on the Summary tab', page['B15'])
         self.assertEqual(summary['M4'], 'These buttons require macros.')
         self.assertEqual(summary['M9'], 'Requires a current plan.')
-        # The example: retirement at 60 in the first scenario, and no market results.
+        # The example: retirement at 60 in the first scenario.
         row = next(address[1:] for address, text in entries.items() if text == 'Retirement age' and address[0] == 'A')
         self.assertEqual((entries['B4'], entries['D11'], entries[f'D{row}']), (1, 'Example plan', 60))
         # The first result is kept before the plan is calculated again.
-        self.assertIn('Save a copy first. Open Summary and note the result for retirement at 60.', page['B8'])
-        self.assertIn('change only Retirement age in Example plan to 65', page['B11'])
-        self.assertIn('On Summary, choose Calculate plan, on the right.', page['B11'])
-        self.assertIn('The number of paths is on Risk_Settings', page['B15'])
+        self.assertIn('Save a local copy, open the Summary tab and review the results for retirement at age 60.', page['B8'])
+        self.assertIn('In the Plan Inputs tab, change the retirement age to 65.', page['B11'])
+        self.assertIn('The number of paths used in the calculation is on the Risk_Settings tab: 100 paired paths to explore or 1,000', page['B15'])
         settings = built().cells['Risk_Settings']
         self.assertEqual((settings['A29'], settings['B29']), ('Paired market paths', 1000))
-        self.assertIn('The download has no market results.', page['B15'])
         # After the edit the banner says what the page says it does.
         self.assertIn('"Results are out of date. Calculate."', built().cells['Engine_State']['B3'])
         self.assertEqual(summary['B1'], 'Engine_Banner')

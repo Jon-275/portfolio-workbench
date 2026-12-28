@@ -30,7 +30,7 @@ def _reject_mfs_diagnostic(book: etree._Element) -> None:
     sheets = {sheet.get('name', '').casefold() for sheet in book.findall('{*}sheets/{*}sheet')}
     markers = {name.get('name', '').casefold() for name in book.findall('{*}definedNames/{*}definedName')}
     if MFS_DIAGNOSTIC_SHEETS.intersection(sheets) or MFS_DIAGNOSTIC_MARKER in markers:
-        raise ValueError('The one-year MFS diagnostic cannot take the Retirement Planner macros.')
+        raise ValueError('The one-year MFS diagnostic cannot take the PortfolioWorkbench macros.')
 
 
 def audit_project_metadata(payload: bytes, module_names: set[str], *, excel_saved: bool = False) -> None:
@@ -161,7 +161,7 @@ def package_engine_candidate(source: str | Path, destination: str | Path) -> Non
         _reject_mfs_diagnostic(etree.fromstring(original.read('xl/workbook.xml')))
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as directory:
-        build = Path(directory) / 'retirement-model.xlsm'
+        build = Path(directory) / 'portfolioworkbench-model.xlsm'
         with ZipFile(source) as original, ZipFile(build, 'x', ZIP_DEFLATED, compresslevel=5) as output:
             if 'xl/vbaProject.bin' in original.namelist():
                 raise ValueError('Expected a calculation workbook without an embedded project.')

@@ -1,9 +1,9 @@
 ---
 name: planner-pr-workflow
-description: Prepare and review Retirement Planner pull requests with dev-loop and choose the workbook checks needed for formula or runner changes.
+description: Prepare and review PortfolioWorkbench pull requests with dev-loop and choose the workbook checks needed for formula or runner changes.
 ---
 
-# Retirement Planner pull requests
+# PortfolioWorkbench pull requests
 
 Use the maintainer guide at `tests/README.md` from the repository root. It lists the checks and release evidence for the planner. Use fictional workbooks in test and review evidence.
 

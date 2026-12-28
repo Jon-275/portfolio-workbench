@@ -324,7 +324,7 @@ class Dialog(TestCase):
     def test_only_the_dialog_is_translated(self) -> None:
         runner = sources(ENGINE)['EngineRunner']
         self.assertEqual(re.findall(r'^(?!\s*\').*\bDialogText\(.*$', runner, re.M), [
-            '    If Len(mMessage) > 0 Then MsgBox DialogText(mMessage), vbInformation, "Retirement Planner"',
+            '    If Len(mMessage) > 0 Then MsgBox DialogText(mMessage), vbInformation, "PortfolioWorkbench"',
             'Private Function DialogText(ByVal message As String) As String'])
         self.assertEqual({name: text.count('EngineSheetRead_ForPerson(') for name, text in sources(ENGINE).items()
                           if 'EngineSheetRead_ForPerson(' in text}, {'EngineRunner': 1, 'EngineSheetRead': 1})

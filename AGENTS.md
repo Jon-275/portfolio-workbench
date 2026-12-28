@@ -2,7 +2,7 @@
 
 ## About this project
 
-Retirement Planner is an educational, local Excel workbook. Start with the
+PortfolioWorkbench is an educational, local Excel workbook. Start with the
 [maintainer guide](tests/README.md) and use fictional data in tests, reviews,
 workbooks, and reports. Keep personal workbooks outside the repository or in
 its ignored `private/` folder.

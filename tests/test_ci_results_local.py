@@ -302,7 +302,7 @@ class Results(unittest.TestCase):
         name = 'test_engine_written_view.py'
         census = 'nonzero compared cells by new field: checks.taxable_basis_reconciliation 0/663'
         xml = ('/usr/lib/python3.12/xml/etree/ElementTree.py:1284: ResourceWarning: unclosed file '
-               "<_io.BufferedReader name='/tmp/job-jlbff14n/work/workbook/retirement-model.xlsm'>\n"
+               "<_io.BufferedReader name='/tmp/job-jlbff14n/work/workbook/portfolioworkbench-model.xlsm'>\n"
                "  self._parser.feed(data)\n" + trace)
         field_marks = '.' * 11 + xml + '.' * 17 + '\n' + census + '.' * 7
         with patch.object(results, 'FIELD_CENSUS', hashlib.sha256(census.encode()).hexdigest()):
