@@ -734,6 +734,8 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "release_workbook: python -m unittest discover -s tests -p 'test_plan_inputs_layout.py'",
          # Milestone L07: the tables, words and figures of the user guides.
          "structure_and_reports: python -m unittest discover -s tests -p 'test_docs_guides.py'",
+         # Task product-name: the one name a person meets, and the records that keep the old one.
+         "structure_and_reports: python -m unittest discover -s tests -p 'test_product_name.py'",
          # Task cp6-freshness: no old number looks current, walked in Calc.
          "release_workbook: python -m unittest discover -s tests -p 'test_public_freshness.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
@@ -2016,6 +2018,8 @@ CP7_R1 = TaskCount('cp7-r1', added=12, gone=1, modules=('test_rc_identity',), te
          'test_risk_reconcile_shown_run.RecordedHouseholdTests.test_the_run_under_the_workbook_s_rule_is_the_stage_s3_record_by_hex'),
         ('test_risk_state_reconcile_calc.ReconcileTests.test_s3_moves_the_reconcile_receipts_as_named',)),))
 
+PRODUCT_NAME = TaskCount('product-name', added=5, modules=('test_product_name',))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
@@ -2023,7 +2027,7 @@ LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE, CP6_U3,
                                        CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_LOOK_FIXES,
                                        CP6_SPEED, CP6_STATUS_BAR, CP6_SHOWN_SHEET,
-                                       CP6_GATE, CP7_MAC, CP7_R1)
+                                       CP6_GATE, CP7_MAC, CP7_R1, PRODUCT_NAME)
 
 
 def tests_now() -> int:

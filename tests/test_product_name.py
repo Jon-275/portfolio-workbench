@@ -1,7 +1,7 @@
 """The product is called PortfolioWorkbench wherever a person meets its name.
 
 The owner chose the name on 28 December 2026, for the workbook file, the repository and the website too. A record of an earlier
-release keeps the name it was made under: Git holds the v1.7.0 workbook as ``workbook/retirement-model.xlsm``.
+release keeps the name it was made under: Git holds the v1.7.0 workbook under its old file name.
 """
 from pathlib import Path
 import re
@@ -15,6 +15,7 @@ import workbook_ci_receipt
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'PortfolioWorkbench'
+FILE = 'portfolioworkbench-model.xlsm'
 OLD = re.compile(r'Retirement planner(?! for Excel)', re.IGNORECASE)
 # Every file that shows a person the name: the first sheet, the message box, the front page and the site.
 SHOWN = ('tools/start_here.py', 'tools/vba/engine/EngineRunner.bas', 'README.md', 'site/index.html', 'AGENTS.md', 'contracts/README.md')
@@ -46,8 +47,8 @@ class ProductName(TestCase):
                 self.assertIn(part, text)
 
     def test_the_file_the_repository_and_the_site_have_the_name(self) -> None:
-        self.assertEqual(build_site.DOWNLOAD_SOURCES['portfolioworkbench-model.xlsm'], 'workbook/portfolioworkbench-model.xlsm')
-        self.assertEqual(sorted(path.name for path in (ROOT / 'workbook').glob('*.xlsm')), ['portfolioworkbench-model.xlsm'])
+        self.assertEqual(build_site.DOWNLOAD_SOURCES[FILE], f'workbook/{FILE}')
+        self.assertEqual(sorted(path.name for path in (ROOT / 'workbook').glob('*.xlsm')), [FILE])
         self.assertEqual(workbook_ci_receipt.REPOSITORY, 'Jon-275/portfolio-workbench')
         self.assertEqual(check_public_release.PAGES, 'https://jon-275.github.io/portfolio-workbench')
 
