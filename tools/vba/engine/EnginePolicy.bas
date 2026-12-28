@@ -3,13 +3,11 @@ Option Explicit
 
 Private mPrepared As Boolean
 
-' The tax table's 44 computed cells and each year's federal policy values. Kernel code: it
+' The tax table's 38 computed cells and each year's federal policy values. Kernel code: it
 ' touches no sheet and no file.
 '
-' EnginePolicy_LawCells ports facts.law_cells: each bracket table's rate steps (column D)
-' and the six yearly sums of the older 2026 Medicare surcharge table (column E), computed from
-' the literals beside them and put in place in the plan's law cells. No rule reads those sums,
-' but a blank among their literals still stops the plan. EnginePolicy_Build ports the federal part
+' EnginePolicy_LawCells ports facts.law_cells: each bracket table's rate steps (column D),
+' computed from the literals beside them and put in place in the plan's law cells. EnginePolicy_Build ports the federal part
 ' of risk_engine.tax.TaxTables.for_year as tests/engine_fixture.federal_policy reads it:
 ' the indexed and literal scalars, the count of senior deductions, the floors of the
 ' ordinary and capital gains brackets and the six premium contribution bands. The state
@@ -55,7 +53,7 @@ Public Const SENIOR_RATE As Long = 4
 Public Const SENIOR_PEOPLE As Long = 5
 Public Const SENIOR_TOTAL As Long = 5
 
-Private mLawCell(1 To 44) As Double
+Private mLawCell(1 To 38) As Double
 Private mKansas As Long
 Private mYearTotal As Long
 Private mSourceYear() As Long
@@ -98,13 +96,12 @@ Private Sub RateSteps(ByVal firstRow As Long, ByVal length As Long, ByRef place 
     Next r
 End Sub
 
-' Port of facts.law_cells: compute the 44 formula cells in registry order and put each in place.
+' Port of facts.law_cells: compute the 38 formula cells in registry order and put each in place.
 ' Rule: both engines compute these cells, so a blank or a text in what they read stops the plan.
 ' Source: record:the-cp4-gate-record
 ' Python: risk_engine.facts:law_cells
 Public Sub EnginePolicy_LawCells()
     Dim place As Long
-    Dim r As Long
     place = 1
     RateSteps 6, 7, place
     RateSteps 17, 3, place
@@ -112,15 +109,10 @@ Public Sub EnginePolicy_LawCells()
     RateSteps 144, 7, place
     RateSteps 154, 3, place
     RateSteps 160, 9, place
-    For r = 89 To 94
-        mLawCell(place) = (EnginePlan_Law(r, COLUMN_C) + EnginePlan_Law(r, COLUMN_D)) * 12
-        EnginePlan_SetLaw r, COLUMN_E, mLawCell(place)
-        place = place + 1
-    Next r
-    If place - 1 <> LAW_TOTAL Then Refuse "The law cells do not number 44."
+    If place - 1 <> LAW_TOTAL Then Refuse "The law cells do not number 38."
 End Sub
 
-' One computed law cell by its registry place, LAW_D6 to LAW_E94.
+' One computed law cell by its registry place, LAW_D6 to LAW_D168.
 ' In Python: facts.law_cells, the computed cells.
 ' Rule: the computed law cells are compared with those that the Python engine computes.
 ' Source: record:facts-results-k-3

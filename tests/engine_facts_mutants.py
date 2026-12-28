@@ -313,9 +313,6 @@ SEEDED: tuple[Mutant, ...] = (
     Mutant('law_rate_step_order', 'other', Y,
            'mLawCell(place) = rate - prior',
            'mLawCell(place) = -(prior - rate)'),
-    Mutant('surcharge_times_12_regroup', 'mult-order', Y,
-           '(EnginePlan_Law(r, COLUMN_C) + EnginePlan_Law(r, COLUMN_D)) * 12',
-           'EnginePlan_Law(r, COLUMN_C) * 12 + EnginePlan_Law(r, COLUMN_D) * 12'),
     Mutant('one_off_last_match', 'other', P,
            '            EnginePlan_OneOff = mOneOffAmount(r)\n            Exit Function\n',
            '            EnginePlan_OneOff = mOneOffAmount(r)\n'),
@@ -548,8 +545,7 @@ PINNED: dict[str, dict[str, list[str]]] = {
     'sumproduct_reversed': {fixture.UNEVEN_MIX: [
         'Assume!returns_working_taxable', 'Assume!returns_retired_hsa', 'Assume!yields_working_qualified',
         'Assume!yields_retired_interest', 'Year!baseline_taxable', 'Year!baseline_hsa']},
-    # The constructed law: a surcharge tier times 12 regrouped, and a rate step written -(prior - rate).
-    'surcharge_times_12_regroup': {OTHER: ['Law!E91', 'Law!E92', 'Law!E94']},
+    # The constructed law: a rate step written -(prior - rate).
     'law_rate_step_order': {OTHER: ['Law!D10']},
     # The unpublished tables: an older row of each filing status, and the floors' older column.
     'old_row_171': {fixture.UNPUBLISHED_SINGLE: ['Policy!federal_deduction']},

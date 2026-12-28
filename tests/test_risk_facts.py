@@ -386,11 +386,11 @@ class FactTests(TestCase):
         self.assertGreater(moved, 0)
 
     def test_the_tax_table_is_computed_not_read(self) -> None:
-        """The 44 formula cells of the tax tables come from their literals."""
+        """The 38 rate steps of the tax tables come from their literals. The yearly sums of the older surcharge table are not computed."""
         tax = facts.law_cells(self.inputs)
-        self.assertEqual(len(tax) - len(self.inputs.law), 44)
+        self.assertEqual(len(tax) - len(self.inputs.law), 38)
         self.assertEqual(tax['D6'], tax['B6'])
-        self.assertEqual(tax['E89'], (float(tax['C89'] or 0) + float(tax['D89'] or 0)) * 12)
+        self.assertNotIn('E89', tax)
 
     def test_no_fact_depends_on_the_years_draw(self) -> None:
         """A simple-budget year's healthcare cost carries no Medicare surcharge: the model adds it."""

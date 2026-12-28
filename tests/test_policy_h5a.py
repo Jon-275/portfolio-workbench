@@ -328,8 +328,8 @@ class Table(unittest.TestCase):
         older = {f'{column}{row}': 1.0 for column in 'BCDE' for row in range(89, 95)}
         changed = replace(held, law=MappingProxyType({**held.law, **{cell: value for cell, value in older.items() if cell in held.law}}))
         self.assertNotEqual(changed.law, held.law)
-        # The older floors may be blank. Its amounts may not: the law cells still hold their yearly sum, which no rule reads.
-        changed = replace(changed, law=MappingProxyType({cell: value for cell, value in changed.law.items() if cell not in ('B93', 'B184')}))
+        # The whole older table may be missing, as it is since the tab cleanup.
+        changed = replace(changed, law=MappingProxyType({cell: value for cell, value in changed.law.items() if cell not in older}))
         self.assertEqual(ledger_view.written_view(*priced(changed)).values, ledger_view.written_view(*priced(held)).values)
 
 

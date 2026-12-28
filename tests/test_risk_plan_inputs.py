@@ -65,7 +65,7 @@ class RecordTests(TestCase):
                 self.assertEqual((risk.stress_returns, risk.return_basis), (old.stress_returns, old.return_basis))
 
     def test_the_law_has_no_formula_cell_and_no_blank(self) -> None:
-        """The 44 tax table formula cells are left for the facts to compute."""
+        """No tax table formula cell of v1.7.0 is passed on: 38 for the facts to compute, and 6 sums that no rule reads."""
         record = baseline.read(baseline.EXAMPLE)
         inputs = saved_ledger.plan_inputs(record)
         self.assertEqual(len(record['scenario']['tax_formula_cells']), 44)

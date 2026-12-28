@@ -239,12 +239,6 @@ SPECS: dict[str, tuple[Spec, ...]] = {
         ('D166', 'number', 'rate', (), False, ''),
         ('D167', 'number', 'rate', (), False, ''),
         ('D168', 'number', 'rate', (), False, ''),
-        ('E89', 'number', 'usd_nominal', (), False, ''),
-        ('E90', 'number', 'usd_nominal', (), False, ''),
-        ('E91', 'number', 'usd_nominal', (), False, ''),
-        ('E92', 'number', 'usd_nominal', (), False, ''),
-        ('E93', 'number', 'usd_nominal', (), False, ''),
-        ('E94', 'number', 'usd_nominal', (), False, ''),
     ),
     'payroll': (
         ('pre_tax_cash', 'number', 'usd_nominal', (), False, ''),
@@ -463,12 +457,6 @@ VALUES: dict[str, tuple[str, ...]] = {
         'D166',
         'D167',
         'D168',
-        'E89',
-        'E90',
-        'E91',
-        'E92',
-        'E93',
-        'E94',
     ),
     'payroll': (
         'pre_tax_cash',
@@ -488,7 +476,7 @@ VALUES: dict[str, tuple[str, ...]] = {
     ),
 }
 LISTS: dict[str, str] = {'year': 'Year', 'policy': 'Policy', 'opening': 'Opening', 'assumptions': 'Assume', 'law': 'Law', 'payroll': 'Pay'}
-BASES: dict[str, int] = {'year': 0, 'policy': 66, 'opening': 120, 'assumptions': 142, 'law': 155, 'payroll': 199}
+BASES: dict[str, int] = {'year': 0, 'policy': 66, 'opening': 120, 'assumptions': 142, 'law': 155, 'payroll': 193}
 FIELDS: tuple[str, ...] = tuple(f'{LISTS[group]}!{name}' for group, names in VALUES.items() for name in names)
 KINDS: dict[str, str] = {
     'Year!year': 'whole',
@@ -684,12 +672,6 @@ KINDS: dict[str, str] = {
     'Law!D166': 'number',
     'Law!D167': 'number',
     'Law!D168': 'number',
-    'Law!E89': 'number',
-    'Law!E90': 'number',
-    'Law!E91': 'number',
-    'Law!E92': 'number',
-    'Law!E93': 'number',
-    'Law!E94': 'number',
     'Pay!pre_tax_cash': 'number',
     'Pay!federal_income': 'number',
     'Pay!federal_compensation': 'number',
@@ -912,13 +894,7 @@ LAW_D165 = 35
 LAW_D166 = 36
 LAW_D167 = 37
 LAW_D168 = 38
-LAW_E89 = 39
-LAW_E90 = 40
-LAW_E91 = 41
-LAW_E92 = 42
-LAW_E93 = 43
-LAW_E94 = 44
-LAW_TOTAL = 44
+LAW_TOTAL = 38
 
 # Pay: risk_engine.annual_payroll.AnnualPay of a confirmed year
 PAY_PRE_TAX_CASH = 1
