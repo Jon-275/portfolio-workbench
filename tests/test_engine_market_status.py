@@ -129,7 +129,7 @@ class LiveMarketFreshness(TestCase):
         if not engine_parity.calc_required():
             self.skipTest('Full workbook lane requires ENGINE_PARITY_REQUIRE_CALC=1')
         book = engine_candidate_workbook.candidate()
-        areas = ('?Engine_State!B2', '?Risk_Data!Z1', '?Risk Results!B3', '?Risk Results!F31',
+        areas = ('?Engine_State!B2', '?Risk_Data!Z1', '?Risk~Results!B3', '?Risk~Results!F31',
                  '?Risk_Data!AG5', '?Summary!K22', '?Summary!F12', '?Path_Ledger!H3', 'Risk_Data!Z8', 'Risk_Data!Z12:Z14')
         steps = (
             ('priced', 'call ViewPath', 'current', 'current'),

@@ -1,6 +1,6 @@
 
 ' Disposable profile only. Sample cached formula results before any save or recalculation.
-' ? marks a formula region. - marks the completely empty tail of the trial table.
+' ~ stands for a space in a sheet name. ? marks a formula region. - marks the completely empty tail of the trial table.
 Private Sub MarketCapture(ByRef words() As String)
     Dim k As Long
     Dim sheet As Object
@@ -34,7 +34,7 @@ Private Sub MarketCapture(ByRef words() As String)
         areaKind = Left(descriptor, 1)
         If areaKind = "?" Or areaKind = "-" Then descriptor = Mid(descriptor, 2)
         parts = Split(descriptor, "!")
-        sheet = mDocument.Sheets.getByName(parts(0))
+        sheet = mDocument.Sheets.getByName(Join(Split(parts(0), "~"), " "))
         area = sheet.getCellRangeByName(parts(1))
         If areaKind = "-" Then
             If area.queryContentCells(23).getCount() <> 0 Then Err.Raise 20820, "MarketCapture", "Occupied tail: " & descriptor
