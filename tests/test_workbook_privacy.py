@@ -189,7 +189,7 @@ class WorkbookPrivacyTests(unittest.TestCase):
                     audit_fixture(workbook)
                 with ZipFile(path, 'a') as archive:
                     archive.comment = b'The introduction is identical but the package changed.'
-                with Workbook(path) as workbook, self.assertRaisesRegex(ValueError, 'Start Here!B5'):
+                with Workbook(path) as workbook, self.assertRaisesRegex(ValueError, 'Start Here!B3'):
                     audit_fixture(workbook)
 
     def test_unused_shared_string_is_rejected(self):
