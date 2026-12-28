@@ -36,11 +36,11 @@ A run that stops shows a message. Read it before you close it, because the workb
 | **Calculate the plan and market results before requesting a path.** | Choose **Run market risk**, then **View path**. |
 | **The inputs changed during the run. Calculate again.** | Choose **Calculate plan** again and do not edit while it runs. |
 | **The plan changed.** or **The market assumptions changed.** | An entry changed during a market run. Choose **Calculate plan**, then **Run market risk**. |
-| **First review on path** or **Failed on** a path, with its number | The market run stopped at that path and kept the results you had. [Report it](https://github.com/Jon-275/portfolioworkbench/issues/new/choose) with the whole message. Leave your own figures out. |
+| **First review on path** or **Failed on** a path, with its number | The market run stopped at that path and kept the results you had. [Report it](https://github.com/Jon-275/portfolio-workbench/issues/new/choose) with the whole message. Leave your own figures out. |
 | **The results could not be written** | Choose the button again. Do not use results that are marked as not current. |
 | **A calculation is already running. Use Cancel to stop it.** | Wait, or choose **Cancel**. |
 | **The plan needs review.** | [Read what a review means](model-guide.md#needs-review). |
-| **This is a fault in the workbook, not in your entries.** | No results were changed. [Report it](https://github.com/Jon-275/portfolioworkbench/issues/new/choose) with the code in the message. Leave your own figures out. |
+| **This is a fault in the workbook, not in your entries.** | No results were changed. [Report it](https://github.com/Jon-275/portfolio-workbench/issues/new/choose) with the code in the message. Leave your own figures out. |
 
 A run that stops before it writes changes no result.
 

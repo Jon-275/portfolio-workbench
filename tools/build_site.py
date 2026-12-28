@@ -18,7 +18,7 @@ DOWNLOAD_SOURCES = {
     "retirement-plan-example.pdf": "docs/examples/retirement-plan-example.pdf",
 }
 PREVIEWS = {"input-decisions.png", "market-risk.png", "social-preview.png", "summary.png"}
-GUIDE_REPO = "https://github.com/Jon-275/portfolioworkbench/blob/"
+GUIDE_REPO = "https://github.com/Jon-275/portfolio-workbench/blob/"
 GUIDE_PLACEHOLDER = f"{GUIDE_REPO}main/docs/"
 
 

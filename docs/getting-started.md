@@ -2,7 +2,7 @@
 
 Open the fictional Texas Single plan and see what changes when you retire five years later. The download has the base plan worked out. It has no market results, so Summary shows **Market risk has not been run**. Start with the base plan. Run market risk later if you want to test other markets.
 
-[Download for Excel for Mac](https://github.com/Jon-275/portfolioworkbench/releases/latest/download/portfolioworkbench-model.xlsm) · [View the example report](https://github.com/Jon-275/portfolioworkbench/releases/latest/download/retirement-plan-example.pdf)
+[Download for Excel for Mac](https://github.com/Jon-275/portfolio-workbench/releases/latest/download/portfolioworkbench-model.xlsm) · [View the example report](https://github.com/Jon-275/portfolio-workbench/releases/latest/download/retirement-plan-example.pdf)
 
 ## Start Here: save a copy
 
@@ -70,4 +70,4 @@ Read the message before you close it. It says why the run stopped. [What the mes
 
 The [print guide](model-guide.md#print-your-plan) explains the sheet selection and page preview.
 
-[Ask for help](https://github.com/Jon-275/portfolioworkbench/issues/new/choose) with the planner version or download date, Excel and macOS versions, steps and exact message. Use fictional figures and keep your personal workbook and report private.
+[Ask for help](https://github.com/Jon-275/portfolio-workbench/issues/new/choose) with the planner version or download date, Excel and macOS versions, steps and exact message. Use fictional figures and keep your personal workbook and report private.

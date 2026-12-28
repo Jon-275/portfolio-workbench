@@ -4,7 +4,7 @@ For maintainers. [Documentation index](README.md) · [Workbook checks](../tests/
 
 ## Website
 
-The [public website](https://jon-275.github.io/portfolioworkbench/) uses plain HTML and CSS in `site/`. It has no JavaScript, external fonts or analytics. It links to the workbook guides and packages the approved workbook, example PDF and license as downloads.
+The [public website](https://jon-275.github.io/portfolio-workbench/) uses plain HTML and CSS in `site/`. It has no JavaScript, external fonts or analytics. It links to the workbook guides and packages the approved workbook, example PDF and license as downloads.
 
 Use Python 3.11 or later to build and preview the site locally.
 
@@ -41,7 +41,7 @@ Inspect each image. Use fictional figures and label report pages clearly; they a
 
 `docs/images/social-preview.png` is the website's link-preview image. Upload the same image in **Settings → General → Social preview** for the repository.
 
-v1.8.0 changes the address of the repository to `portfolioworkbench`. The owner renames it on GitHub before the first push of the release branch, because the hosted checks and the receipt check name it. GitHub forwards links and Git remotes of the old repository name. It does not forward the old website address, so deploy the site and check the new address right after the rename. Set the repository's **Website** field to the new address, and update the local remote with `git remote set-url origin`.
+v1.8.0 changes the address of the repository to `portfolio-workbench`. The owner renames it on GitHub before the first push of the release branch, because the hosted checks and the receipt check name it. GitHub forwards links and Git remotes of the old repository name. It does not forward the old website address, so deploy the site and check the new address right after the rename. Set the repository's **Website** field to the new address, and update the local remote with `git remote set-url origin`.
 
 ## Workbook releases
 
@@ -82,13 +82,13 @@ other qualification checks. Continue using native ARM64 for local Linux work.
 
 From the release worktree, set `source_sha` to the manifest's full source
 commit. Start the run from protected `main` when the full workbook slot is
-free. Use the [Actions run](https://github.com/Jon-275/portfolioworkbench/actions/workflows/workbook-checks.yml)
+free. Use the [Actions run](https://github.com/Jon-275/portfolio-workbench/actions/workflows/workbook-checks.yml)
 for that dispatch to set `run_id`. Wait for the **Release workbook
 qualification** result, then verify the receipt and local files.
 
 ```sh
-gh workflow run workbook-checks.yml --repo Jon-275/portfolioworkbench --ref main -f source_sha="$source_sha"
-gh run watch "$run_id" --repo Jon-275/portfolioworkbench --exit-status
+gh workflow run workbook-checks.yml --repo Jon-275/portfolio-workbench --ref main -f source_sha="$source_sha"
+gh run watch "$run_id" --repo Jon-275/portfolio-workbench --exit-status
 python3 tools/workbook_ci_receipt.py "$run_id" --release
 ```
 

@@ -4,15 +4,15 @@ A retirement planner for Excel. Test whether income and savings can cover spendi
 
 Plan as a Single or Joint filer living all year in California, Florida, Texas, Kansas, Oregon or Missouri. Every state uses the same inputs and can run market risk. [Check what the workbook covers before entering figures](docs/model-guide.md#state-choices)
 
-**[Download the workbook](https://github.com/Jon-275/portfolioworkbench/releases/latest/download/portfolioworkbench-model.xlsm)** · **[View the website](https://jon-275.github.io/portfolioworkbench/)** · **[Preview the report](https://github.com/Jon-275/portfolioworkbench/releases/latest/download/retirement-plan-example.pdf)**
+**[Download the workbook](https://github.com/Jon-275/portfolio-workbench/releases/latest/download/portfolioworkbench-model.xlsm)** · **[View the website](https://jon-275.github.io/portfolio-workbench/)** · **[Preview the report](https://github.com/Jon-275/portfolio-workbench/releases/latest/download/retirement-plan-example.pdf)**
 
-<a href="https://github.com/Jon-275/portfolioworkbench/releases/latest/download/retirement-plan-example.pdf"><img src="docs/images/summary.png" alt="Fictional retirement report showing the outlook and simulated portfolio balances" width="680"></a>
+<a href="https://github.com/Jon-275/portfolio-workbench/releases/latest/download/retirement-plan-example.pdf"><img src="docs/images/summary.png" alt="Fictional retirement report showing the outlook and simulated portfolio balances" width="680"></a>
 
 *Page 1 of the six-page report for a fictional single filer in Texas.*
 
 ## Before you start
 
-Use **desktop Excel for Mac** and save a private copy in `.xlsm` format. Keep calculation set to **Automatic**. If you trust the workbook, enable macros to calculate the plan and run market risk. With macros off, you can read the saved results. Windows is unverified. [Release notes](https://github.com/Jon-275/portfolioworkbench/releases/latest)
+Use **desktop Excel for Mac** and save a private copy in `.xlsm` format. Keep calculation set to **Automatic**. If you trust the workbook, enable macros to calculate the plan and run market risk. With macros off, you can read the saved results. Windows is unverified. [Release notes](https://github.com/Jon-275/portfolio-workbench/releases/latest)
 
 ## Learn with the fictional workbook
 
@@ -30,11 +30,11 @@ Start with **Start Here**, edit **Plan Inputs** and read the results on **Summar
 
 ## Help
 
-[Ask a question or report a problem](https://github.com/Jon-275/portfolioworkbench/issues/new/choose). Include your Excel version, steps and exact message. Use fictional figures and keep your personal workbook private.
+[Ask a question or report a problem](https://github.com/Jon-275/portfolio-workbench/issues/new/choose). Include your Excel version, steps and exact message. Use fictional figures and keep your personal workbook private.
 
 ## Development
 
-For development, see the [build and test guide](tests/README.md) and the [state expansion pilot](docs/development/state-expansion-plan.md#published-workbook-and-pilot). [Tax data review](docs/annual-tax-review.md) · [Website and release maintenance](docs/publishing.md) · [Releases](https://github.com/Jon-275/portfolioworkbench/releases)
+For development, see the [build and test guide](tests/README.md) and the [state expansion pilot](docs/development/state-expansion-plan.md#published-workbook-and-pilot). [Tax data review](docs/annual-tax-review.md) · [Website and release maintenance](docs/publishing.md) · [Releases](https://github.com/Jon-275/portfolio-workbench/releases)
 
 The [shared plan contract](contracts/README.md) documents the allocation handoff and fictional parity fixtures.
 

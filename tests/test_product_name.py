@@ -48,8 +48,8 @@ class ProductName(TestCase):
     def test_the_file_the_repository_and_the_site_have_the_name(self) -> None:
         self.assertEqual(build_site.DOWNLOAD_SOURCES['portfolioworkbench-model.xlsm'], 'workbook/portfolioworkbench-model.xlsm')
         self.assertEqual(sorted(path.name for path in (ROOT / 'workbook').glob('*.xlsm')), ['portfolioworkbench-model.xlsm'])
-        self.assertEqual(workbook_ci_receipt.REPOSITORY, 'Jon-275/portfolioworkbench')
-        self.assertEqual(check_public_release.PAGES, 'https://jon-275.github.io/portfolioworkbench')
+        self.assertEqual(workbook_ci_receipt.REPOSITORY, 'Jon-275/portfolio-workbench')
+        self.assertEqual(check_public_release.PAGES, 'https://jon-275.github.io/portfolio-workbench')
 
     def test_only_a_record_holds_an_old_name(self) -> None:
         files = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT, text=True).split('\0')[:-1]
