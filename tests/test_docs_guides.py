@@ -44,6 +44,8 @@ COLORS = {'enter': 'Blue', 'results': 'Navy', 'law': 'Brown', 'year by year': 'S
 OTHER = {
     'a menu, a setting or a dialog of Excel': {
         'Automatic', 'File → Print → Active Sheets', 'Review → Unprotect Sheet',
+        # The button of the question Excel asks when it opens a workbook with macros.
+        'Enable Macros',
         # Read in the settings of Excel for Mac 16.118.1.
         'Excel → Preferences → Security', 'Disable all macros without notification', 'Disable all macros with notification'},
     'worked out by a formula of the sheet': {'Example plan · TX · Single'},
