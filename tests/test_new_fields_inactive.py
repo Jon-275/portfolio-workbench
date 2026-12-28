@@ -69,6 +69,7 @@ import precision_moves
 import python_baseline
 import python_baseline_model
 import report_tables
+import tab_cleanup
 from risk_engine import ledger, ledger_view, scenario as reader
 from risk_engine.plan_inputs import PlanInputs, _Book, load_plan_inputs
 from risk_engine.scenario import Scenario, ScenarioError
@@ -148,12 +149,10 @@ LAST_CP3_ROW = 407  # The last row of the state tax table.
 # Every cell of Tax_Tables to row 407 as cp4-l2a left it: address, value and formula, a line each, in their order.
 LAW_AND_STATE_CELLS = '5ed9d7c93b87fb520db616a2165ff30c6215509f305dfa6448b843b1e09749a4'
 # What task cp5-h5a changed there, before and after: the amount CMS published, and that no plan year uses the 2026 table.
-# Task cp6-u1 changed two notes, which sent people to the hidden Inputs sheet.
+# Task cp6-u1 changed the note D76, which sent people to the hidden Inputs sheet. The tab cleanup then cleared the first three.
 CORRECTED = {'C93': (446.4, 446.3),
              'A87': ('Medicare income surcharges · 2026', 'Medicare income surcharges · 2026 · not used by the plan'),
              'A181': ('Medicare income thresholds · Single · 2026', 'Medicare income thresholds · Single · 2026 · not used by the plan'),
-             'D68': ('Adjust on the Inputs sheet for your household size; Alaska and Hawaii are higher',
-                     'Filing profile on Plan Inputs sets household size. See rows 213–215. Alaska and Hawaii are higher.'),
              'D76': ('Used to estimate qualified dividends, including reinvested amounts, for NIIT. Change this assumption on Inputs.',
                      'Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.')}
 PRIMARY = ('https://www.irs.gov/', 'https://www.cms.gov/', 'https://www.govinfo.gov/', 'https://www.congress.gov/',
@@ -571,12 +570,18 @@ class Tables(TestCase):
                          {address: value for address, value in due.items() if not isinstance(value, str)})
 
     def test_the_law_block_and_state_table_do_not_move(self) -> None:
-        """T2: every value and formula of Tax_Tables to row 407 is as it was before the blocks, but for the cells of ``CORRECTED``."""
+        """T2: every value and formula of Tax_Tables to row 407 is as it was before the blocks, but for the cells of ``CORRECTED`` and
+        those the tab cleanup cleared, which are put back here from the record of L06."""
         with FormulaView(gate.authored()) as view:
-            held = {address: cell for address, cell in view.sheet(law_sources.SHEET).items() if row_of(address) <= LAST_CP3_ROW}
-        self.assertEqual({address: held[address].value for address in CORRECTED}, {address: new for address, (_, new) in CORRECTED.items()})
-        lines = [f'{address}\t{(CORRECTED[address][0] if address in CORRECTED else cell.value)!r}\t{cell.formula}'
-                 for address, cell in sorted(held.items()) if cell.value is not None or cell.formula is not None]
+            held = {address: (cell.value, cell.formula) for address, cell in view.sheet(law_sources.SHEET).items()
+                    if row_of(address) <= LAST_CP3_ROW and (cell.value is not None or cell.formula is not None)}
+        cleared = {address: (None, value[1:]) if str(value).startswith('=') else (value, None)
+                   for address, value in tab_cleanup.cleared_values().items()}
+        self.assertEqual(held.keys() & cleared.keys(), set())
+        held.update(cleared)
+        self.assertEqual({address: held[address][0] for address in CORRECTED}, {address: new for address, (_, new) in CORRECTED.items()})
+        lines = [f'{address}\t{(CORRECTED[address][0] if address in CORRECTED else value)!r}\t{formula}'
+                 for address, (value, formula) in sorted(held.items())]
         self.assertEqual(sha256('\n'.join(lines).encode()).hexdigest(), LAW_AND_STATE_CELLS)
 
     def test_values_are_the_sources(self) -> None:
@@ -621,8 +626,7 @@ class Tables(TestCase):
             self.assertEqual(joint, [floor * 2 for floor in single[:4]] + [single[4] * 3 // 2])
             self.assertEqual({floor % held['Floor rounding'][0] for floor in single}, {0})
             self.assertTrue(all(floor >= held[f'Statutory minimum of Single floor {tier}'][0] for tier, floor in enumerate(single[:4], 1)))
-        with FormulaView(gate.authored()) as view:
-            law = {address: cell.value for address, cell in view.sheet(law_sources.SHEET).items()}
+        law = tab_cleanup.cleared_values()  # The older table, as it was until the tab cleanup.
         differs = {f'{name}{row + tier}': (law[f'{name}{row + tier}'], figure)
                    for label, name, row in (('Joint floor', 'B', 89), ('Single floor', 'B', 182), ('Part B add-on, tier', 'C', 89),
                                             ('Part D add-on, tier', 'D', 89))
@@ -666,7 +670,7 @@ class Tables(TestCase):
             'risk_engine/facts.py': ['contribution_limits', 'earnings_test_exempt', '.sources', 'B525', 'B535', 'B465', 'C413', 'B421', 'C414',
                                      'C415', 'C416', 'B422', 'C417', 'B423',
                                      'C418', 'B424', 'C419', 'C420', 'B507', 'B508', 'B509', 'B510',
-                                     'B511', 'B512', 'B476', 'B484', 'B485', 'B488', 'B498', 'B499'], 'law_sources.py': [*law_sources.BLOCKS, '.sources', 'B454'],
+                                     'B511', 'B512', 'B476', 'B484', 'B485', 'B488', 'B498', 'B499'], 'law_sources.py': [*law_sources.BLOCKS, '.sources'],
             'package_macro.py': ['.sources'], 'tax_policy.py': ['law_sources'], 'workbook_protection.py': ['law_sources'],
             'risk_engine/plan_inputs.py': ['source_entries'],
             'risk_engine/scenario.py': ['law_sources', 'source_entries']})

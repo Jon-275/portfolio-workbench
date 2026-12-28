@@ -1,0 +1,32 @@
+"""What the tab cleanup of v1.8.0 took out of the workbook, named and counted.
+
+``test_tab_cleanup`` holds the build to these lists, and ``test_cp6_scope`` lets exactly these cells go.
+"""
+from __future__ import annotations
+
+import json
+from functools import cache
+from typing import Any
+
+import cp4_gate as gate
+import policy_moves
+
+# The rows of Tax_Tables that were cleared: three poverty guideline amounts with their notes, and the two halves of the 2026 Medicare
+# surcharge table that no plan year used.
+CLEARED_ROWS = (*range(67, 70), *range(87, 96), *range(181, 188))
+# The formulas among them: the yearly sums of the joint surcharge table. A reader of the inputs never held them.
+CLEARED_SUMS = tuple(f'E{row}' for row in range(89, 95))
+# What was cleared on a sheet that stays: the cells, and how many held something.
+REMOVED: dict[str, tuple[tuple[str, ...], int]] = {
+    # Rows 67 to 69 held 8 cells, the joint surcharge table 37 and the single one 13.
+    'Tax_Tables': (('A67:B69', 'D67:D68', 'A87', 'A88:E94', 'A95', 'A181', 'A182:B187'), 58),
+}
+
+
+@cache
+def cleared_values() -> dict[str, Any]:
+    """Return what each cleared cell of Tax_Tables held at the close of L06, a formula as its text. Callers never change it."""
+    held = policy_moves.chain()
+    found = {address: f"={steps['']}" for address, steps in held['formulas']['Tax_Tables'].items()}
+    found.update((address, json.loads(steps[''])) for address, steps in held['literals']['Tax_Tables'].items())
+    return {address: found[address] for address in gate.addresses(REMOVED['Tax_Tables'][0])}

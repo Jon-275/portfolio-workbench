@@ -2,15 +2,22 @@
 
 - C1. The six yearly sums of the older Medicare surcharge table left both engines. A plan prices the same without the table.
 - C2. Summary is the second tab. Start Here stays the first tab and the one a person sees on opening.
+- C3. The cells of ``REMOVED`` are gone, each one named and counted, and no other cell of the build at the close of L06 is.
+  The empty rows of Tax_Tables are hidden.
+- C4. The lists of entries on Engine_State keep every other entry in its order.
 
     PYTHONPATH=tools:tests python -m unittest test_tab_cleanup
 """
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import replace
+from functools import cache
 from types import MappingProxyType
+from typing import Any
 from unittest import TestCase, main
+from unittest.mock import patch
 
 from lxml import etree
 from openpyxl import Workbook
@@ -18,16 +25,20 @@ from openpyxl import Workbook
 import base_population
 import cp4_gate as gate
 import engine_fields
+import policy_moves as chain
+import tab_cleanup as cleanup
+import test_cp6_scope as scope
 from fresh_risk_fixture import published_workbook
-from risk_engine import fact_fields, facts, ledger_view, scenario
+from risk_engine import fact_fields, facts, ledger_view, plan_inputs, scenario
 from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.plan_inputs import PlanInputs
+from tab_cleanup import CLEARED_ROWS, REMOVED
 from vba_modules import ENGINE
 from workbook_formulas import FormulaView, X
 
-# The rows of Tax_Tables that were cleared: two amounts of the poverty guidelines with their notes, and the two halves of the 2026
-# Medicare surcharge table that no plan year used.
-CLEARED_ROWS = (*range(67, 70), *range(87, 96), *range(181, 188))
+# What tasks before the cleanup took from its place since L06 closed: three links that moved one column to the left, and one note.
+EARLIER = {'Plan Inputs': ('C11',), 'Risk Results': ('K2:K4',)}
+HOME = 'Engine_State'
 
 
 def priced(inputs: PlanInputs) -> dict[str, object]:
@@ -39,6 +50,100 @@ def priced(inputs: PlanInputs) -> dict[str, object]:
 def row_of(address: str) -> int:
     """Return the row number of an address."""
     return int(re.sub('[A-Z$]', '', address))
+
+
+def cells(ranges: tuple[str, ...]) -> set[str]:
+    """Return every address of a list of addresses and ranges."""
+    return set(gate.addresses(ranges))
+
+
+@cache
+def contents() -> tuple[Mapping[str, set[str]], Mapping[str, set[str]]]:
+    """Return the addresses that hold a formula or a value on each sheet: at the close of L06, and now."""
+    held, found = chain.chain(), {part: chain.now(part) for part in ('formulas', 'literals')}
+    return tuple({sheet: {address for part in ('formulas', 'literals') for address, steps in build[part].get(sheet, {}).items() if steps}
+                  for sheet in {*build['formulas'], *build['literals']}} for build in (held, found))
+
+
+@cache
+def sheet_root(sheet: str) -> etree._Element:
+    """Return the worksheet part of a sheet of the authored workbook."""
+    with FormulaView(gate.authored()) as view:
+        return etree.fromstring(view.archive.read(view.parts[sheet]))
+
+
+class Removed(TestCase):
+    """C3."""
+
+    maxDiff = None
+
+    def test_exactly_the_named_cells_are_gone(self) -> None:
+        before, now = contents()
+        gone = {sheet: before[sheet] - now.get(sheet, set()) for sheet in before}
+        named = {sheet: ranges for sheet, (ranges, _) in REMOVED.items()}
+        self.assertEqual({sheet: sorted(held) for sheet, held in gone.items() if held and sheet in now and sheet not in (*scope.TEXT_SHEETS, HOME)},
+                         {sheet: sorted(cells((*named.get(sheet, ()), *EARLIER.get(sheet, ())))) for sheet in {**named, **EARLIER}})
+        self.assertEqual({sheet: len(cells(ranges)) for sheet, (ranges, _) in REMOVED.items()}, {sheet: count for sheet, (_, count) in REMOVED.items()})
+
+    def test_the_cleared_rows_of_the_tax_tables_are_empty_and_hidden(self) -> None:
+        root = sheet_root('Tax_Tables')
+        rows = {int(row.get('r')): row for row in root.find(X + 'sheetData')}
+        self.assertEqual([number for number, row in rows.items() if row.get('hidden') == '1'], list(CLEARED_ROWS))
+        self.assertEqual({number: len(rows[number]) for number in CLEARED_ROWS}, dict.fromkeys(CLEARED_ROWS, 0))
+        over = [node.get('ref') for tag in ('mergeCell', 'hyperlink') for node in root.iter(X + tag)
+                if cells((node.get('ref'),)) & cells(tuple(f'A{row}:J{row}' for row in CLEARED_ROWS))]
+        self.assertEqual(over, [])
+        # The titles of the two tables beside them stay.
+        self.assertEqual({row: rows[row].get('hidden') for row in (66, 70, 73, 86, 96, 180, 189)}, dict.fromkeys((66, 70, 73, 86, 96, 180, 189)))
+
+
+class Lists(TestCase):
+    """C4."""
+
+    def column(self, build: Mapping[str, Mapping[str, Mapping[str, Any]]], name: str, first: int) -> dict[int, str]:
+        """Return the cells of one column of Engine_State by row, with a cell's own row written as ``#``."""
+        found = {}
+        for part in ('formulas', 'literals'):
+            for address, steps in build[part][HOME].items():
+                place = re.fullmatch(f'{name}([0-9]+)', address)
+                if place and int(place[1]) >= first and steps:
+                    found[int(place[1])] = re.sub(rf'(?<![0-9]){place[1]}(?![0-9])', '#', steps['']) if name in ('BC', 'M', 'N') else steps['']
+        return dict(sorted(found.items()))
+
+    def test_each_list_lost_the_cleared_cells_and_nothing_else(self) -> None:
+        """A cleared number leaves the list of entries, the list of input errors and the market list. The order of the rest stays."""
+        held, found = chain.chain(), {part: chain.now(part) for part in ('formulas', 'literals')}
+        numbers = cells(('B67:B69', 'A89:D94', 'A182:B187'))
+        for name, first, gone in (('K', 2, numbers), ('L', 2, numbers), ('M', 2, numbers),
+                                  ('BA', 5, numbers | set(cleanup.CLEARED_SUMS)), ('BB', 5, numbers | set(cleanup.CLEARED_SUMS))):
+            with self.subTest(column=name):
+                before, now = self.column(held, name, first), self.column(found, name, first)
+                left = [text for text in before.values()
+                        if not (named := re.search(r'Tax_Tables!([$A-Z0-9]+)|Tax data ([A-E][0-9]+)', text))
+                        or (named[1] or named[2]).replace('$', '') not in gone]
+                self.assertEqual(list(now.values()), left)
+                self.assertEqual(len(before) - len(now), len(gone))
+        self.assertEqual((len(numbers), len(cleanup.CLEARED_SUMS)), (39, 6))
+        # Each value is written by one formula, and each joined text takes the whole list in its order.
+        for name, first in (('BC', 5), ('N', 2)):
+            self.assertEqual(sorted(set(self.column(found, name, first).values())), sorted(set(self.column(held, name, first).values())))
+        joined = [found['formulas'][HOME][f'{name}13'][''] for name in 'BCDEFG']
+        self.assertEqual(re.findall(r'(?<![A-Z$])L[0-9]+', '&'.join(joined)), [f'L{row}' for row in self.column(found, 'L', 2)])
+        groups = self.column(found, 'BD', 5)
+        self.assertEqual(re.findall('BC[0-9]+', '&'.join(groups.values())), [f'BC{row}' for row in self.column(found, 'BA', 5)])
+        self.assertEqual(re.findall('BD[0-9]+', found['formulas'][HOME]['BB3']['']), [f'BD{row}' for row in groups])
+
+    def test_a_reading_with_the_cleared_cells_put_back_is_the_recorded_one(self) -> None:
+        """The digest of the inputs moved for the cleared numbers alone: with them in their places it is the one of the final record."""
+        import test_audit_closure as closure
+
+        for name, recorded in closure.final()['readings'].items():
+            numbers = {field.removeprefix('inputs.law.'): float.fromhex(value) if isinstance(value := steps[''], str) else value for field, steps in recorded.items()
+                       if field.startswith('inputs.law.') and field.removeprefix('inputs.law.') in cells(REMOVED['Tax_Tables'][0])}
+            self.assertEqual(len(numbers), 39)
+            read = plan_inputs._law
+            with patch.object(plan_inputs, '_law', lambda book: {**read(book), **numbers}):
+                self.assertEqual(gate.read_example(gate.authored(), name).inputs.digest, recorded['inputs.digest.text'][''], name)
 
 
 class LawCells(TestCase):

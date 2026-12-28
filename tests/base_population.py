@@ -26,6 +26,7 @@ import python_baseline as baseline
 import python_baseline_model
 import saved_ledger
 import shared_state_baseline
+import tab_cleanup
 from risk_engine import annual, ledger, ledger_view
 from risk_engine.facts import plan_facts
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
@@ -44,12 +45,8 @@ def cases(version: str = input_order.NATIVE_VERSION) -> dict[str, dict[str, dict
     return result
 
 
-# The cells of the older 2026 surcharge table on Tax_Tables that this release has and v1.7.0 had otherwise (cp5-h5a),
-# and two notes there (cp6-u1).
-CORRECTED_LAW = {'C93': 446.3, 'A87': 'Medicare income surcharges · 2026 · not used by the plan',
-                 'A181': 'Medicare income thresholds · Single · 2026 · not used by the plan',
-                 'D68': 'Filing profile on Plan Inputs sets household size. See rows 213–215. Alaska and Hawaii are higher.',
-                 'D76': 'Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.'}
+# A note on Tax_Tables that this release has and v1.7.0 had otherwise (cp6-u1).
+CORRECTED_LAW = {'D76': 'Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.'}
 
 
 # The rows of the spouse's Social Security benefit and of what that amount means.
@@ -69,11 +66,13 @@ def recorded_inputs(name: str) -> PlanInputs:
 def on_the_sheets(recorded: PlanInputs) -> PlanInputs:
     """Return a recorded plan with what this release's own sheets hold beside it.
 
-    The older surcharge table and two notes, which no rule reads, are this release's. What a spouse's benefit means
+    A note is this release's, and the cells the tab cleanup cleared are gone. No rule reads either. What a spouse's benefit means
     (cp5-h1-3) stays blank where the plan enters no such benefit, as in the example.
     """
     values = recorded.values if recorded.values.get(SPOUSE_BENEFIT) else {**recorded.values, SPOUSE_BASIS: None}
-    return replace(recorded, law=MappingProxyType({**recorded.law, **CORRECTED_LAW}), values=MappingProxyType(values))
+    cleared = tab_cleanup.cleared_values()
+    law = {cell: value for cell, value in {**recorded.law, **CORRECTED_LAW}.items() if cell not in cleared}
+    return replace(recorded, law=MappingProxyType(law), values=MappingProxyType(values))
 
 
 def rectangle(file: Path, keys: list[Key], expected: Mapping[Key, Any]) -> dict[Key, Any]:

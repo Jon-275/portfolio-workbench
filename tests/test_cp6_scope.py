@@ -15,6 +15,8 @@ S1 is for the recorded plans; the rule tests hold the rest. There is no digest o
 
 The Python reader keeps the texts of ``Tax_Tables`` beside its figures, and the final record holds them. A note that ``DISPLAY`` names on
 that sheet is no figure, so S1 leaves out its text and nothing else: each named note must differ in every reading, from one text to another.
+The tab cleanup of v1.8.0 cleared cells of that sheet that no rule reads (``tab_cleanup``). S1 lets exactly those go from the inputs, each
+one from every reading, and with them the digest of the inputs, which ``test_tab_cleanup`` holds.
 
 S2 compares the looks, the highlights and the protection of a sheet, but not those of ``Plan Inputs``, ``Inputs`` and ``Engine_State``,
 which the chain does not hold. ``test_ordered_inputs`` and ``test_plan_inputs_layout`` hold the looks of the first. ``test_engine_cutover`` holds the highlights of the
@@ -34,6 +36,7 @@ from unittest import TestCase, main
 
 import cp4_gate as gate
 import policy_moves as chain
+import tab_cleanup
 import vba_lint
 from vba_modules import HARNESS, sources
 
@@ -44,7 +47,8 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     # cp6-u2: the result line, how to read the results, the print area that takes them in, and two texts of state.
     'Summary': ('B4', 'B189:I192'),
     # AL4 is read whole here. The build keeps its middle, with the text about the plan's length, in BF57.
-    'Engine_State': ('B3', 'AL4'),
+    # tab cleanup: the lists of entries are shorter by the cleared numbers. test_tab_cleanup holds what is left of them.
+    'Engine_State': ('B3', 'AL4', 'F13:G13', 'K212:N970', 'BA360:BC725', 'BB3', 'BD47:BD50'),
     # cp6-u1: the units, three notes that say an entry is shared, six that name the guide, two ages and two limits. No entry, link or
     # rule is among them. On five other sheets, texts that name the page and the button a person sees.
     'Plan Inputs': ('C8', 'C11', 'C16:C17', 'C19', 'C22', 'C24', 'C36', 'C48:C49', 'C51:C52', 'C56:C61', 'C65:C67', 'C69:C70', 'C73',
@@ -62,8 +66,8 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     'Risk_Trials': ('A3',),
     'Funding_Path_Data': ('A3',),
     'Funding_Paths': ('A2',),
-    'Tax_Tables': ('D68', 'D76'),
-    'names': ('Summary!_xlnm.Print_Area',),
+    'Tax_Tables': ('D76',),
+    'names': ('Summary!_xlnm.Print_Area', 'Engine_InputErrors'),
 }
 # The parts of a sheet's look that may change on every sheet (the tab colour), and those of one sheet by its name.
 TAB = 'sheetPr'
@@ -78,7 +82,8 @@ LOOKS: dict[str, tuple[str, ...]] = {
     'Funding_Path_Data': ('sheetData', 'mergeCells', 'conditionalFormatting', 'cols'),
     'Risk Results': ('conditionalFormatting', 'sheetData', 'hyperlinks'),
     # cp6-look-fixes: each row height is marked as set, and the longest note has a taller row. test_sheet_layers holds both.
-    'Tax_Tables': ('sheetData',),
+    # tab cleanup: the cleared rows are hidden and have no merged ranges. test_tab_cleanup holds them.
+    'Tax_Tables': ('sheetData', 'mergeCells'),
     'Risk_Settings': ('conditionalFormatting',),
     # cp6-shown-sheet: the row that keeps the run's record has a set height. test_engine_cutover holds it.
     'Risk_Data': ('sheetData',),
@@ -91,11 +96,11 @@ COLUMN_LOOKS = {
 # The digest of each module's code at the close of L06 (``--code``), but for a line that names the task of L07 that changed it.
 CODE: dict[str, str] = {
     'EngineTypes': '5d080eb3cbaa6394cfec9a06ea5bea09dcd10f305fa6f04d0a11bcd443052f6b',
-    'EngineFactFields': 'b756ce33a1b75292c8f1b5781bacbe1026ce6f143f8a37ef6bbf58bda9400340',
+    'EngineFactFields': 'a4601e88b3142b561516d9fee2f1d4571cd83d0ebdeb53456e7918ef029cc908',  # tab cleanup: no surcharge sums, no cleared cells
     'EngineInputs': 'b3daf634ccaf2e8b7718b87e365ee7c9892ac6c0c11b37813cc2a5e0a8aca163',
     'EnginePlan': 'f3d1f67b43ec20f82a04840b096e3647744579afb61faf0e2ae14cd439e9332f',  # cp6-speed: storage read without a call
     'EngineFacts': 'c488bae1a2db4b4fb8266429cc3013f7b1d38ce78383a23d1ac0f8c697281667',  # cp6-speed: storage read without a call
-    'EnginePolicy': '9e2ceee7bbd34d51e3f17f820c1f1fa9f34345ec86dbc19771abbd3f7757bd80',  # cp6-speed: storage read without a call
+    'EnginePolicy': 'a0448797858aeb34446190af64d63202814d794342206eba51957c22a21bb8a3',  # cp6-speed: storage read without a call; tab cleanup: no surcharge sums, no cleared cells
     'EngineStatePolicy': '10195a3d38b0c2ec14669eac2843383b963008ab98142226adfc063a518b5188',  # cp6-speed: storage read without a call
     'EngineKernel': 'dc24a353a46179ffa05952df2f6a83a6457c90e15a22e1a4986f7805e2545ec5',  # cp6-speed: storage read without a call
     'EngineSchedule': '21e1a4773db383496f15a67672521bb01ce52c7f4ba70f3a2c20834064ce4600',  # cp6-speed: storage read without a call
@@ -117,13 +122,13 @@ CODE: dict[str, str] = {
     'EngineSocialSecurity': '3af8f67fc8ff9a4cabee9546939337008346a5e0fc9872569ad0ca7f10ffc63b',
     'EngineMarketRows': '8ffd611009e76cf3ee4d3dc933d3ff4ea6de3e65c8f2411b18955e53833b10ed',
     'EngineMarketNotice': '1612f326624c18894f2725e5a2646dfcaa01d2b986419ac867ed6f38f099b2d4',
-    'EngineSheetRead': '13172301440ac89f41560d7e10dfecb90cf51fa691c4d4bdca1406da069f5360',  # cp6-u2: message text; cp6-speed: two sheets are calculated once more
+    'EngineSheetRead': '91a21d1807c1fb4e7ae4bb497572b30474ab5a0433a9f0d48ec9f0a3ab4ec1cc',  # cp6-u2: message text; cp6-speed: two sheets are calculated once more; tab cleanup: no surcharge sums, no cleared cells
     'EngineCompare': 'f5b7efc0d882da12ab96f31f43899c64d43aa361ada0575ee36c7da6be2443e8',
     'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
     'EngineRunner': '4af7d9bada91701018e35232a780cbc8d99d4b27775bab5ff2ee82bd42f09a0f',  # cp6-u2, cp6-speed: message text; cp6-status-bar
     'EngineWriter': 'd336b797321121a848424f3650be0df031af1338e301494f3836c42d4b56cde1',  # cp6-speed: message text; cp6-shown-sheet
     'ParityCodec': '759431207a25b52a5f1a6e944c5d0014baa4e114c586c7b5ae22deee490f458c',
-    'ParityHarness': '094f0bd25343a0707391a5b9b237f0234118fb81c981945770ca6b3b6e953453',
+    'ParityHarness': '4082f06e217ddb69e3d826e4bc9e32a2cf7a5cc15e7dd4093e0dbc3d5d16f8e8',  # tab cleanup: no surcharge sums, no cleared cells
     'ParityLoader': '4dcadf62b92f521f759da35b34140990b2a8122eeb22484ba541d8153c68bda5',
     'ParityFacts': '6a83412e5d02a53d3a7231d34e19d75aef7a95ad3d835ad9ca23543be801c13c',
     'ParityQuote': '3d3483137d17510fc55b6b0939fc4eca4692acf7e1fd3d66968c6e5c51978823',
@@ -157,7 +162,7 @@ def allowed(part: str, sheet: str) -> set[str]:
     """Return what L07 may change in one part of the build of a sheet."""
     if part == 'looks':
         return {TAB, *LOOKS.get(sheet, ())}
-    named = DISPLAY.get(sheet, ())
+    named = (*DISPLAY.get(sheet, ()), *tab_cleanup.REMOVED.get(sheet, ((), 0))[0])
     return set(named) if part == 'names' else set(gate.addresses(named))
 
 
@@ -168,14 +173,20 @@ def not_named(moved: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> dict[str,
 
 
 def beside_the_notes(moved: Mapping[str, Mapping[str, Mapping[str, Any]]], readings: Iterable[str]) -> list[str]:
-    """Return what S1 finds: each move that is not a named note of ``Tax_Tables``, and each named note that did not change its text."""
+    """Return what S1 finds: each move that is not a named note or a cleared cell of ``Tax_Tables``, and each of those that did not move."""
+    cleared = [cell for cell in gate.addresses(tab_cleanup.REMOVED['Tax_Tables'][0]) if cell not in tab_cleanup.CLEARED_SUMS]
+    gone = {(plan, field): cell for plan, entry in moved.get('readings', {}).items() for cell in cleared
+            for field in (f'inputs.law.{cell}', f'inputs.law.{cell}.text')
+            if (steps := entry['fields'].get(field)) and list(steps) == [''] and steps[''][0] is not None and steps[''][1] is None}
+    kept = [f'readings {plan} inputs.law.{cell}: not gone' for plan in sorted(readings) for cell in cleared
+            if (plan, cell) not in {(own, place) for (own, _), place in gone.items()}]
     due = {(plan, f'inputs.law.{cell}.text') for plan in readings for cell in gate.addresses(DISPLAY.get('Tax_Tables', ()))}
     noted = {(plan, field) for plan, entry in moved.get('readings', {}).items() for field, steps in entry['fields'].items()
              if (plan, field) in due and list(steps) == [''] and all(isinstance(text, str) and text.strip() for text in steps[''])}
     rest = {population: {plan: {**entry, 'fields': {field: steps for field, steps in entry['fields'].items()
-                                                    if population != 'readings' or (plan, field) not in noted}}
+                                                    if population != 'readings' or (plan, field) not in {*noted, *gone, (plan, 'inputs.digest.text')}}}
                          for plan, entry in own.items()} for population, own in moved.items()}
-    return [*chain.findings(rest), *(f'readings {plan} {field}: no new text' for plan, field in sorted(due - noted))]
+    return [*chain.findings(rest), *kept, *(f'readings {plan} {field}: no new text' for plan, field in sorted(due - noted))]
 
 
 class Scope(TestCase):
@@ -189,10 +200,11 @@ class Scope(TestCase):
         self.assertEqual(beside_the_notes(moved, closure.final()['readings']), [])
 
     def test_only_the_named_notes_are_left_out(self) -> None:
-        """S1 leaves out the new texts of ``Tax_Tables!D68`` and ``D76`` in the four readings, and is red for anything beside them."""
+        """S1 leaves out the new text of ``Tax_Tables!D76`` and the cleared cells in the four readings, and is red for anything beside them."""
         def moves(**changed: list[Any] | None) -> dict[str, dict[str, dict[str, Any]]]:
-            """Give both notes a new text in each reading, then change or take out fields of the last one."""
-            readings = {plan: {'fields': {f'inputs.law.{cell}.text': {'': ['old', 'new']} for cell in ('D68', 'D76')}} for plan in plans}
+            """Give the note a new text and clear the cells in each reading, then change or take out fields of the last one."""
+            readings = {plan: {'fields': {'inputs.law.D76.text': {'': ['old', 'new']}, 'inputs.digest.text': {'': ['a', 'b']},
+                                          **{f'inputs.law.{cell}': {'': [1, None]} for cell in cleared}}} for plan in plans}
             for name, pair in changed.items():
                 field = 'inputs.law.' + name.replace('_', '.')
                 readings[plans[-1]]['fields'].pop(field, None)
@@ -201,13 +213,15 @@ class Scope(TestCase):
             return {'readings': readings}
 
         plans = ('1', '2', '2 on detailed healthcare', '3')
-        self.assertEqual(gate.addresses(DISPLAY['Tax_Tables']), ['D68', 'D76'])
+        cleared = [cell for cell in gate.addresses(tab_cleanup.REMOVED['Tax_Tables'][0]) if cell not in tab_cleanup.CLEARED_SUMS]
+        self.assertEqual((gate.addresses(DISPLAY['Tax_Tables']), len(cleared)), (['D76'], 52))
         self.assertEqual(beside_the_notes(moves(), plans), [])
-        self.assertEqual(len(beside_the_notes({}, plans)), 8)
-        for case, wrong in (('a number beside the note', moves(B68=[62600, 62601])), ('a third text', moves(D74_text=['old', 'new'])),
-                            ('a note that did not change', moves(D76_text=None)), ('a blank note', moves(D68_text=['old', ' '])),
-                            ('a note that is gone', moves(D68_text=['old', None])),
-                            ('a number in the place of a note', moves(D68_text=['old', None], D68=[None, 4]))):
+        self.assertEqual(len(beside_the_notes({}, plans)), 4 * (1 + 52))
+        for case, wrong in (('a number beside the note', moves(B74=[0.038, 0.039])), ('a third text', moves(D74_text=['old', 'new'])),
+                            ('a note that did not change', moves(D76_text=None)), ('a blank note', moves(D76_text=['old', ' '])),
+                            ('a note that is gone', moves(D76_text=['old', None])),
+                            ('a cleared cell that is still there', moves(B67=None)), ('a cleared cell with another value', moves(B67=[1, 2])),
+                            ('a number in the place of a note', moves(D76_text=['old', None], D76=[None, 4]))):
             with self.subTest(case=case):
                 self.assertNotEqual(beside_the_notes(wrong, plans), [])
         # The same field of another population is no note.

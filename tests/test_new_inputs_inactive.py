@@ -42,6 +42,7 @@ import python_baseline as baseline
 import python_baseline_model
 import saved_ledger
 import shared_state_baseline
+import tab_cleanup
 from risk_engine import scenario as reader
 from risk_engine.facts import plan_facts
 from risk_engine.native_annual import NativeAnnualModel
@@ -219,8 +220,12 @@ class Wired(TestCase):
         # The start age of required withdrawals is blank in a new build, and v1.7.0 filled in 75 (cp5-h7-a).
         before, after = older.pop('inputs'), newer.pop('inputs')
         self.assertEqual({row: (before[row], after[row]) for row in before if before[row] != after[row]}, {67: (75.0, None)})
-        # The Part B amount of tier 4 in the older 2026 table is the published one (cp5-h5a). No rule reads it.
-        self.assertEqual((older['tax'].pop('C93'), newer['tax'].pop('C93')), (446.4, 446.3))
+        # The tab cleanup cleared 39 numbers that no rule reads, and with them the yearly sums of the older surcharge table.
+        gone = older['tax'].keys() - newer['tax'].keys()
+        self.assertEqual(gone, {cell for cell, value in tab_cleanup.cleared_values().items() if type(value) in (int, float)})
+        self.assertEqual(len(gone), 39)
+        for cell in gone:
+            del older['tax'][cell]
         self.assertEqual({**newer, 'schema': 'risk-scenario-v6'}, older)
 
     def test_blank_is_not_zero(self) -> None:
