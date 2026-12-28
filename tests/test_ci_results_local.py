@@ -51,8 +51,8 @@ def arm(part: str) -> str:
         return ('KS preview ks-single seed 2026 vary on: normal 5 pairs, 2 legs, 43 outcomes, '
                 '3 replays, 595823 positions per leg, ordered tape verified.\n') + raw
     if part == 'conversion':
-        alone = 'alone: 3 inputs, 14779 matched by hex.\nalone alone elapsed 30.12s\n'
-        fresh = ''.join(f'one-request: 1 inputs, 190 matched by hex.\none-request {row} elapsed 1.23s\n'
+        alone = 'alone: 3 inputs, 15015 matched by hex.\nalone alone elapsed 30.12s\n'
+        fresh = ''.join(f'one-request: 1 inputs, 194 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
         result = ('K8a isolation a5323874fde164e85d3a8aeecdf2dd2349173a8d89bab7ea147c1e89429684e4 probe '
                   '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (223, 213). '
@@ -229,12 +229,12 @@ class Results(unittest.TestCase):
             self.engine('conversion', raw.replace(tree, 'c06a7d14c1dcd4f57316262fedca639a0e70a20d'))
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace('223, 213', '239, 212'))
-        for original in ('14779', '190 matched', '26 elapsed', '53 elapsed', 'a5323874', '6c0aeedb',
+        for original in ('15015', '194 matched', '26 elapsed', '53 elapsed', 'a5323874', '6c0aeedb',
                          '223, 213', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):
                 self.engine('conversion', raw.replace(original, 'other', 1))
-        for bad in (summary(3) + summary(1) * 2, raw + 'alone: 3 inputs, 14779 matched by hex.\n',
+        for bad in (summary(3) + summary(1) * 2, raw + 'alone: 3 inputs, 15015 matched by hex.\n',
                     raw.replace('26 elapsed', '1 elapsed')):
             with self.assertRaises(ValueError):
                 self.engine('conversion', bad)
