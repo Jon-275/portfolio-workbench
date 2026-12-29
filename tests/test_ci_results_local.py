@@ -54,7 +54,7 @@ def arm(part: str) -> str:
         alone = 'alone: 3 inputs, 15015 matched by hex.\nalone alone elapsed 30.12s\n'
         fresh = ''.join(f'one-request: 1 inputs, 194 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
-        result = ('K8a isolation 6530c1ed42480c6b1f997d9b572bd10f0b95ac3d427633678d2e0dca9adcc390 probe '
+        result = ('K8a isolation 5bf0268100e38f6cfc81c1b27eee12d473f2bfbb3e852f6ad64a62d0228f7a4f probe '
                   '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (223, 213). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
@@ -229,7 +229,7 @@ class Results(unittest.TestCase):
             self.engine('conversion', raw.replace(tree, 'c06a7d14c1dcd4f57316262fedca639a0e70a20d'))
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace('223, 213', '239, 212'))
-        for original in ('15015', '194 matched', '26 elapsed', '53 elapsed', '6530c1ed', '6c0aeedb',
+        for original in ('15015', '194 matched', '26 elapsed', '53 elapsed', '5bf02681', '6c0aeedb',
                          '223, 213', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):

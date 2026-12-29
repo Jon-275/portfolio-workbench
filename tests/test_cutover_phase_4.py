@@ -368,7 +368,7 @@ class Built(unittest.TestCase):
         self.assertEqual(direct, {HOME, 'Inputs', 'Plan Inputs', 'Tax_Tables', 'Asset_Allocation', 'Risk_Settings'})
         inventory = market_controls.inventory(self.view, cutover_record.control)
         self.assertEqual((len(inventory['sources']), len(inventory['chunks']), len(inventory['settings'])),
-                         (721 - 45, 46 - 3, 26))
+                         (721 - 45 + 109, 46 - 3 + 7, 26))
         self.assertEqual(self.view.cell('Risk_Data', 'AB2').formula, 'Engine_State!AL3')
         self.assertEqual(self.view.cell('Risk_Data', 'BB20').formula, 'IF($Z$1="current",Engine_State!$BB$3,"")')
         with Workbook(self.book) as book:
