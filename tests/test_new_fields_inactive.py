@@ -157,7 +157,14 @@ CORRECTED = {'C93': (446.4, 446.3),
              'A87': ('Medicare income surcharges · 2026', 'Medicare income surcharges · 2026 · not used by the plan'),
              'A181': ('Medicare income thresholds · Single · 2026', 'Medicare income thresholds · Single · 2026 · not used by the plan'),
              'D76': ('Used to estimate qualified dividends, including reinvested amounts, for NIIT. Change this assumption on Inputs.',
-                     'Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.')}
+                     'Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.'),
+             'A25': ('OBBBA senior deduction, per taxpayer 65+ (NOT modelled)', 'Deduction for age 65+, per person (for reference)'),
+             'D25': ('Phases out 6% above $150,000 MAGI (MFJ). Excluded from the model - add manually if relevant.',
+                     'The plan includes this deduction. It reads the amounts from the table further down this sheet.'),
+             'A47': ('California excludes Social Security and taxes capital gains as ordinary income. The model adds back HSA contributions. '
+                     'Annual California tax on HSA earnings is excluded; see README.',
+                     'California excludes Social Security and taxes capital gains as ordinary income. The model adds back HSA contributions. '
+                     'Annual California tax on HSA earnings is excluded.')}
 PRIMARY = ('https://www.irs.gov/', 'https://www.cms.gov/', 'https://www.govinfo.gov/', 'https://www.congress.gov/',
            'https://www.law.cornell.edu/uscode/', 'https://www.law.cornell.edu/cfr/')
 RECORD = ROOT / 'docs' / 'decisions' / 'engine-architecture.md'

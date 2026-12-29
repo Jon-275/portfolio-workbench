@@ -92,7 +92,8 @@ SENT = {
     'Planning Metrics': {'A2': ('Check Plan Inputs',), 'C30': ('Uses the tax rate you enter on Plan Inputs.',)},
     'Income_Targeting': {'B7': ('Check Plan Inputs',)},
     'Annual Detail': {'B3': ('Review tax and filing on Plan Inputs.',)},
-    'Tax_Tables': {'D76': ('Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.',)},
+    'Tax_Tables': {'D76': ('Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.',),
+                   'D25': ('The plan includes this deduction. It reads the amounts from the table further down this sheet.',)},
     PLAN: {**dict.fromkeys(('G100', 'G101'), ('0 None, 1 Marketplace, 2 Other, 3 COBRA. See the Input reference for 4.',)),
            **dict.fromkeys(('G106', 'G107'), ('Enter yearly basic Medicare premiums. See the Input reference.',)),
            **dict.fromkeys(('G114', 'G115'), ('Use 1 if eligible or 0 otherwise. See the Input reference.',))},
@@ -261,6 +262,14 @@ class Sentences(TestCase):
         self.assertTrue(any(place.startswith('Plan Inputs part ') for place in texts))
         for text, sent in (('Change it on Inputs.', True), ('Inputs row 44', True), ('Check Plan Inputs', False), ('Inputs!B4 fed by', False)):
             self.assertIs(bool(HIDDEN_SHEET.search(text)), sent, text)
+
+    def test_no_visible_text_denies_a_rule_the_plan_has(self) -> None:
+        """A note once said that the deduction from age 65 was left out and to add it by hand. The plan has it, so that would count it twice."""
+        with FormulaView(gate.authored()) as view:
+            texts = seen_texts(view)
+        denied = re.compile(r'not modell?ed|excluded from the model|add manually|\bREADME\b', re.IGNORECASE)
+        self.assertEqual({place: text for place, text in texts.items() if denied.search(text)}, {})
+        self.assertIn('Tax_Tables!D25', texts)
 
     def test_each_names_what_a_person_can_see(self) -> None:
         with FormulaView(gate.authored()) as view:
