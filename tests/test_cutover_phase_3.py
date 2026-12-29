@@ -197,7 +197,7 @@ class TrackedCheck(TestCase):
         self.assertEqual(printed.getvalue(), output)
         self.assertEqual((receipt.call_count, protection.call_count), (1, 1))
         self.assertEqual([call.kwargs for call in privacy.call_args_list], [{'template': True}, {}])
-        self.assertEqual(check_workbook_commit.check_protection(ROOT / WORKBOOK), 27 if engine else 34)
+        self.assertEqual(check_workbook_commit.check_protection(ROOT / WORKBOOK), 26 if engine else 34)
 
     def test_tracked_check_refuses_changed_bytes(self) -> None:
         """One added part in either tracked file changes its hash, and the check refuses it by name."""

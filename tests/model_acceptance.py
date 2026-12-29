@@ -412,7 +412,10 @@ def validate_model(wb: Workbook, tolerance: float = 0.01, *, include_reports=Tru
     previous_tax_payable = 0.0
     previous_spending_payable = 0.0
     cumulative_unpaid_spending = 0.0
-    carries_spending = 'Opening unpaid spending' in (cash['AR4'].value, cash['AH4'].value)
+    # The five columns of unpaid spending: where v1.7.0 has them, and where they stand since the checks left Cash_Flow.
+    unpaid = next((columns for columns in (('AR', 'AS', 'AT', 'AU', 'AV'), ('AH', 'AI', 'AJ', 'AK', 'AL'))
+                   if cash[f'{columns[0]}4'].value == 'Opening unpaid spending'), None)
+    carries_spending = unpaid is not None
     max_shortfall = 0.0
     first_shortfall = None
     first_retirement_row = None
@@ -467,16 +470,16 @@ def validate_model(wb: Workbook, tolerance: float = 0.01, *, include_reports=Tru
         equal(f"{label} ending tax payable", cf("ending tax payable"), tax_due - cf("tax paid"), tolerance)
         equal(f"{label} unpaid spending", cf("unpaid spending"), spending - cf("spending paid") - p("P"), tolerance)
         if carries_spending:
-            opening = expect_number(cash, f'AR{row}')
-            repaid = expect_number(cash, f'AS{row}')
+            opening = expect_number(cash, f'{unpaid[0]}{row}')
+            repaid = expect_number(cash, f'{unpaid[1]}{row}')
             current_paid = cf("spending paid") - repaid
             newly_unpaid = max(0, current_spending - p("P") - current_paid)
             cumulative_unpaid_spending += newly_unpaid
             equal(f'{label} opening spending obligations', opening, previous_spending_payable, tolerance)
             equal(f'{label} prior spending repaid first', repaid, min(opening, cf("spending paid")), tolerance)
-            equal(f'{label} current spending paid', expect_number(cash, f'AT{row}'), current_paid, tolerance)
-            equal(f'{label} newly unpaid spending', expect_number(cash, f'AU{row}'), newly_unpaid, tolerance)
-            equal(f'{label} cumulative new obligations', expect_number(cash, f'AV{row}'), cumulative_unpaid_spending, tolerance)
+            equal(f'{label} current spending paid', expect_number(cash, f'{unpaid[2]}{row}'), current_paid, tolerance)
+            equal(f'{label} newly unpaid spending', expect_number(cash, f'{unpaid[3]}{row}'), newly_unpaid, tolerance)
+            equal(f'{label} cumulative new obligations', expect_number(cash, f'{unpaid[4]}{row}'), cumulative_unpaid_spending, tolerance)
             equal(f'{label} obligation roll-forward', opening + newly_unpaid - repaid, cf("unpaid spending"), tolerance)
             equal(f'{label} net resources after obligations', p('BJ'), p('BH')-p('BI')-cf("ending tax payable")-cf("unpaid spending"), tolerance)
             previous_spending_payable = cf("unpaid spending")
