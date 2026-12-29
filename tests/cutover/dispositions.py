@@ -2027,8 +2027,9 @@ PRODUCT_NAME = TaskCount('product-name', added=5, modules=('test_product_name',)
 TAB_CLEANUP_LEDGER = TaskCount('tab-cleanup-ledger', added=18, modules=('test_tab_cleanup_ledger',), tests=(
     'test_risk_ledger_fields.RegistryTests.test_a_retired_field_keeps_its_v170_address',))
 # The tab cleanup of v1.8.0. Unit A takes out the sheets, rows and columns that nothing uses.
-TAB_CLEANUP = TaskCount('tab-cleanup', added=18, gone=3, modules=('test_tab_cleanup',), tests=(
+TAB_CLEANUP = TaskCount('tab-cleanup', added=19, gone=3, modules=('test_tab_cleanup',), tests=(
     'test_engine_facts_export.Constructed.test_one_rate_step_of_the_other_law_is_a_tie',
+    'test_plan_inputs_layout.Sentences.test_no_visible_text_denies_a_rule_the_plan_has',
     'test_report_structure.ReportStructureTests.test_appendix_has_one_row_for_each_sheet_and_none_for_a_data_sheet',
     'test_sheet_layers.Tabs.test_the_order_and_the_names_are_those_typed_here'), retired=(
     RetiredTests(
