@@ -119,6 +119,8 @@ PLAN_INPUTS_STATUS = 4
 MARKET_STATES = 2
 # The tab cleanup of v1.8.0 took out more than it added; the module counts both for each sheet.
 TAB_CLEANUP = sum(tab_cleanup.FORMULAS.values())
+# The market list took the 11 entry rows and 98 law figures of v1.8.0: two cells each, and 7 chunks.
+MARKET_KEY = 2 * (11 + 98) + 7
 FIXTURE_SHEET = 'Engine_Inputs'
 # The fewest Python files the import census must read under tools/ and tests/.
 SCANNED = 680
@@ -313,7 +315,7 @@ class Built(unittest.TestCase):
         # Unit K9-6 split the 17 formulas over 800 characters into helper cells, which are formula cells too.
         helpers = sum(len(engine_candidate.formula_parts(self.view, sheet)) for sheet in self.view.sheetnames)
         self.assertEqual(measured.totals['formula_cells'] - helpers, BEFORE_FORMULAS - MODEL_FORMULAS + STAGED_FORMULAS + RESULT_LINE
-                         + PLAN_INPUTS_STATUS + MARKET_STATES + TAB_CLEANUP)
+                         + PLAN_INPUTS_STATUS + MARKET_STATES + TAB_CLEANUP + MARKET_KEY)
         self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1054, 799))
 
 

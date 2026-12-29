@@ -16,7 +16,7 @@ ENGINE = 'engine_base_calc'
 DISPATCH = "Check the candidate's context, census and retired-sheet readers"
 ENGINE_SHA = 'b08258729ca483b6b0fab75a92446e99edf363e6b7eacd47c7d073c82c7ed173'
 PART_COUNTS = {
-    'cutover': (1,), 'package': (21, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
+    'cutover': (1,), 'package': (22, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
     'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
     'recovery': (32, 1, 1, 13, 1),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
@@ -224,7 +224,7 @@ def _conversion_witnesses(text: str) -> list[str]:
     for row in (1, 26, 53):
         expected.extend((r'one-request: 1 inputs, 194 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
     expected.extend((
-        re.escape('K8a isolation 6530c1ed42480c6b1f997d9b572bd10f0b95ac3d427633678d2e0dca9adcc390 probe '
+        re.escape('K8a isolation 5bf0268100e38f6cfc81c1b27eee12d473f2bfbb3e852f6ad64a62d0228f7a4f probe '
                   '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (223, 213). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
         r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))

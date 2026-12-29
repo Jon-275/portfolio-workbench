@@ -115,6 +115,16 @@ class Live(calc.CalcTestCase):
 class LiveMarketFreshness(TestCase):
     """Ensure a stale base or an equal-value market formula withholds the real product outputs."""
 
+    @staticmethod
+    def figure(address: str) -> float:
+        """Return one law figure of the candidate."""
+        import engine_candidate_workbook
+        from workbook_formulas import FormulaView
+
+        with FormulaView(engine_candidate_workbook.candidate()) as view:
+            value = view.cell('Tax_Tables', address).value
+        return float(str(value))
+
     def test_displays_follow_edits_without_a_second_batch(self) -> None:
         from pathlib import Path
         from tempfile import TemporaryDirectory
@@ -138,10 +148,16 @@ class LiveMarketFreshness(TestCase):
             ('seed', engine_state_calc.command(('set', 'Risk_Settings', 'B30', 138)), 'current', 'stale'),
             ('typed', engine_state_calc.command(('formula', 'Risk_Settings', 'B30', '=137')), 'current', 'invalid'),
             ('undo', market.UNDO, 'current', 'current'),
+            # An entry row and a law figure of v1.8.0: the plan is calculated again and the batch is not.
+            ('share', f'plan 4 45 n {engine_state_calc.encode(0.5)}', 'current', 'stale'),
+            ('share-undo', f'plan 4 45 n {engine_state_calc.encode(0.0)}', 'current', 'current'),
+            ('law', engine_state_calc.command(('set', 'Tax_Tables', 'C413', 1.0)), 'current', 'stale'),
+            ('law-undo', engine_state_calc.command(('set', 'Tax_Tables', 'C413', self.figure('C413'))), 'current', 'current'),
         )
         commands = ['call CalculatePlan', 'call CalculateMarket']
         for tag, action, _, _ in steps:
-            commands.extend((action, f'capture {tag} ' + ' '.join(areas)))
+            again = ['call CalculatePlan'] if tag.startswith(('share', 'law')) else []
+            commands.extend((action, *again, f'capture {tag} ' + ' '.join(areas)))
         # Input order is B5..9, B29..36, B14..26. A stale base must win over bad settings.
         error = '="x"+1'
         commands.extend((
@@ -173,7 +189,7 @@ class LiveMarketFreshness(TestCase):
             calc_binary.install(profile, market=True)
             result = engine_state_calc.run_commands(profile, plan, folder, commands, limit=600)
             self.assertEqual(result.outcome.status, 'done', result)
-            self.assertEqual(result.results[3:], (
+            self.assertEqual(result.results[7:], (
                 'run 100 0 -> failed|Calculation stopped. Calculate the plan before the market results.',
                 'run 100 0 -> failed|Calculation stopped. Calculation error at Risk_Settings!B29',
                 'run 200 0 -> failed|Calculation stopped. Calculation error at Risk_Settings!B14',
@@ -181,7 +197,8 @@ class LiveMarketFreshness(TestCase):
                 'run 101 0 -> failed|Calculation stopped. Check the market input diagnostics.',
                 'run 201 0 -> failed|Calculation stopped. Check the market input diagnostics.',
             ))
-            for action, line in zip(commands[:3], result.results[:3], strict=True):
+            calls = [action for action in commands if action.startswith('call ')]
+            for action, line in zip(calls, result.results[:7], strict=True):
                 market.check_success(line, action.split()[1])
             snapshots = {}
             for tag, _, base, market_state in steps:
@@ -209,6 +226,8 @@ class LiveMarketFreshness(TestCase):
                 self.assertRegex(cells['Risk Results', 'B3'], '^Scenario ' if current else 'Calculate[.]$' if base == 'stale'
                                  else messages[market_state], tag)
             self.assertEqual(snapshots['restore'], snapshots['priced'])
+            for tag in ('share-undo', 'law-undo'):
+                self.assertEqual(snapshots[tag], snapshots['priced'], tag)
             before, after = (market.parse((folder / f'{tag}.txt').read_text('ascii').splitlines(), view.AREAS)
                              for tag in ('baseline', 'recovered'))
             self.assertEqual(before[0], after[0])

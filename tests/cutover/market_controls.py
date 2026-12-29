@@ -1,10 +1,11 @@
 """C0 baseline of the scalar market key, settings, overrides and cached control cells."""
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 import re
 
 from filing_profile import SINGLE_DORMANT_INPUTS
+from input_order import STAGED
 from workbook_formulas import Cell, FormulaView
 
 # Risk_Settings has three physically separate editable areas. The native input
@@ -38,7 +39,13 @@ def _guard(formula: str, address: str) -> str:
     return 'B' + match[1]
 
 
-def filing_overrides(records: dict[str, str], policy: dict[int, int]) -> dict[str, str]:
+def filing_policy() -> dict[int, int | str]:
+    """What a Single plan stands for in each dormant row; an optional entry is blank there."""
+    staged = {row.row: '""' if row.optional else row.carry for row in STAGED if row.joint_only}
+    return {**SINGLE_DORMANT_INPUTS, **staged}
+
+
+def filing_overrides(records: dict[str, str], policy: Mapping[int, int | str]) -> dict[str, str]:
     """Match the Single substitute and the original joint source of each dormant row."""
     found = {key: value for key, value in records.items() if 'IF(EXACT(Inputs!$B$137,' in value}
     expected = {f'IF(EXACT(Inputs!$B$137,"Single"),{value},INDEX(Inputs!D{row}:F{row},1,Inputs!B4))'
@@ -59,8 +66,8 @@ def inventory(view: FormulaView, control: Callable[[Cell], dict]) -> dict:
 
     chunks: dict[str, list[str]] = {}
     records = {}
-    # 721 rows until the tab cleanup took 45 law figures out.
-    for i in range(5, 681):
+    # 676 rows until the 11 entry rows and 98 law figures of v1.8.0 joined them.
+    for i in range(5, 790):
         key = f'BB{i}'
         value = re.fullmatch(r'IF\(ISBLANK\((.+)\),"",\1\)', market(key))
         encoded = (f'IF(ISNUMBER({key}),"n"&TEXT({key},"0.00000000000000E+00"),'
@@ -75,7 +82,7 @@ def inventory(view: FormulaView, control: Callable[[Cell], dict]) -> dict:
         if market(address) != '&'.join(refs):
             raise ValueError(f'Unexpected market segment order in {address}.')
     if market('BB3') != '"native-risk-v6|"&' + '&'.join(chunks):
-        raise ValueError(f'{HOME}!BB3 must join all 43 chunks in order.')
+        raise ValueError(f'{HOME}!BB3 must join all 50 chunks in order.')
     live = {ref: source for ref, source in records.items() if 'Risk_Settings!' in source}
     guards = {f'Z{i}': _guard(view.cell('Risk_Data', f'Z{i}').formula or '', f'Z{i}') for i in range(15, 41)}
     settings = bind_settings(live, guards)
@@ -92,4 +99,4 @@ def inventory(view: FormulaView, control: Callable[[Cell], dict]) -> dict:
         for ref in refs:
             cells[f'{sheet}!{ref}'] = control(view.cell(sheet, ref))
     return dict(cells=cells, settings=settings, sources=records, chunks=chunks,
-                filing_overrides=filing_overrides(records, SINGLE_DORMANT_INPUTS))
+                filing_overrides=filing_overrides(records, filing_policy()))

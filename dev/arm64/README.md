@@ -22,5 +22,6 @@ The runner requires a local ARM64 engine. It checks the test dependency lock bef
 executing a command. The image includes Git, Python, LibreOffice Calc and Node.
 Use `/usr/bin/python3 -I` for scripts that import LibreOffice's `uno` module.
 Run the project's other Python commands with `python` from its virtual environment.
-The development copy has one commit of history. Use the independent full-history
+The development copy has one commit of history and the v1.7.0 release commit, whose workbook
+many tests read. Use the independent full-history
 qualification runner for release evidence and Excel for Mac for native workbook checks.

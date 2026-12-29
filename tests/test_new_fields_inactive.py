@@ -667,9 +667,10 @@ class Tables(TestCase):
         used = {place for key in USED for place in law_sources.BLOCKS[key].figures}
         self.assertLessEqual(set(re.findall(r'Tax_Tables!([$A-Z\d]+)', ' '.join(lines.values()).replace(':$D$524', ''))),
                              {f'${place[0]}${place[1:]}' for place in used})
-        # One segment of the live context (column L) and one error check (column M) for each figure, and the range VBA reads.
+        # One segment of the live context (column L), one error check (column M) and one entry of the market list (column BB) for
+        # each figure, and the range VBA reads.
         self.assertEqual(Counter(re.sub(r'\d+$', '', line.split(':', 1)[0]) for line in found),
-                         {'Engine_State L': len(law_sources.FIGURES), 'Engine_State M': len(law_sources.FIGURES), 'Inputs E': 1, 'Inputs G': 1, 'Inputs L': 1,
+                         {'Engine_State L': len(law_sources.FIGURES), 'Engine_State M': len(law_sources.FIGURES), 'Engine_State BB': len(law_sources.FIGURES), 'Inputs E': 1, 'Inputs G': 1, 'Inputs L': 1,
                           f'{view.sheetnames[0]} name Engine_In_Sources': 1})
         self.assertGreater(count, 28_000 + sum(tab_cleanup.FORMULAS.values()))
         python = {str(path.relative_to(ROOT / 'tools')): block_words(path.read_text(encoding='utf-8'))
@@ -682,8 +683,9 @@ class Tables(TestCase):
         # retirement ages have the first and last address of each list, in their refusal (cp5-h1-3).
         # The exempt amounts have the address of each one, and a year's facts have the name of their block (cp5-h1-4).
         # The deduction for people of 65 or over has the address of each figure (cp5-m1).
+        # The market list of native_capture takes every figure, as the live context does.
         self.assertEqual({name: words for name, words in python.items() if words}, {
-            'engine_context.py': ['law_sources', 'LoadSources'], 'plan_notices.py': ['rmd_start_age', 'law_sources'],
+            'engine_context.py': ['law_sources', 'LoadSources'], 'native_capture.py': ['law_sources'], 'plan_notices.py': ['rmd_start_age', 'law_sources'],
             'risk_engine/annual.py': ['contribution_limits', 'earnings_test_exempt'],
             'risk_engine/fact_fields.py': ['contribution_limits', 'earnings_test_exempt'],
             'risk_engine/ledger_view.py': ['contribution_limits', 'earnings_test_exempt'], 'risk_engine/ledger.py': ['senior_deduction'],

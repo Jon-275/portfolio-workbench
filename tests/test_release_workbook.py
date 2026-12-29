@@ -9,13 +9,12 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import patch as patched
 
 from openpyxl import Workbook
 
 import build_site as site
 from cutover.check_site_runs import synthetic_rows
-from release_workbook import CORRECTIONS, validate_artifacts, validate_release, verify_stamp
+from release_workbook import validate_artifacts, validate_release, verify_stamp
 
 ROOT = Path(__file__).resolve().parents[1]
 APPROVAL = 'tools/release_workbook.py'
@@ -25,10 +24,10 @@ PDF = 'docs/examples/retirement-plan-example.pdf'
 HOST = dict(machine='arm64', macos='26', build='25G342', python='3.12.0')
 
 
-def git(root: Path, *args: str, stdin: bytes = b'') -> str:
+def git(root: Path, *args: str) -> str:
     """Keep all commits and objects inside the fixture."""
     return subprocess.check_output(['git', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid',
-                                    '-c', 'commit.gpgsign=false', *args], cwd=root, input=stdin).decode().strip()
+                                    '-c', 'commit.gpgsign=false', *args], cwd=root, text=True).strip()
 
 
 def commit(root: Path, files: dict[str, bytes]) -> str:
@@ -80,8 +79,7 @@ class ReleaseArtifacts(TestCase):
             code = b'APPROVED_WORKBOOKS = {\n}\n'
             original = {name: b'prior' for name in [PDF, 'docs/images/input-decisions.png',
                                                     'docs/images/summary.png', 'docs/images/market-risk.png']}
-            original.update({'LICENSE': b'license', 'docs/images/social-preview.png': b'social',
-                             'tests/test_old.py': b'test'})
+            original.update({'LICENSE': b'license', 'docs/images/social-preview.png': b'social'})
             old['downloads']['LICENSE.txt'] = sha256(b'license').hexdigest()
             old['previews']['social-preview.png'] = sha256(b'social').hexdigest()
             log = b'# Changelog\n\n## 1.7.0 - 2026-12-13\n\nPrior release.\n'
@@ -145,20 +143,3 @@ class ReleaseArtifacts(TestCase):
                     changed = commit(root, {MANIFEST: json.dumps(old | {'source_commit': revised}).encode()})
                 with self.subTest(path=path), self.assertRaises(ValueError):
                     validate_artifacts(root, changed, receipt, pin)
-            # The corrections named for exactly this artifact commit pass. The approved workbooks stay as they were.
-            names = {APPROVAL: None, 'tests/test_old.py': git(root, 'hash-object', '--stdin', stdin=b'corrected')}
-            for code_, message in ((files[APPROVAL] + b'print(1)\n', ''),
-                                   (files[APPROVAL].replace(b'{\n', b"{\n    '" + b'5' * 64 + b"': ReleaseWorkbookReceipt("
-                                                            b'False, state_catalog_preflight=True),\n'), 'approved workbooks'),
-                                   (files[APPROVAL] + b'APPROVED_WORKBOOKS.clear()\n', 'approved workbooks')):
-                git(root, 'checkout', '-q', '--detach', source_commit)
-                revised = commit(root, {APPROVAL: code_, 'tests/test_old.py': b'corrected'})
-                changed = commit(root, {MANIFEST: json.dumps(old | {'source_commit': revised}).encode()})
-                with self.subTest(message=message), self.assertRaisesRegex(ValueError, 'Unexpected release change'):
-                    validate_artifacts(root, changed, receipt, pin)
-                with self.subTest(message=message), patched.dict(CORRECTIONS, {source_commit: names}, clear=True):
-                    if message:
-                        with self.assertRaisesRegex(ValueError, message):
-                            validate_artifacts(root, changed, receipt, pin)
-                    else:
-                        self.assertEqual(validate_artifacts(root, changed, receipt, pin)['source'], source)

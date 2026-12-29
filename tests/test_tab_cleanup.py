@@ -207,8 +207,13 @@ class Lists(TestCase):
                 left = [text for text in before.values()
                         if not (named := re.search(r'Tax_Tables!([$A-Z0-9]+)|Tax data ([A-E][0-9]+)', text))
                         or (named[1] or named[2]).replace('$', '') not in gone]
-                self.assertEqual(list(now.values()), left)
-                self.assertEqual(len(before) - len(now), len(gone))
+                held_rows = list(now.values())
+                # The market list then took the 11 entry rows and 98 law figures of v1.8.0, in one run of rows.
+                if name in ('BA', 'BB'):
+                    start = next(i for i, text in enumerate(held_rows) if ('"Selected input 143"' if name == 'BA' else 'D143:F143') in text)
+                    del held_rows[start:start + 109]
+                self.assertEqual(held_rows, left)
+                self.assertEqual(len(before) - len(held_rows), len(gone))
         self.assertEqual((len(numbers), len(cleanup.CLEARED_SUMS)), (39, 6))
         # Each value is written by one formula, and each joined text takes the whole list in its order.
         for name, first in (('BC', 5), ('N', 2)):

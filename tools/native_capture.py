@@ -10,7 +10,9 @@ from openpyxl.utils.cell import absolute_coordinate, get_column_letter as L
 
 from filing_risk_identity import FILING_CONTEXT_REFS, FILING_NATIVE_CONTEXT
 from filing_profile import PROFILE_ROW, SINGLE_DORMANT_INPUTS
+import input_order
 import investment_results
+import law_sources
 import state_catalog
 from risk_engine.market_layout import (
     ANNUAL_CAPACITY, FIRST_CAPTURE_ROW as FIRST, TRIAL_ANNUAL_FIRST as ANNUAL_FIRST,
@@ -91,6 +93,16 @@ def write_context(put: Callable[[str, str, str], None], tax_value: Callable[[str
             value=tax_value(address)
             if type(value) in (int,float) or isinstance(value,str) and value.startswith('='):
                 refs.append((f'Tax data {address}',f'Tax_Tables!{address}'))
+    if with_state_catalog:
+        # The entry rows and law figures of v1.8.0. A Single plan stands for the carry value in a Joint-only row.
+        # They come before the household and state rows, which scenario.py reads at the end of the record.
+        for staged in input_order.STAGED:
+            ref = f'INDEX(Inputs!D{staged.row}:F{staged.row},1,Inputs!B4)'
+            if staged.joint_only:
+                carry = '""' if staged.optional else staged.carry
+                ref = f'IF(EXACT(Inputs!$B${PROFILE_ROW},"Single"),{carry},{ref})'
+            refs.append((f'Selected input {staged.row}', ref))
+        refs.extend((f'Tax data {address}', f'{law_sources.SHEET}!{address}') for address in law_sources.FIGURES)
     if with_filing_identity or with_state_filing_runtime:
         refs.extend(FILING_CONTEXT_REFS)
     if with_state_policy:

@@ -108,7 +108,8 @@ STATUS = (37, '5527475790af8da1a529bc4411d7a0f954ae3fa71ee58bab62c6f6337f12169c'
 # changed one text of the market check, in BF57 (it was 06123b45...).
 # The tab cleanup took 45 law figures out of the market list, so 45 rows of three cells and 3 chunks left the block: 2,307 became 2,169.
 # test_tab_cleanup holds every other row in its order.
-BLOCK = (2169, 'fa304b33ea5e7aa9336aa3ed9889b6c743b98c18cf47b069ec4d754b0e05cc64')
+# The market list then took the 11 entry rows and 98 law figures of v1.8.0: 109 rows of three cells and 7 chunks (it was fa304b33...).
+BLOCK = (2503, 'cc8facc553fab78b07e1d57683393d34321bc34de9cddd82c78a72005785a7a9')
 # The engine modules: how many, and the SHA-256 of their names and digests. This unit changed none (the digest was
 # a5bdaed4...). Unit K9-5 deleted one line of EngineSheetRead, the refresh of Targeting_Calc, which gives this
 # digest; test_cutover_phase_5 holds that the edit is that one line and that the other 30 modules are unchanged.
@@ -349,8 +350,9 @@ class Built(unittest.TestCase):
         self.assertEqual(self.view.cell(HOME, 'F3').formula, END_AGE)
         formulas = [address for part in layout.BLOCK for address in area(part, HOME).cells()
                     if self.view.cell(HOME, address).is_formula]
-        # Less a segment and a check of each of the 45 figures the tab cleanup took out, and 3 chunks.
-        self.assertEqual(len(formulas), 1559 - 93)
+        # Less a segment and a check of each of the 45 figures the tab cleanup took out, and 3 chunks. The 109 entry rows
+        # and law figures of v1.8.0 added two each, and 7 chunks.
+        self.assertEqual(len(formulas), 1559 - 93 + 225)
         controls = order.market_controls(self.view)
         # The helper cells of the long formulas (unit K9-6) are counted apart: the cells of before are unchanged.
         helpers = {(sheet, reference.replace('$', '')) for sheet in order.SHEETS
@@ -358,7 +360,7 @@ class Built(unittest.TestCase):
         # Task cp5-c1 added two of Inputs: the checks of the HSA's owner and its share of long-term care.
         # Task cp5-h1-4 added one of Inputs: the check of a birth month reads the survivor's share of the benefit, B55.
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) - helpers),
-                         {HOME: 1544 - 93, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6})
+                         {HOME: 1544 - 93 + 225, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6})
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) & helpers),
                          {HOME: 35, 'Inputs': 65, 'Asset_Allocation': 4})
         direct = {item.sheet for address in formulas
@@ -366,14 +368,14 @@ class Built(unittest.TestCase):
         self.assertEqual(direct, {HOME, 'Inputs', 'Plan Inputs', 'Tax_Tables', 'Asset_Allocation', 'Risk_Settings'})
         inventory = market_controls.inventory(self.view, cutover_record.control)
         self.assertEqual((len(inventory['sources']), len(inventory['chunks']), len(inventory['settings'])),
-                         (721 - 45, 46 - 3, 26))
+                         (721 - 45 + 109, 46 - 3 + 7, 26))
         self.assertEqual(self.view.cell('Risk_Data', 'AB2').formula, 'Engine_State!AL3')
         self.assertEqual(self.view.cell('Risk_Data', 'BB20').formula, 'IF($Z$1="current",Engine_State!$BB$3,"")')
         with Workbook(self.book) as book:
             home, data = book[HOME], book['Risk_Data']
             record = home['BB3'].value
             self.assertTrue(isinstance(record, str) and record.startswith('native-risk-v6|'))
-            self.assertEqual((record.count('|'), len(record) < 32767), (722 - 45, True))
+            self.assertEqual((record.count('|'), len(record) < 32767), (722 - 45 + 109, True))
             self.assertEqual([home[address].value for address in ('AL3', 'AL4', 'AL5', 'AL6')], ['OK'] * 4)
             self.assertEqual((data['Z1'].value, data['Z5'].value, data['AB2'].value), ('none', 'incomplete', 'OK'))
             self.assertIn(data['Z8'].value, (None, ''))
