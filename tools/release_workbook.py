@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 import json
 import re
 import subprocess
@@ -45,7 +44,6 @@ class ReleaseWorkbookReceipt:
 
 
 APPROVED_WORKBOOKS = {
-    '760b3e5eb7d650f98df2b486fe3699ec841157d6112d4deb73774fa4d3efabd6': EngineReleaseReceipt('v1.8.0'),
     # The release: the plain six-state engine (model_plan --test-ordered-state-catalog-runtime) packaged
     # by build_model.sh with the state catalog runner and empty market results (R1).
     '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495': ReleaseWorkbookReceipt(
@@ -81,27 +79,6 @@ RELEASE_ARTIFACTS = {
     'docs/development/v1.8.0-mac-qualification.md': 'record',
     'docs/development/v1.8.0-mac-release-evidence.json': 'record',
     'docs/development/v1.8.0-mac-release-spec.json': 'record',
-}
-
-# The owner's decisions of 29 December 2026 for v1.8.0. Three tests still described an older workbook, and a build is one
-# byte larger on x86-64 than its size limit, and two GitHub jobs need more time than they had. The qualified workbook stays,
-# and the source commit differs from its commit in exactly these files: the tests, the limits and their record, and this
-# check with its tests and guide. Each has the Git blob that was reviewed. This file cannot name its own. No other release has an entry.
-CORRECTIONS: dict[str, dict[str, str | None]] = {
-    '1c8c13cf8d26b20acb49502cc40f4beac5f88f21': {
-        '.github/workflows/workbook-checks.yml': '906f883ba927a172bda0ca4fbc050d06c15eebd1',
-        'docs/decisions/engine-architecture.md': '16098bc492938bc3379704739db43248e3008827',
-        'tests/README.md': 'bfccb5981854f830c7af0a79a15b328bd24cb1f0',
-        'tests/ci_job_local.py': '0ee05ab386feccca1f86233001c3bb1db0424a67',
-        'tests/model_acceptance.py': 'd77778bcc7ae4246a4a7732fd7e2cbf4c24669ad',
-        'tests/test_audit_cases.py': '68bc1261251584a11eb793310bbecb5f2bc4abf2',
-        'tests/test_cutover_phase_3.py': '4f2091e5c3603ef8be7813179a58e6468db9a809',
-        'tests/test_rc_identity.py': '04ffe8803d2af65e06b8fd791ced121525d6ff24',
-        'tests/test_release_workbook.py': '7e9186d7611d4b96e8367608b8e26f81fc9d106b',
-        'tests/test_workbook_ci_scope.py': '9f280531ce9dc414d444a1d3a68f5a8c58318dc8',
-        'tests/workbook_budget.json': '895a63571e2ea14e307b98bff984622907a9fc87',
-        APPROVAL: None,
-    },
 }
 
 
@@ -169,29 +146,10 @@ def check_delta(root: Path, start: str, end: str, expected: set[str]) -> None:
         raise ValueError(f'Missing release artifacts: {sorted(expected - paths)}')
 
 
-def check_source(root: Path, build: str, source: str) -> tuple[str, frozenset[str]]:
-    """Check every change from the build to the source commit. Return the artifact commit and the corrections after it.
-
-    The changes are the release files, no more and no less, and the source commit is the artifact commit. If corrections
-    are named for the commit that wrote the workbook, that one is the artifact commit, and all of them must follow it.
-    """
-    artifact = read_git(root, 'log', '-1', '--format=%H', source, '--', WORKBOOK).decode().strip()
-    corrected = CORRECTIONS.get(artifact, {})
-    if not corrected or read_git(root, 'rev-parse', source).decode().strip() == artifact:
-        check_delta(root, build, source, set(RELEASE_ARTIFACTS) - {MANIFEST})
-        return source, frozenset()
-    check_delta(root, build, artifact, set(RELEASE_ARTIFACTS) - {MANIFEST})
-    check_delta(root, artifact, source, set(corrected))
-    for name, blob in corrected.items():
-        if blob and read_git(root, 'rev-parse', f'{source}:{name}').decode().strip() != blob:
-            raise ValueError(f'Another correction than the reviewed one: {name}')
-    return artifact, frozenset(corrected)
-
-
 def validate_artifacts(root: Path, release: str, receipt: bytes, receipt_sha256: str) -> dict:
     """Compare committed artifacts with the separately reviewed Mac qualification receipt."""
     from release_manifest_diff import validate_manifest
-    from release_text_diff import _registry, validate_approval, validate_changelog
+    from release_text_diff import validate_approval, validate_changelog
 
     if sha256(receipt).hexdigest() != receipt_sha256:
         raise ValueError('Mac qualification receipt differs from the reviewed digest.')
@@ -221,19 +179,10 @@ def validate_artifacts(root: Path, release: str, receipt: bytes, receipt_sha256:
     staged = public['source_commit']
     if not isinstance(staged, str) or not re.fullmatch('[0-9a-f]{40}', staged):
         raise ValueError('Expected a full source commit.')
-    artifact, _ = check_source(root, build, staged)
+    check_delta(root, build, staged, set(RELEASE_ARTIFACTS) - {MANIFEST})
     check_delta(root, staged, release, {MANIFEST})
     digest = source['sha256']
-    validate_approval(read(build, APPROVAL), read(artifact, APPROVAL), digest)
-
-    def approvals(commit: str) -> tuple[set[str], int]:
-        """Return the approved workbooks and how often the code names their registry."""
-        text = read(commit, APPROVAL)
-        return _registry(text, digest)[0], sum(
-            isinstance(node, ast.Name) and node.id == 'APPROVED_WORKBOOKS' for node in ast.walk(ast.parse(text)))
-
-    if approvals(staged) != approvals(artifact):
-        raise ValueError('A correction may not change the approved workbooks.')
+    validate_approval(read(build, APPROVAL), read(staged, APPROVAL), digest)
     validate_changelog(read(build, 'CHANGELOG.md'), read(staged, 'CHANGELOG.md'))
     assets = {}
     for name, kind in RELEASE_ARTIFACTS.items():
