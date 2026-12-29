@@ -407,7 +407,7 @@ class WorkbookCiMigrationTests(TestCase):
             return re.split(r'\n  \w+:\n', body, maxsplit=1)[0]
 
         facts = job('engine_facts_calc')
-        for line in ("timeout-minutes: 60", "run: bash .github/scripts/install-calc.sh",
+        for line in ("timeout-minutes: 120", "run: bash .github/scripts/install-calc.sh",
                      "ENGINE_PARITY_REQUIRE_CALC: '1'",
                      "python -m unittest discover -s tests -p 'test_engine_facts_export.py' -k FactsInLibreOffice",
                      "python -m unittest discover -s tests -p 'test_engine_payroll_facts.py' -k PayrollInLibreOffice",
@@ -419,6 +419,8 @@ class WorkbookCiMigrationTests(TestCase):
             with self.subTest(line=line):
                 self.assertIn(line, facts)
         self.assertNotIn('test_engine_funding', facts)
+        # Run 52573515056 stopped at 150 minutes with 8 of 39 modules, the baseline and the PDF left.
+        self.assertIn('timeout-minutes: 300\n', job('release_workbook'))
         published = job('published_workbook_calc')
         for module in ('test_engine_facts_export', 'test_engine_payroll_facts', 'test_engine_facts_mac',
                        'test_engine_quote_parity', 'test_engine_state_policy', 'test_engine_funding_parity'):

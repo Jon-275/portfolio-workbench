@@ -51,7 +51,9 @@ builds (`risk_tests`), the published workbook calculations
 (`engine_facts_calc`), and the active six-state workbook
 (`release_workbook`). Their result is named
 `Integration workbook checks`, so a pull request retargeted to `main` has
-no passing `Workbook checks` until a new run. The pull request that
+no passing `Workbook checks` until a new run. `release_workbook` has a 300-minute
+limit: at 150 minutes it had finished 31 of the 39 test modules of its longest step
+(run 52573515056), with the six-state baseline still to come. The pull request that
 merges the integration branch into `main` runs all 10: the six core jobs,
 `input_validation`, `inputs_and_healthcare`, `engine_funding` and `engine_base_calc`.
 `engine_base_calc` (K-6c) reads the engine candidate that `fresh_workbooks` builds on that route only
@@ -1025,7 +1027,7 @@ facts parity, so CI leaves it to a local run. The facts parity prints its count 
 running other work the 71 households took 81.8 seconds, the whole module, with its 31 mutants on 16
 households and its 13 payroll mutants on 4, 1,110 seconds, and the facts run of the whole route in
 LibreOffice 80.8 seconds. The three take about 21 minutes in Calc on a Mac, so they have their own job
-(60-minute limit): `published_workbook_calc` previously took 79.4 of its original 90 minutes on the hosted runner without
+(120-minute limit): `published_workbook_calc` previously took 79.4 of its original 90 minutes on the hosted runner without
 them (run 49994636277). On a quiet Mac the 62
 households of the fixture before took 61 seconds and its 23 mutants on 10 households about 9 seconds each.
 Without `soffice` the 13 Calc tests of `test_engine_parity` are skipped and each skip names its
@@ -1040,7 +1042,7 @@ sample. Run one LibreOffice process at a time. The quote parity (K-4) and the st
 step took 885 seconds (the quote module 670, the chained leg among them, and the state policy module 215; 729
 seconds on a quiet Mac before the chained leg); at 1.7 times that on the hosted runner it takes about 25
 minutes, and with the facts step (22 minutes 40 seconds on the hosted runner, 1,297 seconds on a quiet Mac and
-1,907 on the loaded one) the two steps need about 48 of the job's 60 minutes. The funding step after them (`test_engine_funding_parity`, K-5a1, K-5a2, K-5b and K-5c) took, on K-5c's branch: 395 seconds on a Mac with no other LibreOffice run going, failing only on two receipt pins and a red count fixed after it (the table, funding and convert walks and their mutants 155 seconds of it, as that run printed them); 402 seconds passing, with the no-Calc step beside it for its first minutes; 636 seconds passing in the review of K-5c, with three other LibreOffice runs and the Python suites going; and 558 seconds passing after that review's three walks and three mutants, with three other LibreOffice runs going (commit deb28197). K-5b's figures were 346 seconds quiet and 487 and 581 seconds loaded (commit dd29ffe8). At 1.7 times the quiet figure, about 672 seconds hosted, the three steps need about 59 of the job's 60 minutes; at 1.7 times the loaded figures, about 950 to 1,080 seconds, about 64 to 66 minutes, over the limit. These figures count the steps only, not the job's setup (installing the Python dependencies and Calc). Unit K-5d moved the funding step to a job of its own, `engine_funding`, with the year runs (see above). Only a hosted run measures its margin. `engine_quote_fixture.py OUT --run` writes the review fixture (the selected
+1,907 on the loaded one) the two steps were expected to need about 48 of the job's 60 minutes. With the mutants added since, the first step alone did not finish in 60 minutes (run 52573515056), so the limit is now 120. The funding step after them (`test_engine_funding_parity`, K-5a1, K-5a2, K-5b and K-5c) took, on K-5c's branch: 395 seconds on a Mac with no other LibreOffice run going, failing only on two receipt pins and a red count fixed after it (the table, funding and convert walks and their mutants 155 seconds of it, as that run printed them); 402 seconds passing, with the no-Calc step beside it for its first minutes; 636 seconds passing in the review of K-5c, with three other LibreOffice runs and the Python suites going; and 558 seconds passing after that review's three walks and three mutants, with three other LibreOffice runs going (commit deb28197). K-5b's figures were 346 seconds quiet and 487 and 581 seconds loaded (commit dd29ffe8). At 1.7 times the quiet figure, about 672 seconds hosted, the three steps need about 59 of the job's 60 minutes; at 1.7 times the loaded figures, about 950 to 1,080 seconds, about 64 to 66 minutes, over the limit. These figures count the steps only, not the job's setup (installing the Python dependencies and Calc). Unit K-5d moved the funding step to a job of its own, `engine_funding`, with the year runs (see above). Only a hosted run measures its margin. `engine_quote_fixture.py OUT --run` writes the review fixture (the selected
 years of every plan and the constructed ones; `--all` for every year the populations quote), runs it in
 LibreOffice and prints the comparison's figures. `engine_quote_mutants.py OUT` writes the mutant fixtures, runs
 every seeded mutant (or those named after OUT) and prints how each ended; it is the run of the opt-in test.

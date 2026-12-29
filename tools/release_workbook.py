@@ -84,18 +84,21 @@ RELEASE_ARTIFACTS = {
 }
 
 # The owner's decisions of 29 December 2026 for v1.8.0. Three tests still described an older workbook, and a build is one
-# byte larger on x86-64 than its size limit. The qualified workbook stays, and the source commit differs from its commit in
-# exactly these files: the tests, the limit and its record, and this check with its tests and guide. Each has the Git blob
-# that was reviewed. This file cannot name its own. No other release has an entry.
+# byte larger on x86-64 than its size limit, and two GitHub jobs need more time than they had. The qualified workbook stays,
+# and the source commit differs from its commit in exactly these files: the tests, the limits and their record, and this
+# check with its tests and guide. Each has the Git blob that was reviewed. This file cannot name its own. No other release has an entry.
 CORRECTIONS: dict[str, dict[str, str | None]] = {
     '1c8c13cf8d26b20acb49502cc40f4beac5f88f21': {
-        'docs/decisions/engine-architecture.md': 'b822591085eed1d0d0ca17c5ef66ab2410495d57',
-        'tests/README.md': '3ad7cd76a389412d382bbda8c5445b4308b454e4',
+        '.github/workflows/workbook-checks.yml': '906f883ba927a172bda0ca4fbc050d06c15eebd1',
+        'docs/decisions/engine-architecture.md': '16098bc492938bc3379704739db43248e3008827',
+        'tests/README.md': 'bfccb5981854f830c7af0a79a15b328bd24cb1f0',
+        'tests/ci_job_local.py': '0ee05ab386feccca1f86233001c3bb1db0424a67',
         'tests/model_acceptance.py': 'd77778bcc7ae4246a4a7732fd7e2cbf4c24669ad',
         'tests/test_audit_cases.py': '68bc1261251584a11eb793310bbecb5f2bc4abf2',
         'tests/test_cutover_phase_3.py': '4f2091e5c3603ef8be7813179a58e6468db9a809',
         'tests/test_rc_identity.py': '04ffe8803d2af65e06b8fd791ced121525d6ff24',
         'tests/test_release_workbook.py': '7e9186d7611d4b96e8367608b8e26f81fc9d106b',
+        'tests/test_workbook_ci_scope.py': '9f280531ce9dc414d444a1d3a68f5a8c58318dc8',
         'tests/workbook_budget.json': '895a63571e2ea14e307b98bff984622907a9fc87',
         APPROVAL: None,
     },
