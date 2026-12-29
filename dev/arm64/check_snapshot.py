@@ -56,6 +56,23 @@ class Snapshot(TestCase):
         self.assertFalse((self.dst / 'untracked').exists())
         self.assertEqual(self.git(self.dst, 'remote'), '')
 
+    def test_published_commit(self) -> None:
+        """Bring the one older commit the tests read, with no other history. The pin is the one of the tests."""
+        fixture = Path(__file__).resolve().parents[2] / 'tests/fresh_risk_fixture.py'
+        self.assertIn(f"FORMULA_COMMIT = '{self.copy.__globals__['PUBLISHED']}'\n", fixture.read_text())
+        published = self.git(self.src, 'rev-parse', 'HEAD')
+        self.copy.__globals__['PUBLISHED'] = published
+        for name in ('second', 'third'):
+            (self.src / name).touch()
+            self.git(self.src, 'add', name)
+            self.commit()
+        self.copy(self.dst)
+        self.assertEqual(self.git(self.dst, 'show', f'{published}:.gitignore'), 'private/\n*.tmp')
+        self.assertEqual(self.git(self.dst, 'rev-list', '--all', '--count'), '1')
+        middle = self.git(self.src, 'rev-parse', 'HEAD~1')
+        self.assertNotEqual(subprocess.run(['git', 'cat-file', '-e', middle], cwd=self.dst,
+                                           stderr=subprocess.DEVNULL).returncode, 0)
+
     def test_staging_change_during_copy(self) -> None:
         """Refuse a mix of two different file inventories."""
         import shutil

@@ -11,6 +11,8 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = 'financial-model-dev:arm64'
+# v1.7.0: many tests read its workbook from Git history (tests/fresh_risk_fixture.py).
+PUBLISHED = 'daa3c5618e70bf5820f2cc2790839da5d31c2545'
 
 
 def output(*args: str) -> str:
@@ -41,6 +43,11 @@ def snapshot(folder: Path) -> None:
     git(ROOT, 'clone', '--template=', '--quiet', '--no-local', '--depth=1', '--no-tags', '--no-checkout', str(ROOT), str(folder))
     if git(folder, 'rev-parse', 'HEAD') != head:
         raise SystemExit('The checkout changed during cloning. Retry from a stable revision.')
+    if git(ROOT, 'cat-file', '--batch-check', data=PUBLISHED.encode()).split()[1:2] == [b'commit']:
+        old = git(ROOT, 'ls-tree', '--name-only', '-z', PUBLISHED).split(b'\0')
+        if any(name.lower() == b'private' for name in old):
+            raise SystemExit('Refusing a tracked private path.')
+        git(folder, 'fetch', '--quiet', '--depth=1', '--no-tags', '--no-write-fetch-head', 'origin', PUBLISHED)
     git(folder, 'remote', 'remove', 'origin')
     git(folder, 'read-tree', 'HEAD')
     if staged:
