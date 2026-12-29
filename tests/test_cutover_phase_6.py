@@ -141,7 +141,9 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None, ('Summary', 'B
 # Task cp5-h1-3 put a 1 beside the example's own benefit (D25:F25 of Plan Inputs): three entries of the context, blank before.
 # The tab cleanup took 45 law figures out of the identity and 39 out of the context, and changed no other entry (they were e87656fc...
 # and a0d81146...).
-IDENTITY = '3cddc37eedc33d4bf2d527e69af2beeee57b6286ceebac9257c938aa5bebda18'
+# The market list then took the 11 entry rows and 98 law figures of v1.8.0. The identity gained those 109 entries, before the household
+# and state entries, and no other moved (it was 3cddc37e...).
+IDENTITY = 'd0c67b18b1a5c5e7bb952177706736bef037bd00dcde0aebc709c04fc6cf3d6d'
 CONTEXT = 'aff49b8a8a0669ade3a42f0daef6e6f01f00f95fdb954865cda4809fe19d0476'
 # The last row of Inputs that a unit placed: every helper lies below it. Task cp4-l1a1 took 143 to 153
 # cp4-l1a2 took 154, cp5-h7-a took 155, cp5-c1 took 158, cp5-h4-4 took 157, cp5-h4-5 took 156 and 160 and cp5-h1-4
