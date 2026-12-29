@@ -3,9 +3,9 @@
 The current commit is in one of four states, and the test prints which one it checked:
 
 - before S: the v1.7.0 workbook is still in place. Only the made-up history below is checked;
-- S: the engine workbook, its approval and its records are in. The manifest still offers v1.7.0;
-- R: the manifest offers v1.8.0, and the site may not go live yet. After it only the tests in ``CORRECTED`` may
-  still change;
+- S: the engine workbook, its approval and its records are in. The manifest still offers v1.7.0. The source
+  commit may differ from it in exactly the corrections that ``release_workbook.CORRECTIONS`` names for it;
+- R: the manifest offers v1.8.0, and the site may not go live yet;
 - C: the activation file names the manifest's version and source, so the site may go live.
 
 Any other mixture fails. At S ``tools/build_site.py`` fails too, by design: the manifest pins the old workbook.
@@ -20,8 +20,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from release_workbook import (APPROVED_WORKBOOKS, MANIFEST, RELEASE_ARTIFACTS, WORKBOOK, EngineReleaseReceipt,
-                              ReleaseWorkbookReceipt, check_delta, read_git, require_no_build_records, verify_stamp)
+from release_workbook import (APPROVAL, APPROVED_WORKBOOKS, CORRECTIONS, MANIFEST, RELEASE_ARTIFACTS, WORKBOOK,
+                              EngineReleaseReceipt, ReleaseWorkbookReceipt, check_delta, check_source, read_git,
+                              require_no_build_records, verify_stamp)
 from test_release_workbook import HOST, commit, git, workbook
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,10 +30,6 @@ OLD, NEW = 'v1.7.0', 'v1.8.0'
 OLD_WORKBOOK = '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495'
 ACTIVATION = 'site/activation.json'
 EVIDENCE = f'docs/development/{NEW}-mac-release-evidence.json'
-# The owner's decision of 29 December 2026: these tests still described an older workbook and were corrected after R.
-# The workbook, the engine, the builder and the guides stay as built.
-CORRECTED = frozenset({'tests/model_acceptance.py', 'tests/test_audit_cases.py', 'tests/test_cutover_phase_3.py',
-                       'tests/test_rc_identity.py'})
 RECORDS = [name for name, kind in RELEASE_ARTIFACTS.items() if kind == 'record']
 Approvals = Mapping[str, ReleaseWorkbookReceipt | EngineReleaseReceipt]
 
@@ -74,21 +71,15 @@ def check_identity(root: Path, approved: Approvals) -> str:
     if read_git(root, 'rev-parse', '--is-shallow-repository').strip() != b'false':
         return said + ' This is a shallow checkout: the changes since the build were not checked.'
     source = 'HEAD' if staged else manifest['source_commit']
-    check_delta(root, evidence['build_commit'], source, set(RELEASE_ARTIFACTS) - {MANIFEST})
+    corrected = check_source(root, evidence['build_commit'], source)[1]
     if not staged:
-        # The manifest commit may be an earlier one: the one that wrote this source commit. A later correction of
+        # At C the manifest commit is an earlier one: the one that wrote this source commit. A later correction of
         # the manifest, such as a newer revision of the guides, keeps that line and is not taken for it.
-        released = read_git(
+        released = 'HEAD' if versions[1] == OLD else read_git(
             root, 'log', '-1', '--format=%H', '-S', f'"source_commit": "{source}"', '--', MANIFEST).decode().strip()
         check_delta(root, source, released, {MANIFEST})
-        if versions[1] == OLD:
-            changed = read_git(root, 'diff', '--name-only', '--no-renames', '-z', released, 'HEAD').decode().split('\0')
-            corrected = CORRECTED.intersection(changed)
-            check_delta(root, released, 'HEAD', set(corrected))
-            if corrected:
-                return said + (' Since the build only the release files changed, and then these tests: '
-                               + ', '.join(sorted(corrected)) + '.')
-    return said + ' Since the build only the release files changed.'
+    return said + ' Since the build only the release files changed' + (
+        f", and then {', '.join(sorted(corrected))}." if corrected else '.')
 
 
 class ReleaseIdentity(unittest.TestCase):
@@ -105,7 +96,7 @@ class ReleaseIdentity(unittest.TestCase):
         self.old = dict(version=OLD, source_commit='9' * 40)
         self.manifest = self.old | {'downloads': {Path(WORKBOOK).name: sha256(b'previous').hexdigest()}}
         files = {name: b'prior' for name, kind in RELEASE_ARTIFACTS.items() if kind != 'record'}
-        files |= {name: b'test' for name in (*CORRECTED, 'tests/test_other.py')}
+        files |= {name: b'test' for name in ('tests/test_old.py', 'tests/test_other.py')}
         self.build = self.commit(files | {WORKBOOK: b'previous', 'docs/guide.md': b'guide',
                                           MANIFEST: self.json(self.manifest), ACTIVATION: self.json(self.old)})
         tree = git(self.root, 'rev-parse', 'HEAD^{tree}')
@@ -201,22 +192,12 @@ class ReleaseIdentity(unittest.TestCase):
                       self.at(git(self.root, 'rev-parse', 'HEAD'), {MANIFEST: self.json(later)}))
 
     def test_only_release_files_change_after_the_build(self) -> None:
-        """Only the named tests may change, and only after R. Any other change, or a manifest naming R, is refused."""
+        """A guide changed at S or after it, and a manifest that points at R itself, are refused at S, R and C."""
         self.refused('Unexpected release change: docs/guide.md',
                      lambda: self.at(self.source, {'docs/guide.md': b'revised'}))
         self.refused('Unexpected release change: docs/guide.md',
                      lambda: self.at(self.release, {'docs/guide.md': b'revised'}))
-        corrected = {name: b'corrected' for name in CORRECTED}
-        for files in ({name: corrected[name]} for name in CORRECTED):
-            with self.subTest(files=files):
-                self.assertIn('and then these tests: ' + ', '.join(files), self.at(self.release, files))
-        self.assertIn('and then these tests: ' + ', '.join(sorted(CORRECTED)), self.at(self.release, corrected))
-        for name in ('tests/test_other.py', 'docs/guide.md', WORKBOOK.replace('model', 'other'), 'CHANGELOG.md'):
-            self.refused(f'Unexpected release change: {name}',
-                         lambda name=name: self.at(self.release, corrected | {name: b'revised'}))
-        for name in CORRECTED:
-            self.refused(f'Unexpected release change: {name}',
-                         lambda name=name: self.at(self.source, {name: b'corrected'}))
+        self.check_corrections()
         git(self.root, 'checkout', '-q', '--detach', self.source)
         late = self.commit({'docs/guide.md': b'revised'})
         changed = {MANIFEST: self.json(self.offered | {'source_commit': late})}
@@ -225,6 +206,40 @@ class ReleaseIdentity(unittest.TestCase):
         self.refused(f'Unexpected release change: {MANIFEST}', lambda: self.at(self.release, {MANIFEST: self.json(itself)}))
         self.refused(f'Unexpected release change: {MANIFEST}', lambda: self.at(
             git(self.root, 'rev-parse', 'HEAD'), {ACTIVATION: self.json(self.active | {'source_commit': self.release})}))
+
+    def check_corrections(self) -> None:
+        """The corrections named for one artifact commit pass, whole and on their own. Without the entry they do not."""
+        blob = git(self.root, 'hash-object', '--stdin', stdin=b'corrected')
+        names = {'tests/test_old.py': blob, APPROVAL: None}
+        files = {name: b'corrected' for name in names}
+        self.refused('Unexpected release change: tests/test_old.py', lambda: self.at(self.source, files))
+        for commit_, message in ((self.release, 'Unexpected release change'), (self.build, 'Unexpected release change')):
+            with patch.dict(CORRECTIONS, {commit_: names}, clear=True):
+                self.refused(message, lambda: self.at(self.source, files))
+        with patch.dict(CORRECTIONS, {self.source: names}, clear=True):
+            self.assertIn('only the release files changed.', self.at(self.source))
+            said = f'only the release files changed, and then tests/test_old.py, {APPROVAL}.'
+            self.assertIn(said, self.at(self.source, files))
+            corrected = git(self.root, 'rev-parse', 'HEAD')
+            offered = {MANIFEST: self.json(self.offered | {'source_commit': corrected})}
+            self.assertIn(said, self.at(corrected, offered))
+            staged = git(self.root, 'rev-parse', 'HEAD')
+            self.refused('Unexpected release change: tests/test_old.py',
+                         lambda: self.at(staged, {'tests/test_old.py': b'again'}))
+            self.assertIn(said, self.at(staged, {ACTIVATION: self.json(self.active | {'source_commit': corrected})}))
+            self.refused('Missing release artifacts',
+                         lambda: self.at(self.source, {'tests/test_old.py': b'corrected'}))
+            self.refused('Another correction than the reviewed one: tests/test_old.py',
+                         lambda: self.at(self.source, files | {'tests/test_old.py': b'more'}))
+            for name in ('tests/test_other.py', 'docs/guide.md', 'CHANGELOG.md', 'tests/test_new.py'):
+                self.refused(f'Unexpected release change: {name}',
+                             lambda name=name: self.at(self.source, files | {name: b'revised'}))
+            self.refused('Unexpected release change: tests/test_old.py', lambda: self.at(self.release, files))
+        # An unlisted change between the build and the artifact commit is refused, with corrections after it too.
+        git(self.root, 'checkout', '-q', '--detach', self.build)
+        crowded = self.commit(self.files | {'docs/guide.md': b'revised'})
+        with patch.dict(CORRECTIONS, {crowded: names}, clear=True):
+            self.refused('Unexpected release change: docs/guide.md', lambda: self.at(crowded, files))
 
     def test_a_shallow_checkout_says_what_it_left_out(self) -> None:
         """Without the history the files are still compared, and the message names the check that was not made."""

@@ -1930,7 +1930,8 @@ sorted keys and compact separators. Keep the raw evidence outside the release.
 The build commit precedes the workbook, PDF, three report previews, version
 notes, Mac records, approval and changelog section. Commit those together.
 The next commit changes only the site manifest and points back to that
-workbook commit. This avoids a circular reference to the manifest itself.
+workbook commit, or for v1.8.0 to the commit that holds its corrections.
+This avoids a circular reference to the manifest itself.
 
 Use `PYTHONPATH=tools:tests python3 -m unittest test_release_workbook` for the
 fictional release history. The historical path classification in
@@ -1943,9 +1944,15 @@ constructing `MacRelease`. The two commits have different checks.
 - **Artifact commit.** Check all eleven paths against the build. Review all
   six PDF pages, the three previews and the release text. The manifest still
   describes the previous release, so wait to build the site.
+- **Corrections, v1.8.0 only.** The source commit differs from the artifact
+  commit in exactly the files that `release_workbook.CORRECTIONS` names for it,
+  each with the content reviewed there. Review `release_workbook.py` itself by
+  hand: it cannot hold its own digest. The workbook and its records stay as
+  they are.
 - **Manifest commit.** Set both `source_commit` and `guides_revision` to the
-  full artifact commit ID. Keep `site/activation.json` unchanged. Check the
-  thirteen native rows against the manifest and require
+  full ID of the artifact commit, or for v1.8.0 of the commit with the
+  corrections. Keep `site/activation.json` unchanged. Check the thirteen
+  native rows against the manifest and require
   `release_workbook.validate_release` to return the approved workbook digest.
   A fixture result from before the artifact commit cannot qualify the release.
 
