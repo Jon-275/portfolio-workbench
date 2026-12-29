@@ -45,8 +45,12 @@ def cases(version: str = input_order.NATIVE_VERSION) -> dict[str, dict[str, dict
     return result
 
 
-# A note on Tax_Tables that this release has and v1.7.0 had otherwise (cp6-u1).
-CORRECTED_LAW = {'D76': 'Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.'}
+# Notes on Tax_Tables that this release has and v1.7.0 had otherwise (cp6-u1, and those on the deduction from age 65 and on HSA earnings).
+CORRECTED_LAW = {'D76': 'Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.',
+                 'A25': 'Deduction for age 65+, per person (for reference)',
+                 'D25': 'The plan includes this deduction. It reads the amounts from the table further down this sheet.',
+                 'A47': 'California excludes Social Security and taxes capital gains as ordinary income. The model adds back HSA '
+                        'contributions. Annual California tax on HSA earnings is excluded.'}
 
 
 # The rows of the spouse's Social Security benefit and of what that amount means.

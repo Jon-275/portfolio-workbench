@@ -545,6 +545,11 @@ def main() -> None:
     put('Asset_Allocation', 'A2', 'Review the assumptions and choose both investment profiles on Plan Inputs.')
     put('Tax_Tables', 'D76', 'Qualified dividends, including reinvested amounts, count for NIIT. '
         'Change their yields on Asset_Allocation, column E.')
+    # The plan has had this deduction since the senior-deduction table came. The older note said to add it by hand.
+    put('Tax_Tables', 'A25', 'Deduction for age 65+, per person (for reference)')
+    put('Tax_Tables', 'D25', 'The plan includes this deduction. It reads the amounts from the table further down this sheet.')
+    put('Tax_Tables', 'A47', 'California excludes Social Security and taxes capital gains as ordinary income. The model adds back HSA '
+        'contributions. Annual California tax on HSA earnings is excluded.')
     order = workbook_layout.sheet_order(
         [s for s in wb.sheetnames if s not in risk_cleanup.LEGACY_SHEETS] + MODULES + [input_order.SHEET],
     )

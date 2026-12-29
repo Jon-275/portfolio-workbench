@@ -70,7 +70,8 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     'Risk_Settings': ('A43:A44',),
     'Risk_Trials': ('A3',),
     'Funding_Path_Data': ('A2:A3',),  # tab cleanup: A2 no longer names the sheet that went.
-    'Tax_Tables': ('D76', 'A467'),  # tab cleanup: A467 no longer names the table that went.
+    # tab cleanup: A467 no longer names the table that went. A25 and D25 said that the plan has no deduction from age 65, and A47 named a README.
+    'Tax_Tables': ('D76', 'A467', 'A25', 'D25', 'A47'),
     'names': ('Summary!_xlnm.Print_Area', 'Engine_Out_Cash_Flow', 'Engine_InputErrors'),
 }
 # The parts of a sheet's look that may change on every sheet (the tab colour), and those of one sheet by its name.
@@ -216,10 +217,10 @@ class Scope(TestCase):
         self.assertEqual(beside_the_notes(moved, closure.final()['readings']), [])
 
     def test_only_the_named_notes_are_left_out(self) -> None:
-        """S1 leaves out the new text of ``Tax_Tables!D76`` and the cleared cells in the four readings, and is red for anything beside them."""
+        """S1 leaves out the new texts of the notes of ``Tax_Tables`` and the cleared cells in the four readings, and is red for anything beside them."""
         def moves(**changed: list[Any] | None) -> dict[str, dict[str, dict[str, Any]]]:
             """Give the note a new text and clear the cells in each reading, then change or take out fields of the last one."""
-            readings = {plan: {'fields': {'inputs.law.D76.text': {'': ['old', 'new']}, 'inputs.digest.text': {'': ['a', 'b']},
+            readings = {plan: {'fields': {**{f'inputs.law.{note}.text': {'': ['old', 'new']} for note in read_notes()}, 'inputs.digest.text': {'': ['a', 'b']},
                                           **{f'inputs.law.{cell}': {'': [1, None]} for cell in cleared}}} for plan in plans}
             for name, pair in changed.items():
                 field = 'inputs.law.' + name.replace('_', '.')
@@ -230,9 +231,9 @@ class Scope(TestCase):
 
         plans = ('1', '2', '2 on detailed healthcare', '3')
         cleared = [cell for cell in gate.addresses(tab_cleanup.REMOVED['Tax_Tables'][0]) if cell not in tab_cleanup.CLEARED_SUMS]
-        self.assertEqual((read_notes(), len(cleared)), (['D76'], 52))
+        self.assertEqual((read_notes(), len(cleared)), (['D76', 'A25', 'D25', 'A47'], 52))
         self.assertEqual(beside_the_notes(moves(), plans), [])
-        self.assertEqual(len(beside_the_notes({}, plans)), 4 * (1 + 52))
+        self.assertEqual(len(beside_the_notes({}, plans)), 4 * (4 + 52))
         for case, wrong in (('a number beside the note', moves(B74=[0.038, 0.039])), ('a third text', moves(D74_text=['old', 'new'])),
                             ('a note that did not change', moves(D76_text=None)), ('a blank note', moves(D76_text=['old', ' '])),
                             ('a note that is gone', moves(D76_text=['old', None])),
