@@ -4,7 +4,8 @@ The current commit is in one of four states, and the test prints which one it ch
 
 - before S: the v1.7.0 workbook is still in place. Only the made-up history below is checked;
 - S: the engine workbook, its approval and its records are in. The manifest still offers v1.7.0;
-- R: the manifest offers v1.8.0, and the site may not go live yet;
+- R: the manifest offers v1.8.0, and the site may not go live yet. After it only the tests in ``CORRECTED`` may
+  still change;
 - C: the activation file names the manifest's version and source, so the site may go live.
 
 Any other mixture fails. At S ``tools/build_site.py`` fails too, by design: the manifest pins the old workbook.
@@ -28,6 +29,10 @@ OLD, NEW = 'v1.7.0', 'v1.8.0'
 OLD_WORKBOOK = '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495'
 ACTIVATION = 'site/activation.json'
 EVIDENCE = f'docs/development/{NEW}-mac-release-evidence.json'
+# The owner's decision of 29 December 2026: these tests still described an older workbook and were corrected after R.
+# The workbook, the engine, the builder and the guides stay as built.
+CORRECTED = frozenset({'tests/model_acceptance.py', 'tests/test_audit_cases.py', 'tests/test_cutover_phase_3.py',
+                       'tests/test_rc_identity.py'})
 RECORDS = [name for name, kind in RELEASE_ARTIFACTS.items() if kind == 'record']
 Approvals = Mapping[str, ReleaseWorkbookReceipt | EngineReleaseReceipt]
 
@@ -71,11 +76,18 @@ def check_identity(root: Path, approved: Approvals) -> str:
     source = 'HEAD' if staged else manifest['source_commit']
     check_delta(root, evidence['build_commit'], source, set(RELEASE_ARTIFACTS) - {MANIFEST})
     if not staged:
-        # At C the manifest commit is an earlier one: the one that wrote this source commit. A later correction of
+        # The manifest commit may be an earlier one: the one that wrote this source commit. A later correction of
         # the manifest, such as a newer revision of the guides, keeps that line and is not taken for it.
-        released = 'HEAD' if versions[1] == OLD else read_git(
+        released = read_git(
             root, 'log', '-1', '--format=%H', '-S', f'"source_commit": "{source}"', '--', MANIFEST).decode().strip()
         check_delta(root, source, released, {MANIFEST})
+        if versions[1] == OLD:
+            changed = read_git(root, 'diff', '--name-only', '--no-renames', '-z', released, 'HEAD').decode().split('\0')
+            corrected = CORRECTED.intersection(changed)
+            check_delta(root, released, 'HEAD', set(corrected))
+            if corrected:
+                return said + (' Since the build only the release files changed, and then these tests: '
+                               + ', '.join(sorted(corrected)) + '.')
     return said + ' Since the build only the release files changed.'
 
 
@@ -93,6 +105,7 @@ class ReleaseIdentity(unittest.TestCase):
         self.old = dict(version=OLD, source_commit='9' * 40)
         self.manifest = self.old | {'downloads': {Path(WORKBOOK).name: sha256(b'previous').hexdigest()}}
         files = {name: b'prior' for name, kind in RELEASE_ARTIFACTS.items() if kind != 'record'}
+        files |= {name: b'test' for name in (*CORRECTED, 'tests/test_other.py')}
         self.build = self.commit(files | {WORKBOOK: b'previous', 'docs/guide.md': b'guide',
                                           MANIFEST: self.json(self.manifest), ACTIVATION: self.json(self.old)})
         tree = git(self.root, 'rev-parse', 'HEAD^{tree}')
@@ -188,11 +201,22 @@ class ReleaseIdentity(unittest.TestCase):
                       self.at(git(self.root, 'rev-parse', 'HEAD'), {MANIFEST: self.json(later)}))
 
     def test_only_release_files_change_after_the_build(self) -> None:
-        """A guide changed at S or after it, and a manifest that points at R itself, are refused at S, R and C."""
+        """Only the named tests may change, and only after R. Any other change, or a manifest naming R, is refused."""
         self.refused('Unexpected release change: docs/guide.md',
                      lambda: self.at(self.source, {'docs/guide.md': b'revised'}))
         self.refused('Unexpected release change: docs/guide.md',
                      lambda: self.at(self.release, {'docs/guide.md': b'revised'}))
+        corrected = {name: b'corrected' for name in CORRECTED}
+        for files in ({name: corrected[name]} for name in CORRECTED):
+            with self.subTest(files=files):
+                self.assertIn('and then these tests: ' + ', '.join(files), self.at(self.release, files))
+        self.assertIn('and then these tests: ' + ', '.join(sorted(CORRECTED)), self.at(self.release, corrected))
+        for name in ('tests/test_other.py', 'docs/guide.md', WORKBOOK.replace('model', 'other'), 'CHANGELOG.md'):
+            self.refused(f'Unexpected release change: {name}',
+                         lambda name=name: self.at(self.release, corrected | {name: b'revised'}))
+        for name in CORRECTED:
+            self.refused(f'Unexpected release change: {name}',
+                         lambda name=name: self.at(self.source, {name: b'corrected'}))
         git(self.root, 'checkout', '-q', '--detach', self.source)
         late = self.commit({'docs/guide.md': b'revised'})
         changed = {MANIFEST: self.json(self.offered | {'source_commit': late})}
