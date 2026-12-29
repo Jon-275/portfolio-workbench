@@ -43,16 +43,19 @@ class RecordTests(TestCase):
             inputs, old = saved_ledger.plan_inputs(record), saved_ledger.scenario(record)
             with self.subTest(household.name):
                 entered = saved_ledger.entered_rows(record)
-                self.assertEqual(dict(inputs.values), entered)
+                confirmed = saved_ledger.twin_rows(record)
+                self.assertEqual(dict(inputs.values), entered | saved_ledger.carried_rows() | confirmed)
                 self.assertEqual({row for row, value in inputs.values.items() if isinstance(value, str)},
-                                 {row for row, value in entered.items() if isinstance(value, str)})
+                                 {row for row, value in (entered | confirmed).items() if isinstance(value, str)})
                 self.assertEqual(dict(inputs.law), saved_ledger.law_literals(record))
                 self.assertEqual(dict(inputs.one_offs), {int(year): baseline.uncell(amount) for year, amount
                                                          in record['scenario']['one_offs'].items()})
                 self.assertEqual(inputs.allocation, old.allocation)
                 self.assertEqual(inputs.state_policy, old.state_policy)
-                self.assertEqual(inputs.digest, record['input_digest'])
-                self.assertEqual(inputs.digest, old.digest)
+                self.assertEqual(old.digest, record['input_digest'])
+                # A refused household is read as its twin, whose own entries its digest covers.
+                self.assertEqual(bool(confirmed), bool(saved_ledger.refusal(record)))
+                self.assertEqual(inputs.digest == old.digest, not confirmed)
                 conventions = record['scenario']['conventions']
                 self.assertEqual(
                     (inputs.conventions.real_wage_growth, inputs.conventions.benefit_floor, inputs.conventions.retained_basis),
@@ -62,7 +65,7 @@ class RecordTests(TestCase):
                 self.assertEqual((risk.stress_returns, risk.return_basis), (old.stress_returns, old.return_basis))
 
     def test_the_law_has_no_formula_cell_and_no_blank(self) -> None:
-        """The 44 tax table formula cells are left for the facts to compute."""
+        """No tax table formula cell of v1.7.0 is passed on: 38 for the facts to compute, and 6 sums that no rule reads."""
         record = baseline.read(baseline.EXAMPLE)
         inputs = saved_ledger.plan_inputs(record)
         self.assertEqual(len(record['scenario']['tax_formula_cells']), 44)
@@ -93,7 +96,7 @@ class NoCalculatedCellTests(TestCase):
 
         with mock.patch.object(plan_inputs, 'load_workbook', spy), \
                 mock.patch('risk_engine.scenario.load_workbook', side_effect=AssertionError('second open')):
-            load_plan_inputs(baseline.WORKBOOK)
+            load_plan_inputs(baseline.published_workbook())
         self.assertEqual(len(calls), 1)
         self.assertFalse(calls[0].get('data_only', False))
         self.assertTrue(calls[0].get('read_only'))
@@ -102,12 +105,12 @@ class NoCalculatedCellTests(TestCase):
         """Poison every formula cell's saved value: the inputs do not change, for two households."""
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / 'poisoned.xlsm'
-            replaced = poisoned(baseline.WORKBOOK, target)
+            replaced = poisoned(baseline.published_workbook(), target)
             self.assertGreater(replaced, 200_000)
             for name in (baseline.EXAMPLE, 'audit-age-67'):
                 overrides = baseline.read(name)['entered']['overrides']
                 self.assertEqual(load_plan_inputs(target, overrides=overrides),
-                                 load_plan_inputs(baseline.WORKBOOK, overrides=overrides), name)
+                                 load_plan_inputs(baseline.published_workbook(), overrides=overrides), name)
 
 
 class OverrideTests(TestCase):
@@ -115,21 +118,21 @@ class OverrideTests(TestCase):
 
     def setUp(self) -> None:
         """Load the tracked workbook as it is."""
-        self.plain: PlanInputs = load_plan_inputs(baseline.WORKBOOK)
+        self.plain: PlanInputs = load_plan_inputs(baseline.published_workbook())
 
     def test_an_override_replaces_the_files_value_and_nothing_else(self) -> None:
         """A household's overrides change its rows; the law and holdings stay the file's."""
         overrides = baseline.read('audit-age-67')['entered']['overrides']
-        changed = load_plan_inputs(baseline.WORKBOOK, overrides=overrides)
+        changed = load_plan_inputs(baseline.published_workbook(), overrides=overrides)
         self.assertNotEqual(dict(changed.values), dict(self.plain.values))
         self.assertNotEqual(changed.digest, self.plain.digest)
         self.assertEqual(dict(changed.law), dict(self.plain.law))
-        self.assertEqual(load_plan_inputs(baseline.WORKBOOK, overrides={}), self.plain)
+        self.assertEqual(load_plan_inputs(baseline.published_workbook(), overrides={}), self.plain)
 
     def test_an_override_on_a_missing_sheet_is_refused(self) -> None:
         """A value for a sheet the workbook does not have is an error, not ignored."""
         with self.assertRaises(ScenarioError):
-            load_plan_inputs(baseline.WORKBOOK, overrides={'No Such Sheet': {'B4': 1}})
+            load_plan_inputs(baseline.published_workbook(), overrides={'No Such Sheet': {'B4': 1}})
 
     def test_an_invalid_entered_value_is_refused(self) -> None:
         """Text where a number belongs is named and refused."""
@@ -137,7 +140,7 @@ class OverrideTests(TestCase):
         sheet, cells = next(iter(overrides.items()))
         place = next(address for address, value in cells.items() if isinstance(value, (int, float)))
         with self.assertRaises(ScenarioError):
-            load_plan_inputs(baseline.WORKBOOK, overrides={sheet: {**cells, place: 'many'}})
+            load_plan_inputs(baseline.published_workbook(), overrides={sheet: {**cells, place: 'many'}})
 
     def test_a_file_that_is_not_a_workbook_is_refused(self) -> None:
         """An unreadable file gives the loader's own error."""

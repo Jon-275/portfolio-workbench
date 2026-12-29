@@ -59,7 +59,3 @@ class SharedStateQuote:
     def payroll(self, primary_wages: float, spouse_wages: float) -> float:
         """Return the employee state payroll on the two earners' wages."""
         return employee_payroll(self.payroll_rates, primary_wages, spouse_wages, self.wage_base)
-
-    def chart_rates(self) -> tuple[float, ...]:
-        """Rates are checked inside each state's own rules."""
-        return ()

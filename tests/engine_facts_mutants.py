@@ -34,6 +34,7 @@ runs them. The same run is the test ``MutantReviewInLibreOffice`` with
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import time
@@ -93,17 +94,17 @@ SEEDED: tuple[Mutant, ...] = (
            'If mYearOf(k) <= EnginePlan_Law(214, COLUMN_A) Then',
            'If mYearOf(k) < EnginePlan_Law(214, COLUMN_A) Then'),
     Mutant('projected_single_step', 'year-off-by-one', F,
-           '(EnginePlan_Whole(Entered(8)) + (stepAt - 2) > ',
-           '(EnginePlan_Whole(Entered(8)) + (stepAt - 1) > '),
+           '(EnginePlan_Whole(EnginePlan_Number(8)) + (stepAt - 2) > ',
+           '(EnginePlan_Whole(EnginePlan_Number(8)) + (stepAt - 1) > '),
     Mutant('older_single_step', 'year-off-by-one', F,
-           '(EnginePlan_Whole(Entered(8)) + stepAt - 2 > ',
-           '(EnginePlan_Whole(Entered(8)) + stepAt - 1 > '),
+           '(EnginePlan_Whole(EnginePlan_Number(8)) + stepAt - 2 > ',
+           '(EnginePlan_Whole(EnginePlan_Number(8)) + stepAt - 1 > '),
     Mutant('fixed_end_year_lt', 'year-off-by-one', F,
-           'If mYearOf(k) < Entered(39) Then',
-           'If mYearOf(k) <= Entered(39) Then'),
+           'If mYearOf(k) < EnginePlan_Number(39) Then',
+           'If mYearOf(k) <= EnginePlan_Number(39) Then'),
     Mutant('wage_growth_k_minus_1', 'year-off-by-one', F,
-           'EngineFacts_Compound(1 + Entered(13), k)',
-           'EngineFacts_Compound(1 + Entered(13), k - 1)'),
+           'EngineFacts_Compound(1 + EnginePlan_Number(13), k)',
+           'EngineFacts_Compound(1 + EnginePlan_Number(13), k - 1)'),
     Mutant('opening_index_one_short', 'year-off-by-one', F,
            'openingIndex = EngineFacts_Compound(1 + baseRate, openingYear - BASE_YEAR)',
            'openingIndex = EngineFacts_Compound(1 + baseRate, MaxOf(0, openingYear - BASE_YEAR - 1))'),
@@ -120,26 +121,26 @@ SEEDED: tuple[Mutant, ...] = (
            'partner = Premium(k, spouse, 109, 111, 103, 107)',
            'partner = Premium(k, spouse, 109, 111, 103, 106)'),
     Mutant('spouse_enrol_age', 'spouse-swap', F,
-           'If mSpouseAge(k) >= Entered(105) Then spouse = 1',
-           'If mSpouseAge(k) >= Entered(104) Then spouse = 1'),
+           'If mSpouseAge(k) >= EnginePlan_Number(105) Then spouse = 1',
+           'If mSpouseAge(k) >= EnginePlan_Number(104) Then spouse = 1'),
     Mutant('spouse_exchange_flag', 'spouse-swap', F,
-           'If Entered(117) = 1 Then',
-           'If Entered(116) = 1 Then'),
+           'If EnginePlan_Number(117) = 1 Then',
+           'If EnginePlan_Number(116) = 1 Then'),
     Mutant('spouse_choice_4', 'spouse-swap', F,
-           'ElseIf Entered(103) = 4 Then',
-           'ElseIf Entered(102) = 4 Then'),
+           'ElseIf EnginePlan_Number(103) = 4 Then',
+           'ElseIf EnginePlan_Number(102) = 4 Then'),
     Mutant('spouse_surcharge_partA', 'spouse-swap', F,
-           'mCell(H_SPOUSE_MEDICARE) * Entered(109)',
-           'mCell(H_SPOUSE_MEDICARE) * Entered(108)'),
+           'mCell(H_SPOUSE_MEDICARE) * EnginePlan_Number(109)',
+           'mCell(H_SPOUSE_MEDICARE) * EnginePlan_Number(108)'),
     Mutant('spouse_first_ira_year', 'spouse-swap', F,
-           'mOpening(OPENING_FIRST_IRA_YEAR_SPOUSE) = EnginePlan_Whole(Entered(92))',
-           'mOpening(OPENING_FIRST_IRA_YEAR_SPOUSE) = EnginePlan_Whole(Entered(29))'),
+           'mOpening(OPENING_FIRST_IRA_YEAR_SPOUSE) = EnginePlan_Whole(EnginePlan_Number(92))',
+           'mOpening(OPENING_FIRST_IRA_YEAR_SPOUSE) = EnginePlan_Whole(EnginePlan_Number(29))'),
     Mutant('spouse_catchup_age', 'spouse-swap', F,
            '        If spouseAge >= 50 Then',
            '        If age >= 50 Then'),
     Mutant('spouse_out_of_pocket', 'spouse-swap', F,
-           '(Entered(114) + Entered(115)) * index',
-           '(Entered(114) + Entered(114)) * index'),
+           '(EnginePlan_Number(114) + EnginePlan_Number(115)) * index',
+           '(EnginePlan_Number(114) + EnginePlan_Number(114)) * index'),
     Mutant('rule_wage_growth_dropped', 'rules-flag', F,
            'If EnginePlan_Rule(RULE_REAL_WAGE_GROWTH) Then',
            'If False Then'),
@@ -161,14 +162,14 @@ SEEDED: tuple[Mutant, ...] = (
            '        result = result * (factor * factor)\n'
            '    Next k\n    If times Mod 2 = 1 Then result = result * factor\n'),
     Mutant('wages_regrouped', 'mult-order', F,
-           'wages = Entered(12) * mWageIndex(k) * EngineFacts_Compound(1 + Entered(13), k)',
-           'wages = Entered(12) * (mWageIndex(k) * EngineFacts_Compound(1 + Entered(13), k))'),
+           'wages = EnginePlan_Number(12) * mWageIndex(k) * EngineFacts_Compound(1 + EnginePlan_Number(13), k)',
+           'wages = EnginePlan_Number(12) * (mWageIndex(k) * EngineFacts_Compound(1 + EnginePlan_Number(13), k))'),
     Mutant('running_cpi_always', 'compound', F,
            '        If constant Then\n            cpi = EngineFacts_Compound(1 + rate, stepAt)',
            '        If False Then\n            cpi = EngineFacts_Compound(1 + rate, stepAt)'),
     Mutant('tax_index_no_entered_shortcut', 'compound', F,
-           'If rate = baseRate Then mTaxIndex(stepAt) = EngineFacts_Compound',
-           'If False Then mTaxIndex(stepAt) = EngineFacts_Compound'),
+           'If constant And rate = baseRate Then',
+           'If False Then'),
     Mutant('medical_rate_regrouped', 'division-regroup', F,
            'medicalRate = (1 + medical) * (1 + rate) / (1 + baseRate) - 1',
            'medicalRate = (1 + medical) * ((1 + rate) / (1 + baseRate)) - 1'),
@@ -186,8 +187,8 @@ SEEDED: tuple[Mutant, ...] = (
            'cashIncome = mCell(P_WAGES) - mCell(P_DEFERRAL) - mCell(P_HSA) + mCell(P_SOCIAL_SECURITY) + _',
            'cashIncome = mCell(P_SOCIAL_SECURITY) + mCell(P_WAGES) - mCell(P_DEFERRAL) - mCell(P_HSA) + _'),
     Mutant('qualified_order', 'sum-order', F,
-           'qualified = mCell(H_DENTAL) + mCell(H_PARTNER_DENTAL) + mCell(H_CARE) * Entered(124)',
-           'qualified = mCell(H_DENTAL) + (mCell(H_PARTNER_DENTAL) + mCell(H_CARE) * Entered(124))'),
+           'qualified = mCell(H_DENTAL) + mCell(H_PARTNER_DENTAL) + mCell(H_QUALIFIED_CARE)',
+           'qualified = mCell(H_DENTAL) + (mCell(H_PARTNER_DENTAL) + mCell(H_QUALIFIED_CARE))'),
     Mutant('choice4_other', 'code-table', F,
            '        ElseIf choice = 4 Then\n            Coverage = CODE_COVERAGE_MARKETPLACE',
            '        ElseIf choice = 4 Then\n            Coverage = CODE_COVERAGE_OTHER'),
@@ -197,11 +198,8 @@ SEEDED: tuple[Mutant, ...] = (
     Mutant('phase_bridge_as_premedicare', 'code-table', F,
            '        Phase = CODE_PHASE_BRIDGE',
            '        Phase = CODE_PHASE_PRE_MEDICARE'),
-    Mutant('legacy_has130_ignored', 'present-flag', F,
-           '        If EnginePlan_Has(130) Then\n            legacy =',
-           '        If False Then\n            legacy ='),
     Mutant('fee_has131_ignored', 'present-flag', F,
-           'If EnginePlan_Has(131) Then fee = Entered(131)',
+           'If EnginePlan_Has(131) Then fee = EnginePlan_Number(131)',
            ''),
     Mutant('medical_has132_ignored', 'present-flag', F,
            'If EnginePlan_Has(132) Then',
@@ -213,12 +211,12 @@ SEEDED: tuple[Mutant, ...] = (
            '    If EnginePlan_Has(130) Then\n        openingYear',
            '    If False Then\n        openingYear'),
     Mutant('fixed_cell_regrouped', 'division-regroup', F,
-           'fixed = Entered(38) * Entered(40) / MonthsInYear()',
-           'fixed = Entered(38) * (Entered(40) / MonthsInYear())'),
+           'fixed = EnginePlan_Number(38) * EnginePlan_Number(40) / MonthsInYear()',
+           'fixed = EnginePlan_Number(38) * (EnginePlan_Number(40) / MonthsInYear())'),
     Mutant('fixed_fact_regrouped', 'division-regroup', F,
-           'fixed = Entered(38) * fixedFactor\n',
-           'fixed = Entered(38) * fixedFactor: If mCell(P_YEAR) = Entered(39) Then fixed = Entered(38) * '
-           'Entered(40) / MonthsInYear()\n'),
+           'fixed = EnginePlan_Number(38) * fixedFactor\n',
+           'fixed = EnginePlan_Number(38) * fixedFactor: If mCell(P_YEAR) = EnginePlan_Number(39) Then fixed = EnginePlan_Number(38) * '
+           'EnginePlan_Number(40) / MonthsInYear()\n'),
     Mutant('roth_limit_factor_regrouped', 'division-regroup', F,
            'limit = EnginePlan_Law(254, COLUMN_B) * factor',
            'limit = EnginePlan_Law(254, COLUMN_B) * mCell(P_TAX_INDEX) / (1 + mDatingRate(k))'),
@@ -238,8 +236,8 @@ SEEDED: tuple[Mutant, ...] = (
            '    Dim openingYear As Double',
            '    Dim openingYear As Long'),
     Mutant('state_loss_wrong_group', 'wrong-base', F,
-           'mOpening(OPENING_STATE_LOSS) = Entered(128)',
-           'mOpening(ASSUME_YEARS) = Entered(128)'),
+           'mOpening(OPENING_STATE_LOSS) = EnginePlan_Number(128)',
+           'mOpening(ASSUME_YEARS) = EnginePlan_Number(128)'),
     Mutant('assume_years_wrong_group', 'wrong-base', F,
            'mAssume(ASSUME_YEARS) = mYearTotal',
            'mAssume(OPENING_YEAR + 12) = mYearTotal'),
@@ -247,14 +245,14 @@ SEEDED: tuple[Mutant, ...] = (
            'mPolicy(k, POLICY_LOSS_LIMIT) = Literal(190)',
            'mPolicy(k, FACT_STEP) = Literal(190)'),
     Mutant('deferral_max_args_swapped', 'negative-zero', F,
-           'deferral = MinOf(MaxOf(0, wages), Entered(32) * cpi)',
-           'deferral = MinOf(MaxOf(wages, 0), Entered(32) * cpi)'),
+           'deferral = MinOf(MaxOf(0, wages), EnginePlan_Number(32) * cpi)',
+           'deferral = MinOf(MaxOf(wages, 0), EnginePlan_Number(32) * cpi)'),
     Mutant('flexible_max_args_swapped', 'negative-zero', F,
            'flexible = MaxOf(0, core - fixed)',
            'flexible = MaxOf(core - fixed, 0)'),
     Mutant('oop_plus_zero_dropped', 'negative-zero', F,
-           '(Entered(114) + 0) * index',
-           'Entered(114) * index'),
+           '(EnginePlan_Number(114) + 0) * index',
+           'EnginePlan_Number(114) * index'),
     Mutant('actual_plus_zero_dropped', 'negative-zero', F,
            '    Else\n        actual = actual + 0\n',
            '    Else\n        actual = actual\n'),
@@ -265,59 +263,56 @@ SEEDED: tuple[Mutant, ...] = (
            'mCell(H_BUDGET) = (budgetAmount + 0) + careCost',
            'mCell(H_BUDGET) = budgetAmount + careCost'),
     Mutant('min_tie_swapped', 'negative-zero', F,
-           'MinOf(MaxOf(0, wages - deferral), Entered(34) * cpi)',
-           'MinOf(Entered(34) * cpi, MaxOf(0, wages - deferral))'),
+           'MinOf(MaxOf(0, payLeft), EnginePlan_Number(34) * mCpi(k))',
+           'MinOf(EnginePlan_Number(34) * mCpi(k), MaxOf(0, payLeft))'),
     Mutant('spouse_wages_sign', 'negative-zero', F,
            'mCell(P_SPOUSE_WAGES) = wages - primary',
            'mCell(P_SPOUSE_WAGES) = -(primary - wages)'),
     Mutant('survivor_ge', 'boundary', F,
-           'survivor = (age > Entered(54))',
-           'survivor = (age >= Entered(54))'),
+           'survivor = (age > EnginePlan_Number(54))',
+           'survivor = (age >= EnginePlan_Number(54))'),
     Mutant('phase_60_le', 'boundary', F,
            '    ElseIf age < 60 Then',
            '    ElseIf age <= 60 Then'),
     Mutant('care_window_le', 'boundary', F,
-           'If mAge(k) < start + Entered(60) Then',
-           'If mAge(k) <= start + Entered(60) Then'),
+           'If mAge(k) < start + EnginePlan_Number(60) Then',
+           'If mAge(k) <= start + EnginePlan_Number(60) Then'),
     Mutant('never_enrolled_le', 'boundary', F,
-           '        If Entered(104) < NEVER_ENROLLED Then',
-           '        If Entered(104) <= NEVER_ENROLLED Then'),
+           '        If EnginePlan_Number(104) < NEVER_ENROLLED Then',
+           '        If EnginePlan_Number(104) <= NEVER_ENROLLED Then'),
     Mutant('divisor_row_off', 'boundary', F,
-           'EnginePlan_Count(98 + place), COLUMN_B',
-           'EnginePlan_Count(99 + place), COLUMN_B'),
+           'mDivisor(EnginePlan_Count(MinOf(ownerAge, OLDEST_START)))',
+           'mDivisor(EnginePlan_Count(MinOf(ownerAge + 1, OLDEST_START)))'),
     Mutant('rmd_age_min_tie', 'boundary', F,
-           'Divisor(MinOf(ownerAge, 120) - 72)',
-           'Divisor(MinOf(ownerAge, 119) - 72)'),
+           'mDivisor(EnginePlan_Count(MinOf(ownerAge, OLDEST_START)))',
+           'mDivisor(EnginePlan_Count(MinOf(ownerAge, 119)))'),
     Mutant('sepp_lt_le', 'boundary', F,
            'If seppOwnerAge < 60 Then',
            'If seppOwnerAge <= 60 Then'),
-    Mutant('benefit_max_ge', 'boundary', F,
-           'If indexes(k) > best Then best = indexes(k)',
-           'If indexes(k) >= best Then best = indexes(k)'),
+    Mutant('benefit_falls_with_prices', 'other', F,
+           'BenefitIndex = MaxOf(before, cpi)',
+           'BenefitIndex = cpi'),
     Mutant('benefit_from_claim_plus1', 'year-off-by-one', F,
-           'If firstClaim < stepAt Then fromStep = EnginePlan_Count(firstClaim)',
-           'If firstClaim < stepAt Then fromStep = EnginePlan_Count(firstClaim + 1)'),
+           'cpi, mAge(stepAt) >= firstClaim)',
+           'cpi, mAge(stepAt) >= firstClaim + 1)'),
     Mutant('dating_rate_first_dropped', 'other', F,
            '        If openingYear = BASE_YEAR Then datingRate = rates(1)',
            ''),
     Mutant('irmaa_lookback_swap', 'other', F,
-           'mOpening(OPENING_IRMAA_LOOKBACK_PRIOR_YEAR) = Entered(122)',
-           'mOpening(OPENING_IRMAA_LOOKBACK_PRIOR_YEAR) = Entered(123)'),
+           'mOpening(OPENING_IRMAA_LOOKBACK_PRIOR_YEAR) = EnginePlan_Number(122)',
+           'mOpening(OPENING_IRMAA_LOOKBACK_PRIOR_YEAR) = EnginePlan_Number(123)'),
     Mutant('roth_kind_regular', 'other', F,
            'If kind = 1 Then regular = basis',
            'If kind = 2 Then regular = basis'),
     Mutant('survivor_budget_share', 'other', F,
-           'mix = PersonBudget(mAge(k)) * Entered(57)',
-           'mix = PersonBudget(mAge(k)) * Entered(56)'),
+           'mix = PersonBudget(mAge(k), qualified) * EnginePlan_Number(57)',
+           'mix = PersonBudget(mAge(k), qualified) * EnginePlan_Number(56)'),
     Mutant('seniors_spouse_dropped', 'spouse-swap', Y,
            '        If spouseAge >= 65 Then seniors = seniors + 1',
            ''),
     Mutant('law_rate_step_order', 'other', Y,
            'mLawCell(place) = rate - prior',
            'mLawCell(place) = -(prior - rate)'),
-    Mutant('surcharge_times_12_regroup', 'mult-order', Y,
-           '(EnginePlan_Law(r, COLUMN_C) + EnginePlan_Law(r, COLUMN_D)) * 12',
-           'EnginePlan_Law(r, COLUMN_C) * 12 + EnginePlan_Law(r, COLUMN_D) * 12'),
     Mutant('one_off_last_match', 'other', P,
            '            EnginePlan_OneOff = mOneOffAmount(r)\n            Exit Function\n',
            '            EnginePlan_OneOff = mOneOffAmount(r)\n'),
@@ -331,11 +326,11 @@ SEEDED: tuple[Mutant, ...] = (
            'If b > a Then MaxOf = b',
            'If b >= a Then MaxOf = b'),
     Mutant('dental_spouse_row', 'spouse-swap', F,
-           'mCell(H_DENTAL) = Entered(112) * index',
-           'mCell(H_DENTAL) = Entered(113) * index'),
+           'mCell(H_DENTAL) = EnginePlan_Number(112) * index',
+           'mCell(H_DENTAL) = EnginePlan_Number(113) * index'),
     Mutant('legacy_spouse_dropped', 'spouse-swap', F,
-           'If age >= 65 Then legacy = 1 + OneIf(hasSpouse And spouseAge >= 65)',
-           'If age >= 65 Then legacy = 1'),
+           '(OneIf(age >= MEDICARE_AGE) + OneIf(hasSpouse And spouseAge >= MEDICARE_AGE))',
+           'OneIf(age >= MEDICARE_AGE)'),
     Mutant('medical_care_first', 'sum-order', F,
            '        medical = 0\n'
            '        medical = medical + mCell(H_OWN)\n'
@@ -472,7 +467,6 @@ EQUIVALENT: dict[str, str] = {
     'assume_years_wrong_group': 'each group is its own array, and the two constants have the same value',
     'loss_limit_wrong_group': 'each group is its own array, and the two constants have the same value',
     'never_enrolled_le': 'no plan reaches age 126',
-    'benefit_max_ge': 'a tie keeps the same value',
     'one_off_last_match': 'the exporter refuses duplicate years',
 }
 # Mutants the whole fixture lets through: gaps a wrong port could pass, each with what would catch it.
@@ -487,11 +481,10 @@ GAPS: dict[str, str] = {
     'aca_bands_before_2027_row': 'no plan year comes before 2027, so the earlier premium bands (row 204) are never read',
     'roth_rows_before_2027': 'no plan year comes before 2027, so the earlier Roth phase-out rows (256 to 259) are never read',
 }
-# Mutants that stop a household with a run-time error instead of moving a value. (``divisor_row_off`` moves
-# values in the first-stage households, so it is caught by field; on the whole fixture it also stops the
-# household that reads the last divisor, whose next row is blank.)
+# Mutants that stop a household with a run-time error instead of moving a value.
 REFUSED: dict[str, str] = {
     'law254_present_ignored': 'the constructed law has no direct Roth contribution table, so its cell is refused',
+    'rule_index_off_by_one': 'the dated-history rule reads as on for older plans, which hold no history for Medicare in the first year',
     'payroll_wage_from_double': 'a wage on a half-cent bound no longer matches its receipt',
     'payroll_spouse_columns_as_primary': "the spouse's age is read from the primary's cell",
     'payroll_blank_state_wages_read': "a spouse's blank California wages are read as a number",
@@ -524,7 +517,8 @@ PINNED: dict[str, dict[str, list[str]]] = {
     'max_tie_second': {fixture.SIGNED_ZERO: ['Year!deferral']},
     'dental_spouse_row': {name: ['Year!medical', 'Year!qualified_medical']
                           for name in (KS_SURVIVOR, 'older-joint-survivor', 'older-single-profile', CARE)},
-    'legacy_spouse_dropped': {fixture.ABSENT_ROWS: ['Year!legacy_irmaa_count']},
+    # Since cp5-h5b one line counts the people of every plan with yearly budgets, whether or not the plan has row 130.
+    'legacy_spouse_dropped': {name: ['Year!legacy_irmaa_count'] for name in (fixture.ABSENT_ROWS, fixture.UNPUBLISHED_JOINT)},
     'guideline_year_lt': {fixture.LATE_MARKETPLACE: ['Year!aca_guideline']},
     'older_single_step': {'older-joint-survivor': ['Year!irmaa_single']},
     'projected_single_step': {KS_SURVIVOR: ['Year!irmaa_single'], CARE: ['Year!irmaa_single']},
@@ -535,7 +529,7 @@ PINNED: dict[str, dict[str, list[str]]] = {
     'spouse_partA_row': {KS_SURVIVOR: ['Year!medical'], CARE: ['Year!medical']},
     'spouse_enrol_age': {'older-joint-survivor': ['Year!medical', 'Year!medicare_count', 'Year!qualified_medical']},
     'rule_dated_history_dropped': {'older-single-profile': ['Year!irmaa_single']},
-    'medical_has132_ignored': {LATE_OPEN: ['Year!medical', 'Year!medical_index', 'Year!qualified_medical']},
+    'medical_has132_ignored': {LATE_OPEN: ['Year!medical', 'Year!medical_index']},
     'fixed_cell_regrouped': {CARE: ['Year!core_spending', 'Year!flexible_base']},
     'fixed_fact_regrouped': {CARE: ['Year!fixed_spending', 'Year!flexible_base']},
     'fixed_factor_long': {LATE_OPEN: ['Year!fixed_spending', 'Year!flexible_base'],
@@ -551,8 +545,7 @@ PINNED: dict[str, dict[str, list[str]]] = {
     'sumproduct_reversed': {fixture.UNEVEN_MIX: [
         'Assume!returns_working_taxable', 'Assume!returns_retired_hsa', 'Assume!yields_working_qualified',
         'Assume!yields_retired_interest', 'Year!baseline_taxable', 'Year!baseline_hsa']},
-    # The constructed law: a surcharge tier times 12 regrouped, and a rate step written -(prior - rate).
-    'surcharge_times_12_regroup': {OTHER: ['Law!E91', 'Law!E92', 'Law!E94']},
+    # The constructed law: a rate step written -(prior - rate).
     'law_rate_step_order': {OTHER: ['Law!D10']},
     # The unpublished tables: an older row of each filing status, and the floors' older column.
     'old_row_171': {fixture.UNPUBLISHED_SINGLE: ['Policy!federal_deduction']},
@@ -616,12 +609,21 @@ REFUSAL_MUTANTS: tuple[tuple[Mutant, tuple[str, ...]], ...] = (
             '-100%."\n', ''),
      ('rate-plus-infinity', 'rate-nan')),
     (Mutant('owner_negative_index', 'refusal', F,
-            '    If owner = 1 Then\n        ownerAge = age\n    ElseIf owner = 2 Then\n',
-            '    If owner = 1 Or owner = -1 Then\n        ownerAge = age\n    ElseIf owner = 2 Or owner = 0 Then\n'),
+            '    If owner = 1 Then\n        AccountOwner = 1\n    ElseIf owner = 2 Then\n',
+            '    If owner = 1 Or owner = -1 Then\n        AccountOwner = 1\n    ElseIf owner = 2 Or owner = 0 Then\n'),
      ('owner-0', 'owner-minus-1')),
     (Mutant('owner_truncated', 'refusal', F,
-            '    owner = Entered(97)\n', '    owner = EnginePlan_Whole(Entered(97))\n'),
+            '    owner = EnginePlan_Number(97)\n', '    owner = EnginePlan_Whole(EnginePlan_Number(97))\n'),
      ('owner-1.5',)),
+    # The money cap (K-4 invariant I5): dropped for the spouse's benefit, and a NaN let through.
+    (Mutant('cap_dropped_for_the_spouse_benefit', 'refusal', P,
+            '             122, 123, 127, 128, 146, 152, 153',
+            '             122, 123, 127, 128, 152, 153'),
+     ('spouse-benefit-above-cap',)),
+    (Mutant('cap_admits_nan', 'refusal', P,
+            '    Admitted = False\n    If x <= limit Then\n        If x >= -limit Then Admitted = True\n    End If\n',
+            '    Admitted = True\n    If x > limit Then Admitted = False\n    If x < -limit Then Admitted = False\n'),
+     ('money-row-nan',)),
 )
 
 
@@ -664,6 +666,61 @@ def sub_fixture(source: Path, folder: Path, names: Sequence[str]) -> int:
     return total
 
 
+def _check_report(folder: Path, total: int, label: str, stage: str, report: parity.FactsReport) -> None:
+    """Do not credit a field change if the run also lost household, ledger or refusal evidence."""
+    listed = tuple((folder / 'households.txt').read_text(encoding='ascii').splitlines())
+    assigned = {'pinned': HOUSEHOLDS, 'payroll': PAYROLL_HOUSEHOLDS,
+                'refusals': (fixture.REFUSAL_HOUSEHOLD,)}.get(stage, listed)
+    if (not listed or listed != assigned or len(set(listed)) != len(listed)
+            or tuple(report.households) != listed or report.absent or report.unlisted):
+        raise ValueError(f'{stage}/{label}: wrong household population or order. {report.summary()}')
+    # The full review deliberately includes a shifted opening year. Keep that keys verdict
+    # distinct from a field move, even when some of the remaining common values differ.
+    shifted = (stage in ('pinned', 'whole') and label in MISKEYED and report.count('missing') > 0
+               and report.count('differing') > 0)
+    shifts = {LATE_OPEN: 2}
+    if stage == 'whole':
+        shifts['x-or-single-loss-late-open'] = 4
+    if shifted and not shifts.keys() <= report.households.keys():
+        raise ValueError(f'{stage}/{label}: a late opening household is missing.')
+    if report.expected_total != total or report.count('compared') + report.count('missing') != total:
+        raise ValueError(f'{stage}/{label}: wrong number of facts. {report.summary()}')
+    for name, one in report.households.items():
+        if shifted and name in shifts:
+            # Ignoring row 130 resets the late openings in Texas and Oregon to 2026.
+            # Opening facts retain their zero year. Only the annual keys move.
+            expected, _ = fixture.read_ledger(folder / name / 'expected_facts.txt', FACT_FIELDS)
+            actual, _ = fixture.read_ledger(folder / name / 'actual_facts.txt', FACT_FIELDS)
+            shifted_keys = {(t, k, y - shifts[name] if y else 0, i) for t, k, y, i in expected}
+            if not one.missing or set(actual) != shifted_keys:
+                raise ValueError(f'{stage}/{label}: unexpected shifted keys for {name}.')
+        elif not one.complete:
+            raise ValueError(f'{stage}/{label}: incomplete facts for {name}. {one.summary()}')
+        if (one.compared <= 0 or one.repeated
+                or one.missing != one.extra
+                or (one.subnormal and name not in parity.SUBNORMAL_HOUSEHOLDS)
+                or not 0 <= one.differing <= one.compared or sum(one.by_field.values()) != one.differing
+                or any(count <= 0 for count in one.by_field.values())):
+            raise ValueError(f'{stage}/{label}: incomplete facts for {name}. {one.summary()}')
+
+    # run_facts deletes old answers before launching the host. A mutation can legitimately
+    # change an answer, but must still supply one answer for every current case, in order.
+    refusals = folder / fixture.REFUSALS
+    cases = fixture.REFUSAL_CASES
+    manifest = fixture.read_manifest(folder, FACT_FIELDS)
+    if (report.refusal_cases != len(cases) or manifest.counts.get('refusals') != len(cases)
+            or (refusals / 'cases.txt').read_text(encoding='ascii').splitlines() != [case.line() for case in cases]):
+        raise ValueError(f'{stage}/{label}: wrong refusal inputs or count.')
+    for filename in ('expected.txt', 'actual.txt'):
+        path = refusals / filename
+        lines = path.read_text(encoding='ascii').splitlines() if path.is_file() else []
+        answers = [line.partition(': ') for line in lines]
+        labels = [key for key, _, answer in answers
+                  if answer == 'none' or re.fullmatch(r'Error -?[0-9]+: \S.*', answer)]
+        if len(lines) != len(cases) or labels != [case.label for case in cases]:
+            raise ValueError(f'{stage}/{label}: missing, extra or out-of-order refusal answers in {filename}.')
+
+
 def run_mutant(profile: Path, folder: Path, total: int, mutant: Mutant | None, stage: str) -> Run:
     """Install the modules with one change (or none), run the facts on a fixture and say how it ended."""
     sources = parity.loader_sources()
@@ -674,6 +731,7 @@ def run_mutant(profile: Path, folder: Path, total: int, mutant: Mutant | None, s
         stopped = outcome.status == 'failed' and 'households stopped with an error' in outcome.detail
         return Run(label, stage, 'refusal' if stopped else outcome.status, detail=outcome.detail,
                    seconds=round(outcome.seconds, 1))
+    _check_report(folder, total, label, stage, report)
     moved = {name: sorted(one.by_field) for name, one in report.households.items() if one.by_field}
     complete = (report.count('compared'), report.count('missing'), report.count('extra')) == (total, 0, 0)
     status = ('answers' if report.refusals else 'passes') if report.values_pass else (

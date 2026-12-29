@@ -1,21 +1,45 @@
-"""Hold the tracked workbook to its size and formula budget."""
+"""Hold the tracked workbook and a fresh build to their size and formula budgets."""
 
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import TestCase, skipUnless
+from unittest import SkipTest, TestCase
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import engine_parity
+import fresh_risk_fixture
+from release_workbook import EngineReleaseReceipt, ReleaseWorkbookReceipt, approved_workbook_receipt
 from workbook_budget import LONG_FORMULA, findings, load_budget, measure, measure_sheet
 
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
+WORKBOOK = ROOT / 'workbook' / 'portfolioworkbench-model.xlsm'
 BUDGET = ROOT / 'tests' / 'workbook_budget.json'
 FRESH = os.environ.get('RISK_FRESH_WORKBOOK', '')
 MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 RELATIONSHIPS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 LONG = '1+' * 300 + '1'
+# The plan's ceilings for the engine workbook (v1.8.0 release checklist): the most formula cells, the longest
+# formula in characters, the most sheets, and the largest file in bytes. They are written here and read from
+# no other file, so a budget block cannot be raised past them without this test changing too.
+PLAN = {'formula_cells': 150_000, 'longest_formula': 800, 'sheets': 26, 'file_bytes': 3_000_000}
+
+
+def release_budget(receipt: ReleaseWorkbookReceipt | EngineReleaseReceipt) -> str:
+    """The tracked block records only the last formula release. The engine ships as built."""
+    return 'build' if isinstance(receipt, EngineReleaseReceipt) else 'tracked'
+
+
+def fresh_build() -> Path:
+    """Return the fresh build to measure, or skip by name.
+
+    The build is the one ``RISK_FRESH_WORKBOOK`` names. With no such variable it is built here, through the
+    fixture, when Calc is required (``ENGINE_PARITY_REQUIRE_CALC=1``); otherwise the test is skipped.
+    """
+    if FRESH or engine_parity.calc_required():
+        return fresh_risk_fixture.fresh_risk_workbook()
+    raise SkipTest(f'set RISK_FRESH_WORKBOOK to a workbook built from this source, or {engine_parity.REQUIRE_CALC}=1 '
+                   'to build one here')
 
 
 def sheet(*cells: str) -> bytes:
@@ -47,6 +71,18 @@ class MeasureTests(TestCase):
         measured = measure_sheet(xml, 10)
         self.assertEqual((measured.formula_cells, measured.longest_formula, measured.longest_cell), (3, 4, 'A1'))
         self.assertEqual((measured.xml_bytes, measured.compressed_bytes, measured.long_formulas), (len(xml), 10, 0))
+
+    def test_the_build_machine_is_no_part_of_the_size(self) -> None:
+        """The stamp's description of the machine is left out of the bytes, and nothing beside it is."""
+        def stamped(host: str, tree: str = '2' * 40) -> int:
+            text = f'{{"commit":"{"1" * 40}","host_key":{{{host}}},"schema":1,"status":"not for release","tree":"{tree}"}}'
+            return measure_sheet(sheet(f'<c r="B12" t="inlineStr"><is><t>{text}</t></is></c>'), 0).xml_bytes
+
+        mac = stamped('"build":"26C91","machine":"arm64","macos":"27.3.1","python":"3.12.16"')
+        self.assertEqual(mac, stamped('"asimd":true,"fp":true,"glibc":"2.39","machine":"aarch64","python":"3.12.3"'))
+        self.assertEqual(stamped('"machine":"arm64"', '2' * 41), mac + 1)
+        plain = sheet('<c r="A1" t="inlineStr"><is><t>host_key</t></is></c>')
+        self.assertEqual(measure_sheet(plain, 0).xml_bytes, len(plain))
 
     def test_length_is_the_formula_text_not_its_xml_escapes(self) -> None:
         measured = measure_sheet(sheet('<c r="B2"><f>IF(A1&lt;&gt;&quot;&quot;,1,0)</f></c>'), 0)
@@ -174,11 +210,35 @@ class BudgetTests(TestCase):
 
 
 class TrackedWorkbookTests(TestCase):
-    """The released workbook and a fresh build each stay within their budget."""
+    """The released workbook and a fresh build each stay within their budget, and no budget promises more than the plan."""
 
     def test_the_tracked_workbook_is_within_budget(self) -> None:
-        self.assertEqual(findings(measure(WORKBOOK), load_budget(BUDGET, 'tracked')), [])
+        """Check the approved published package, including the engine's absolute file limit."""
+        self.assertEqual(release_budget(ReleaseWorkbookReceipt(False, state_catalog_preflight=True)), 'tracked')
+        self.assertEqual(release_budget(EngineReleaseReceipt('v1.8.0')), 'build')
+        block = release_budget(approved_workbook_receipt(WORKBOOK))
+        measured = measure(WORKBOOK)
+        if block == 'build':
+            self.assertLessEqual(measured.totals['file_bytes'], PLAN['file_bytes'])
+        exempt = ('file_bytes',) if block == 'build' else ()
+        self.assertEqual(findings(measured, load_budget(BUDGET, block), exempt=exempt), [])
 
-    @skipUnless(FRESH, 'set RISK_FRESH_WORKBOOK to a workbook built from this source')
     def test_a_fresh_build_is_within_budget(self) -> None:
-        self.assertEqual(findings(measure(FRESH), load_budget(BUDGET, 'build'), exempt=('file_bytes',)), [])
+        """The fresh build equals the ``build`` block: over a ceiling, or more than 2% under one, is a finding."""
+        self.assertEqual(findings(measure(fresh_build()), load_budget(BUDGET, 'build'), exempt=('file_bytes',)), [])
+
+    def test_the_plan_ceilings_hold_on_a_fresh_build(self) -> None:
+        """The fresh build is within each of the plan's four ceilings, the size of the file among them."""
+        totals = measure(fresh_build()).totals
+        print('\nfresh build against the plan: ' + ', '.join(
+            f'{name} {totals[name]:,} of {limit:,}' for name, limit in PLAN.items()))
+        self.assertEqual({name: totals[name] for name, limit in PLAN.items() if totals[name] > limit}, {})
+
+    def test_no_budget_block_exceeds_a_plan_ceiling(self) -> None:
+        """Both engine budgets respect the plan. Compressed file size is checked on the packages."""
+        limits = {name: limit for name, limit in PLAN.items() if name != 'file_bytes'}
+        for block in ('build', 'engine_candidate'):
+            budget = load_budget(BUDGET, block)
+            with self.subTest(block=block):
+                self.assertEqual({name: budget.get(name) for name, limit in limits.items()
+                                  if type(budget.get(name)) is not int or budget[name] > limit}, {})

@@ -10,7 +10,7 @@ older layout is refused, and the scenario reader keeps handling it.
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -18,7 +18,6 @@ from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile
 
 import input_order
-import irmaa_history
 import state_catalog
 import state_filing
 from filing_profile import PROFILE_ROW, SINGLE_DORMANT_INPUTS
@@ -66,7 +65,9 @@ class PlanInputs:
     """Everything a plan is computed from: entered values and law literals only.
 
     ``values`` maps a v1.7.0 ``Inputs`` row to the literal of the selected scenario. ``law``
-    maps a ``Tax_Tables`` address to its literal; a formula cell never appears in it.
+    maps a ``Tax_Tables`` address to its literal; a formula cell never appears in it. ``sources``
+    maps the address of each figure of the law source blocks to its number or ``None``. A layout
+    without the blocks has none, and the facts refuse it by the first figure they need.
     """
 
     values: Mapping[int, Cell]
@@ -77,6 +78,7 @@ class PlanInputs:
     state_policy: StatePolicy
     conventions: Conventions
     digest: str
+    sources: Mapping[str, Cell] = field(default_factory=lambda: MappingProxyType({}))
 
     def __post_init__(self) -> None:
         """Refuse a money input above the cap, or a NaN, for a caller that builds the inputs directly."""
@@ -131,26 +133,8 @@ class _Book:
         return self.sheets.get(name) or self.book[name]
 
 
-def _history(sheet: Any, values: dict[int, Cell], column: str, end_age: int) -> None:
-    """Read the two dated Medicare returns a plan to ``end_age`` uses; refuse an incomplete one."""
-    for entry in irmaa_history.HISTORY:
-        rows = (entry.magi, entry.status, entry.year)
-        values.update({entry.magi: -1, entry.status: None, entry.year: None})
-        coverage = irmaa_history.covered_beneficiaries(values, entry.year_offset + 2, end_age=end_age)
-        if not any(coverage):
-            continue
-        places = tuple(f'Inputs!{column}{row}' for row in rows)
-        magi, status, filed = (reader._cell(sheet[f'{column}{row}'], place) for row, place in zip(rows, places, strict=True))
-        year = int(reader._number(values[130], 'Inputs!B130')) + entry.year_offset
-        reason = irmaa_history.record_error(magi, status, filed, year, sum(coverage))
-        if reason:
-            index = ('magi', 'status', 'year').index('status' if reason == 'joint' else reason)
-            reader._invalid(places[index], irmaa_history.error_message(entry, reason))
-        values.update(zip(rows, (magi, status, filed), strict=True))
-
-
 def _entered(book: Any, *, california_loss_applies: bool) -> dict[int, Cell]:
-    """Read the selected scenario's entered values by ``Inputs`` row, as the v1.7.0 loader kept them."""
+    """Read the selected scenario's entered values by ``Inputs`` row. A blank in ``input_order.OPTIONAL_BLANKS`` stays ``None``."""
     sheet = book['Inputs']
     source = list(sheet.iter_rows(min_row=4, max_row=129, max_col=6))
     selected = reader._integer(reader._cell(source[0][1], 'Inputs!B4'), 'Inputs!B4', 1, 3)
@@ -165,6 +149,10 @@ def _entered(book: Any, *, california_loss_applies: bool) -> dict[int, Cell]:
         reader._invalid('Inputs!B133', 'plan inputs need the opening year and the dated Medicare returns')
     detailed = reader._integer(entry(101), 'Inputs!B101', 0, 1)
     values: dict[int, Cell] = {4: selected, PROFILE_ROW: profile}
+    reader.check_birth_years(sheet, column, profile)
+    reader.check_claim_age(sheet, column)
+    reader.check_start_age(sheet, column)
+    owned = reader.hsa_entries(sheet, column, profile)
     opening_age, retirement_age, last_age = (
         reader._integer(entry(row), f'Inputs!{column}{row}', 0, 125) for row in (8, 10, 53))
     unused = {12, 36} if last_age <= opening_age or retirement_age <= opening_age + 1 else set()
@@ -184,28 +172,35 @@ def _entered(book: Any, *, california_loss_applies: bool) -> dict[int, Cell]:
         if row == 7:
             if not isinstance(value, str) or not value.strip():
                 reader._invalid(place, 'expected a scenario name')
-        elif value is None and (row in unused or not detailed and 102 <= row <= 124
-                                or row == input_order.SPOUSE_MARKETPLACE_START_ROW):
+        elif row in owned:
+            value = owned[row]
+        elif value is None and row not in input_order.OPTIONAL_BLANKS and (
+                row in unused or not detailed and 102 <= row <= 121 or row == input_order.SPOUSE_MARKETPLACE_START_ROW):
             # An unused blank reads as zero through the workbook's selector.
             value = 0
-        else:
+        elif value not in (None, '') or row not in input_order.OPTIONAL_BLANKS:
             reader._number(value, place)
-        if row == 55 and not isinstance(value, str) and value is not None:
-            if not 0 <= value <= 1:
-                reader._invalid(place, 'expected a share from zero to one')
-            value *= reader._number(values[44], f'Inputs!{column}44')
-        values[row] = value
+        if row == input_order.SURVIVOR_SHARE_ROW and not 0 <= reader._number(value, place) <= 1:
+            reader._invalid(place, 'expected a share from zero to one')
+        if detailed and row in (104, 105):
+            # Like the workbook's healthcare check, judge the two Medicare start ages where healthcare is priced by person.
+            reader._integer(value, place, 0, 126)
+        values[row] = None if value == '' else value
     values[130] = reader._integer(reader._cell(sheet['B130'], 'Inputs!B130'), 'Inputs!B130', reader._OPENING_YEAR, 9874)
     fee = values[131] = reader._number(reader._cell(sheet['B131'], 'Inputs!B131'), 'Inputs!B131')
     entered_medical = reader._cell(sheet['B132'], 'Inputs!B132')
     values[132] = values[14] if entered_medical in (None, '') else reader._number(entered_medical, 'Inputs!B132')
     if not 0 <= fee < 1 or reader._number(values[132], 'Inputs!B132') <= -1:
         reader._invalid('Inputs!B131:B132', 'fee or healthcare inflation is outside the supported range')
-    # The longest market test runs to a later age: its returns must be complete too.
-    _history(sheet, dict(values), column, max(last_age, state_filing.MAX_STRESS_END_AGE))
-    _history(sheet, values, column, last_age)
+    # Keep both dated returns needed by the longest stress. Only the calendar uses the selected end age.
+    values.update(reader.past_returns(sheet, column, values, end_age=max(last_age, state_filing.MAX_STRESS_END_AGE)))
     reader._validate_assumptions(values | {70: last_age - opening_age + 1})
-    return values
+    # The FI target includes the opening. Only the selected base report uses the legacy ratio.
+    if values[41] == 0:
+        reader._invalid('Inputs!B41', 'enter a positive safe withdrawal rate')
+    if last_age >= max(retirement_age, opening_age + 1) and values[62] == 0:
+        reader._invalid('Inputs!B62', 'enter a positive legacy Marketplace income reference for retirement')
+    return values | reader.staged_entries(sheet, column, profile)
 
 
 def _law(book: Any) -> dict[str, Cell]:
@@ -266,14 +261,16 @@ def read_plan_inputs(book: Any) -> PlanInputs:
     allocation = reader._allocation(book, values, reconcile_yields=False)
     law, risk = _law(book), _risk(book)
     conventions = Conventions(False, True, basis_header == 'Basis added to retained investments')
+    sources = reader.source_entries(book)
     digest = reader._digest(
         values, one_offs, {place: value for place, value in law.items() if type(value) in (int, float)}, allocation,
         {5: risk.stress_years, **dict(zip((6, 7, 8), risk.guardrail))}, risk.stress_returns, risk.return_basis,
         real_wage_growth=conventions.real_wage_growth, benefit_floor=conventions.benefit_floor,
         retained_basis=conventions.retained_basis, explicit_policy=policy, state_runtime=True, with_state_filing=True,
-        california=reader._saved_california(book['Tax_Tables']), with_state_catalog=catalog)
+        california=reader._saved_california(book['Tax_Tables']), with_state_catalog=catalog,
+        staged=reader.staged_part(book, values), sources=sources)
     return PlanInputs(MappingProxyType(values), MappingProxyType(one_offs), allocation, MappingProxyType(law), risk,
-                      policy, conventions, digest)
+                      policy, conventions, digest, MappingProxyType(sources or {}))
 
 
 def load_plan_inputs(path: str | Path, *,

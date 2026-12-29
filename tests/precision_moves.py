@@ -21,10 +21,12 @@ Stages of the engine's arithmetic, each measured against the one before:
   of Revenue's estimated 2026 figure. See "Stage OR1" below.
 - OR2: the Oregon chart (unit OR-2). The chart's bases are whole dollars, each band's tax
   rounded to the dollar, as the Department prints them. See "Stage OR2" below.
+- LS: the shared host-math forms of the path generator (CP2, lead ruling 2026-12-17). ``log1p``
+  and the power one half give way to forms VBA computes the same way. See "Stage LS" below.
 
 ``golden/precision_moves/`` holds one file a stage (``S1a.json.gz``, ``S1b.json.gz``,
 ``S1c.json.gz``, ``S2.json.gz``, ``S3.json.gz``, ``S4a.json.gz``, ``S4b.json.gz``, ``S4c.json.gz``,
-``OR1.json.gz``, ``OR2.json.gz``), a market file for each stage before ``FILED_FROM`` (``S1a.market.json.gz``,
+``OR1.json.gz``, ``OR2.json.gz``, ``LS.json.gz``), a market file for each stage before ``FILED_FROM`` (``S1a.market.json.gz``,
 ``S1b.market.json.gz``) and the summary ``MOVES.json``. A stage file names every moved number of every base plan: for each
 household of ``python_baseline`` and each plan of ``older_layout_baseline``, the place of
 the number in the plan's ledger or funding results and how far it moved, as a whole count of
@@ -153,6 +155,15 @@ each band's tax on the year's floors rounded to the nearest dollar, a half up, s
 steps at a floor by that band's rounding (at most half a dollar a band). Before it
 (``or2_undone``), the exact cumulative bases of stage OR1. Counted and refused as OR1 is.
 
+Stage LS. A precision stage, held as S1a to S1c are (``Counts``: no status, first shortfall
+age, text value, failing trial or outcome digest may move, and every move is within the
+bound). The path generator computes ``log(1 + x)`` as ``paths.log_one_plus`` (``u = 1 + x``;
+``x`` when ``u`` is 1, else ``log(u) * x / (u - 1)``) in place of ``math.log1p``, and the varied
+inflation's ``sqrt(1 - p*p)`` in place of ``(1 - p*p) ** .5``: forms VBA computes with ``Log``
+and ``Sqr`` in the same order (design K-7, M19). Before it (``ls_undone``), the two host forms
+of stage OR2. Only random paths read the generator, so no base plan may move
+(``HOST_FORM_STAGES``); the Example's endings and stress codes move only if its parameters do.
+
 Write a stage once, from the engine in this checkout, with no LibreOffice:
 
     PYTHONPATH=tools:tests python tests/precision_moves.py --write S3
@@ -187,12 +198,14 @@ import funding_stages
 import h2_undone
 import or1_undone
 import or2_undone
+import ls_undone
 import older_layout_baseline as older
 import python_baseline as baseline
 import python_baseline_model
 import saved_ledger
 import state_plain
 import v170_precision
+import v170_surcharge
 from risk_engine.annual import PathResult, first_yielding_sale
 from risk_engine.facts import assumptions
 import price_routes
@@ -205,7 +218,7 @@ from risk_engine.native_annual import NativeAnnualModel
 FOLDER = Path(__file__).resolve().parent / 'golden' / 'precision_moves'
 SUMMARY = FOLDER / 'MOVES.json'
 SCHEMA = 1
-STAGES = ('S1a', 'S1b', 'S1c', 'S2', 'S3', 'S4a', 'S4b', 'S4c', 'OR1', 'OR2')
+STAGES = ('S1a', 'S1b', 'S1c', 'S2', 'S3', 'S4a', 'S4b', 'S4c', 'OR1', 'OR2', 'LS')
 # Stages that change a rule rather than the precision of a number: they may move outcomes, each one named.
 RULE_STAGES = ('S2',)
 # Stages that change which arithmetic prices state tax: they may move outcomes, each one named.
@@ -214,6 +227,8 @@ STATE_STAGES = ('S3',)
 FUNDING_STAGES = ('S4a', 'S4b', 'S4c')
 # Stages that change the Oregon amounts alone: they may move outcomes, each one named, in Oregon plans only.
 OREGON_STAGES = ('OR1', 'OR2')
+# Precision stages of the path generator alone: no base plan may move (stage LS).
+HOST_FORM_STAGES = ('LS',)
 # Stages whose file sets values that are not moved numbers (statuses, ages, added places).
 VALUE_STAGES = RULE_STAGES + STATE_STAGES + FUNDING_STAGES + OREGON_STAGES
 # The jurisdictions with no state income tax: no plan of theirs may move at stage S3.
@@ -285,6 +300,9 @@ WHAT = {
             'times the tax index, rounded after a guard of one billionth of a dollar; only Oregon plans may move.'),
     'OR2': ('The Oregon chart (OR-2): the chart bases are whole dollars, each band\'s tax on the year\'s floors rounded '
             'to the dollar, a half up, as the Department of Revenue prints them; only Oregon plans may move.'),
+    'LS': ('The shared host-math forms (CP2): the path generator computes log(1 + x) as log(u) * x / (u - 1) with '
+           'u = 1 + x (x when u is 1) in place of log1p, and sqrt(1 - p*p) in place of (1 - p*p) ** .5; a precision '
+           'stage, and no base plan may move.'),
 }
 # Each household whose plan tax rose at stage S2, and why, read from its years (``brokerage_movement``).
 CAUSES = {
@@ -315,6 +333,16 @@ def _before_h2(stage: Stage) -> Stage:
     return run
 
 
+def _before_ls(stage: Stage) -> Stage:
+    """Return a stage's engine with the path generator before LS (``ls_undone``) put back as well."""
+    @contextmanager
+    def run() -> Iterator[None]:
+        """Run the engine with both changes put back, for the length of the block."""
+        with stage(), ls_undone.undone():
+            yield
+    return run
+
+
 def _before_or1(stage: Stage) -> Stage:
     """Return a stage's engine with the Oregon amounts before OR1 (``or1_undone``) put back as well."""
     @contextmanager
@@ -330,6 +358,7 @@ def _before_or1(stage: Stage) -> Stage:
 # Every stage before OR1 also puts back the stage S4 Oregon amounts and chart (``_before_or1``,
 # which puts back OR2 too); the contexts themselves leave them alone, since tests use them as
 # oracles of one change each. Stage OR1 is the engine with the OR2 chart put back (``or2_undone``).
+# Every stage before LS also puts back the path generator's log1p and power one half (``_before_ls``).
 # UNDONE holds each earlier stage's own context; ENGINE is the engine of each stage.
 UNDONE: dict[str, Stage] = {'S0': v170_precision.reapplied,
                             'S1a': _before_h2(v170_precision.one_rule_undone),
@@ -337,8 +366,8 @@ UNDONE: dict[str, Stage] = {'S0': v170_precision.reapplied,
                             'S1c': h2_undone.undone, 'S2': state_plain.undone,
                             'S3': funding_s3.undone, 'S4a': funding_stages.cent_oracle_engine,
                             'S4b': funding_stages.legal_engine, 'S4c': nullcontext}
-ENGINE: dict[str, Stage] = {**{name: _before_or1(stage) for name, stage in UNDONE.items()}, 'OR1': or2_undone.undone,
-                            'OR2': nullcontext}
+ENGINE: dict[str, Stage] = {**{name: _before_ls(_before_or1(stage)) for name, stage in UNDONE.items()},
+                            'OR1': _before_ls(or2_undone.undone), 'OR2': ls_undone.undone, 'LS': nullcontext}
 
 
 def ordinal(value: float) -> int:
@@ -925,11 +954,11 @@ def at_stage(population: str, name: str, stage: str) -> Parts:
 
 
 def computed(population: str, name: str) -> Parts:
-    """Run one plan's base plan on the engine as it is now and return its figures in stored form."""
+    """Run one plan's base plan, with its inputs as v1.7.0 stored them, on the engine as it is now; return its figures."""
     if population == 'households':
-        model = python_baseline_model.model(baseline.read(name))
+        model = python_baseline_model.model(baseline.read(name), as_recorded=True)
     else:
-        model = NativeAnnualModel(saved_ledger.scenario(baseline.read(name, older.GOLDEN)))
+        model = v170_surcharge.older(NativeAnnualModel(saved_ledger.scenario(baseline.read(name, older.GOLDEN))))
     ledger, funding = baseline.computed(model)
     return {'ledger': ledger, 'funding': funding}
 
@@ -1047,12 +1076,12 @@ def endings() -> Iterator[tuple[str, int, PathResult]]:
 
 @cache
 def endings_at(stage: str) -> tuple[Ending, ...]:
-    """Return the 2,000 endings at a stage: the engine with every later stage's change put back.
+    """Return the 2,000 endings at a stage: the engine with every later stage's change and the surcharge rule put back.
 
     Kept for the run: the engine does not change while the tests run, and a stage's endings
     serve every test that reads them.
     """
-    with ENGINE[stage]():
+    with v170_surcharge.undone(), ENGINE[stage]():
         v170_precision.forget_priced_plans()
         found = tuple(Ending(policy, trial, path.first_failure_age, path.ending_balance_real, len(path.years),
                              max([abs(path.opening_balance), *(abs(year.nominal_balance) for year in path.years)]))
@@ -1162,9 +1191,14 @@ def stress_paths() -> Iterator[tuple[int, PathResult]]:
         yield spec.code, run_path(inputs, spec, planned if spec.flexible else None)
 
 
-def household_paths(name: str) -> Iterator[tuple[str, PathResult, price_routes.Returns, tuple[float, ...]]]:
-    """Run one household's six price paths through ``market.path_model``, audited, on the engine as it is now."""
-    inputs = saved_ledger.plan_inputs(baseline.read(name))
+def household_paths(name: str, given: PlanInputs | None = None,
+                    ) -> Iterator[tuple[str, PathResult, price_routes.Returns, tuple[float, ...]]]:
+    """Run one household's six price paths through ``market.path_model``, audited, on the engine as it is now.
+
+    The inputs are the household's as recorded (``python_baseline_model.inputs``), with the Medicare surcharge rule of
+    v1.7.0, unless others are ``given``.
+    """
+    inputs = given or python_baseline_model.inputs(baseline.read(name), as_recorded=True)
     ages = plan_ages(inputs)
     mix = inputs.allocation
     generator = NativeReturnModel(RiskInputs(mix.means, mix.volatilities, mix.correlation, mix.working, mix.retirement))
@@ -1172,7 +1206,10 @@ def household_paths(name: str) -> Iterator[tuple[str, PathResult, price_routes.R
             ages, int(inputs.values[10]), base_returns(inputs, assumptions(inputs), ages), float(inputs.values[14]),
             generator, inputs.risk.return_basis):
         spec = PathSpec(0, tuple(returns), inflation, ages[-1], floor, False)
-        yield label, path_model(inputs, spec).run(spec.returns, audit=True), returns, inflation
+        # A recorded plan keeps its claim age, also one this release refuses.
+        with nullcontext() if given else saved_ledger.any_claim_age():
+            priced = path_model(inputs, spec)
+        yield label, (priced if given else v170_surcharge.older(priced)).run(spec.returns, audit=True), returns, inflation
 
 
 def market_names(population: str) -> tuple[str, ...]:
@@ -1181,8 +1218,10 @@ def market_names(population: str) -> tuple[str, ...]:
         baseline.EXAMPLE,)
 
 
-def market_figures(population: str, name: str) -> tuple[Figures, Bounds]:
+def market_figures(population: str, name: str, given: PlanInputs | None = None) -> tuple[Figures, Bounds]:
     """Run one plan of a market population on the engine as it is now: its figures by place and each number's bound.
+
+    The price paths use the household's recorded inputs unless others are ``given``.
 
     A price path's audited amounts are in the order ``price_routes.entry`` digests them, and
     each is bounded by ``BOUND * year * largest`` as a base plan's are. A digest of the path
@@ -1196,7 +1235,7 @@ def market_figures(population: str, name: str) -> tuple[Figures, Bounds]:
         for code, path in stress_paths():
             _outcome(figures, bounds, str(code), path, True)
     else:
-        for label, path, returns, inflation in household_paths(name):
+        for label, path, returns, inflation in household_paths(name, given):
             figures[f'{label}.path_sha256'] = price_routes.path_digest(returns, inflation)
             largest = 0.0
             for position, year in enumerate(path.years):

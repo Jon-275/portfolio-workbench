@@ -13,7 +13,7 @@ Stage S1c changed how a market path is priced and nothing else: its section of
   ``price_routes``, each in the form of ``price_routes.entry``: first shortfall age, real
   ending, count and digest of every audited amount, and a digest of the path;
 - ``tapes``: the return and inflation tape fingerprints of the Example plan's release run
-  (``native_bootstrap.MarketTapeReceipt``), each price factor the one the path's ledger ran
+  (``market_batch.MarketTapeReceipt``), each price factor the one the path's ledger ran
   on: the facts' ``compound`` rule, one source for the tape and the ledger.
 
 Who may write it. The rule of ``precision_record``: the record names the code commit
@@ -46,7 +46,7 @@ import precision_moves as moves
 import precision_record
 import price_routes
 import python_baseline as baseline
-from native_bootstrap import MarketTapeReceipt
+from risk_engine.market_batch import MarketTapeReceipt
 from risk_engine.facts import assumptions
 from risk_engine.market import path_model, path_specs
 
@@ -99,6 +99,34 @@ def path_entries(figures: Mapping[str, Any]) -> dict[str, price_routes.Entry]:
                           'amounts': count, 'amounts_sha256': digest.hexdigest(),
                           'path_sha256': figures[f'{label}.path_sha256']}
     return entries
+
+
+def path_findings(before: Mapping[str, Any], after: Mapping[str, Any], sections: Sequence[str],
+                  returns: Mapping[str, Mapping[str, tuple[str, str]]] | None = None) -> list[str]:
+    """Name each price path of a record that is not the earlier record's with the moves of the sections between them.
+
+    A record keeps a path's audited amounts as a digest alone. So the ending and the first shortfall age are
+    moved and compared, and the digest of the amounts changes exactly where a section moves one. ``returns``
+    are the digests of a path itself that a section names as moved, both values by household and place.
+    """
+    problems = [f'the households differ: {sorted(before.keys() ^ after.keys())}'] * (before.keys() != after.keys())
+    for name in before.keys() & after.keys():
+        for label, entry in after[name].items():
+            was = before[name][label]
+            expected, touched = {f'{label}.{part}': was[part] for part in ('end', 'first_shortfall_age')}, False
+            for section in sections:
+                shifts, values = ({place: change for place, change in (own or {}).items() if place.startswith(f'{label}.')}
+                                  for own in (moves.stage_file(section)['price_paths'].get(name),
+                                              moves.stage_values(section).get('price_paths', {}).get(name)))
+                touched = touched or bool(shifts or values)
+                expected = moves.moved_figures(expected, {place: shifts[place] for place in shifts.keys() & expected.keys()},
+                                               {place: values[place] for place in values.keys() & expected.keys()})
+            old, new = (returns or {}).get(name, {}).get(f'{label}.path_sha256', (was['path_sha256'],) * 2)
+            if ({f'{label}.{part}': entry[part] for part in ('end', 'first_shortfall_age')} != expected
+                    or (entry['amounts_sha256'] != was['amounts_sha256']) != touched
+                    or (was['path_sha256'], entry['path_sha256']) != (old, new)):
+                problems.append(f'{name} {label}: {was} -> {entry}, expected {expected}, moved: {touched}')
+    return problems
 
 
 def tapes() -> dict[str, str]:

@@ -10,8 +10,8 @@ import platform
 from subprocess import SubprocessError, check_output
 from time import perf_counter
 
-from desktop_benchmark import digest, write_json
-from mac_funding_proof_driver import MacExcel, copy_new, discard_working_copy, excel_working_copy, same_process
+from workbook_evidence import digest, write_json
+from excel_session import MacExcel, copy_new, discard_working_copy, excel_working_copy, same_process
 from six_state_release_matrix import (
     CASES, OUTCOMES, PAIRS, STALE_EDIT_STEP, case_inputs, case_route, observations, stale_edit, verified_fixture,
     verify_batch, verify_stale_transition,
@@ -50,6 +50,14 @@ def live_observation(output: str, profile: str, seed: int, *, state: str, slot: 
     return '\n'.join(values[:11]) + '\n', '\n'.join(values[11:])
 
 
+def require_done(action: str, report: str) -> None:
+    """Reject incomplete work and cleanup failures even if an older result is visible."""
+    warnings = ('could not refresh', 'could not be restored', 'could not be marked',
+                'results are marked as not current', 'sheets could not be read')
+    if not report.startswith('done|') or any(message in report.lower() for message in warnings):
+        raise ValueError(f'{action} did not complete cleanly. Excel reported {report!r}.')
+
+
 def run_case(bundle: Path, name: str, excel: SharedMacExcel) -> dict[str, str | float]:
     """Run an edited batch, restore the input, rerun, and verify the stale state and the saved file."""
     if name not in CASES:
@@ -59,7 +67,9 @@ def run_case(bundle: Path, name: str, excel: SharedMacExcel) -> dict[str, str | 
     first, stale, saved = (directory / filename for filename in ('first.xlsm', 'stale.xlsm', 'reopened.xlsm'))
     receipt = directory / 'native.json'
     before_path, after_path = (directory / filename for filename in ('before.txt', 'reopened.txt'))
-    if any(path.exists() or path.is_symlink() for path in (first, stale, saved, receipt, before_path, after_path)):
+    # The times as measured, for a run whose later checks fail. This file is no receipt, and nothing reads it.
+    times = directory / 'run-times.txt'
+    if any(path.exists() or path.is_symlink() for path in (first, stale, saved, receipt, before_path, after_path, times)):
         raise ValueError('Use a fresh fixture directory for each Excel run.')
 
     state, filing = case_route(name)
@@ -112,18 +122,27 @@ def run_case(bundle: Path, name: str, excel: SharedMacExcel) -> dict[str, str | 
             invoke('save')
             copy_new(working, path)
 
+        def timed_run(label: str) -> float:
+            """Run the market once, note the seconds of the whole button press at once, and return them."""
+            started = perf_counter()
+            returned = invoke('run')
+            elapsed = perf_counter() - started
+            require_done('CalculateMarket', returned)
+            if not isfinite(elapsed) or elapsed <= 0:
+                raise ValueError('Excel did not return from a timed, completed market run.')
+            with times.open('a', encoding='utf-8') as stream:
+                stream.write(f'{label} {elapsed}\n')
+            return elapsed
+
         invoke('edit', address, str(staged + STALE_EDIT_STEP))
-        if invoke('run') != 'returned':
-            raise ValueError('Excel did not return from the edited market run.')
+        require_done('CalculatePlan', invoke('plan'))
+        first_seconds = timed_run('first_seconds')
         snapshot(first)
-        if invoke('edit', address, str(staged)) != 'edited|stale':
+        if invoke('edit', address, str(staged)) != 'edited|stale|stale':
             raise ValueError(f'Restoring Plan Inputs!{address} did not withhold the completed result as stale.')
         snapshot(stale)
-        started = perf_counter()
-        returned = invoke('run')
-        seconds = perf_counter() - started
-        if returned != 'returned' or not isfinite(seconds) or seconds <= 0:
-            raise ValueError('Excel did not return from a timed, completed market run.')
+        require_done('CalculatePlan', invoke('plan'))
+        seconds = timed_run('seconds')
         before, before_summary = live_observation(invoke('inspect'), filing, seed, state=state, slot=slot)
         if not before_summary.startswith(('Base plan covers spending and taxes', 'First shortfall at age ')):
             raise ValueError('Summary does not show a current base projection.')
@@ -148,7 +167,8 @@ def run_case(bundle: Path, name: str, excel: SharedMacExcel) -> dict[str, str | 
             stream.write(report)
     native = {'input_sha256': source_hash, 'first_sha256': digest(first), 'stale_sha256': digest(stale),
               'saved_sha256': saved_hash,
-              'platform': 'mac', 'excel_build': build, 'seconds': seconds, 'summary_observation': after_summary}
+              'platform': 'mac', 'excel_build': build, 'first_seconds': first_seconds, 'seconds': seconds,
+              'summary_observation': after_summary}
     write_json(receipt, native)
     discard_working_copy(working)
     return native

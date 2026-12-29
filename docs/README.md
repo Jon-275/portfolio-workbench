@@ -1,6 +1,6 @@
 # Documentation
 
-Use desktop Excel for Mac and keep a private `.xlsm` copy. Windows is unverified. [Download the workbook](https://github.com/Jon-275/financial-model/releases/latest) · [Check state and filing options](model-guide.md#state-choices)
+Use desktop Excel for Mac and keep a private `.xlsm` copy. Windows is unverified. [Download the workbook](https://github.com/Jon-275/portfolio-workbench/releases/latest) · [Check state and filing options](model-guide.md#state-choices)
 
 ## Learn by doing
 
@@ -11,21 +11,21 @@ Use desktop Excel for Mac and keep a private `.xlsm` copy. Windows is unverified
 | 3. Build a plan from your own figures | Set up the household, then enter income, savings and costs in a private copy. [Set up a plan](model-guide.md#inputs) |
 | 4. Test market risk and save a report | Run market scenarios and compare the results. [Explore market risk](risk-analysis.md#run-the-analysis) · [Save a report](model-guide.md#print-your-plan) |
 
-[Get help](getting-started.md#if-something-does-not-work) with blocked macros, input messages, out-of-date risk or printing.
+[Get help](getting-started.md#if-something-does-not-work) with macros, input messages, results that are out of date or printing.
 
 ## Follow the workbook
 
 | Workbook tab | Guide |
 | --- | --- |
 | Start Here | [Save a workbook copy](getting-started.md#start-here-save-a-copy) |
+| Summary | [Read the six-page report](model-guide.md#summary) · [Use the buttons](model-guide.md#start-here) |
 | Plan Inputs | [Find an input by section](input-reference.md) |
-| Summary | [Read the six-page report](model-guide.md#summary) |
+| Appendix | [Find a sheet](workbook-schedules.md) |
 | Planning Metrics | [Review the supporting figures](model-guide.md#planning-metrics) |
 | Asset_Allocation | [Review investment assumptions](model-guide.md#asset_allocation) |
 | Income_Targeting | [Compare Roth conversions](model-guide.md#income_targeting) |
 | Risk_Settings | [Set up and run market tests](risk-analysis.md) |
 | Tax_Tables | [Review tax values](model-guide.md#tax_tables) |
-| Appendix | [Find a calculation sheet](workbook-schedules.md) |
 
 ## Look up a detail
 
@@ -34,7 +34,7 @@ Use desktop Excel for Mac and keep a private `.xlsm` copy. Windows is unverified
 - [How the Monte Carlo simulation works](model-methods.md#how-the-monte-carlo-simulation-works)
 - [What the model leaves out](model-guide.md#items-to-estimate-separately)
 - [Optional portfolio notes](portfolio-management.md)
-- [Report a problem](https://github.com/Jon-275/financial-model/issues/new/choose)
+- [Report a problem](https://github.com/Jon-275/portfolio-workbench/issues/new/choose)
 
 ## Development
 

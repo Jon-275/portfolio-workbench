@@ -1,17 +1,17 @@
-"""Hold the Python engine to the frozen v1.7.0 record and its counted moves, bit for bit, without LibreOffice.
+"""Hold the frozen v1.7.0 record, its rules and the Example's market endings, bit for bit, without LibreOffice.
 
-What the gate runs: the base plan of each of the 52 recorded households (every audited
-ledger field and every funding number, by hex), and the Example plan's 2,000 market endings
-on the release route, where ``market.run_path`` prices every path as the v1.7.0 release run
-did. The endings pass through the host's power function and exponential, so they are
+What the gate runs: the Example plan's 2,000 market endings on the release route, where
+``market.run_path`` prices every path as the v1.7.0 release run did. The endings pass through the host's power function and exponential, so they are
 compared on the recording machine only; elsewhere that test skips and says so, and
 ``test_baseline_diff`` still compares the same 2,000 endings to the cent.
 
 The engine no longer rounds a fact as a v1.7.0 workbook saved it, so its last digits differ
-from the record's. The gate is therefore two comparisons, both by hex and neither with a
-tolerance: the engine equals the record with the moves of ``golden/precision_moves`` applied
-(``precision_moves.py`` counts and names them), and the engine with the v1.7.0 arithmetic
-put back (``v170_precision.reapplied``) equals the record itself.
+from the record's. The endings are therefore compared twice, both by hex and neither with
+a tolerance: as last counted in ``golden/precision_moves``, and, with the v1.7.0 arithmetic put
+back (``v170_precision.reapplied``), as the record has them.
+
+The base plans of the 52 recorded households are held by ``policy_moves``: the policy units of
+L06 change them on purpose, each in a file of moves from the last precision record.
 
 What the gate does not run: ``quote_local``, ``schedule``, ``schedule_rules`` and
 ``state_schedules`` (no production code calls them yet) and the 33 stress codes; their own
@@ -34,24 +34,19 @@ from unittest.mock import patch
 
 import precision_moves
 import python_baseline as baseline
-import python_baseline_model
 import v170_precision
+import v170_surcharge
 
 
 # Pinned so that any change to the record shows in review. The manifest names the hash of every
 # household file; recording again means deleting files and changing this value in one change.
 MANIFEST = '0cfc3dd37484376355c0c8ff0504b52baae91eb09398e557bab65b8214ecedc8'
-COMPARED: Counter[str] = Counter()
 MARKET = ['not run']
 
 
 def tearDownModule() -> None:
     """Say how much was compared, so a run that compared nothing cannot pass unnoticed."""
-    print(f'\npython_v170: {COMPARED["households"]} households, {COMPARED["ledger"]} ledger numbers and '
-          f'{COMPARED["funding"]} funding numbers compared by hex with the record and its counted moves; '
-          f'{COMPARED["differences"]} differ; with the v1.7.0 arithmetic put back {COMPARED["oracle"]} households '
-          f'compared with the record itself, {COMPARED["oracle_differences"]} numbers differ; '
-          f'market endings compared: {MARKET[0]}')
+    print(f'\npython_v170: market endings compared: {MARKET[0]}')
 
 
 def differences(expected: Any, actual: Any, where: str = '') -> list[str]:
@@ -62,7 +57,8 @@ def differences(expected: Any, actual: Any, where: str = '') -> list[str]:
     if isinstance(expected, list) and isinstance(actual, list) and len(expected) == len(actual):
         return [found for position, pair in enumerate(zip(expected, actual))
                 for found in differences(*pair, f'{where}[{position}]')]
-    if expected == actual:
+    # Python calls 1 and True equal; a logical and a number are two values.
+    if expected == actual and isinstance(expected, bool) == isinstance(actual, bool):
         return []
 
     def shown(value: Any) -> str:
@@ -219,31 +215,11 @@ class RecordTests(TestCase):
             'years[0].audit.Projection.BH: 0x1.8000000000000p+0 (1.5) -> 0x1.8000000000001p+0 (1.5000000000000002)'])
         self.assertEqual(len(differences(old, {'years': [], 'status': 'Funded'})), 1)
         self.assertEqual(len(differences({'a': 1}, {'b': 1})), 2)
+        self.assertEqual(differences({'a': [1, 0]}, {'a': [True, 0]}), ['a[0]: 1 -> True'])
 
 
 class MovementTests(TestCase):
-    """The engine gives the v1.7.0 record with the counted precision moves, and the record itself with the v1.7.0 arithmetic."""
-
-    def held(self, stage: str) -> None:
-        """Require every ledger and funding number of every household at one stage, by hex."""
-        for household in baseline.households():
-            with self.subTest(household=household.name, stage=stage):
-                expected = precision_moves.at_stage('households', household.name, stage)
-                ledger, funding = baseline.computed(python_baseline_model.model(baseline.read(household.name)))
-                found = differences(expected['ledger'], ledger, 'ledger') + differences(expected['funding'], funding, 'funding')
-                COMPARED.update({'households': 1, 'ledger': baseline.count_numbers(expected['ledger']),
-                                 'funding': baseline.count_numbers(expected['funding']), 'differences': len(found)}
-                                if stage != 'S0' else {'oracle': 1, 'oracle_differences': len(found)})
-                self.assertEqual(found[:12], [], f'{len(found)} figures differ in {household.name} at {stage}')
-
-    def test_the_ledger_and_every_funding_result_are_the_v170_record_with_the_counted_moves(self) -> None:
-        """Each number is the record's, or the record's moved as the stage files say: nothing else differs."""
-        self.held(precision_moves.STAGES[-1])
-
-    def test_with_the_v170_arithmetic_put_back_every_number_is_bit_identical_to_v170(self) -> None:
-        """The oracle: the engine with the saved rounding reapplied equals the record's hex value everywhere."""
-        with v170_precision.reapplied():
-            self.held('S0')
+    """The engine gives the recorded market endings with the v1.7.0 arithmetic, and those last counted without it."""
 
     def test_market_endings_on_the_release_route_are_the_recorded_ones_on_the_recording_machine(self) -> None:
         """The example's 2,000 endings hash as recorded with the v1.7.0 arithmetic, and as last counted without it."""
@@ -260,7 +236,8 @@ class MovementTests(TestCase):
         self.assertEqual({'machine': baseline.machine(), **actual}, expected)
         stage = precision_moves.STAGES[-1]
         counted = precision_moves.summary()['stages'][stage][precision_moves.ENDINGS]['after']
-        actual = baseline.endings_digest(precision_moves.endings(), record['risk_settings']['pairs'])
+        with v170_surcharge.undone():  # A trial with a high income pays a surcharge, by another rule since cp5-h5a.
+            actual = baseline.endings_digest(precision_moves.endings(), record['risk_settings']['pairs'])
         MARKET[0] = f'{actual["endings"]} of {expected["endings"]} on the release route, with the v1.7.0 arithmetic and at {stage}'
         self.assertEqual({name: actual[name] for name in ('endings_sha256', 'fixed_failed', 'flexible_failed')},
                          {name: counted[name] for name in ('endings_sha256', 'fixed_failed', 'flexible_failed')})

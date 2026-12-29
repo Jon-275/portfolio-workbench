@@ -5,24 +5,12 @@ from __future__ import annotations
 import gzip
 import json
 import math
-import os
-from collections.abc import Callable, Iterable, Iterator
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import TestCase, skipUnless
+from unittest import TestCase
 from unittest.mock import patch
 
-from risk_engine.annual import reconcile, reconciled_line
-from risk_engine.native_annual import NativeAnnualModel
-from risk_engine.scenario import load_state_runtime_scenario
-import baseline_diff
 import shared_state_baseline as baseline
-
-# TRANSITIONAL until unit K-5: per baseline, the audited values of the results shown (whole-dollar requests)
-# that differ by more than a cent from the engine run under the workbook's own cent requests.
-WALK_MOVES = {'ca-single': 348, 'ca-joint': 288, 'fl-single': 384, 'fl-joint': 372, 'tx-single': 384, 'tx-joint': 372,
-              'ks-single': 41, 'ks-joint': 41, 'or-single': 90, 'or-joint': 180, 'mo-single': 360, 'mo-joint': 307}
 
 
 # Pinned so that any change to a recorded file shows in review. Recording a new baseline
@@ -132,88 +120,3 @@ class WorkerCountTests(TestCase):
         self.assertEqual(baseline.worker_count({baseline.WORKERS_VARIABLE: '4'}), 4)
         with self.assertRaisesRegex(ValueError, 'at least 1'):
             baseline.worker_count({baseline.WORKERS_VARIABLE: '0'})
-
-    def test_capture_all_uses_the_default_worker_count(self) -> None:
-        """Recalculating every case without a count starts a pool of one Calc process."""
-        pools: list[int] = []
-
-        class Pool:
-            """Record the pool size and run each case in turn."""
-
-            def __init__(self, max_workers: int) -> None:
-                """Record the requested size."""
-                pools.append(max_workers)
-
-            def __enter__(self) -> 'Pool':
-                """Enter the pool."""
-                return self
-
-            def __exit__(self, *exc: object) -> None:
-                """Leave the pool."""
-
-            def map(self, function: Callable[[baseline.Case], object], items: Iterable[baseline.Case]) -> Iterator[object]:
-                """Run serially."""
-                return map(function, items)
-
-        with patch.dict(os.environ), \
-                patch.object(baseline, 'build_source', return_value=Path('source.xlsm')), \
-                patch.object(baseline, 'capture', return_value={}), \
-                patch.object(baseline, 'ThreadPoolExecutor', Pool):
-            os.environ.pop(baseline.WORKERS_VARIABLE, None)
-            baseline.capture_all(baseline.CASES)
-        self.assertEqual(pools, [1])
-
-
-@skipUnless(baseline.SOFFICE, 'LibreOffice Calc is required to recalculate the release source')
-class RecalculatedBaselineTests(TestCase):
-    """Rebuild the release source from this checkout and compare every recorded figure."""
-
-    def test_this_checkout_reproduces_every_recorded_figure(self) -> None:
-        """Every annual figure of the six states matches the recorded baseline, apart from listed moves."""
-        problems = baseline_diff.state_problems(baseline.capture_all(baseline.CASES))
-        self.assertEqual(problems, [], '\n'.join(problems))
-
-
-@skipUnless(baseline.SOFFICE, 'LibreOffice Calc is required to recalculate the release source')
-class PythonEngineTests(TestCase):
-    """The Python annual model prices all six states as the recorded release does.
-
-    TRANSITIONAL until unit K-5: each recalculated workbook is held to the engine under the
-    workbook's own cent requests, and the values the whole-dollar walk moves are pinned per
-    case (``WALK_MOVES``; the same counts ``test_risk_reconcile_walk_undone`` reads from the
-    v1.7.0 records).
-    """
-
-    def test_python_reconciles_every_recorded_year_of_the_twelve_baselines(self) -> None:
-        """Each recalculated case shows the recorded figures, and the Python model matches every field."""
-        cases = baseline.CASES
-        moved: dict[str, int] = {}
-        with TemporaryDirectory(prefix='shared-state-engine-') as temporary:
-            directory = Path(temporary)
-            source = baseline.build_source(directory / 'build')
-            with ThreadPoolExecutor(max_workers=baseline.worker_count()) as pool:
-                calculated = dict(zip(cases, pool.map(
-                    lambda case: baseline.recalculate_case(source, case, directory), cases), strict=True))
-            for case, path in calculated.items():
-                with self.subTest(case=case.name):
-                    found = baseline_diff.unlisted({case.name: baseline.read(case)},
-                                                   {case.name: baseline.read_sheets(path)})
-                    self.assertEqual(found[:20], [], f'{len(found)} figures moved without a listed move')
-                    scenario = load_state_runtime_scenario(path)
-                    self.assertEqual(scenario.state_policy.jurisdiction, case.state)
-                    model = NativeAnnualModel(scenario)
-                    plan = model.run(model.baseline_returns, audit=True)
-                    receipt = reconcile(model, plan)
-                    self.assertEqual(receipt['years'], len(scenario.years))
-                    # Every audited field of every year, including state AGI, taxable income, tax and credit.
-                    # Those from the first brokerage sale with a yield are counted as known H2 differences.
-                    audited = sum(len(cells) for year in plan.years for cells in year.audit.values())
-                    self.assertEqual(receipt['values_compared'] + receipt['known_h2_values'], audited)
-                    if case.state in ('KS', 'OR', 'MO'):
-                        self.assertEqual(audited, 100 * len(scenario.years))
-                    self.assertIsNone(receipt['request_rule_ended_year'])
-                    moved[case.name] = receipt['known_walk_values_differing']
-                    print(f'\nshared-state baseline {case.name}: {reconciled_line(receipt)}')
-        print(f'\nshared-state baselines: {len(moved)} of {len(cases)} reconcile; values the whole-dollar walk moves by '
-              f'more than a cent: {moved}')
-        self.assertEqual(moved, WALK_MOVES)

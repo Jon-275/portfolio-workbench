@@ -8,37 +8,36 @@ The record (``tests/audit/v170_cases.json``)
 
 - It holds 23 cases and 190 checks. Each check keeps the v1.7.0 value of one cell in ``v170``.
 - ``workbook_sha256`` is the baseline: the workbook published as v1.7.0.
-- ``status`` is ``open`` or ``fixed``. The fixed checks are exactly the checks that the
-  files in ``tests/golden/expected_moves`` name.
+- ``status`` says what became of the check. None is open: ``test_audit_closure`` holds each one to a price that is not the engine's.
+
+  - ``fixed``: v1.7.0 was wrong. ``correct`` has the value, and a file in ``tests/golden/expected_moves`` names the check.
+  - ``control``: the v1.7.0 value stands. ``correct`` is null.
+  - ``refused``: this release refuses the plan and shows no figure. ``correct`` is null.
+
 - ``correct_basis`` says where the correct value comes from:
 
   - ``recorded`` or ``derived``: ``correct`` and ``source`` are set. No decision was needed.
-  - ``decided``: an owner decision settles the value. ``correct``, ``source``, ``decision``
-    and the date ``decided`` are set.
-  - ``decided_rule``: an owner decision settles the rule but not the value. ``correct`` is
-    null. ``decision``, ``decided`` and ``computed_by`` (what will compute the value, and in
-    which plan unit) are set. ``computed_by`` names each unit as ``plan unit <id>``, and every
-    id it names is one of ``PLAN_UNITS``. A unit that computes the value moves the check to
-    ``decided``.
-  - ``needs_decision``: ``decision`` states the open question. ``correct`` is null.
-  - ``none``: no correct value is recorded.
+  - ``decided``: an owner decision settles the value. ``correct``, ``source``, ``decision`` and the date ``decided`` are set.
+  - ``decided_rule``, on refused checks: an owner decision settles that there is no value. ``decision`` and ``decided`` are set.
+  - ``none``, on controls: no correct value is needed.
 
-- ``decided`` and ``computed_by`` are absent, not null, on every basis that does not use them.
-- A correct value differs from ``v170`` by more than a cent. A fixed check has a correct value.
+- ``decided`` is absent, not null, on a basis that does not use it.
+- A correct value differs from ``v170`` by more than a cent.
 - A run validates the record before it reads or copies any workbook.
+- ``refused``, on a case only when this release refuses its plan as recorded: ``unit``, the task that began to refuse it,
+  and ``says``, the reader's words. A plan refused for want of a past return also has ``confirmed``, the returns entered
+  with an income of 0. The case then runs as its twin, with ``confirmed`` beside ``inputs``, so each of its checks is
+  still replayed. v1.7.0 has the same cells and asks for none of them with yearly budgets, so the twin shows what the case
+  showed there. A plan refused for its claim age has no such twin: no age from 62 to 70 gives its figures. Its own entries
+  are replayed on the v1.7.0 workbook, and this release's engine takes the age for that run only (``any_claim_age``).
 
 The workbook a run reads
 
-- Baseline (a run without ``--current``): the file's hash must equal ``workbook_sha256``. A
-  file with any other hash is refused. Every check must show ``v170``, whatever its status,
-  and the engine's first shortfall age must be the recorded one.
-- Current (a run with ``--current``): the one thing checked about the file is that its hash
-  differs from ``workbook_sha256``, so the baseline itself is refused. Any other file is
-  accepted. Nothing checks that it is later than v1.7.0, which version it is, or that it was
-  built from this repository: whoever names the file vouches for that. An open check must
-  still show ``v170``. A fixed check must show ``correct``.
-- A run never guesses which workbook it has: the mode comes from the command line alone.
-- A run prints which workbook it read, with its hash.
+- A run reads the published v1.7.0 workbook: the file's hash must equal ``workbook_sha256``, and a file with any other hash
+  is refused. Every check must show ``v170``, whatever its status, and the engine's first shortfall age must be the
+  recorded one. A run prints the workbook it read, with its hash.
+- A v1.8.0 workbook cannot be replayed here. Its VBA engine writes the yearly amounts as values, and a recalculation in
+  LibreOffice does not start the VBA engine, so the amounts would stay those of the plan the file was saved with.
 
 The engine leg (owner ruling of 2026-12-16, reconcile to the first sale)
 
@@ -52,8 +51,8 @@ The engine leg (owner ruling of 2026-12-16, reconcile to the first sale)
   engine's receipt against the pin, and that compared and uncompared values add up to the
   recorded ``values_compared``. ``test_audit_cases`` derives the pins from the v1.7.0 records.
 - An H2 check with a correct value (its source names H2: other/large Z6, AC6, AF6 and AV6,
-  edge/liquidate AC6 and AF6) stays open in the workbook, and the engine must show its correct
-  value (engine-side status ``engine_fixed``).
+  edge/liquidate AC6 and AF6) still shows ``v170`` in the workbook, and the engine must show its
+  correct value.
 - ``H2_ENGINE_AGE`` holds an engine first shortfall age that H2 moved, as the stage S2 section
   of ``golden/precision_moves`` names it: other/large, 36 to 37.
 - The engine runs again with the rule before H2 put back (``h2_undone``) and must reconcile
@@ -67,7 +66,7 @@ The engine leg (owner ruling of 2026-12-16, reconcile to the first sale)
   checks that each year's closing value and basis are the next year's opening. VBA parity
   compares VBA with Python, so it does not judge Python's H2 years.
 
-Run ``PYTHONPATH=tools:tests python tests/audit_cases.py [--current workbook.xlsm] [case id ...]``.
+Run ``PYTHONPATH=tools:tests python tests/audit_cases.py [case id ...]``.
 """
 
 from __future__ import annotations
@@ -90,18 +89,19 @@ from tempfile import TemporaryDirectory
 from threading import Lock
 from typing import Any
 
+from fresh_risk_fixture import published_workbook
 import input_order
+from irmaa_history import HISTORY
 from native_capture_acceptance import prepare_trial_copy
 from risk_engine.annual import reconcile
 from risk_engine.native_annual import NativeAnnualModel
-from risk_engine.scenario import load_state_runtime_scenario
+from workbook_cent_requests import cent_run
 from workbook_recalc import clear_formula_results, recalculate
 from xlsx_read import Workbook
 from xlsx_values import write_values
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORD = ROOT / 'tests' / 'audit' / 'v170_cases.json'
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
 EXPECTED_MOVES = ROOT / 'tests' / 'golden' / 'expected_moves'
 SOFFICE = os.environ.get('SOFFICE_BIN') or which('soffice')
 REQUIRE_CALC = 'AUDIT_REQUIRE_CALC'
@@ -114,14 +114,16 @@ FINDINGS = ('C1', 'H1', 'H2', 'H3', 'H4', 'H5', 'H7', 'M1')
 LOG_COUNTS = {'age': 9, 'edge': 4, 'other': 3, 'claim': 2, 'cohort': 2, 'control': 3}
 NUMBERED = ('recorded', 'derived', 'decided')  # bases that carry a correct value
 DECIDED = ('decided', 'decided_rule')          # bases settled by a dated owner decision
-BASES = (*NUMBERED, 'decided_rule', 'needs_decision', 'none')
-PLAN_UNITS = ('H1-1', 'H1-4', 'H3-2', 'M1')    # the plan units computed_by may name; the record names each one
+# What became of a check, with the bases it may have.
+BASES = {'fixed': NUMBERED, 'control': ('none',), 'refused': ('decided_rule',)}
+RETURNS_ASKED, CLAIM_AGES = 'cp5-h5b', 'cp5-h1-1'
+REFUSED_IN = (RETURNS_ASKED, CLAIM_AGES)        # the tasks whose rule refuses a recorded plan
 SUMMARY = 'Summary!B8'
-OPEN_TOLERANCE = 1e-6    # an open check still shows the v1.7.0 value
-FIXED_TOLERANCE = 0.005  # a fixed check shows the corrected value to the cent
+OPEN_TOLERANCE = 1e-6    # the v1.7.0 workbook shows the v1.7.0 value
+FIXED_TOLERANCE = 0.005  # the engine shows a corrected value to the cent
 DISTINCT = 0.01          # a corrected value must differ from v1.7.0 by more than this
 RECONCILED = 0.01        # largest allowed gap between the workbook and the Python model
-OUTCOMES = ('reproduced', 'fixed', 'failed', 'skipped')
+OUTCOMES = ('reproduced', 'failed', 'skipped')
 # Per case: the first brokerage sale with a yield (from the workbook's sale column), the years
 # the engine leg compares before it and the years after it, counted as known H2 differences.
 H2_PREFIX: dict[str, tuple[int | None, int, int]] = {
@@ -134,18 +136,10 @@ H2_PREFIX: dict[str, tuple[int | None, int, int]] = {
     'control/nonqualified': (None, 60, 0), 'control/medicare': (None, 5, 0)}
 # An engine first shortfall age that H2 moved, named in the stage S2 section of golden/precision_moves.
 H2_ENGINE_AGE: dict[str, int | None] = {'other/large': 37}
-# TRANSITIONAL, until unit K-5 (lead ruling of 2026-12-17): the workbook asks cents and the engine walks
-# whole dollars. Each case's workbook is held to the engine under the workbook's own cent requests, and
-# what the walk moves is pinned here: the values of the results shown that differ from that run by more
-# than RECONCILED, the years that hold one, and the largest difference to the cent. 15 cases move, 8 do not.
-WALK_MOVES: dict[str, tuple[int, int, float]] = {
-    'age/base': (335, 36, 1.38), 'age/45': (27, 3, 0.43), 'age/65': (341, 31, 1.97), 'age/67': (326, 29, 1.04),
-    'age/all': (0, 0, 0.0), 'age/excess': (751, 36, 1.6), 'age/rmd': (310, 36, 1.18), 'age/early': (1139, 51, 1.91),
-    'age/cpi': (646, 45, 9.3), 'edge/oregon': (168, 5, 748.73), 'edge/pay': (1313, 60, 2.65),
-    'edge/senior': (0, 0, 0.0), 'edge/liquidate': (0, 0, 0.0), 'other/oregon': (85, 5, 2609.47),
-    'other/large': (0, 0, 0.0), 'other/health': (202, 36, 2.07), 'claim/claim45': (1058, 51, 3.89),
-    'claim/employed62': (376, 29, 2.18), 'cohort/default75': (0, 0, 0.0), 'cohort/cohort73': (0, 0, 0.0),
-    'control/smaller': (39, 5, 0.74), 'control/nonqualified': (0, 0, 0.0), 'control/medicare': (0, 0, 0.0)}
+# The audited workbook is the v1.7.0 formula workbook: it asks cents and the engine walks whole dollars.
+# Each case's workbook is held to the engine under the workbook's own cent requests
+# (``workbook_cent_requests.cent_run``). What the walk moves is counted in the stage S4 section of
+# golden/precision_moves, not here.
 # The first shortfall age of the results shown (the walk) where it differs from the age under the workbook's
 # cent requests, named in the stage S4 section of golden/precision_moves: 2 cases; the other 21 are equal.
 WALK_ENGINE_AGE: dict[str, int | None] = {'edge/oregon': None, 'other/oregon': 67}
@@ -198,11 +192,6 @@ def _is_date(value: object) -> bool:
     return True
 
 
-def named_units(text: object) -> list[str]:
-    """List the plan unit ids a text names, each written as ``plan unit <id>``."""
-    return re.findall(r'[Pp]lan unit ([\w-]+)', str(text))
-
-
 def listed_fixes(directory: Path = EXPECTED_MOVES) -> set[str]:
     """Collect the audit checks that expected-moves files name, as ``case:Sheet!Cell``."""
     names: set[str] = set()
@@ -211,14 +200,44 @@ def listed_fixes(directory: Path = EXPECTED_MOVES) -> set[str]:
     return names
 
 
+def entered(case: Case) -> dict[str, Any]:
+    """Return the ``Inputs`` cells a case enters: its own, and the confirmed returns of a case this release refuses without them."""
+    return {**case['inputs'], **case.get('refused', {}).get('confirmed', {})}
+
+
+def _refusal_problems(name: str, case: Case) -> list[str]:
+    """Name every rule the refusal of a case breaks; a case without one has none."""
+    if 'refused' not in case:
+        return []
+    refused = case['refused']
+    if isinstance(refused, Mapping) and refused.get('unit') == CLAIM_AGES:
+        return ([] if set(refused) == {'unit', 'says'} and isinstance(refused['says'], str) and refused['says'] else
+                [f'{name}: a refused claim age needs unit and what the reader says, and nothing else'])
+    if not isinstance(refused, Mapping) or set(refused) != {'unit', 'says', 'confirmed'}:
+        return [f'{name}: refused needs unit, says and confirmed, and nothing else']
+    found: list[str] = []
+    if refused['unit'] not in REFUSED_IN:
+        found.append(f'{name}: refused names an unknown unit {refused["unit"]!r}')
+    if not isinstance(refused['says'], str) or not refused['says']:
+        found.append(f'{name}: refused must say what the reader says')
+    confirmed = refused['confirmed']
+    allowed = {frozenset(f'D{row}' for entry in chosen for row in (entry.magi, entry.status, entry.year))
+               for chosen in (HISTORY, HISTORY[:1], HISTORY[1:])}
+    if not isinstance(confirmed, Mapping) or frozenset(confirmed) not in allowed or set(confirmed) & set(case.get('inputs', {})):
+        found.append(f'{name}: confirmed must hold whole past returns that the inputs do not')
+    elif any(confirmed.get(f'D{entry.magi}', 0) != 0 for entry in HISTORY):
+        found.append(f'{name}: a confirmed return has an income of 0')
+    return found
+
+
 def _check_problems(where: str, check: Check) -> list[str]:
     """Name every rule one recorded check breaks."""
     found: list[str] = []
     status, basis, old, new = (check.get(key) for key in ('status', 'correct_basis', 'v170', 'correct'))
-    if status not in ('open', 'fixed'):
-        found.append(f'{where}: status must be open or fixed')
-    if basis not in BASES:
-        found.append(f'{where}: unknown correct_basis {basis!r}')
+    if status not in BASES:
+        found.append(f'{where}: status must be one of {", ".join(BASES)}')
+    elif basis not in BASES[status]:
+        found.append(f'{where}: a {status} check cannot have the basis {basis!r}')
     if not (_number(old) or isinstance(old, str)):
         found.append(f'{where}: v170 must be a number or text')
     if not set(check.get('findings', ('?',))) <= set(FINDINGS):
@@ -228,23 +247,13 @@ def _check_problems(where: str, check: Check) -> list[str]:
             found.append(f'{where}: a {basis} value needs a number and a source')
         elif _number(new) != _number(old) or _same(old, new, DISTINCT):
             found.append(f'{where}: the correct value must differ from v1.7.0 by more than {DISTINCT}')
-    else:
-        if new is not None:
-            found.append(f'{where}: correct must be null when the basis is {basis}')
-        if status == 'fixed':
-            found.append(f'{where}: a fixed check needs a recorded, derived or decided correct value')
-    if (basis == 'needs_decision' or basis in DECIDED) != bool(check.get('decision')):
-        found.append(f'{where}: decision text belongs to needs_decision, decided and decided_rule checks, '
-                     'and only to them')
+    elif new is not None:
+        found.append(f'{where}: correct must be null when the basis is {basis}')
+    if (basis in DECIDED) != bool(check.get('decision')):
+        found.append(f'{where}: decision text belongs to decided and decided_rule checks, and only to them')
     if _is_date(check.get('decided')) is not (basis in DECIDED) or (basis not in DECIDED and 'decided' in check):
         found.append(f'{where}: decided must be a date (YYYY-MM-DD) on decided and decided_rule checks, '
                      'and only on them')
-    rule = basis == 'decided_rule'
-    if rule != bool(check.get('computed_by')) or (not rule and 'computed_by' in check):
-        found.append(f'{where}: computed_by belongs to decided_rule checks, and only to them')
-    elif rule and (not named_units(check['computed_by']) or set(named_units(check['computed_by'])) - set(PLAN_UNITS)):
-        found.append(f'{where}: computed_by must name a plan unit, each as "plan unit <id>" '
-                     f'with an id from {", ".join(PLAN_UNITS)}')
     return found
 
 
@@ -272,6 +281,7 @@ def problems(record: Mapping[str, Any], listed: Iterable[str]) -> list[str]:
         for address in inputs:
             if not re.fullmatch(r'D\d+', address) or address not in input_order.ENTRIES:
                 found.append(f'{name}: input {address} is not an editable scenario cell')
+        found.extend(_refusal_problems(name, case))
         if case.get('recalculate') is not bool(inputs):
             found.append(f'{name}: recalculate must be true exactly when the case has inputs')
         engine = case.get('engine', {})
@@ -292,41 +302,23 @@ def problems(record: Mapping[str, Any], listed: Iterable[str]) -> list[str]:
             found.extend(_check_problems(where, check))
             if check.get('status') == 'fixed':
                 fixed.add(where)
+            if (check.get('status') == 'refused') is not (case.get('refused', {}).get('unit') == CLAIM_AGES):
+                found.append(f'{where}: a check is refused exactly when its plan is, for its claim age')
     listed = set(listed)
     found.extend(f'{where}: fixed but not named in an expected-moves file' for where in sorted(fixed - listed))
     found.extend(f'{where}: named in an expected-moves file but not fixed' for where in sorted(listed - fixed))
     return found
 
 
-def outcome(check: Check, actual: Value, *, baseline: bool = False) -> tuple[str, str]:
-    """Classify one observed cell as reproduced, fixed, or a failure with its reason.
-
-    On the baseline workbook every check is judged as open: it must show the v1.7.0 value.
-    """
-    cell, old, new = check['cell'], check['v170'], check.get('correct')
-    still = _same(actual, old, OPEN_TOLERANCE)
-    corrected = new is not None and _same(actual, new, FIXED_TOLERANCE if _number(new) else 0)
-    if baseline or check['status'] == 'open':
-        if still:
-            return 'reproduced', ''
-        if corrected and not baseline:
-            return 'moved', f'{cell} now shows the correct value {actual!r}: mark it fixed and list the move'
-        return 'moved', f'{cell} moved from the v1.7.0 value {old!r} to {actual!r}'
-    if still:
-        return 'not_fixed', f'{cell} is marked fixed but still shows the v1.7.0 value {old!r}'
-    if corrected:
-        return 'fixed', ''
-    return 'moved', f'{cell} shows {actual!r}, neither the v1.7.0 value {old!r} nor the correct value {new!r}'
-
-
-def stated_age(line: object) -> int | None:
-    """Read the first-shortfall age from a Summary line; a line that says the plan covers has none."""
-    match = re.match(r'First shortfall at age (\d+)', str(line))
-    return int(match.group(1)) if match else None
+def outcome(check: Check, actual: Value) -> tuple[str, str]:
+    """Classify one observed cell: it reproduces the v1.7.0 value, or it moved, with what it shows."""
+    if _same(actual, check['v170'], OPEN_TOLERANCE):
+        return 'reproduced', ''
+    return 'moved', f'{check["cell"]} moved from the v1.7.0 value {check["v170"]!r} to {actual!r}'
 
 
 def engine_checks(case: Case) -> list[Check]:
-    """Return a case's H2 checks with a correct value: the engine must show it while the workbook check stays open."""
+    """Return a case's H2 checks with a correct value: the engine must show it while the v1.7.0 workbook does not."""
     return [check for check in case['checks'] if check.get('correct_basis') in NUMBERED
             and 'H2' in str(check.get('source'))]
 
@@ -339,61 +331,43 @@ def undone_years(engine: Mapping[str, Any]) -> str:
     return f'; with H2 undone {undone["values_differing"]} of {undone["values"]} values differ by more than {RECONCILED}'
 
 
-def walk_moves(engine: Mapping[str, Any]) -> str:
-    """Say what the whole-dollar walk moves against the run the workbook is held to, when the receipt has it."""
-    if 'known_walk_values' not in engine:
-        return ''
-    return (f'; held to the engine under the workbook\'s cent requests; whole-dollar requests move '
-            f'{engine["known_walk_values_differing"]} of {engine["known_walk_values"]} values by more than {RECONCILED}')
+HELD_TO = "; held to the engine under the workbook's cent requests"
 
 
 def compared_years(engine: Mapping[str, Any]) -> str:
     """Say which years the engine leg compared and which it counted as known H2 differences."""
     first = engine.get('first_yielding_sale_year')
     if first is None:
-        return f'engine compared all {engine["years"]} years: no brokerage sale with a yield{walk_moves(engine)}'
+        return f'engine compared all {engine["years"]} years: no brokerage sale with a yield{HELD_TO}'
     if engine['years_reconciled'] == 0:
         return (f'engine compared no year: its first plan year, {first}, sells from the brokerage account with a yield; '
                 f'all {engine["known_h2_years"]} years ({engine["known_h2_values"]} values) are known H2 differences, '
-                f'not compared{undone_years(engine)}{walk_moves(engine)}')
+                f'not compared{undone_years(engine)}{HELD_TO}')
     return (f'engine compared {engine["years_reconciled"]} years before the first brokerage sale with a yield in {first}; '
             f'{engine["known_h2_years"]} years ({engine["known_h2_values"]} values) from it are known H2 differences, '
-            f'not compared{undone_years(engine)}{walk_moves(engine)}')
+            f'not compared{undone_years(engine)}{HELD_TO}')
 
 
-def judge(case: Case, cells: Mapping[str, Value], engine: Mapping[str, Any], *, baseline: bool = False) -> Result:
-    """Compare what one case showed with its record; on the baseline nothing counts as fixed."""
+def judge(case: Case, cells: Mapping[str, Value], engine: Mapping[str, Any]) -> Result:
+    """Compare what one case showed with its record."""
     messages: list[str] = []
     kinds: list[str] = []
     for check in case['checks']:
-        kind, message = outcome(check, cells.get(check['cell']), baseline=baseline)
+        kind, message = outcome(check, cells.get(check['cell']))
         kinds.append(kind)
         if message:
             messages.append(message)
     recorded = {**case['engine'], 'first_failure_age': H2_ENGINE_AGE.get(case['id'], case['engine']['first_failure_age'])}
-    summary = next(check for check in case['checks'] if check['cell'] == SUMMARY)
-    if baseline:
-        summary = {**summary, 'status': 'open'}
-    age, text = engine['first_failure_age'], f'engine first shortfall age is {engine["first_failure_age"]!r}'
-    # The age may move only to the age a fixed Summary line states; a move is always shown.
-    if summary['status'] == 'fixed' and age != stated_age(summary['correct']):
+    age = engine['first_failure_age']
+    if age != recorded['first_failure_age']:
         kinds.append('moved')
-        messages.append(f'{text}, but the corrected {SUMMARY} says {stated_age(summary["correct"])!r}')
-    elif age != recorded['first_failure_age']:
-        text = f'{text}, recorded {recorded["first_failure_age"]!r}'
-        messages.append(text if summary['status'] == 'open' else f'{text} (allowed: {SUMMARY} is fixed)')
-        kinds.append('moved' if summary['status'] == 'open' else 'fixed')
+        messages.append(f'engine first shortfall age is {age!r}, recorded {recorded["first_failure_age"]!r}')
     # The age above is the engine's under the workbook's own cent requests, which the workbook's Summary
-    # is held to. The results shown come from the whole-dollar walk: its age and what it moves are pinned.
+    # is held to. The results shown come from the whole-dollar walk: its age is pinned.
     walk_age, pinned_age = engine['walk_first_failure_age'], WALK_ENGINE_AGE.get(case['id'], age)
     if walk_age != pinned_age:
         kinds.append('moved')
         messages.append(f'engine first shortfall age with whole-dollar requests is {walk_age!r}, pinned {pinned_age!r}')
-    moves = (engine['known_walk_values_differing'], engine['known_walk_years_differing'],
-             round(engine['known_walk_max_difference'], 2))
-    if moves != WALK_MOVES[case['id']]:
-        kinds.append('moved')
-        messages.append(f'whole-dollar requests move (values, years, largest) {moves}, pinned {WALK_MOVES[case["id"]]}')
     if engine['request_rule_ended_year'] is not None:
         kinds.append('moved')
         messages.append(f'the workbook\'s request rule ended in {engine["request_rule_ended_year"]}: '
@@ -424,33 +398,23 @@ def judge(case: Case, cells: Mapping[str, Value], engine: Mapping[str, Any], *, 
         messages.append(f'with H2 undone the engine differs from the workbook in {undone["values_differing"]} of '
                         f'{undone["values"]} values (recorded {recorded["values_compared"]}), the largest by '
                         f'{undone["max_difference"]}: the later years do not differ by H2 alone')
-    failed = any(kind not in ('reproduced', 'fixed') for kind in kinds)
-    return Result(case['id'], 'failed' if failed else 'fixed' if 'fixed' in kinds else 'reproduced', tuple(messages),
+    return Result(case['id'], 'failed' if 'moved' in kinds else 'reproduced', tuple(messages),
                   compared_years(engine))
 
 
-def identify(record: Mapping[str, Any], workbook: Path = WORKBOOK, *, current: bool = False) -> tuple[str, str]:
-    """Say whether a workbook is the baseline or a named current one, with its hash.
-
-    Without ``current`` any file but the baseline is refused. With it only the baseline is refused.
-    """
+def identify(record: Mapping[str, Any], workbook: Path | None = None) -> str:
+    """Return the hash of the published workbook, and refuse any other file."""
+    workbook = workbook if workbook is not None else published_workbook()
     actual, recorded = sha256(workbook.read_bytes()).hexdigest(), record['workbook_sha256']
-    if current and actual == recorded:
-        raise ValueError(f'{workbook.name} is the {record["tag"]} baseline (sha256 {actual}): '
-                         'run it without --current.')
-    if not current and actual != recorded:
-        raise ValueError(f'{workbook.name} has sha256 {actual}, not the recorded {record["tag"]} baseline {recorded}. '
-                         'Name a later workbook with --current.')
-    return ('current' if current else 'baseline'), actual
+    if actual != recorded:
+        raise ValueError(f'{workbook.name} has sha256 {actual}, not the recorded {record["tag"]} baseline {recorded}.')
+    return actual
 
 
-def describe(record: Mapping[str, Any], workbook: Path = WORKBOOK, *, current: bool = False) -> str:
+def describe(record: Mapping[str, Any], workbook: Path | None = None) -> str:
     """Write the line that says which workbook a run reads."""
-    kind, actual = identify(record, workbook, current=current)
-    if kind == 'baseline':
-        return f'workbook: baseline {record["tag"]}, {workbook.name}, sha256 {actual}'
-    return (f'workbook: current, {workbook.name}, sha256 {actual} '
-            f'(baseline {record["tag"]} is sha256 {record["workbook_sha256"]})')
+    workbook = workbook if workbook is not None else published_workbook()
+    return f'workbook: baseline {record["tag"]}, {workbook.name}, sha256 {identify(record, workbook)}'
 
 
 def calculate(case: Case, clean: Path, work: Path) -> Path:
@@ -461,7 +425,7 @@ def calculate(case: Case, clean: Path, work: Path) -> Path:
     (folder / 'clean').mkdir(parents=True)
     (folder / 'saved').mkdir()
     edited = folder / 'edited.xlsx'
-    write_values(clean, edited, input_order.route_entries({'Inputs': dict(case['inputs'])}, ordered=True))
+    write_values(clean, edited, {'Inputs': entered(case)})
     clear_formula_results(edited, folder / 'clean' / 'model.xlsx')
     return recalculate(folder / 'clean' / 'model.xlsx', folder / 'saved', folder / 'profile', SOFFICE, 600)
 
@@ -504,19 +468,37 @@ def engine_receipt(file: Path, cells: Iterable[str] = ()) -> dict[str, Any]:
     Each named cell (``Sheet!ColumnRow``) is the engine's audited amount of the plan year saved
     in that row, from the run shown (the whole-dollar walk). ``first_failure_age`` is the age
     under the workbook's own cent requests, which the workbook's Summary is held to;
-    ``walk_first_failure_age`` is the shown run's. A workbook that predates unit OR-1 (the
-    tracked v1.7.0 workbook, until the release rebuild) is replayed on its own Oregon amounts
-    (``workbook_oregon_amounts``). All runs hold ``ENGINE_LOCK``: the
-    H2-undone and cent runs patch shared engine functions, so no other case may run the engine
-    while they do.
+    ``walk_first_failure_age`` is the shown run's. The reconcile figures are of the run under the
+    workbook's cent requests (``cent_run``), which the formula workbook's rows are held to.
+    A workbook that predates unit OR-1 (the tracked v1.7.0 workbook, until the release
+    rebuild) is replayed on its own Oregon amounts (``workbook_oregon_amounts``), its own
+    Medicare surcharge, any claim age it took (``saved_ledger.any_claim_age``) and no yearly
+    limit on 401(k) or HSA saving. All runs
+    hold ``ENGINE_LOCK``: the H2-undone and cent runs patch shared engine functions, so no
+    other case may run the engine while they do.
     """
-    with ENGINE_LOCK, workbook_oregon_amounts(file):
+    import saved_ledger  # here, not at the top: it imports python_baseline, which imports this module
+
+    with ENGINE_LOCK, saved_ledger.any_claim_age(), workbook_oregon_amounts(file):
         return _engine_receipt(file, cells)
 
 
 def _engine_receipt(file: Path, cells: Iterable[str]) -> dict[str, Any]:
-    """Compute ``engine_receipt``; the caller holds ``ENGINE_LOCK``."""
-    model = NativeAnnualModel(load_state_runtime_scenario(file))
+    """Compute ``engine_receipt``; the caller holds ``ENGINE_LOCK``.
+
+    A v1.7.0 workbook has no law source blocks, so ``saved_ledger.live`` supplies their figures. Its cells stay as they are.
+    Its Medicare surcharge follows the rule before task cp5-h5a, so the model gets that rule's table (``v170_surcharge``).
+    It had no yearly limit on 401(k) or HSA saving (tasks cp5-h4-1 and cp5-h4-5) no Social Security earnings test (task cp5-h1-4)
+    and no deduction for people aged 65 or over (task cp5-m1), so none applies here (``saved_ledger.no_limits``).
+    """
+    import saved_ledger  # here, not at the top: it imports python_baseline, which imports this module
+
+    older, scenario = priced_before_or1(file), saved_ledger.live(file)
+    model = NativeAnnualModel(saved_ledger.no_limits(scenario) if older else scenario)
+    if older:
+        import v170_surcharge  # here for the same reason
+
+        v170_surcharge.put_back(model)
     plan = model.run(model.baseline_returns, audit=True)
     rows = {source.row: position for position, source in enumerate(model.scenario.years)}
     shown: dict[str, Value] = {}
@@ -528,28 +510,32 @@ def _engine_receipt(file: Path, cells: Iterable[str]) -> dict[str, Any]:
         shown[cell] = plan.years[rows[int(found.group(2))]].audit[sheet][found.group(1)]
     import h2_undone  # here, not at the top: h2_undone imports python_baseline, which imports this module
 
-    with h2_undone.undone():
-        undone = reconcile(model, model.run(model.baseline_returns, audit=True))
+    with cent_run():
+        with h2_undone.undone():
+            undone = reconcile(model, model.run(model.baseline_returns, audit=True))
     import funding_s3  # here for the same reason
 
     # The workbook's Summary age is held to the engine under the workbook's own cent requests and the
     # released shortfall rule (the walk undone); the walk's own age is reported beside it.
     with funding_s3.undone():
         cents = model.run(model.baseline_returns, audit=True)
+    # The formula workbook's rows are requests to the cent: the run held to them and the check use the cent rule.
+    with cent_run():
+        held = model.run(model.baseline_returns, audit=True)
+        receipt = reconcile(model, held)
     return {'first_failure_age': cents.first_failure_age, 'walk_first_failure_age': plan.first_failure_age,
-            **reconcile(model, plan), 'cells': shown,
+            **receipt, 'cells': shown,
             'h2_undone': {'values': undone['values_compared'] + undone['known_h2_values'],
                           'values_differing': undone['known_h2_values_differing'],
                           'max_difference': max(undone['max_difference'], undone['known_h2_max_difference'])}}
 
 
-def run_case(case: Case, clean: Path, work: Path, workbook: Path = WORKBOOK, *, baseline: bool = False) -> Result:
+def run_case(case: Case, clean: Path, work: Path, workbook: Path | None = None) -> Result:
     """Calculate and judge one case; any error is a named failure, never a pass."""
     try:
-        file = calculate(case, clean, work) if case['recalculate'] else workbook
+        file = calculate(case, clean, work) if case['recalculate'] else (workbook or published_workbook())
         cells = read_cells(file, [check['cell'] for check in case['checks']])
-        return judge(case, cells, engine_receipt(file, [check['cell'] for check in engine_checks(case)]),
-                     baseline=baseline)
+        return judge(case, cells, engine_receipt(file, [check['cell'] for check in engine_checks(case)]))
     except Exception as error:  # noqa: BLE001 - every failure is reported against its case
         return Result(case['id'], 'failed', (f'{type(error).__name__}: {error}',))
 
@@ -562,14 +548,15 @@ def require_valid(record: Mapping[str, Any]) -> None:
 
 
 def run(record: Mapping[str, Any], selected: Iterable[str] | None = None, *, workers: int = 1,
-        workbook: Path = WORKBOOK, current: bool = False) -> list[Result]:
+        workbook: Path | None = None) -> list[Result]:
     """Run the selected cases (all by default); the rest, and Calc cases without Calc, are skipped.
 
-    The workbook is the baseline unless ``current`` names it as a later one. The record is
-    validated first: an invalid record is refused before any workbook is read or copied.
+    The workbook must be the published one. The record is validated first: an invalid record is refused
+    before any workbook is read or copied.
     """
     require_valid(record)
-    baseline = identify(record, workbook, current=current)[0] == 'baseline'
+    workbook = workbook if workbook is not None else published_workbook()
+    identify(record, workbook)
     cases = record['cases']
     chosen = {case['id'] for case in cases} if selected is None else set(selected)
     if chosen - {case['id'] for case in cases}:
@@ -585,14 +572,14 @@ def run(record: Mapping[str, Any], selected: Iterable[str] | None = None, *, wor
                 return Result(case['id'], 'skipped', ('not selected',))
             if case['recalculate'] and SOFFICE is None:
                 return Result(case['id'], 'skipped', ('LibreOffice Calc is not installed',))
-            return run_case(case, clean, work, workbook, baseline=baseline)
+            return run_case(case, clean, work, workbook)
 
         with ThreadPoolExecutor(max_workers=workers) as pool:
             return list(pool.map(one, cases))
 
 
 def summary(results: Iterable[Result]) -> str:
-    """Count the outcomes; the four counts must cover all 23 cases."""
+    """Count the outcomes; the three counts must cover all 23 cases."""
     counts = Counter(result.outcome for result in results)
     if sum(counts.values()) != 23 or set(counts) - set(OUTCOMES):
         raise ValueError(f'The outcomes do not cover the 23 cases: {dict(counts)}')
@@ -603,14 +590,12 @@ def main(arguments: list[str]) -> int:
     """Run the cases named on the command line; print the workbook read, each result and the totals."""
     parser = ArgumentParser(description='Replay the recorded v1.7.0 audit cases.')
     parser.add_argument('cases', nargs='*', metavar='case', help='case ids to run (default: all 23)')
-    parser.add_argument('--current', type=Path, metavar='WORKBOOK',
-                        help='a workbook later than v1.7.0: fixed checks must show their correct value')
     options = parser.parse_args(arguments)
     arguments, record = options.cases, load()
     require_valid(record)
-    chosen = {'workbook': options.current or WORKBOOK, 'current': options.current is not None}
-    print(describe(record, **chosen), flush=True)
-    results = run(record, arguments or None, workers=int(os.environ.get(WORKERS, '1')), **chosen)
+    workbook = published_workbook()
+    print(describe(record, workbook), flush=True)
+    results = run(record, arguments or None, workers=int(os.environ.get(WORKERS, '1')), workbook=workbook)
     for result in results:
         print(f'{result.outcome} {result.case}', *result.messages, *([result.engine_years] if result.engine_years else []),
               sep='\n  ', flush=True)

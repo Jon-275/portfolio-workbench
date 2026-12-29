@@ -21,7 +21,7 @@ DATACLASSES: dict[type, str] = {
     plan_inputs.RiskSettings: 'stress_years guardrail return_basis stress_returns pairs seed volatility '
                               'vary_inflation inflation_sd persistence inflation_lower inflation_upper',
     plan_inputs.Conventions: 'real_wage_growth benefit_floor retained_basis',
-    plan_inputs.PlanInputs: 'values one_offs allocation law risk state_policy conventions digest',
+    plan_inputs.PlanInputs: 'values one_offs allocation law risk state_policy conventions digest sources',
     facts.Assumptions: 'returns_working returns_retired yields_working yields_retired years',
     facts.OpeningFacts: 'year taxable basis traditional hsa roth regular conversions seasoned first_ira_year '
                         'federal_loss state_loss irmaa_lookback tax_payable',
@@ -32,7 +32,8 @@ DATACLASSES: dict[type, str] = {
                      'match social_security other_income exempt cash_income core_spending fixed_spending '
                      'flexible_base one_off medical qualified_medical long_term_care medicare_count '
                      'surcharge_qualifies legacy_irmaa_count irmaa_single aca roth_target savings_capacity '
-                     'roth_phaseout savings_share rmd_divisor sepp_window dating_rate',
+                     'roth_phaseout savings_share rmd_divisor sepp_window dating_rate deferral_by_owner '
+                     'primary_hsa_contribution benefit_by_owner contribution_limits earnings_test_exempt',
     market.PathSpec: 'code returns inflation end_age medical_floor flexible',
     ledger_fields.Field: 'name sheet column v170_column index header unit type written_by',
     schedule.Schedule: 'rule measure knots pieces inclusive period anchors',
@@ -72,6 +73,7 @@ SIGNATURES: dict[Callable[..., object], str] = {
     schedule.max2: '(tr, rule, a, b)',
     schedule.min2: '(tr, rule, a, b)',
     schedule.lookup: '(tr, sch, x)',
+    schedule.above_zero: '(tr, den)',
     schedule.ratio_lookup: '(tr, sch, num, den)',
     schedule.first_root_after: '(v, s, q, after)',
     allocation.allocation_facts: '(cash)',
@@ -116,12 +118,14 @@ class InterfaceTests(TestCase):
                 self.assertEqual([field.name for field in fields(record)], names.split())
 
     def test_year_facts_carry_every_period_field_that_is_not_a_tax_quote(self) -> None:
-        """A year's facts hold each ``Period`` field but the sheet and the tax quote's, plus seven more."""
+        """A year's facts hold each ``Period`` field but the sheet, the tax quote's, the surcharge table and the primary's savings and part of the benefits, plus ten more."""
         period = {field.name for field in fields(annual.Period)}
         year = {field.name for field in fields(facts.YearFacts)}
-        self.assertEqual(period - year, {'sheet', 'year_tax', 'payroll', 'sdi'})
+        self.assertEqual(period - year, {'sheet', 'year_tax', 'payroll', 'sdi', 'surcharge', 'primary_deferral', 'primary_hsa',
+                                         'primary_benefit_share'})
         self.assertEqual(year - period, {'year', 'step', 'household', 'spouse_wages', 'long_term_care',
-                                         'medical_index', 'fixed_spending'})
+                                         'medical_index', 'fixed_spending', 'deferral_by_owner', 'primary_hsa_contribution',
+                                         'benefit_by_owner'})
 
     def test_each_function_keeps_its_parameters(self) -> None:
         """Every shared function has exactly the agreed parameter names, order and defaults."""
@@ -139,8 +143,11 @@ class InterfaceTests(TestCase):
         self.assertEqual(quote_local.MEASURES[-1], 'retained_share')
         self.assertEqual((schedule.BIG, schedule.T0, schedule.JUMP), (2.0 ** 900, 1e-6, 1e-6))
         self.assertEqual(allocation.EXHAUSTION_KINDS, ('brokerage', 'traditional', 'roth', 'roth_layer', 'capacity'))
-        self.assertEqual(ledger_fields.SHEETS, ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks'))
-        self.assertEqual(schedule_rules.RULES, schedule_rules.FEDERAL_RULES + state_schedules.STATE_RULES)
+        self.assertEqual(ledger_fields.RELEASE_SHEETS, ('Projection', 'Cash_Flow', 'Healthcare', 'Roth_Access', 'Checks'))
+        # Schema 2 (unit K-6a) adds the two sheets only the engine writes.
+        self.assertEqual(ledger_fields.SHEETS, ledger_fields.RELEASE_SHEETS + ('Year_Policy', 'Funding_Detail'))
+        self.assertEqual(schedule_rules.RULES, schedule_rules.FEDERAL_RULES + state_schedules.STATE_RULES
+                         + schedule_rules.SENIOR_RULES)
         self.assertTrue(issubclass(schedule.NeedsReview, ValueError))
         self.assertIsInstance(ledger.BY_NAME, dict)
         self.assertIsInstance(ledger.COLUMNS, dict)

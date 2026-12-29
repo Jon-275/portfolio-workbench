@@ -14,7 +14,7 @@ from openpyxl import load_workbook
 
 from check_workbook_commit import audit_sample_workbook
 from mfs_workbook import write_mfs_workbook
-from package_macro import package_macro
+from package_macro import package_engine_candidate
 from risk_engine.mfs_allocation import UnsupportedMfsCase
 from risk_engine.scenario import load_scenario
 from workbook_recalc import recalculate
@@ -63,7 +63,7 @@ class MfsWorkbookTests(unittest.TestCase):
             path = Path(directory) / 'case.xlsx'
             write_mfs_workbook(FIXTURE.read_bytes(), path)
             with self.assertRaisesRegex(ValueError, 'one-year MFS diagnostic'):
-                package_macro(path, path.with_suffix('.xlsm'))
+                package_engine_candidate(path, path.with_suffix('.xlsm'))
             with self.assertRaisesRegex(ValueError, 'Phase 2 workbook sheets'):
                 load_scenario(path)
             for state_candidate in (False, True):

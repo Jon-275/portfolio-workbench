@@ -22,6 +22,8 @@ arithmetic of v1.7.0 (stage S0):
   entered rate, rescaled for the path's inflation by ``price_path`` with the host's power
   function (``v170_price_path``); the engine now prices each path from facts at its own prices.
 
+- the Medicare surcharge rule of v1.7.0 (``v170_surcharge``), which every comparison with that release puts back;
+
 - the brokerage income rule of v1.7.0 (``h2_undone``): a year taxes the income of the whole
   opening brokerage value, whatever a sale takes; the engine now taxes what a sale leaves
   invested (stage S2).
@@ -47,8 +49,10 @@ from typing import Any
 from unittest import mock
 
 import h2_undone
+import ls_undone
 import or1_undone
 import v170_price_path
+import v170_surcharge
 from risk_engine import annual, facts, market
 from risk_engine.annual import AnnualModel
 from risk_engine.facts import Cells, YearFacts
@@ -111,8 +115,9 @@ def saved_budget_by_tier(inputs: PlanInputs, year: YearFacts) -> tuple[tuple[flo
     if saved_cell(index) != year.tax_index or saved_cell(budget + 0 + care) != year.medical:
         return None
     costs = []
-    for row in facts.SURCHARGE_ROWS:
-        surcharge = ((facts._law(inputs, f'C{row}') + facts._law(inputs, f'D{row}')) * 12 * index
+    older = v170_surcharge.with_older_table(inputs.law)
+    for row in v170_surcharge.ROWS:
+        surcharge = ((older[f'C{row}'] + older[f'D{row}']) * 12 * index
                      * year.legacy_irmaa_count)
         costs.append((saved_cell(budget + surcharge + care) - saved_cell(surcharge), saved_cell(surcharge)))
     return tuple(costs)
@@ -131,7 +136,7 @@ def settle(model: AnnualModel, tiers: Tiers) -> None:
                 state.sepp_balance = state.traditional
             costs = tiers.get(period.sheet.year)
             if costs is not None:
-                cost = costs[model._legacy_tier(state, period)][0]
+                cost = costs[model._surcharge_tier(state, period)][0]
                 period = replace(period, medical=cost, qualified_medical=cost)
             periods.append(period)
             model._advance(state, period, rates, 0, False)
@@ -150,9 +155,11 @@ def tiers_of(inputs: PlanInputs, years: Sequence[YearFacts]) -> dict[int, tuple[
 def old_route() -> Iterator[None]:
     """Run the engine with the v1.7.0 price route put back: stage S1b, for the length of the block.
 
-    The v1.7.0 Oregon amounts of the stages before OR1 are put back too (``or1_undone.undone``).
+    The v1.7.0 Oregon amounts of the stages before OR1 are put back too (``or1_undone.undone``), and
+    the path generator's ``log1p`` and power one half of the stages before LS (``ls_undone.undone``).
     """
-    with mock.patch.object(market, 'priced_model', v170_price_path.priced_model), or1_undone.undone():
+    with mock.patch.object(market, 'priced_model', v170_price_path.priced_model), or1_undone.undone(), \
+            ls_undone.undone():
         forget_priced_plans()
         try:
             yield
@@ -183,13 +190,17 @@ def reapplied() -> Iterator[None]:
         return {row: saved_cell(value) if type(value) is float else value for row, value in input_rows(inputs).items()}
 
     def saved_law_cells(inputs: PlanInputs) -> dict[str, Cell]:
-        """Round the 44 formula cells; a table's first rate step is its literal and is not a formula's result."""
+        """Round the 44 formula cells of v1.7.0; a table's first rate step is its literal and is not a formula's result.
+
+        Six of them are the yearly sums of the older Medicare surcharge table, which the engine no longer computes.
+        """
         cells = law_cells(inputs)
         for start, length in facts.BRACKET_TABLES:
             for row in range(start + 1, start + length):
                 cells[f'D{row}'] = saved_cell(facts._real(cells[f'D{row}'], f'Tax_Tables!D{row}'))
-        for row in facts.SURCHARGE_ROWS:
-            cells[f'E{row}'] = saved_cell(facts._real(cells[f'E{row}'], f'Tax_Tables!E{row}'))
+        older = v170_surcharge.with_older_table(inputs.law)
+        for row in v170_surcharge.ROWS:
+            cells[f'E{row}'] = saved_cell((older[f'C{row}'] + older[f'D{row}']) * 12)
         return cells
 
     def watched_calendar(inputs: PlanInputs, inflation: Sequence[float] | None, end_age: int | None) -> Any:
@@ -201,14 +212,15 @@ def reapplied() -> Iterator[None]:
         """Round the opening row."""
         return _saved(opening_cells(inputs, first))
 
-    def saved_year_cells(inputs: PlanInputs, row: Any) -> Cells:
+    def saved_year_cells(inputs: PlanInputs, row: Any, limits: Any, exempt: Any, prior: Any) -> Cells:
         """Round one year's cells when the calendar being built is on the entered rate."""
-        cells: Cells = year_cells(inputs, row)
+        cells: Cells = year_cells(inputs, row, limits, exempt, prior)
         return _saved(cells) if entered_rate[0] else cells
 
     def saved_set_up(model: AnnualModel, scenario: Any, inputs: PlanInputs, plan: Any, confirmed_payroll: Any) -> None:
-        """Set the model up, then give its simple-budget years the cost v1.7.0 read."""
+        """Set the model up with the surcharge rule of v1.7.0, then give its simple-budget years the cost it read."""
         set_up(model, scenario, inputs, plan, confirmed_payroll)
+        v170_surcharge.put_back(model)
         tiers = tiers_of(inputs, plan.years)
         if tiers and scenario.brokerage_ownership is None:
             settle(model, tiers)

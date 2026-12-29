@@ -1,0 +1,442 @@
+{
+ "schema": 1,
+ "about": "Hand-priced controls of the VBA funding walk (design K-5 section 5, test 9). Each answer is written by hand from the margin or the year it names, as the Python test named in 'source' works it out; none is taken from either walk, and no host log, exp or pow is used. 'walks' run in the table mode (a synthetic margin of test_risk_funding_direct, built by the function named in 'margin'); 'years' run in the funding mode with count_years (a recorded year with the cash facts set as written, its capacity set and its spending moved so the year is short by 'gap' at the draw 'at'). All data is fictional.",
+ "walks": [
+  {
+   "name": "the tiered $75,000 check",
+   "margin": "tiered",
+   "draw": 75000.0,
+   "funded": true,
+   "source": "HandPricedTests.test_the_tiered_75000_check: $60,000 of need netted $22,500, $20,000 and $17,500 by the three tiers"
+  },
+  {
+   "name": "the quadratic: $50 first pays",
+   "margin": "quadratic",
+   "draw": 50.0,
+   "funded": true,
+   "source": "HandPricedTests.test_the_quadratic_check_and_its_best_failed_request: -0.01x^2 + 2x - 75 is 0 at 50 and 150"
+  },
+  {
+   "name": "the quadratic less $26: best failed $100",
+   "margin": "quadratic",
+   "shift": 26.0,
+   "draw": 100.0,
+   "funded": false,
+   "source": "HandPricedTests.test_the_quadratic_check_and_its_best_failed_request: the vertex at 100 is 25 - 26 = -1"
+  },
+  {
+   "name": "a one-dollar tangency",
+   "margin": "custom",
+   "knots": [],
+   "pieces": [
+    [
+     -100.0,
+     2.0,
+     -0.01
+    ]
+   ],
+   "owners": [],
+   "jumps": [],
+   "capacity": 300.0,
+   "draw": 100.0,
+   "funded": true,
+   "source": "HandPricedTests.test_a_one_dollar_tangency: -0.01(x - 100)^2 is 0 only at 100"
+  },
+  {
+   "name": "the paying side of a cliff",
+   "margin": "cliff",
+   "draw": 1000.5,
+   "funded": true,
+   "source": "HandPricedTests.test_the_paying_side_of_a_cliff_is_legal: pays from 1,000.40 until the credit is lost at 1,000.505"
+  },
+  {
+   "name": "a knot reported two last places past $1,000.00",
+   "margin": "rounded_knot",
+   "draw": 999.99,
+   "funded": true,
+   "source": "HandPricedTests.test_a_jump_reported_a_rounding_error_past_a_cent_lists_the_cent_before_it: 999.99 pays by 0.59, 1,000.00 is past the loss"
+  },
+  {
+   "name": "capacity one last place below $1,000.00 funds",
+   "margin": "custom",
+   "knots": [
+    "0x1.f3fffffffffffp+9"
+   ],
+   "pieces": [
+    [
+     -5.0,
+     0.0,
+     0.0
+    ],
+    [
+     10.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "owners": [
+    "right"
+   ],
+   "jumps": [
+    true
+   ],
+   "capacity": "0x1.f3fffffffffffp+9",
+   "draw": "0x1.f3fffffffffffp+9",
+   "funded": true,
+   "source": "HandPricedTests.test_a_knot_near_a_cent_outside_the_range_prices_no_draw_outside_it: a right-owned jump at capacity makes capacity ($999.9999999999999) itself the first paying request"
+  },
+  {
+   "name": "$500.01 with M of $500.00005 at a $1e11 scale",
+   "margin": "custom",
+   "knots": [
+    500.0001
+   ],
+   "pieces": [
+    [
+     -5.0,
+     0.0,
+     0.0
+    ],
+    [
+     10.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "owners": [
+    "right"
+   ],
+   "jumps": [
+    true
+   ],
+   "capacity": 3000.0,
+   "mandatory": 500.00005,
+   "required_spending": 100000000000.0,
+   "draw": 500.01,
+   "funded": true,
+   "source": "as above: near is about $0.00012, so the cent $500.00 below M is never priced; $500.01 is the first legal request past the knot"
+  },
+  {
+   "name": "capacity on the cent $1,000.00",
+   "margin": "custom",
+   "knots": [
+    1000.0
+   ],
+   "pieces": [
+    [
+     -5.0,
+     0.0,
+     0.0
+    ],
+    [
+     10.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "owners": [
+    "right"
+   ],
+   "jumps": [
+    true
+   ],
+   "capacity": 1000.0,
+   "draw": 1000.0,
+   "funded": true,
+   "source": "as above: the jump at capacity owned by the right; capacity is the first paying request"
+  },
+  {
+   "name": "a knot on a cent no double holds",
+   "margin": "cent_knot",
+   "draw": 1000.29,
+   "funded": true,
+   "source": "HandPricedTests.test_a_jump_on_a_cent_no_double_holds_is_on_that_cent: pays from 1,000.20; 1,000.29 is the last cent before the jump"
+  }
+ ],
+ "years": [
+  {
+   "name": "Oregon audit-other-oregon at $760",
+   "household": "audit-other-oregon",
+   "year": 2027,
+   "capacity": 760.0,
+   "requested": 733.0,
+   "lower": 732.0,
+   "status": "Funded",
+   "source": "GateControlTests.test_the_oregon_760_and_750_controls; tests/reference/cash.py: 732 at -0.34, 733 at +0.3525 (owner decision 2 of 2026-12-17)"
+  },
+  {
+   "name": "Oregon audit-other-oregon at $750",
+   "household": "audit-other-oregon",
+   "year": 2027,
+   "capacity": 750.0,
+   "requested": 733.0,
+   "lower": 732.0,
+   "status": "Funded",
+   "source": "as above"
+  },
+  {
+   "name": "Oregon audit-control-smaller at $760",
+   "household": "audit-control-smaller",
+   "year": 2027,
+   "capacity": 760.0,
+   "requested": 733.0,
+   "lower": 732.0,
+   "status": "Funded",
+   "source": "as above"
+  },
+  {
+   "name": "Oregon audit-control-smaller at $750",
+   "household": "audit-control-smaller",
+   "year": 2027,
+   "capacity": 750.0,
+   "requested": 733.0,
+   "lower": 732.0,
+   "status": "Funded",
+   "source": "as above"
+  },
+  {
+   "name": "Oregon audit-edge-oregon, its first year",
+   "household": "audit-edge-oregon",
+   "year": 2027,
+   "requested": 64.0,
+   "lower": 63.0,
+   "status": "Funded",
+   "source": "HandPricedRequestTests.test_the_first_paying_whole_dollars_are_733_and_64 (tests/test_oregon_dor_basis.py): the first paying whole dollar on the DoR basis is 64 (owner decision 2 of 2026-12-17, which moved A8's 53 to 64)"
+  },
+  {
+   "name": "an Oregon cap tier at capacity: the cent below pays by $0.003",
+   "household": "audit-other-oregon",
+   "year": 2027,
+   "cash": {
+    "taxable_available": 0.0,
+    "roth_available": 0.0,
+    "roth_access": [],
+    "requested_conversion": 0.0,
+    "conversion_allowed": false,
+    "headroom": 0.0
+   },
+   "capacity": 50750.0,
+   "at": 50749.99,
+   "gap": 0.003,
+   "requested": 50749.99,
+   "lower": 50749.0,
+   "status": "Funded",
+   "source": "GateControlTests.test_a_jump_at_capacity_lists_its_paying_cent: both cents beside a jump are legal; $50,749 fails"
+  },
+  {
+   "name": "an Oregon cap tier at capacity: nothing pays, the cent is best",
+   "household": "audit-other-oregon",
+   "year": 2027,
+   "cash": {
+    "taxable_available": 0.0,
+    "roth_available": 0.0,
+    "roth_access": [],
+    "requested_conversion": 0.0,
+    "conversion_allowed": false,
+    "headroom": 0.0
+   },
+   "capacity": 50750.0,
+   "at": 50749.99,
+   "gap": -0.001,
+   "requested": 50749.99,
+   "lower": 0.0,
+   "status": "Unfunded",
+   "source": "as above: the margin drops about $153 at the tier, so the cent below it is the largest margin"
+  },
+  {
+   "name": "the $1,000,000 sale at cost, short by $0.50",
+   "household": "texas-example",
+   "year": 2027,
+   "cash": {
+    "taxable_available": 1000000.0,
+    "basis_ratio": 1.0,
+    "opening_brokerage_basis": 1000000.0,
+    "traditional_available": 0.0,
+    "opening_traditional": 0.0,
+    "roth_available": 0.0,
+    "mandatory": 0.0,
+    "roth_access": [],
+    "requested_conversion": 0.0,
+    "conversion_allowed": false,
+    "headroom": 0.0
+   },
+   "income": {
+    "investment_interest": 0.0,
+    "qualified_dividends": 0.0
+   },
+   "at": 1000000.0,
+   "gap": -0.5,
+   "requested": 1000000.0,
+   "status": "Unfunded",
+   "source": "GateControlTests.test_the_full_one_million_dollar_sale: at cost the sale adds no tax, so the account's end is the margin"
+  },
+  {
+   "name": "the $1,000,000 sale at cost, exactly paid",
+   "household": "texas-example",
+   "year": 2027,
+   "cash": {
+    "taxable_available": 1000000.0,
+    "basis_ratio": 1.0,
+    "opening_brokerage_basis": 1000000.0,
+    "traditional_available": 0.0,
+    "opening_traditional": 0.0,
+    "roth_available": 0.0,
+    "mandatory": 0.0,
+    "roth_access": [],
+    "requested_conversion": 0.0,
+    "conversion_allowed": false,
+    "headroom": 0.0
+   },
+   "income": {
+    "investment_interest": 0.0,
+    "qualified_dividends": 0.0
+   },
+   "at": 1000000.0,
+   "gap": 0.0,
+   "requested": 1000000.0,
+   "status": "Funded",
+   "source": "as above"
+  },
+  {
+   "name": "the $1,000,000 sale at cost, a dollar to spare",
+   "household": "texas-example",
+   "year": 2027,
+   "cash": {
+    "taxable_available": 1000000.0,
+    "basis_ratio": 1.0,
+    "opening_brokerage_basis": 1000000.0,
+    "traditional_available": 0.0,
+    "opening_traditional": 0.0,
+    "roth_available": 0.0,
+    "mandatory": 0.0,
+    "roth_access": [],
+    "requested_conversion": 0.0,
+    "conversion_allowed": false,
+    "headroom": 0.0
+   },
+   "income": {
+    "investment_interest": 0.0,
+    "qualified_dividends": 0.0
+   },
+   "at": 1000000.0,
+   "gap": 1.0,
+   "requested": 999999.0,
+   "status": "Funded",
+   "source": "as above: $999,999 pays by $0"
+  },
+  {
+   "name": "a capacity past 2^53 cents is refused",
+   "household": "texas-example",
+   "year": 2027,
+   "cash": {
+    "taxable_available": 90071992547409.94,
+    "basis_ratio": 1.0,
+    "opening_brokerage_basis": 90071992547409.94,
+    "traditional_available": 0.0,
+    "opening_traditional": 0.0,
+    "roth_available": 0.0,
+    "mandatory": 0.0,
+    "roth_access": [],
+    "requested_conversion": 0.0,
+    "conversion_allowed": false,
+    "headroom": 0.0
+   },
+   "end": "refused",
+   "code": 19,
+   "source": "test_a_draw_past_two_to_the_53_cents_is_refused_by_name: $90,071,992,547,409.92 is 2^53 cents; two cents past it is refused (DrawAboveCentLimit, VBA code 19)"
+  },
+  {
+   "name": "a capacity past 2^53 cents with a conversion asked is refused, not retried",
+   "household": "texas-example",
+   "year": 2027,
+   "cash": {
+    "taxable_available": 90071992547409.94,
+    "basis_ratio": 1.0,
+    "opening_brokerage_basis": 90071992547409.94,
+    "traditional_available": 100000.0,
+    "opening_traditional": 100000.0,
+    "roth_available": 0.0,
+    "mandatory": 0.0,
+    "roth_access": [],
+    "requested_conversion": 10000.0,
+    "conversion_allowed": true,
+    "headroom": 50000.0
+   },
+   "end": "refused",
+   "code": 19,
+   "source": "DrawAboveCentLimit in the conversion pass ends the year (funding.solve_funding_counted: no retry after a refusal); the walk refuses capacity past 2^53 cents before any price"
+  },
+  {
+   "name": "a forced distribution larger than the traditional account",
+   "household": "texas-example",
+   "year": 2027,
+   "cash": {
+    "mandatory": 5000000.0
+   },
+   "end": "fault",
+   "code": 20729,
+   "source": "funding._check_inputs: 'Funding requires finite cash and valid account and tax facts.' (EngineFunding fault 20729, before any pass)"
+  },
+  {
+   "name": "an unknown draw order",
+   "household": "texas-example",
+   "year": 2027,
+   "cash": {
+    "order": 3
+   },
+   "end": "fault",
+   "code": 20729,
+   "source": "funding._check_inputs: 'Funding requires finite cash and valid account and tax facts.' (EngineFunding fault 20729, before any pass)"
+  },
+  {
+   "name": "a negative basis ratio",
+   "household": "texas-example",
+   "year": 2027,
+   "cash": {
+    "basis_ratio": -0.5
+   },
+   "end": "fault",
+   "code": 20729,
+   "source": "funding._check_inputs: 'Funding requires finite cash and valid account and tax facts.' (EngineFunding fault 20729, before any pass)"
+  },
+  {
+   "name": "a negative Marketplace poverty line",
+   "household": "texas-example",
+   "year": 2027,
+   "cash": {
+    "aca_fpl": -1.0
+   },
+   "end": "fault",
+   "code": 20729,
+   "source": "funding._check_inputs: 'Funding requires finite cash and valid account and tax facts.' (EngineFunding fault 20729, before any pass)"
+  },
+  {
+   "name": "a negative opening federal loss",
+   "household": "texas-example",
+   "year": 2027,
+   "income": {
+    "opening_federal_loss": -1.0
+   },
+   "end": "fault",
+   "code": 20729,
+   "source": "funding._check_inputs: 'Funding requires finite cash and valid account and tax facts.' (EngineFunding fault 20729, before any pass)"
+  },
+  {
+   "name": "a conversion that pays nothing is retried without it",
+   "household": "x-tx-single-retry",
+   "year": 2029,
+   "passes": 2,
+   "status": "Unfunded",
+   "source": "funding.solve_funding_counted: the pass without a conversion runs when the conversion pass pays nothing, a conversion was asked and the year is not exact (I9)"
+  },
+  {
+   "name": "an exact year is never retried",
+   "household": "x-tx-single-retry",
+   "year": 2029,
+   "exact": true,
+   "passes": 1,
+   "status": "Unfunded",
+   "source": "as above: a conversion comparison (exact) keeps the requested policy, so one pass"
+  }
+ ]
+}

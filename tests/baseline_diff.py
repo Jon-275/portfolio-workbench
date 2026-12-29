@@ -20,13 +20,15 @@ from operator import eq
 from pathlib import Path
 
 import ledger_fields
+import python_baseline_model
+from fresh_risk_fixture import published_workbook
 import shared_state_baseline as baseline
-from native_bootstrap import planned_openings
+import v170_surcharge
+from risk_engine.market_batch import planned_openings
 from risk_engine.annual import SHORTFALL
 from risk_engine.facts import assumptions, plan_facts
 from risk_engine.market import path_specs, run_path
 from risk_engine.native_annual import NativeAnnualModel
-from risk_engine.plan_inputs import load_plan_inputs
 
 
 ROOT = baseline.ROOT
@@ -220,7 +222,7 @@ def field_key(case: str, field: str) -> str:
 @cache
 def field_names() -> dict[str, str]:
     """Map each v1.7.0 ledger field's name to its ``Sheet!Column``, reading the registry once per process."""
-    return {field.name: f'{field.sheet}!{field.v170_column}' for field in ledger_fields.load() if field.v170_column}
+    return {item.name: f'{item.sheet}!{item.column}' for item in ledger_fields.v170()}
 
 
 def _in_scope(case: str, texas: bool | None) -> bool:
@@ -361,14 +363,16 @@ def texas_problems(record: Mapping[str, object], files: Mapping[str, Mapping[str
     return _problems({TEXAS: json.loads(TEXAS_FILE.read_text())}, {TEXAS: record}, files, True)
 
 
+@v170_surcharge.undone()
 def texas_record() -> dict[str, object]:
     """Price the shipped Example plan and its paired market paths in Python, the way the release run does.
 
     The outcomes digest covers each trial's first failure age and real ending balance to the cent,
-    so a last-digit difference between machines' math libraries does not read as a move.
+    so a last-digit difference between machines' math libraries does not read as a move. A trial with a high income
+    pays a Medicare surcharge, so the rule of v1.7.0 is put back; the policy movement chain holds the figures of this release.
     """
-    workbook = ROOT / 'workbook' / 'retirement-model.xlsm'
-    inputs = load_plan_inputs(workbook)
+    workbook = published_workbook()
+    inputs = python_baseline_model.entered()
     pairs, seed = inputs.risk.pairs, inputs.risk.seed
     if inputs.risk.vary_inflation:
         raise ValueError('The recorded example holds inflation fixed.')

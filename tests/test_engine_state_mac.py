@@ -34,7 +34,6 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import engine_state_cases as cases
 import engine_state_mac as mac
-import package_macro
 import vba_modules
 from engine_fixture_workbook import build_fixture
 from engine_state_cases import CASES, CaseResult
@@ -55,15 +54,33 @@ CASE_LIST = (
     ('view-writes-only-the-path-ledger', '7'),
 )
 MODULE_FILES = {
-    'MarketRiskRunner': 'tools/vba/RunMarketRisk.bas', 'EngineTypes': 'tools/vba/engine/EngineTypes.bas',
+    'EngineTypes': 'tools/vba/engine/EngineTypes.bas',
     'EngineFactFields': 'tools/vba/engine/EngineFactFields.bas',
     'EngineInputs': 'tools/vba/engine/EngineInputs.bas', 'EnginePlan': 'tools/vba/engine/EnginePlan.bas',
     'EngineFacts': 'tools/vba/engine/EngineFacts.bas', 'EnginePolicy': 'tools/vba/engine/EnginePolicy.bas',
-    'EngineKernel': 'tools/vba/engine/EngineKernel.bas',
+    'EngineStatePolicy': 'tools/vba/engine/EngineStatePolicy.bas',
+    'EngineKernel': 'tools/vba/engine/EngineKernel.bas', 'EngineSchedule': 'tools/vba/engine/EngineSchedule.bas',
+    'EngineDecimal': 'tools/vba/engine/EngineDecimal.bas', 'EngineState': 'tools/vba/engine/EngineState.bas',
+    'EngineQuote': 'tools/vba/engine/EngineQuote.bas', 'EngineMath': 'tools/vba/engine/EngineMath.bas',
+    'EngineLegal': 'tools/vba/engine/EngineLegal.bas', 'EngineWalk': 'tools/vba/engine/EngineWalk.bas',
+    'EngineFunding': 'tools/vba/engine/EngineFunding.bas', 'EngineYear': 'tools/vba/engine/EngineYear.bas',
+    'EngineSettle': 'tools/vba/engine/EngineSettle.bas',
+    'EngineLedgerFields': 'tools/vba/engine/EngineLedgerFields.bas',
+    'EngineLedger': 'tools/vba/engine/EngineLedger.bas',
+    'EngineRandom': 'tools/vba/engine/EngineRandom.bas', 'EnginePaths': 'tools/vba/engine/EnginePaths.bas',
+    'EngineMarket': 'tools/vba/engine/EngineMarket.bas',
+    'EngineMarketRows': 'tools/vba/engine/EngineMarketRows.bas',
+    'EngineMarketNotice': 'tools/vba/engine/EngineMarketNotice.bas',
+    'EngineConversion': 'tools/vba/engine/EngineConversion.bas',
+    'EngineSocialSecurity': 'tools/vba/engine/EngineSocialSecurity.bas',
+    'EngineViewRead': 'tools/vba/engine/EngineViewRead.bas',
+    'EngineCompare': 'tools/vba/engine/EngineCompare.bas',
     'EngineSheetRead': 'tools/vba/engine/EngineSheetRead.bas', 'EngineRunner': 'tools/vba/engine/EngineRunner.bas',
     'EngineWriter': 'tools/vba/engine/EngineWriter.bas', 'ParityCodec': 'tools/vba/harness/ParityCodec.bas',
     'ParityHarness': 'tools/vba/harness/ParityHarness.bas', 'ParityLoader': 'tools/vba/harness/ParityLoader.bas',
-    'ParityFacts': 'tools/vba/harness/ParityFacts.bas',
+    'ParityFacts': 'tools/vba/harness/ParityFacts.bas', 'ParityQuote': 'tools/vba/harness/ParityQuote.bas',
+    'ParityFunding': 'tools/vba/harness/ParityFunding.bas', 'ParityMarket': 'tools/vba/harness/ParityMarket.bas',
+    'ParityConversion': 'tools/vba/harness/ParityConversion.bas',
 }
 SOURCE_FILES = ('tests/engine_state_cases.py', 'tests/engine_state_mac.py', 'tests/engine_state_mac.applescript',
                 'tests/engine_fixture_workbook.py')
@@ -98,7 +115,7 @@ def by_hand() -> dict[str, object]:
         'settings_not_checked': {'cursor': mac.NOT_CHECKED['cursor']},
         'settings_differences': [],
         'untested': {name: cases.UNTESTED[name] for name in UNTESTED_NAMES},
-        'modules_differing_after_excel_save': ['MarketRiskRunner'],
+        'modules_differing_after_excel_save': [],
         'parity': {'paths_run': 0, 'fields_compared': 0, 'fields_differing': 0,
                    'note': 'The kernel is a stub with no financial rule, so there is no parity run yet.'},
     }
@@ -232,11 +249,6 @@ class Driver(TestCase):
 
     def test_a_module_excel_changed_on_save_is_named(self) -> None:
         self.assertEqual(mac.recased_modules(self.fixture), [])
-        recased = self.scratch / 'recased.bas'
-        recased.write_text(package_macro.SOURCE.read_text(encoding='ascii').replace('Option Explicit', 'option explicit'),
-                           encoding='ascii')
-        with patch.object(package_macro, 'SOURCE', recased):
-            self.assertEqual(mac.recased_modules(self.fixture), ['MarketRiskRunner'])
         real = vba_modules.sources
 
         def other(modules: tuple[vba_modules.VbaModule, ...]) -> dict[str, str]:
@@ -346,7 +358,7 @@ class Receipt(TestCase):
         self.assertEqual([(case.id, case.invariant) for case in CASES], list(CASE_LIST))
         self.assertEqual(tuple(cases.UNTESTED), UNTESTED_NAMES)
         self.assertEqual(mac.SHEET_TOTAL, len(SHEET_NAMES))
-        self.assertEqual(mac.RECASED_ALLOWED, ('MarketRiskRunner',))
+        self.assertEqual(mac.RECASED_ALLOWED, ())
 
     def test_a_receipt_written_by_hand_for_this_commit_passes(self) -> None:
         found = by_hand()
@@ -354,7 +366,7 @@ class Receipt(TestCase):
         self.assertEqual(mac.verify({**found, 'modules_differing_after_excel_save': []}), [])
         text = mac.table(found)
         self.assertEqual(text.count('| passed |'), len(CASE_LIST))
-        self.assertIn('Modules Excel changed on save: 1 (MarketRiskRunner).', text)
+        self.assertIn('Modules Excel changed on save: 0.', text)
         self.assertIn('Parity: 0 paths run, 0 fields compared, 0 differing.', text)
         self.assertIn('Settings compared before and after every run: 6 (calculation, enable events, screen updating, '
                       'display status bar, status bar, enable cancel key), and the protection of 13 sheets. '
@@ -370,8 +382,8 @@ class Receipt(TestCase):
         assert isinstance(tests, list)
         failed = [{**tests[0], 'result': 'failed', 'failures': ['run 1 ended wrongly']}, *tests[1:]]
         text = mac.table({**found, 'tests': failed,
-                          'modules_differing_after_excel_save': ['EngineRunner', 'MarketRiskRunner']})
-        self.assertIn('Modules Excel changed on save: 2 (EngineRunner, MarketRiskRunner).', text)
+                          'modules_differing_after_excel_save': ['EngineRunner', 'EngineWriter']})
+        self.assertIn('Modules Excel changed on save: 2 (EngineRunner, EngineWriter).', text)
         self.assertIn('- base-success: run 1 ended wrongly', text)
         self.assertIn('Modules Excel changed on save: 0.', mac.table({**found, 'modules_differing_after_excel_save': []}))
 
@@ -425,11 +437,13 @@ class Receipt(TestCase):
                [f'The receipt compared the protection of {count} sheets, not the 13 of the fixture.'])
               for count in (0, 1, 12, 14)),
             ('an engine module changed by the save', {'modules_differing_after_excel_save': ['EngineRunner']},
-             ["Excel's save changed 1 modules other than the old runner: EngineRunner."]),
+             ["Excel's save changed 1 modules: EngineRunner."]),
             ('every module changed by the save', {'modules_differing_after_excel_save': sorted(MODULE_FILES)},
-             ["Excel's save changed 14 modules other than the old runner: EngineFactFields, EngineFacts, EngineInputs, "
-              'EngineKernel, EnginePlan, EnginePolicy, EngineRunner, EngineSheetRead, EngineTypes, EngineWriter, '
-              'ParityCodec, ParityFacts, ParityHarness, ParityLoader.']),
+             ["Excel's save changed 40 modules: EngineCompare, EngineConversion, EngineDecimal, EngineFactFields, EngineFacts, "
+              'EngineFunding, EngineInputs, EngineKernel, EngineLedger, EngineLedgerFields, EngineLegal, EngineMarket, EngineMarketNotice, EngineMarketRows, EngineMath, EnginePaths, EnginePlan, EnginePolicy, '
+              'EngineQuote, EngineRandom, EngineRunner, EngineSchedule, EngineSettle, EngineSheetRead, EngineSocialSecurity, EngineState, EngineStatePolicy, '
+              'EngineTypes, EngineViewRead, EngineWalk, EngineWriter, EngineYear, ParityCodec, ParityConversion, ParityFacts, ParityFunding, ParityHarness, ParityLoader, '
+              'ParityMarket, ParityQuote.']),
             ('no list of changed modules', {'modules_differing_after_excel_save': None},
              ["The receipt does not list the modules Excel's save changed."]),
             *((f'parity {name}', {'parity': {**parity, name: 7}},

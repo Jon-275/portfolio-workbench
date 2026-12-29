@@ -1,0 +1,1 @@
+The local continuous-year check carries balances and both owners’ conversion histories between years in VBA. It compares each closing balance with the independent Python calculation and stops on a broken cash or account check. This development check runs on pooled plans. The published workbook is unchanged.

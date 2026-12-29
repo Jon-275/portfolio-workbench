@@ -11,7 +11,7 @@ from decimal import Decimal
 from unittest import TestCase
 from unittest.mock import patch
 
-import native_bootstrap
+from risk_engine import market_batch
 import v170_price_path
 import funding_s3
 from risk_engine import annual, funding
@@ -43,13 +43,13 @@ class GuardTests(TestCase):
 
     def test_a_whole_number_is_read_only_from_a_number(self) -> None:
         """Text, an empty cell and a truth value are refused by both readers."""
-        self.assertEqual((annual._whole(62), annual._whole(62.0), native_bootstrap._entered_number(.025)), (62, 62, .025))
+        self.assertEqual((annual._whole(62), annual._whole(62.0), market_batch._entered_number(.025)), (62, 62, .025))
         for value in ('62', None, True):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
                     annual._whole(value)
                 with self.assertRaises(ValueError):
-                    native_bootstrap._entered_number(value)
+                    market_batch._entered_number(value)
 
     def test_the_price_route_takes_numbers_only_and_leaves_them_unchanged(self) -> None:
         """The amount reader of the v1.7.0 ``price_path``, kept for the oracle, returns a number as it is and refuses the rest."""

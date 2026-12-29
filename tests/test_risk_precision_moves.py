@@ -1,35 +1,37 @@
-"""Hold each precision stage to its counted moves: the files to their summary, and the engine to the files.
+"""Hold each precision stage to its counted moves: the files to their summary, and the Example's endings to the files.
 
 ``precision_moves.py`` says what a stage is and what its file holds. Invariants:
 
 1. The summary is the reviewed one: its hash is pinned here, and it names each stage file's hash.
 2. Every count of a base plan in the summary is recounted from the stage files and the
-   v1.7.0 records alone; every count of a market population is measured again.
-3. No precision stage (S1a to S1c) moves a text value, a status, a first shortfall age, a
+   v1.7.0 records alone.
+3. No precision stage (S1a to S1c, LS) moves a text value, a status, a first shortfall age, a
    failing trial or the cent-level outcome digest, and every move is within the bound. Stage
-   S1c, a change of the market route alone, moves no base plan.
+   S1c, a change of the market route alone, moves no base plan. Stage LS, the shared host-math
+   forms of the path generator, moves no base plan and only the market paths whose generator
+   parameters moved; each is named.
 3a. Stage S2, the brokerage income rule (H2), is a declared rule change: it may move those,
    and each one that moves is named here with both values. It moves nothing in any year
    before a plan's or path's first brokerage sale with a yield, nothing in a plan or path
    with none, and no first shortfall comes earlier. A long named list is held by its count,
    recounted from the files.
-4. The engine at each stage gives the v1.7.0 record with the moves of the stages so far
-   applied, by hex, for every household and older-layout plan. The last stage is the engine
-   as it is; an earlier stage is the engine with the later changes put back.
-5. With the v1.7.0 arithmetic put back the engine gives the v1.7.0 record itself, by hex.
+4. The Example's 2,000 endings move from stage to stage as counted, and the Oregon price-path
+   outcomes that moved are named. The last stage is the engine as it is; an earlier stage is the
+   engine with the later changes put back.
+5. The base plans and the other market populations are not measured on this checkout's engine: the
+   policy units of L06 move it on, and ``policy_moves`` holds it. The last ``tools`` tree on which
+   every stage can be measured again is ``policy_moves.CP4_TOOLS``.
 6. Nothing under ``tools/`` imports the oracle or the v1.7.0 price route, rounds as a saved
    cell did, or defines ``price_path``.
 7. At every stage each market population is counted and filed: the 2,000 endings, the 312
-   household price paths and the 33 stress codes. Its file moves the earlier stage's figures
-   to the stage's, by hex. The parts of a market section that are counts of the file are
+   household price paths and the 33 stress codes. The parts of a market section that are counts of the file are
    recounted from the file on any machine. A moved return digest of a price path is counted
    and named apart from the outcomes.
 
 The market passes through the host's power function and exponential, so it is measured on
 the recording machine only; elsewhere those tests skip and say how much they did not compare.
 
-A pull request measures the engine at the last stage and the one before it only (invariants 4
-and 7 for stage S2); the earlier stages' files and records are held by their pinned hashes,
+A pull request measures the engine at the last stage and the one before it only (invariant 4); the earlier stages' files and records are held by their pinned hashes,
 and invariant 2's file recounts run for every stage. ``RISK_ALL_STAGES=1`` (release
 qualification) measures every stage again on the engine. Each check a run leaves to it is
 counted and named in the module's closing line.
@@ -58,12 +60,19 @@ from test_python_baseline import differences
 # The OR1 sections then said 'not applied' of the bound in place of a share of 0.0; before that the summary was
 # bf924821398674f877f9457c9c6a474901c0b717651b93c5a7f344ec891578de.
 # OR-2 added the OR2 stage; before it the summary was e69d3cbcfbd48d7376fffc0bed0a78d39d211a2c3ea70d4c88e173d0be9f76b8.
-SUMMARY_SHA256 = '27a0adbf69d28a1c383f37c415bea6343c7755994d1b0daf1edbd7bd26f55f95'
+# The CP2 shared-forms unit added the LS stage; before it the summary was
+# 27a0adbf69d28a1c383f37c415bea6343c7755994d1b0daf1edbd7bd26f55f95.
+SUMMARY_SHA256 = '83949cf616d4faac544914e0569f7cecf6be087e629628e376ac1405fa1305c9'
 TOOLS = Path(__file__).resolve().parents[1] / 'tools'
 # The scans of tools/ below must read at least this many files: there are 44 risk engine modules alone.
 SCANNED_AT_LEAST = 44
 # Price-path endings at the cent that OR-2 moves, named by test_the_oregon_price_path_outcomes_that_moved_are_named.
 OR2_ENDINGS_MOVED = 5
+# What stage LS moves, by population: (plans with a move, moved numbers); held by test_the_shared_forms_move_only_named_paths.
+LS_MOVED = {'households': (0, 0), 'older_plans': (0, 0), moves.ENDINGS: (0, 0), 'stress_codes': (0, 0),
+            'price_paths': (1, 5)}
+# The one price path whose generator parameters moved at stage LS, and its five moved amounts.
+LS_PATHS_MOVED = ['or-joint drawn']
 SEEN: Counter[str] = Counter()
 # What this run left to the all-stages run, by name.
 LEFT: set[str] = set()
@@ -77,14 +86,10 @@ def engine_stages_and_left(first: str) -> list[str]:
 
 def tearDownModule() -> None:
     """Say how much was compared, so a run that compared nothing cannot pass unnoticed."""
-    print(f'\nprecision moves: {SEEN["sections"]} sections recounted from the files; {SEEN["plans"]} plan runs and '
-          f'{SEEN["numbers"]} numbers compared by hex with the record and its moves, {SEEN["differences"]} differ; '
+    print(f'\nprecision moves: {SEEN["sections"]} sections recounted from the files; '
           f'{SEEN["endings"]} market endings measured ({SEEN["endings_skipped"]} not measured on this machine); '
-          f'{SEEN["market_numbers"]} market numbers of {SEEN["market_sections"]} filed market sections moved by their '
-          f'files to the engine\'s by hex ({SEEN["market_skipped"]} sections not measured on this machine); '
           f'{SEEN["market_recounted"]} market sections recounted from their files; left to the all-stages run '
-          f'({moves.ALL_STAGES}=1): {SEEN["stages_left"]} base-plan stages, {SEEN["endings_left"]} endings stages, '
-          f'{SEEN["sections_left"]} market sections ({", ".join(sorted(LEFT)) or "none"})')
+          f'({moves.ALL_STAGES}=1): {SEEN["endings_left"]} endings stages ({", ".join(sorted(LEFT)) or "none"})')
 
 
 class FileTests(TestCase):
@@ -176,6 +181,8 @@ class FileTests(TestCase):
                     self.assertEqual(moves.market_defects(counts) if population in moves.MARKET else [], [])
                     if stage == 'S1c' and population in moves.RECORDED:
                         self.assertEqual(counts['moved'], 0)
+                    elif stage in moves.HOST_FORM_STAGES:
+                        self.assertEqual((counts['plans_with_a_move'], counts['moved']), LS_MOVED[population])
                     else:
                         self.assertGreater(counts['moved'], 0)
             endings = section[moves.ENDINGS]
@@ -542,26 +549,7 @@ class FileTests(TestCase):
 
 
 class EngineTests(TestCase):
-    """The engine gives each stage's figures: the record with that stage's moves, and the record itself with the oracle."""
-
-    def test_the_engine_at_each_stage_is_the_record_with_the_moves_so_far(self) -> None:
-        """Every ledger and funding number of every plan, at every stage, S0 included, by hex.
-
-        On a pull request: stages S1c and S2. ``test_python_baseline`` holds S0 and the last stage as well.
-        """
-        stages = engine_stages_and_left('S0')
-        SEEN['stages_left'] += 1 + len(moves.STAGES) - len(stages)
-        LEFT.update(f'base plans at {stage}' for stage in ('S0', *moves.STAGES) if stage not in stages)
-        for stage in stages:
-            with moves.ENGINE[stage]():
-                for population in moves.RECORDED:
-                    for name in moves.names(population):
-                        with self.subTest(stage=stage, plan=name):
-                            expected = moves.at_stage(population, name, stage)
-                            found = differences(expected, moves.computed(population, name))
-                            SEEN.update(plans=1, differences=len(found),
-                                        numbers=baseline.count_numbers(expected['ledger']) + baseline.count_numbers(expected['funding']))
-                            self.assertEqual(found[:12], [], f'{len(found)} figures differ in {name} at {stage}')
+    """The Example's endings and the Oregon outcomes at each stage are the counted ones. The Example is a Texas plan."""
 
     def test_the_release_endings_move_as_counted(self) -> None:
         """The Example's 2,000 endings: S0 is the recorded digest, and each stage moves what its section counts."""
@@ -596,54 +584,6 @@ class EngineTests(TestCase):
                 self.assertEqual(json.loads(json.dumps(found)), counted)
                 earlier = later
 
-    def test_each_filed_market_population_moves_as_its_file_says(self) -> None:
-        """At every stage: each market population measured again gives its section, and its file moves the earlier figures to the stage's."""
-        filed = list(moves.engine_stages())
-        recorded_on = baseline.read(baseline.EXAMPLE)['market']['machine']
-        if baseline.machine() != recorded_on:
-            SEEN['market_skipped'] += len(filed) * len(moves.MARKET)
-            self.skipTest(f'{len(filed) * len(moves.MARKET)} market sections not measured: they were recorded on '
-                          f'{recorded_on} and depend on the host power function and exponential.')
-        everything = moves.all_stages()
-        left = [f'{population} at {stage}' for stage in moves.STAGES if stage not in filed for population in moves.MARKET]
-        if not everything:
-            # It needs the stage before's runs again: 4,000 audited endings. The 312 price paths at the last stage
-            # are measured (about 20 s): their outcome digest moved at OR1 (test_the_oregon_price_path_outcomes_...).
-            left += [f'{moves.ENDINGS} sale_prefix at {filed[-1]}']
-        SEEN['sections_left'] += len(left)
-        LEFT.update(left)
-        for stage in filed:
-            section, file = moves.summary()['stages'][stage], moves.market_file(stage)
-            for population in moves.MARKET:
-                if f'{population} at {stage}' in left:
-                    continue
-                with self.subTest(stage=stage, population=population):
-                    measured, shifts = moves.market_measured(stage, population, prefix=everything)
-                    expected = dict(section[population])
-                    if not everything and population == moves.ENDINGS and stage in moves.RULE_STAGES:
-                        del expected['sale_prefix']
-                    if stage in moves.VALUE_STAGES:
-                        measured = moves.strip_named({population: measured})[population]
-                        self.assertEqual(shifts.pop('values'), moves.stage_values(stage)[population])
-                    self.assertEqual(json.loads(json.dumps(measured)), expected)
-                    self.assertEqual(shifts, file[population])
-                    SEEN['market_sections'] += 1
-            # The file moves the earlier stage's figures to the engine's, number by number.
-            for population in ('stress_codes', moves.ENDINGS):
-                old, _ = moves.market_at(moves.previous(stage), population, baseline.EXAMPLE)
-                new, _ = moves.market_at(stage, population, baseline.EXAMPLE)
-                # The Example is a Texas plan: one state form and the Oregon basis (OR1) move none of it; the walk
-                # (S4c) moves nothing anywhere.
-                if stage in moves.STATE_STAGES + moves.OREGON_STAGES or stage == moves.FUNDING_STAGES[-1]:
-                    self.assertEqual(old, new)
-                else:
-                    self.assertNotEqual(old, new)
-                self.assertEqual(moves.moved_figures(old, {}), old)
-                values = moves.stage_values(stage).get(population, {}).get(baseline.EXAMPLE)
-                self.assertEqual(moves.moved_figures(old, file[population].get(baseline.EXAMPLE, {}), values), new, population)
-                SEEN['market_numbers'] += sum(baseline.is_hex(value) for value in new.values())
-
-
     def test_the_oregon_price_path_outcomes_that_moved_are_named(self) -> None:
         """OR1 and OR2 each move the price-path outcome digest: endings at the cent, no first shortfall age, no cut year.
 
@@ -652,7 +592,8 @@ class EngineTests(TestCase):
         """
         recorded_on = baseline.read(baseline.EXAMPLE)['market']['machine']
         if baseline.machine() != recorded_on:
-            self.skipTest(f'the Oregon price paths were recorded on {recorded_on}, not measured on {baseline.machine()}')
+            self.skipTest(f'the outcomes of 312 price paths at each of 2 Oregon stages (OR1, OR2) not compared: they were '
+                          f'recorded on {recorded_on}, not measured on {baseline.machine()}')
         for stage, endings in (('OR1', 8), ('OR2', OR2_ENDINGS_MOVED)):
             with self.subTest(stage=stage):
                 self.oregon_outcomes(stage, endings)
@@ -681,6 +622,39 @@ class EngineTests(TestCase):
         self.assertEqual((len(endings_moved), moved['end compared'], moved['first_shortfall_age'], moved['cut_years']),
                          (endings, 312, 0, 0))
         self.assertEqual((section['statuses_moved'], section['first_shortfall_ages_moved']), (0, 0))
+
+
+class SharedFormTests(TestCase):
+    """Stage LS: what the shared host-math forms move, each moved place named, read from the summary and the file."""
+
+    def test_the_shared_forms_move_only_named_paths(self) -> None:
+        """No base plan, ending or stress code moves; one price path moves in its last digits, and nothing shows.
+
+        On any machine, from the stage file and its section: the moved places, every displayed
+        cent and dollar flip, zero crossing and sign change (none), status, first shortfall age,
+        failing trial and outcome digest (none), and the moved return digests, each named.
+        """
+        section, file = moves.summary()['stages']['LS'], moves.stage_file('LS')
+        lines = []
+        for population in (*moves.RECORDED, *moves.MARKET):
+            counts = section[population]
+            self.assertEqual((counts['plans_with_a_move'], counts['moved']), LS_MOVED[population], population)
+            self.assertEqual({name: counts[name]['count'] for name in moves.NAMED}, dict.fromkeys(moves.NAMED, 0))
+            self.assertEqual((counts['statuses_moved'], counts['first_shortfall_ages_moved'], counts['other_values_moved'],
+                              counts['moves_outside_the_bound'], counts['moves_of_half_a_cent_or_more']), (0, 0, [], 0, 0))
+            for name, shifts in sorted(file[population].items()):
+                lines += [f'  {population} {name} {place}: {shift:+d} doubles' for place, shift in sorted(shifts.items())]
+            lines.append(f'  {population}: {counts["moved"]} of {counts["amounts"]} amounts moved; largest '
+                         f'{counts["largest_move"]} at {counts["largest_move_at"] or "-"}; worst share of the bound '
+                         f'{counts["worst_share_of_the_bound"]}')
+        paths = section['price_paths']
+        self.assertEqual(sorted(entry.split('.path_sha256')[0] for entry in paths['path_returns_moved']['each']), LS_PATHS_MOVED)
+        self.assertFalse(paths['outcome_digest_moved'])
+        endings = section[moves.ENDINGS]
+        self.assertEqual((endings['failing_trials_moved'], endings['outcome_digest_moved']), (0, False))
+        self.assertEqual(endings['before'], endings['after'])
+        print('\nLS moves:\n' + '\n'.join(lines) + f'\n  price path return digests moved: '
+              f'{paths["path_returns_moved"]["each"]}')
 
 
 class RunTests(TestCase):

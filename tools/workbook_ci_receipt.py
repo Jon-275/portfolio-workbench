@@ -13,7 +13,7 @@ from typing import Any
 from build_site import DOWNLOAD_SOURCES, ROOT, read_manifest, verify_digest
 
 
-REPOSITORY = 'Jon-275/financial-model'
+REPOSITORY = 'Jon-275/portfolio-workbench'
 WORKFLOW = '.github/workflows/workbook-checks.yml'
 API_PATH = f'repos/{REPOSITORY}/actions/runs'
 

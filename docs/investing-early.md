@@ -22,16 +22,17 @@ are for the exercise. Actual returns vary.
    scenario **1**, **Example plan**. Open **Summary** and record the base result.
 2. Find **Annual pre-tax 401(k) contributions** under **Savings and contributions**.
    Change the contribution from **$5,000** to **$6,000** in the example scenario. Keep retirement age, spending,
-   state and filing profile fixed.
-3. On **Summary**, compare the base result and the estimated portfolio at the
-   end age. On **Annual Detail**, compare **Tax due** for the first full
+   state and filing profile fixed. Saving above the yearly limit stays in taxed
+   pay, so stay below $25,500 for this exercise.
+3. On **Summary**, choose **Calculate plan**. The results are blank until you do.
+4. Compare the base result and the estimated portfolio at the end age. On **Annual Detail**, compare **Tax due** for the first full
    working year. Write down one change you can explain.
-4. Restore the contribution or close the practice copy without saving.
+5. Restore the contribution or close the practice copy without saving.
 
 The deposit exercise changes how long the same dollars grow. The planner
 exercise raises annual payroll savings during the working years. See how that
 change flows through taxes, cash and account balances. Use the base result for
-this practice. A market run saved before the edit may be out of date.
+this practice. A market run saved before the edit is out of date.
 
 ## Check your understanding
 

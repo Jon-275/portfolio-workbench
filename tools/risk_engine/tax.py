@@ -128,12 +128,46 @@ class TaxResult:
     kansas: KansasTaxQuote | None = None
 
 
-def bad_rates(rates: tuple[float, ...]) -> bool:
-    """True when any marginal rate is not a finite, non-negative number.
+@dataclass(frozen=True, slots=True)
+class SeniorDeduction:
+    """The deduction of one return for its people aged 65 or over, 26 U.S.C. 151(d)(5)(C).
 
-    Used only by the certified cent search (``workbook_cent_requests``); unit K-5 deletes it with that module.
+    ``start`` is the income where the reduction begins for this filing status.
     """
-    return any(not isfinite(rate) or rate < 0 for rate in rates)
+
+    people: int
+    amount: float
+    rate: float
+    start: float
+
+    def at(self, agi: float) -> float:
+        """Return the deduction at one AGI: for each person, the amount less the rate on the income above the start."""
+        return self.people * max(0.0, self.amount - self.rate * max(0.0, agi - self.start))
+
+
+NO_SENIOR_DEDUCTION = SeniorDeduction(0, 0.0, 0.0, 0.0)
+
+
+@dataclass(frozen=True, slots=True)
+class SeniorDeductionLaw:
+    """The figures of the block of ``Tax_Tables`` for this deduction, in its order. None is indexed."""
+
+    amount: float
+    rate: float
+    start_single: float
+    start_joint: float
+    first_year: int
+    last_year: int
+
+    def in_force(self, year: int) -> bool:
+        """Say whether a tax year has the deduction."""
+        return self.first_year <= year <= self.last_year
+
+    def of_return(self, year: int, single: bool, people: int) -> SeniorDeduction:
+        """Return the deduction of one year's return, which nobody has outside the years of the law."""
+        if not people or not self.in_force(year):
+            return NO_SENIOR_DEDUCTION
+        return SeniorDeduction(people, self.amount, self.rate, self.start_single if single else self.start_joint)
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,6 +199,8 @@ class YearTax:
     tax_year: int | None = field(default=None, kw_only=True, compare=False, repr=False)
     filing_status: str | None = field(default=None, kw_only=True, compare=False, repr=False)
     senior_deduction_count: int | None = field(default=None, kw_only=True, compare=False, repr=False)
+    # Lowers regular taxable income only: no AGI, minimum tax income, state income or loss carried forward.
+    senior: SeniorDeduction = field(default=NO_SENIOR_DEDUCTION, kw_only=True)
 
     def __post_init__(self) -> None:
         """Require a dated California credit to match this return year and filing status."""
@@ -236,59 +272,6 @@ class YearTax:
             self._candidate(inputs, traditional_draw, conversion, realized_gain, False, interest, dividends, share),
         )
 
-    def marketplace_magi_at_agi(self, federal_agi: float, inputs: TaxInputs) -> float:
-        """Invert the taxable Social Security schedule to translate an AGI cutoff.
-
-        Used only by the certified cent search (``workbook_cent_requests``) and the test-side
-        jump inventory; unit K-5 deletes it with that module unless the inventory still reads it.
-        """
-        social, exempt = inputs.social_security, inputs.tax_exempt_interest
-        if social <= 0 or self._ss_high_rate <= 0:
-            return federal_agi + social + exempt
-        # Provisional income plus taxable benefits equals AGI plus exempt
-        # interest and half the benefits. That sum rises between these knots.
-        target = federal_agi + exempt + .5 * social
-        low, high = self._ss_low, self._ss_high
-        plateau = min(high, low + social)
-        lower_benefit = self._ss_low_rate * (plateau - low)
-        capped_benefit = self._ss_high_rate * social
-        cap = high + (capped_benefit - lower_benefit) / self._ss_high_rate
-        prior_income, prior_sum = low, low
-        if target <= low:
-            return target + .5 * social
-        for income, benefit in ((plateau, lower_benefit), (high, lower_benefit), (cap, capped_benefit)):
-            total = income + benefit
-            if target <= total:
-                share = (target - prior_sum) / (total - prior_sum)
-                return prior_income + share * (income - prior_income) + .5 * social
-            prior_income, prior_sum = income, total
-        return target - capped_benefit + .5 * social
-
-    def certify_federal_search(self, *, marketplace: bool) -> None:
-        """Refuse federal charts or Marketplace bands the certified search cannot bound.
-
-        Used only by the certified cent search (``workbook_cent_requests``); unit K-5 deletes it with that module.
-        """
-        rates = (
-            *self._ordinary.rates, *self._gains.rates,
-            self._niit_rate, self._amt_phaseout_rate, self._amt_rate, self._amt_upper_rate,
-        )
-        if (bad_rates(rates)
-                or not 0 <= self._ss_low_rate <= self._ss_high_rate <= 1
-                or not isfinite(self._ss_low) or not isfinite(self._ss_high) or self._ss_low > self._ss_high
-                or any(left > right for left, right in zip(self._gains.rates, self._gains.rates[1:]))):
-            raise ValueError('Certified funding requires monotone tax charts.')
-        if marketplace:
-            bands = self._aca_bands
-            if (
-                not bands or bands[0][:2] != (1, 1.33) or bands[-1][1] != 4
-                or bands[0][2] != bands[0][3] or bands[-1][2] != bands[-1][3]
-                or any(not 0 < low_ratio < high_ratio or not 0 <= low_rate <= high_rate or not isfinite(high_rate)
-                       for low_ratio, high_ratio, low_rate, high_rate in bands)
-                or any(a[1] != b[0] or a[3] > b[2] for a, b in zip(bands, bands[1:]))
-            ):
-                raise ValueError('Certified funding requires ordered Marketplace bands.')
-
     def _candidate(
         self, inputs: TaxInputs, traditional_draw: float, conversion: float, realized_gain: float, detail: bool,
         interest: float | None = None, dividends: float | None = None, share: float = 1.0,
@@ -328,7 +311,7 @@ class YearTax:
         positive_gains = max(0.0, fed_cap)
         ordinary = ordinary_before_ss + taxable_ss + min(0.0, fed_cap)
         agi = ordinary + positive_gains + dividends
-        deduction = self.federal_deduction
+        deduction = self.federal_deduction + self.senior.at(agi) if self.senior.people else self.federal_deduction
         ordinary_taxable = max(0.0, ordinary - deduction)
         federal_ordinary = self._ordinary.tax(ordinary_taxable) if ordinary_taxable else 0.0
         taxable = max(0.0, agi - deduction)
@@ -375,7 +358,7 @@ class YearTax:
             total_tax=total,
             agi=agi,
             taxable_ss=taxable_ss,
-            federal_loss=_closing_loss(realized_gain, inputs.opening_federal_loss, fed_cap, agi, deduction),
+            federal_loss=_closing_loss(realized_gain, inputs.opening_federal_loss, fed_cap, agi, self.federal_deduction),
             ca_loss=state.closing_state_loss,
             aca_magi=aca_magi,
             ordinary_before_ss=ordinary_before_ss,
@@ -398,6 +381,19 @@ class YearTax:
             state_income_tax=state_income_tax,
             kansas=state.kansas,
         )
+
+
+# The indexed amounts whose source year ``TaxTables.base_year`` names (design K-6, B10).
+FEDERAL_BASE_YEAR_FIELDS = ('federal_deduction', 'amt_exemption', 'amt_phaseout', 'amt_threshold', 'payroll_wage_cap',
+                            'ordinary_floors', 'gains_floors')
+CALIFORNIA_BASE_YEAR_FIELDS = ('ca_deduction', 'ca_floors', 'ca_credit', 'ca_credit_threshold')
+BASE_YEAR_FIELDS = FEDERAL_BASE_YEAR_FIELDS + CALIFORNIA_BASE_YEAR_FIELDS
+# Each source year and the Tax_Tables rows whose labels name it: the tables' section titles and column headers.
+BASE_YEAR_LABELS: dict[int, tuple[str, ...]] = {
+    2025: ('A28', 'A158', 'D178', 'D179', 'A192', 'A193'),
+    2026: ('A4', 'A15', 'A22', 'A142', 'A152', 'E29', 'E159', 'A241', 'A242', 'A243', 'A244'),
+    2027: ('E5', 'E16', 'E143', 'E153', 'A231', 'A232', 'A233', 'A234', 'A235', 'A236', 'A237', 'A238', 'A239', 'A240'),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -426,11 +422,36 @@ class TaxTables:
         """Copy the worksheet values and associate the validated state policy."""
         return cls(dict(cells), state_policy)
 
+    def base_year(self, field: str, year: int) -> int | None:
+        """Return the ``Tax_Tables`` year an indexed amount of ``year`` is dated from, as ``for_year`` reads it.
+
+        ``field`` is one of ``BASE_YEAR_FIELDS``: the federal amounts ``for_year`` indexes with
+        ``fed`` and its bracket floors, and the California amounts it indexes with ``ca``. A
+        federal amount of a year from 2027 with the published tables (``Tax_Tables!B219`` = 1)
+        is read from the published 2027 rows; otherwise from the 2026 tables. A California
+        amount is read from the published 2026 rows from the policy's first published year,
+        otherwise from the 2025 tables; ``None`` when the plan's state is not California. The
+        years are the ones the rows' own labels name (``BASE_YEAR_LABELS``, pinned by test).
+        Read-only: the year's quote does not use it (unit K-6a, the ``Year_Policy`` sheet).
+        """
+        if field not in BASE_YEAR_FIELDS:
+            raise ValueError(f'{field!r} has no base year.')
+        published = self._cells.get('B219') == 1
+        if field in FEDERAL_BASE_YEAR_FIELDS:
+            return 2027 if published and year >= 2027 else 2026
+        if self.state_policy not in CALIFORNIA_POLICIES.values():
+            return None
+        first = self.state_policy.published_income_year
+        return 2026 if published and first is not None and year >= first else 2025
+
     def for_year(
         self, year: int, inflation: float, tax_index: float, filing_status: object, primary_age: int, spouse_age: int,
-        *, california_exemption: CaliforniaExemptionPolicy | None = None,
+        *, california_exemption: CaliforniaExemptionPolicy | None = None, senior_law: SeniorDeductionLaw | None = None,
     ) -> YearTax:
-        """Price a supported return using the workbook's exact filing status code."""
+        """Price a supported return using the workbook's exact filing status code.
+
+        Without ``senior_law`` the return has no deduction for people aged 65 or over beyond the standard one.
+        """
         if not isinstance(filing_status, str) or filing_status not in ('MFJ', 'Single'):
             raise ValueError('Filing status must be MFJ or Single for the current tax model.')
         single = filing_status == 'Single'
@@ -564,6 +585,7 @@ class TaxTables:
             tax_year=year if type(year) is int else None,
             filing_status=filing_status,
             senior_deduction_count=seniors,
+            senior=NO_SENIOR_DEDUCTION if senior_law is None else senior_law.of_return(year, single, seniors),
         )
 
 

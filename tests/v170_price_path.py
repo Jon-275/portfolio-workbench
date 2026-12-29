@@ -13,7 +13,7 @@ saved rounding put back still equals the v1.7.0 records by hex. Nothing under ``
 imports this module, and ``test_risk_precision_moves`` holds that.
 
 ``price_path``, ``_amount`` and ``_before_medicare`` are the engine's last copies, unchanged
-but for the last sentences of ``price_path``'s docstring; ``plan_model`` and ``priced_model``
+but for the last sentences of ``price_path``'s docstring and the primary's saving, which Missouri reads since cp5-h4-3; ``plan_model`` and ``priced_model``
 are the deleted route of ``market.path_model`` (its ``_plan_model`` and pricing call).
 """
 
@@ -24,6 +24,7 @@ from copy import copy
 from dataclasses import dataclass, replace
 from math import isfinite
 
+import v170_surcharge
 from risk_engine import market
 from risk_engine.annual import AnnualModel
 from risk_engine.native_annual import NativeAnnualModel
@@ -38,6 +39,11 @@ def _amount(value: object) -> float:
     return value
 
 
+def primary_saving(primary_wages: float, wages: float, saving: float) -> float:
+    """Return the primary's part of a household's saving as v1.7.0 split it for Missouri: by the share of pay."""
+    return saving * (primary_wages / wages if wages > 0 else 0.0)
+
+
 def _before_medicare(age: int, medicare_age: float) -> bool:
     """Say whether a person may still add to a health savings account: 126 means never on Medicare."""
     return medicare_age==126 or age<medicare_age
@@ -50,7 +56,7 @@ def price_path(model: AnnualModel, inflation_rates: Sequence[float], *, end_age:
     ``model`` holds the plan at its entered inflation rate, to ``end_age`` or later. Each
     indexed amount of a year is rescaled by the path's price index over the plan's own, with
     the host's power function, as v1.7.0 did; the release run prices every path this way,
-    the entered rate included. Stage S1c deleted it from the engine; it is kept here so the
+    the entered rate included. The Medicare surcharge follows the rule of v1.7.0 too. Stage S1c deleted it from the engine; it is kept here so the
     stages before it can be run.
 
     Pay growth remains the entered nominal rate, inclusive of inflation.
@@ -107,7 +113,7 @@ def price_path(model: AnnualModel, inflation_rates: Sequence[float], *, end_age:
         hsa=min(max(0,period.wages-deferral),entered(34)*cpi) if period.working and may_contribute else 0
         match=entered(33)*cpi if period.working else 0
         if period.age>=entered(45):benefit_peak=max(benefit_peak,cpi)
-        social=(entered(55 if period.survivor else 44)*benefit_peak if period.age>=entered(45) else 0)
+        social=((entered(55)*entered(44) if period.survivor else entered(44))*benefit_peak if period.age>=entered(45) else 0)
         other=period.other_income*cpi/period.cpi
         exempt=period.exempt*cpi/period.cpi
         cash=period.wages-deferral-hsa+social+other*entered(86)+exempt*entered(89)
@@ -133,9 +139,12 @@ def price_path(model: AnnualModel, inflation_rates: Sequence[float], *, end_age:
             aca=(aca_actual*med_ratio,benchmark*med_ratio,fpl),roth_target=entered(35)*cpi if period.working else 0,
             savings_capacity=(limit+(catchup if period.age>=50 else 0),
                               limit+(catchup if period.spouse_age>=50 else 0) if period.has_spouse else 0),
-            roth_phaseout=phaseout,dating_rate=i[14])
+            roth_phaseout=phaseout,dating_rate=i[14],
+            primary_deferral=primary_saving(period.primary_wages,period.wages,deferral+hsa),primary_hsa=0.0,
+            primary_benefit_share=v170_surcharge.HALF_EACH)
         periods.append(repriced)
     result.periods=tuple(periods)
+    v170_surcharge.put_back(result)
     result.ages=tuple(p.age for p in periods)
     result.baseline_returns=tuple(p.baseline for p in periods)
     if isinstance(result,NativeAnnualModel):result.hold_medical_reserve(medical_floor,reserve)

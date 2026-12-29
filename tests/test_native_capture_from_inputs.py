@@ -24,20 +24,22 @@ from functools import cache
 from typing import Any
 from unittest import TestCase
 
-import native_bootstrap
+from fresh_risk_fixture import published_workbook
+
+from openpyxl.utils.cell import get_column_letter
+
+from risk_engine import market_batch
 import saved_ledger
 import v170_precision
-import native_capture as trial
-import native_funding_paths as funding_paths
-from baseline_diff import ROOT
-from native_bootstrap import MarketTapeReceipt, RunSettings, build_captures
+from risk_engine.market_layout import trial
+from risk_engine.market_layout import funding_paths
+from risk_engine.market_batch import MarketTapeReceipt, RunSettings, build_captures
 from risk_engine.facts import assumptions, compound
 from risk_engine.market import path_model, path_specs, run_path
 from risk_engine.native_annual import NativeAnnualModel
 from v170_price_path import price_path
 from risk_engine.scenario import load_state_runtime_scenario
 
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
 PAIRS = 3
 SETTINGS = RunSettings(PAIRS, 2026, 1.0, False, .015, .5, -.02, .10)
 LAST_AGES = {2203: 100, 2204: 105, 2205: 105}
@@ -46,7 +48,7 @@ LAST_AGES = {2203: 100, 2204: 105, 2205: 105}
 @cache
 def plan() -> NativeAnnualModel:
     """Load the shipped example, which ends at age 95."""
-    return NativeAnnualModel(load_state_runtime_scenario(WORKBOOK))
+    return NativeAnnualModel(saved_ledger.live(published_workbook()))
 
 
 @cache
@@ -62,9 +64,9 @@ class CaptureTests(TestCase):
     def test_each_row_holds_its_path_run_from_entered_inputs(self) -> None:
         """39 rows in code order, each with the first shortfall age, ending balance and last age of its path."""
         rows = captured()[0][trial.SHEET]
-        inputs = native_bootstrap._run_inputs(plan(), SETTINGS)
+        inputs = market_batch._run_inputs(plan(), SETTINGS)
         specs = tuple(path_specs(inputs, assumptions(inputs), pairs=PAIRS))
-        planned = native_bootstrap.planned_openings(inputs, plan())
+        planned = market_batch.planned_openings(inputs, plan())
         last_age = trial.ANNUAL_FIRST - 1
         self.assertEqual(len(specs), 2 * PAIRS + 33)
         for index, spec in enumerate(specs):
@@ -74,12 +76,12 @@ class CaptureTests(TestCase):
                 self.assertEqual(rows[f'A{row}'], spec.code)
                 self.assertEqual(rows.get(f'E{row}'), path.first_failure_age)
                 self.assertEqual(rows[f'G{row}'], path.ending_balance_real)
-                self.assertEqual(rows[f'{trial.L(last_age)}{row}'], LAST_AGES.get(spec.code, 95))
+                self.assertEqual(rows[f'{get_column_letter(last_age)}{row}'], LAST_AGES.get(spec.code, 95))
         self.assertEqual(plan().ages[-1], 95)
 
     def test_the_tapes_are_the_specifications_returns_and_the_prices_they_ran_on(self) -> None:
         """The fingerprints equal those of each path's returns and its priced model's price factors."""
-        inputs = native_bootstrap._run_inputs(plan(), SETTINGS)
+        inputs = market_batch._run_inputs(plan(), SETTINGS)
         expected = MarketTapeReceipt()
         for index, spec in enumerate(path_specs(inputs, assumptions(inputs), pairs=PAIRS)):
             prices = tuple((period.sheet.year, period.cpi) for period in path_model(inputs, spec).periods)
@@ -93,17 +95,17 @@ class CaptureTests(TestCase):
 
     def test_the_guardrail_base_is_the_v170_routes_priced_plan(self) -> None:
         """The planned opening balances equal, by hex, those of ``price_path`` on the workbook's saved cells."""
-        inputs = native_bootstrap._run_inputs(plan(), SETTINGS)
+        inputs = market_batch._run_inputs(plan(), SETTINGS)
         # A saved cell held 15 digits and the facts are at full precision: by hex with the v1.7.0 arithmetic put back.
         # The v1.7.0 route ran the v1.7.0 brokerage income rule, so H2 is put back for both sides.
         with v170_precision.reapplied():
-            old = saved_ledger.SavedModel(load_state_runtime_scenario(WORKBOOK))
+            old = saved_ledger.SavedModel(load_state_runtime_scenario(published_workbook()))
             priced = price_path(old, (old.inputs[14],) * len(old.periods), end_age=95)
             expected = priced.planned_openings(priced.run(priced.baseline_returns))
-            as_v170 = NativeAnnualModel(load_state_runtime_scenario(WORKBOOK))
-            self.assertEqual([float(value).hex() for value in native_bootstrap.planned_openings(inputs, as_v170)],
+            as_v170 = NativeAnnualModel(saved_ledger.live(published_workbook()))
+            self.assertEqual([float(value).hex() for value in market_batch.planned_openings(inputs, as_v170)],
                              [float(value).hex() for value in expected])
-        found = native_bootstrap.planned_openings(inputs, plan())
+        found = market_batch.planned_openings(inputs, plan())
         self.assertNotEqual([float(value).hex() for value in found], [float(value).hex() for value in expected])
         # One fact source: the plan priced at its entered rate is the plan itself.
         unpriced = plan().planned_openings(plan().run(plan().baseline_returns))
@@ -112,7 +114,7 @@ class CaptureTests(TestCase):
     def test_the_run_settings_reach_the_paths(self) -> None:
         """The seed, pairs and inflation variation of the run are the ones the paths are drawn with."""
         varied = replace(SETTINGS, seed=7, vary_inflation=True)
-        risk = native_bootstrap._run_inputs(plan(), varied).risk
+        risk = market_batch._run_inputs(plan(), varied).risk
         self.assertEqual((risk.pairs, risk.seed, risk.volatility, risk.vary_inflation, risk.inflation_sd,
                           risk.persistence, risk.inflation_lower, risk.inflation_upper),
                          (PAIRS, 7, 1.0, True, .015, .5, -.02, .10))
@@ -121,9 +123,9 @@ class CaptureTests(TestCase):
 
     def test_a_funding_ledger_opens_with_the_workbooks_opening_row(self) -> None:
         """The opening year computed from entered inputs equals the saved opening row, amount for amount."""
-        saved = load_state_runtime_scenario(WORKBOOK)
-        expected = native_bootstrap._funding_year(saved.opening_projection, saved.opening_cash, saved.opening_health, 0)
-        opening = native_bootstrap._opening_year(plan())
+        saved = load_state_runtime_scenario(published_workbook())
+        expected = market_batch._funding_year(saved.opening_projection, saved.opening_cash, saved.opening_health, 0)
+        opening = market_batch._opening_year(plan())
         self.assertEqual(opening, expected)
         self.assertEqual(len(opening), funding_paths.FIELD_COUNT)
         self.assertGreater(sum(amount != 0 for amount in opening), 5)

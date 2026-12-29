@@ -30,6 +30,8 @@ GRID_STEPS = 50  # v1.7 Conversion Detail rows 5 to 55: the $0 row and 50 steps
 DISPLAY_LIMIT = 250000.0  # Income_Targeting!B36, the default display limit
 MET = 0.005  # v1.7 ``_status``: a conversion within half a cent of the request meets it
 SURCHARGE_NOTE = ('Medicare income-related surcharges two years later are outside this one-year comparison.')
+SUMMARY_LABELS = ('Modeled Roth conversion', 'Current-year tax', 'ACA premium credit', 'Tax and net healthcare',
+                  'Required cash shortfall', 'Total portfolio withdrawals')  # Income_Targeting rows 24 to 29
 ROW_OF_RESULT = {
     'taxable_draw': 'taxable_draw', 'traditional_draw': 'traditional_draw', 'roth_draw': 'roth_draw',
     'conversion': 'modeled', 'premium_credit': 'premium_credit',
@@ -168,12 +170,30 @@ def upper_bound(opening: Opening) -> float:
     return max(0.0, min(traditional - cash.mandatory, cash.headroom if cash.order == 2 else traditional))
 
 
-def grid_requests(bound: float, *, display_limit: float = DISPLAY_LIMIT) -> tuple[float, ...]:
-    """Return the v1.7 grid: 0, then ``ROUND(k * L / 50, 2)`` for k = 1..50, L = ROUNDDOWN(MIN(bound, limit), 2).
+def largest_shown(bound: float, display_limit: float = DISPLAY_LIMIT) -> float:
+    """Return ``Income_Targeting!B35``, the largest request shown: L = ROUNDDOWN(MIN(bound, limit), 2).
 
-    ``L = 0`` gives the $0 row alone and ``L < 0.50`` gives 0 and ``L``.
+    The display limit (B36) is refused first if it is not a nonnegative finite amount, then if it
+    is above the money cap. ``min(bound, limit)`` keeps Python's tie rule, the first argument on a
+    tie, and the transport keeps -0: a limit of -0.0 gives L = -0.0 when the bound is above 0 or is
+    -0.0, and L = +0.0 when the bound is +0.0 (a SEPP year, or ``upper_bound``'s ``max(0.0, ...)``).
     """
-    largest = excel_round(min(bound, _amount(display_limit, 'display limit', 'B36')), down=True)
+    return excel_round(min(bound, _amount(display_limit, 'display limit', 'B36')), down=True)
+
+
+def spacing(largest: float) -> float:
+    """Return ``Income_Targeting!B37``, the grid spacing shown: L below $0.50, else L / 50 (unrounded, display only)."""
+    return largest if largest < 0.5 else largest / GRID_STEPS
+
+
+def grid_requests(bound: float, *, display_limit: float = DISPLAY_LIMIT) -> tuple[float, ...]:
+    """Return the v1.7 grid: 0, then ``ROUND(k * L / 50, 2)`` for k = 1..50, L from ``largest_shown``.
+
+    ``L = 0`` gives the $0 row alone and ``L < 0.50`` gives 0 and ``L``. Each step is ``k * L / 50``,
+    a multiply then a divide as v1.7 writes it, not ``k * (L / 50)`` or ``k * spacing(L)``: at
+    L = 883,029,411,562.02 one of the 50 rows differs.
+    """
+    largest = largest_shown(bound, display_limit)
     if largest == 0:
         return (0,)
     if largest < 0.5:
@@ -189,20 +209,24 @@ def _period(model: Any, age: int) -> Any:
 def opening_of(model: Any, *, age: int | float = 0, returns: Any = None) -> Opening:
     """Run the active plan and return the funding question it asked in the selected year.
 
-    ``age`` 0 selects the first retirement year, ``max(opening age + 1, retirement age)``; any
-    other age must be a whole, finite number (not a truth value) from that year to the plan's
-    last age. ``returns`` is the active plan's path (default: the plan's baseline returns).
-    Owned-brokerage plans, the Missouri preview included, are refused by name. The opening's
-    year and age are the selected period's own.
+    ``age`` must be a number as the sheet's ISNUMBER takes one (an int or a float, never a truth
+    value, blank, text, Decimal or Fraction), checked before anything else, so B5 = FALSE is
+    refused although ``False == 0`` (P-6b). Then 0 selects the first retirement year,
+    ``max(opening age + 1, retirement age)``; any other age must be whole and finite, from that
+    year to the plan's last age. ``returns`` is the active plan's path (default: the plan's
+    baseline returns). Owned-brokerage plans, the Missouri preview included, are refused by
+    name. The opening's year and age are the selected period's own.
     """
     scenario = model.scenario
     if scenario.brokerage_ownership is not None or scenario.missouri_at_par is not None:
         raise ConversionYearRefused('The conversion comparison does not cover owned brokerage accounts.')
     first = max(model.opening_age + 1, model.retirement_age)
+    refused = ConversionYearRefused(f'Choose a retirement age from {first} to {model.ages[-1]}: {age!r}.')
+    if isinstance(age, bool) or not isinstance(age, (int, float)):
+        raise refused
     chosen = first if age == 0 else age
-    if (isinstance(chosen, bool) or not isinstance(chosen, (int, float)) or not isfinite(chosen)
-            or chosen != int(chosen) or not first <= chosen <= model.ages[-1]):
-        raise ConversionYearRefused(f'Choose a retirement age from {first} to {model.ages[-1]}: {age!r}.')
+    if not isfinite(chosen) or chosen != int(chosen) or not first <= chosen <= model.ages[-1]:
+        raise refused
     period = _period(model, int(chosen))
     base, asked, income, cash, active = model.asked_in(period.sheet.year,
                                                        model.baseline_returns if returns is None else returns)
@@ -281,26 +305,39 @@ def _derived(rows: tuple[Row, ...]) -> tuple[Row, ...]:
     return tuple(filled)
 
 
+def active_summary(opening: Opening) -> tuple[float, float, float, float, float, float]:
+    """Return ``Income_Targeting`` B24:B29, the active plan's column of rows 24 to 29, from the opening alone.
+
+    In row order: the modeled conversion, the current-year tax, the premium credit, the tax and
+    net healthcare (the run's own: gross healthcare less the credit, never below zero), the cash
+    shortfall, and the withdrawals taxable + traditional + Roth added left to right. It prices no
+    request, so it also gives the column shown when the custom request is refused or above the cap,
+    where ``candidate`` raises before ``_summary`` runs (P-6c, K-8 design rev 5 Q15). Every value is
+    a float: a solve can post whole-dollar draws as ints, and their sum is then taken as a float of
+    the same value.
+    """
+    active = opening.active
+    tax = float(active.total_tax)
+    return (active.conversion, tax, active.premium_credit,
+            tax + max(0.0, opening.gross_healthcare - active.premium_credit), max(0.0, -float(active.margin)),
+            float(active.taxable_draw + active.traditional_draw + active.roth_draw))
+
+
 def _summary(opening: Opening, custom: Row) -> tuple[tuple[str, float, float | None, float | None], ...]:
     """Return ``Income_Targeting`` rows 24 to 29: the active plan, the custom request and the change when both are Funded.
 
-    The active plan's net healthcare is the run's own, gross healthcare less the credit and never
-    below zero; the custom row's is gross healthcare less its credit, as the comparison sheet writes it.
+    Column 2 is ``active_summary(opening)``. The custom row's net healthcare is gross healthcare
+    less its credit, as the comparison sheet writes it.
     """
-    active = opening.active
-    credit = active.premium_credit
-    lines = (
-        ('Modeled Roth conversion', active.conversion, custom.modeled),
-        ('Current-year tax', float(active.total_tax), custom.current_tax),
-        ('ACA premium credit', credit, custom.premium_credit),
-        ('Tax and net healthcare', float(active.total_tax) + max(0.0, opening.gross_healthcare - credit),
-         None if custom.current_tax is None else custom.current_tax + opening.gross_healthcare - custom.premium_credit),
-        ('Required cash shortfall', max(0.0, -float(active.margin)), custom.shortfall),
-        ('Total portfolio withdrawals', active.taxable_draw + active.traditional_draw + active.roth_draw,
-         None if custom.taxable_draw is None else custom.taxable_draw + custom.traditional_draw + custom.roth_draw),
+    asked = (
+        custom.modeled, custom.current_tax, custom.premium_credit,
+        None if custom.current_tax is None else custom.current_tax + opening.gross_healthcare - custom.premium_credit,
+        custom.shortfall,
+        None if custom.taxable_draw is None else custom.taxable_draw + custom.traditional_draw + custom.roth_draw,
     )
-    both = active.status == 'Funded' and custom.status == 'Funded'
-    return tuple((label, now, asked, asked - now if both and asked is not None else None) for label, now, asked in lines)
+    both = opening.active.status == 'Funded' and custom.status == 'Funded'
+    return tuple((label, now, mine, mine - now if both and mine is not None else None)
+                 for label, now, mine in zip(SUMMARY_LABELS, active_summary(opening), asked, strict=True))
 
 
 def _notes(rows: tuple[Row, ...]) -> tuple[str, ...]:

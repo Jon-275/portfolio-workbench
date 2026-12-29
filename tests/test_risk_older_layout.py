@@ -24,6 +24,7 @@ import python_baseline as baseline
 import precision_moves
 import saved_ledger
 import v170_precision
+import v170_surcharge
 from irmaa_history import HISTORY, older_return_status
 from risk_engine.annual import AnnualModel
 from risk_engine.facts import plan_facts, scenario_inputs
@@ -72,13 +73,13 @@ class OlderLayoutTests(TestCase):
             with self.subTest(plan=name, stage=stage):
                 expected = precision_moves.at_stage('older_plans', name, stage)
                 scenario = saved_ledger.scenario(baseline.read(name, older.GOLDEN))
-                ledger, funding = baseline.computed(NativeAnnualModel(scenario))
+                ledger, funding = baseline.computed(v170_surcharge.older(NativeAnnualModel(scenario)))
                 found = differences(expected['ledger'], ledger, 'ledger') + differences(expected['funding'], funding, 'funding')
                 COMPARED.update({'plans': 1, 'ledger': baseline.count_numbers(expected['ledger']),
                                  'funding': baseline.count_numbers(expected['funding']), 'differences': len(found)}
                                 if stage != 'S0' else {'oracle': 1, 'oracle_differences': len(found)})
                 self.assertEqual(found[:12], [], f'{len(found)} figures differ in {name} at {stage}')
-                plain = AnnualModel(scenario)
+                plain = v170_surcharge.older(AnnualModel(scenario))
                 self.assertEqual(differences(expected['ledger'], baseline.ledger(plain.run(plain.baseline_returns, audit=True))), [])
 
     def test_the_ledger_and_every_funding_result_are_the_v170_record_with_the_counted_moves(self) -> None:

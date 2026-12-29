@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from openpyxl.formula.tokenizer import Tokenizer
 
+import plan_notices
 import state_tax_table
 from filing_profile import PROFILE_ROW
 from plan_report import opening_filing_label
@@ -12,12 +13,29 @@ from state_policy import WORKBOOK_JURISDICTION_ROW
 
 FIRST_ROW = 129
 SECOND_ROW = 161
-LAST_ROW = 189
+LAST_ROW = 192
+# The last lines of the last page: what the figures of the report are, and what they leave out.
+READING_ROW = 189
+READING = (
+    ('Withdrawals', 'Before tax. The year’s taxes are paid from income and withdrawals.'),
+    ('Returns', 'The base plan earns your investment mix’s expected return every year, after the yearly fee and before inflation.'),
+    ('Not included', 'Local, property and sales taxes, moves between states, life insurance and changes in state law. The plan never '
+                     'takes a taxed HSA withdrawal to cover a shortfall. The model guide has the full list.'),
+)
 PAGE_BREAKS = (FIRST_ROW - 1, SECOND_ROW - 1)
 FIRST_HEADERS = FIRST_ROW + 7
 SECOND_HEADERS = SECOND_ROW + 7
 SINGLE_FILING = 'EXACT($B$137,"Single")'
-JOINT_PROFILE_VALUES = {'E138', 'E141', 'I154', 'I155', 'I156', 'E178', 'I179', 'I180'}
+JOINT_PROFILE_VALUES = {'E138', 'E141', 'I154', 'I155', 'I156', 'E178', 'I179', 'I180', 'E181'}
+# The last line of the second page. Three cells of the notice row of Inputs say when required withdrawals start and why.
+START_AGE_LINE = SECOND_HEADERS + 13
+_BIRTH, _START, _BASIS = (f'{column}{plan_notices.START_AGE_NOTICE}' for column in 'DFG')
+STARTS = (f'IF({_START}="","",IF(B130-{_BIRTH}>={_START},"Already started","Age "&{_START}'
+          f'&IF({_BASIS}="{plan_notices.PROVISIONAL}"," (estimate)",IF({_BASIS}="{plan_notices.HYPOTHETICAL}"," (entered)",""))))')
+# A benefit is printed as it is entered, so its label says when it is the one for full retirement age. COUNTIF passes
+# over an error in the row.
+YOUR_BENEFIT = '=IF(COUNTIF(B148,2)=1,"Your full retirement benefit","Your annual Social Security")'
+SPOUSE_BENEFIT = '=IF(COUNTIF(B149,2)=1,"Spouse’s full retirement benefit","Spouse’s Social Security")'
 EACH_PAGE = (
     (FIRST_HEADERS, 'Timeline and income', 'Savings and investments', (
         ('Current age', 8, 'row', 'Taxable account balance', 25, 'money'),
@@ -28,8 +46,8 @@ EACH_PAGE = (
         ('Annual household pay', 12, 'money', 'Annual employer contributions', 33, 'money'),
         ('Annual pay increase¹', 13, 'percent', 'Annual health savings contribution', 34, 'money'),
         ('Annual inflation', 14, 'percent', 'Annual Roth IRA savings goal', 35, 'money'),
-        ('Annual Social Security', 44, 'money', 'Working-years investment profile', 15, 'row'),
-        ('Social Security claim age', 45, 'row', 'Retirement investment profile', 16, 'row'),
+        (YOUR_BENEFIT, 44, 'money', 'Working-years investment profile', 15, 'row'),
+        ('Your Social Security claim age', 45, 'row', 'Retirement investment profile', 16, 'row'),
         ('Other taxable income', 52, 'money', 'Annual investment fee²', 131, 'percent'),
         ('Tax-exempt interest', 46, 'money', 'Savings benchmark withdrawal rate', 41, 'percent'),
     )),
@@ -46,6 +64,7 @@ EACH_PAGE = (
         ('Spouse’s Medicare start age', 'IF(B101=1,IF(B105=126,"None",B105),"")', 'row', 'Traditional balance tax estimate', 61, 'percent'),
         ('Long-term care start age', 'IF(B58=999,"",B58)', 'row', 'Survivor’s Social Security share', 'IF(B54=999,"",INDEX(D55:F55,1,B4))', 'percent'),
         ('Annual long-term care cost', 'IF(B58=999,"",B59)', 'money', 'Age at first death', 'IF(B54=999,"",B54)', 'row'),
+        (SPOUSE_BENEFIT, 'IF(B146=0,"None",TEXT(B146,"$#,##0")&IF(B149=2,", from age "," at age ")&B147)', 'body', 'Required withdrawals start', STARTS, 'body'),
     )),
 )
 
@@ -73,9 +92,12 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
     def display_field(label_col: str, value_col: str, row: int, label: str, source: str, style: str) -> None:
         """Write a decision record entry and omit joint-plan fields for Single."""
         address = f'{value_col}{row}'
+        worded = label[1:] if label.startswith('=') else f'"{label}"'
+        if label.startswith('='):
+            label = _on_inputs(worded)
         if with_single_filing_profile or with_state_filing:
             if address in JOINT_PROFILE_VALUES:
-                label = _on_inputs(f'IF({valid},IF({SINGLE_FILING},"","{label}"),"{label}")')
+                label = _on_inputs(f'IF({valid},IF({SINGLE_FILING},"",{worded}),{worded})')
                 source = f'IF({SINGLE_FILING},"",{source})'
             elif label == 'Traditional account owner':
                 source = 'IF(B97=1,"You",IF(' + SINGLE_FILING + ',"","Spouse"))'
@@ -148,10 +170,16 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
         ))
 
 
+    display(f'B{READING_ROW}', 'How to read these results', 'report_section')
+    for row, (label, text) in enumerate(READING, READING_ROW + 1):
+        display(f'B{row}', label, 'report_caption')
+        display(f'D{row}', text, 'report_caption')
+
+
 def merges():
     ranges = [f'B{row}:I{row}' for row in (
         FIRST_ROW,FIRST_ROW+1,FIRST_ROW+3,FIRST_ROW+5,FIRST_ROW+21,FIRST_ROW+22,FIRST_ROW+24,
-        SECOND_ROW,SECOND_ROW+1,SECOND_ROW+3,SECOND_ROW+5,SECOND_ROW+21)]
+        SECOND_ROW,SECOND_ROW+1,SECOND_ROW+3,SECOND_ROW+5,SECOND_ROW+21,READING_ROW)]
     for row, _, _, entries in EACH_PAGE:
         ranges += [f'B{row}:E{row}', f'F{row}:I{row}']
         for i in range(row + 1, row + len(entries) + 1):
@@ -159,4 +187,6 @@ def merges():
     for row in range(SECOND_ROW+23, SECOND_ROW+27):
         ranges += [f'B{row}:E{row}', f'F{row}:I{row}']
     for row in range(FIRST_ROW+25,FIRST_ROW+28):ranges += [f'B{row}:D{row}',f'F{row}:H{row}']
+    for row in range(READING_ROW + 1, LAST_ROW + 1):
+        ranges += [f'B{row}:C{row}', f'D{row}:I{row}']
     return ranges

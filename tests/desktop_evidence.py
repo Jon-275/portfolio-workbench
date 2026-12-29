@@ -12,7 +12,7 @@ import subprocess
 from typing import Any
 from zipfile import BadZipFile
 
-from pyopenvba import ExcelFile
+from workbook_evidence import vba_identity
 
 from desktop_benchmark import INPUT, check_workbook, digest, load_fixture, read_json, write_json
 from native_excel_acceptance import compare
@@ -23,9 +23,6 @@ SCHEMA = 'DesktopEvidence/v1'
 CHECKS = {'fresh_capture': 'pass', 'runner_source': 'pass', 'independent_reconciliation': 'pass'}
 METADATA = ('excel_build', 'excel_channel', 'os_build', 'architecture', 'machine',
             'distribution', 'macro_policy', 'timing_method')
-VBA_LITERAL = re.compile(r'("(?:[^"]|"")*")')
-EXCEL_SHEET_BASE = re.compile(r'Attribute VB_Base = "0\{000208(?:19|20)-0000-0000-C000-000000000046\}"')
-LIBRARY_ID = re.compile(r'\{[0-9a-f-]+\}#[^#]+', re.IGNORECASE)
 
 
 def reference_file(directory: Path, fixture: dict[str, Any]) -> Path:
@@ -70,30 +67,6 @@ def validate_run(run: dict[str, Any]) -> None:
     seconds = run.get('seconds')
     if type(seconds) not in (float, int) or not isfinite(seconds) or seconds <= 0:
         raise ValueError('Record a positive, finite elapsed time in seconds.')
-
-
-def vba_identity(path: Path) -> tuple[dict[str, tuple[str, ...]], tuple[tuple[str, str], ...]]:
-    """Read executable source and stable library IDs across native Excel saves."""
-    with ExcelFile(path) as workbook:
-        if workbook.forms():
-            raise ValueError('The benchmark runner must not contain VBA forms.')
-        libraries = []
-        for reference in workbook.references():
-            library_id = LIBRARY_ID.search(reference.libid)
-            if library_id is None:
-                raise ValueError('The benchmark runner has an unsupported VBA library reference.')
-            libraries.append((reference.name.casefold(), library_id[0].casefold()))
-        modules = {}
-        for name, source in workbook.vba_modules().items():
-            lines = source.splitlines()
-            if (re.fullmatch(r'Sheet[0-9]+', name)
-                    and all(not line.strip() or line.startswith('Attribute VB_') for line in lines)):
-                # Desktop Excel can substitute the default host class for an empty sheet module.
-                lines = [line for line in lines if not EXCEL_SHEET_BASE.fullmatch(line)]
-            # Excel can recase identifiers on save. String literals retain their exact text.
-            modules[name] = tuple(''.join(part if index % 2 else part.casefold()
-                                          for index, part in enumerate(VBA_LITERAL.split(line))) for line in lines)
-    return modules, tuple(sorted(libraries))
 
 
 def compare_capture(directory: Path, fixture: dict[str, Any], reference: Path, capture: Path, *,

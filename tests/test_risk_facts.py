@@ -25,9 +25,11 @@ from typing import Any
 from unittest import TestCase, mock
 
 import python_baseline as baseline
+import python_baseline_model
 import saved_ledger
 import test_python_baseline as gate
 import v170_precision
+import v170_surcharge
 from risk_engine import facts
 from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.plan_inputs import PlanInputs
@@ -44,18 +46,19 @@ def record(name: str) -> Any:
 
 @cache
 def inputs_of(name: str) -> PlanInputs:
-    """Load one household's entered inputs from the tracked, never recalculated workbook."""
-    return saved_ledger.plan_inputs(record(name))
+    """Load one household's entered inputs from the tracked, never recalculated workbook, for v1.7.0's figures."""
+    return python_baseline_model.inputs(record(name), as_recorded=True)
 
 
 @cache
 def saved_model_of(name: str) -> NativeAnnualModel:
     """Build one household's model with the v1.7.0 arithmetic put back: its facts are the saved cells."""
     inputs = inputs_of(name)
-    with v170_precision.reapplied():
+    with v170_precision.reapplied(), saved_ledger.any_claim_age():
         return NativeAnnualModel.from_facts(inputs, facts.plan_facts(inputs))
 
 
+@saved_ledger.any_claim_age()
 @v170_precision.reapplied()
 def reconcile(name: str) -> tuple[Counter[str], list[str]]:
     """Compare every saved cell of one household with its computed value, rounded as saved; count by field, name each mismatch."""
@@ -184,7 +187,7 @@ class LedgerTests(TestCase):
     def test_the_2000_market_endings_of_the_example_are_reproduced(self) -> None:
         """The Example plan's market trials end where the record says, on a model built from facts."""
         stored = record(baseline.EXAMPLE)
-        with h2_undone.undone():
+        with h2_undone.undone(), v170_surcharge.undone():
             found = baseline.market(saved_model_of(baseline.EXAMPLE), stored['risk_settings'])
         self.assertEqual((found['endings'], found['fixed_failed'], found['flexible_failed']), (2000, 4, 1))
         if baseline.machine() != stored['market']['machine']:
@@ -194,7 +197,13 @@ class LedgerTests(TestCase):
         self.assertEqual({'machine': baseline.machine(), **found}, stored['market'])
 
     def test_the_periods_equal_the_saved_cell_periods(self) -> None:
-        """Each year's period is the one the v1.7.0 model built, field by field, but for the saved row itself."""
+        """Each year's period is the one the v1.7.0 model built, field by field, but for the saved row itself.
+
+        v1.7.0 let the HSA pay a surcharge at any retired age. Since cp5-c1 its owner, here the primary, must be 65. It had no
+        limit on 401(k) saving and no earnings test, which each side says with amounts out of reach. It split a couple's saving by the share of pay,
+        which can differ in the last bit from each person's own saving and gave each a part of the HSA contribution. Missouri gave each half of
+        the taxable benefits, whoever received them.
+        """
         for name in ('ca-joint', 'audit-age-67', 'x-ca-single-high-conv'):
             old, new = saved_ledger.model(record(name)), saved_model_of(name)
             with v170_precision.reapplied():
@@ -202,8 +211,11 @@ class LedgerTests(TestCase):
             self.assertEqual(len(old.periods), len(new.periods))
             for before, after, year in zip(old.periods, new.periods, years, strict=True):
                 for field in fields(before):
-                    if field.name not in ('sheet', 'medical', 'qualified_medical'):
+                    if field.name not in ('sheet', 'medical', 'qualified_medical', 'surcharge_qualifies', 'contribution_limits',
+                                          'earnings_test_exempt', 'primary_deferral', 'primary_hsa', 'primary_benefit_share'):
                         self.assertEqual(getattr(before, field.name), getattr(after, field.name), (name, field.name))
+                self.assertEqual((before.surcharge_qualifies, after.surcharge_qualifies),
+                                 (not after.working, not after.working and after.age >= 65))
                 self.assertEqual(before.sheet.year, after.sheet.year)
                 # The three amounts the v1.7.0 ``price_path`` read by their v1.7.0 cell are facts of the year; no other cell is held.
                 self.assertEqual((before.sheet.projection['BT'], before.sheet.projection['BU'], before.sheet.health['K']),
@@ -257,9 +269,12 @@ class FactTests(TestCase):
                 with self.subTest(rate=rate, path=rates is not None), self.assertRaisesRegex(
                         ValueError, r'^The entered inflation rate must be finite and greater than -100%\.$'):
                     facts.plan_facts(entered, rates)
-        # The smallest rate above -100% is read: one plus it is not zero, so nothing divides by zero.
+        # The smallest rate above -100% remains admissible. The resulting relative
+        # medical index on this varying path eventually exceeds binary64.
         least = replace(self.inputs, values={**self.inputs.values, 14: math.nextafter(-1.0, 0.0)})
-        self.assertEqual(len(facts.plan_facts(least, path).years), count)
+        self.assertEqual(len(facts.plan_facts(least, path[:1], end_age=36).years), 1)
+        with self.assertRaisesRegex(ValueError, 'medical.*2046'):
+            facts.plan_facts(least, path)
 
     def test_the_account_owner_must_be_the_primary_or_the_spouse(self) -> None:
         """Inputs row 97 is 1 or 2; anything else is refused, as the VBA engine refuses it.
@@ -371,11 +386,11 @@ class FactTests(TestCase):
         self.assertGreater(moved, 0)
 
     def test_the_tax_table_is_computed_not_read(self) -> None:
-        """The 44 formula cells of the tax tables come from their literals."""
+        """The 38 rate steps of the tax tables come from their literals. The yearly sums of the older surcharge table are not computed."""
         tax = facts.law_cells(self.inputs)
-        self.assertEqual(len(tax) - len(self.inputs.law), 44)
+        self.assertEqual(len(tax) - len(self.inputs.law), 38)
         self.assertEqual(tax['D6'], tax['B6'])
-        self.assertEqual(tax['E89'], (float(tax['C89'] or 0) + float(tax['D89'] or 0)) * 12)
+        self.assertNotIn('E89', tax)
 
     def test_no_fact_depends_on_the_years_draw(self) -> None:
         """A simple-budget year's healthcare cost carries no Medicare surcharge: the model adds it."""
@@ -395,3 +410,72 @@ class FactTests(TestCase):
             for cost, surcharge in costs:
                 self.assertAlmostEqual(cost, year.medical, places=6)
                 self.assertGreaterEqual(surcharge, 0)
+
+
+class SpouseMarketplaceStartTests(TestCase):
+    """The spouse's Marketplace start age (``Inputs!B72``), by amounts worked by hand.
+
+    The Oregon joint household retires at 63: both adults are 63 in 2027 and 64 in 2028, on
+    Marketplace cover until Medicare at 65, and medical prices rise 1% a year. The entered
+    quotes are 10,000 for the primary and 2,000 for the spouse, with a benchmark of 13,000 for
+    two people and 11,400 for one. Here both ask for the credit. The Oregon single household
+    has the same ages and a quote and benchmark of 12,000.
+    """
+
+    QUOTES = {106: 10000, 107: 2000, 118: 13000, 119: 11400, 132: 0.01}
+
+    def entered(self, name: str, start: float) -> PlanInputs:
+        """One household asking for the credit, with the spouse's start age entered."""
+        inputs = inputs_of(name)
+        joint = name == 'or-joint'
+        return replace(inputs, values={**inputs.values, 116: 1, 117: int(joint), 72: start})
+
+    def credits(self, inputs: PlanInputs) -> list[float]:
+        """The premium credit of 2027 and 2028 in the Python base plan."""
+        _, results = baseline.run(NativeAnnualModel.from_facts(inputs, facts.plan_facts(inputs)))
+        return [result.premium_credit for result in results[:2]]
+
+    def test_the_spouse_is_counted_from_the_start_age_and_not_before(self) -> None:
+        """At 63 the premium and the benchmark are one person's; at 64 they are the household's.
+
+        2027: 10,000 x 1.01 = 10,100 and 11,400 x 1.01 = 11,514. 2028: 12,000 x 1.0201 =
+        12,241.20 and 13,000 x 1.0201 = 13,261.30. A start age of 0 or 63 counts the spouse in
+        both years (12,120 and 13,130 in 2027); 65 counts the spouse in neither.
+        """
+        inputs = inputs_of('or-joint')
+        self.assertEqual({row: inputs.values[row] for row in self.QUOTES}, self.QUOTES)
+        expected = {
+            0: ((12120.0, 13130.0), (12241.2, 13261.3)), 63: ((12120.0, 13130.0), (12241.2, 13261.3)),
+            64: ((10100.0, 11514.0), (12241.2, 13261.3)), 65: ((10100.0, 11514.0), (10201.0, 11629.14)),
+        }
+        guideline = [year.aca[2] for year in facts.plan_facts(self.entered('or-joint', 0)).years[:2]]
+        for start, amounts in expected.items():
+            first, second = facts.plan_facts(self.entered('or-joint', start)).years[:2]
+            with self.subTest(start=start):
+                self.assertEqual([(year.year, year.age, year.spouse_age) for year in (first, second)],
+                                 [(2027, 63, 63), (2028, 64, 64)])
+                for year, (actual, benchmark) in zip((first, second), amounts):
+                    self.assertAlmostEqual(year.aca[0], actual, places=9)
+                    self.assertAlmostEqual(year.aca[1], benchmark, places=9)
+                self.assertEqual([first.aca[2], second.aca[2]], guideline)
+
+    def test_the_year_before_the_start_age_has_the_one_person_credit(self) -> None:
+        """With a start age of 64 the 2027 credit is the primary's whole premium, 10,100, and 2028 is unchanged.
+
+        The household pays the same share of income either way, so the one-person benchmark of
+        11,514 leaves a credit above the one premium and the premium caps it.
+        """
+        blank, later = self.credits(self.entered('or-joint', 0)), self.credits(self.entered('or-joint', 64))
+        self.assertAlmostEqual(later[0], 10100.0, places=9)
+        self.assertGreater(blank[0], later[0])
+        self.assertGreater(later[1], 0)
+        self.assertEqual(later[1], blank[1])
+
+    def test_a_single_plan_ignores_the_start_age(self) -> None:
+        """A Single plan has no spouse cover: an entered start age changes no fact and no credit."""
+        blank, later = self.entered('or-single', 0), self.entered('or-single', 64)
+        self.assertEqual(later.values[72], 64)
+        self.assertEqual(facts.plan_facts(later), facts.plan_facts(blank))
+        self.assertAlmostEqual(facts.plan_facts(later).years[0].aca[0], 12120.0, places=9)
+        self.assertEqual(self.credits(later), self.credits(blank))
+        self.assertGreater(self.credits(later)[0], 0)

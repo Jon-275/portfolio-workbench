@@ -53,6 +53,10 @@ COUNT = int(os.environ.get('RISK_SEEDED_CASES', '1000'))
 # The first seed of the seeded run: 0 by default; another start gives a distinct batch of the same generator.
 FIRST = int(os.environ.get('RISK_SEEDED_FIRST', '0'))
 MINIMUM = 25 if COUNT >= 10_000 else 2
+# The original Python sweep from 6f889eb6. The VBA year receipt counts refused years
+# separately and its allowance measures postings, not points in this cent sweep.
+PYTHON_SWEEP = {'seeds': 10000, 'built': 9662, 'unbuilt': 338, 'funded': 7296, 'unfunded': 2366,
+                'between_dollars': 0, 'review': 0, 'allowance': 361}
 PLANT_SEEDS = 250
 # Seeds past PLANT_SEEDS that the planted-defect test runs as well (see test_each_plant_is_caught).
 PLANT_EXTRA = (320,)
@@ -231,15 +235,16 @@ class KnownClassTests(TestCase):
         """E3: the enumerator stopped in review at $2,599,999.999998999, under T0 before the brokerage exhaustion point.
 
         Found in the second 10,000-seed batch (seeds 10,000 to 19,999; also seeds 14,271 and 16,705). The
-        Missouri owner share's denominator rises from zero at the full sale, so the piece after
-        that draw cannot be described; the measure at the draw is read on the piece before, and
-        the enumerator agrees with the walk's $3,200,001.
+        Missouri owner share's denominator rises from zero at the full sale, so its ratio could not
+        be read there, and the enumerator read the piece before. Since cp5-h1-5 the share is read
+        at 0 where the couple has no income, so no such reading is needed; the enumerator still
+        agrees with the walk's $3,200,001.
         """
         before = Counter(jump_inventory.SIDE_BEFORE)
         checked = seeded.check(kept_case('v4-10405'))
         self.assertEqual((classes(checked), checked.problems, checked.outcome, checked.draw),
                          (set(), [], 'funded', 3_200_001.0))
-        self.assertGreater(jump_inventory.SIDE_BEFORE['MissouriOwnerShare'], before['MissouriOwnerShare'])
+        self.assertEqual(jump_inventory.SIDE_BEFORE - before, Counter())
 
     def test_w2_does_not_absorb_another_defect(self) -> None:
         """Planted on v2-54: the walk lists the flat edge cents and posts Unfunded at $77,624.82. Not W2: all problems.
@@ -456,6 +461,10 @@ class SeededCaseTests(TestCase):
         REPORT.append(f'red: {len(problems)}')
         REPORT.extend(problems)
         self.assertEqual(problems, [])
+        if (FIRST, COUNT) == (0, 10_000):
+            self.assertEqual({'seeds': COUNT, 'built': sum(cells.values()), 'unbuilt': sum(map(len, unbuilt.values())),
+                              'funded': total['funded'], 'unfunded': total['unfunded'], 'review': total['review'],
+                              'between_dollars': total['between dollars'], 'allowance': len(allowance)}, PYTHON_SWEEP)
         self.assertEqual(coverage(cells, MINIMUM), [])
         self.assertEqual(sum(cells.values()) + sum(map(len, unbuilt.values())), COUNT)
         self.assertEqual(set(unbuilt) - set(seeded.UNBUILT), set())

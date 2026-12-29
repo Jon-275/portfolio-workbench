@@ -24,7 +24,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCKS = (ROOT / 'tools' / 'requirements.txt', ROOT / 'tools' / 'requirements-test.txt')
-TRACKED = ('workbook/build-template.xlsx', 'workbook/retirement-model.xlsm')
+TRACKED = ('workbook/build-template.xlsx', 'workbook/portfolioworkbench-model.xlsm')
 MINIMUM_PYTHON = (3, 11)
 _PIN = re.compile(r'^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;\\]+)\s*(;[^\\]*)?', re.MULTILINE)
 _CLAUSE = re.compile(r'''(\w+)\s*(==|!=)\s*['"]([^'"]*)['"]''')

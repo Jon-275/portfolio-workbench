@@ -50,8 +50,8 @@ Entry = Mapping[str, Any]
 HALF_CENT = 0.005
 
 def audited(field: Field) -> str:
-    """Return the name a ledger field has in ``year_fields``."""
-    return f'ledger.{field.sheet}.{field.column}'
+    """Return the name a ledger field has in ``year_fields``: the audit keys an amount by its v1.7.0 column."""
+    return f'ledger.{field.sheet}.{field.v170_column}'
 
 
 TAX, SALE = audited(fields.PROJECTION_CURRENT_YEAR_TAX), audited(fields.PROJECTION_TAXABLE_WITHDRAWAL)

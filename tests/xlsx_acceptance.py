@@ -19,7 +19,6 @@ from lxml import etree as E
 from xlsx_read import Workbook, address_parts, q, scan_errors, sheet_parts
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from prepare_native_cache import prepare_cache_copy
 from state_catalog import NATIVE_SCHEMA as STATE_CATALOG_NATIVE_SCHEMA
 from state_filing import NATIVE_SCHEMA as STATE_FILING_NATIVE_SCHEMA
 from state_policy import CALIFORNIA_POLICY, FLORIDA_POLICY, MULTI_STATE_NATIVE_SCHEMA, WORKBOOK_JURISDICTION_ROW
@@ -95,6 +94,15 @@ def patch_xml(sheet_xml: bytes, overrides: dict, last_row: int | None = None) ->
     return E.tostring(root, encoding="UTF-8", xml_declaration=True, standalone=True)
 
 
+def route_edits(book: Workbook, overrides: dict) -> dict:
+    """Translate edits of Inputs to the visible cells of this workbook, whose ages an edit of the opening year keeps."""
+    layout = input_order.layout_of(book)
+    if not layout['ordered']:
+        return overrides
+    held = input_order.held_entries(layout['version'], lambda address: book[input_order.SHEET][address].value)
+    return input_order.route_entries(overrides, **layout, held=held)
+
+
 def prepare_xlsx(source: Path, destination: Path, overrides: dict, compact=False) -> None:
     if destination.exists() and source.samefile(destination):
         raise ValueError('Use a separate destination for the fixture copy.')
@@ -122,7 +130,8 @@ def prepare_xlsx(source: Path, destination: Path, overrides: dict, compact=False
             if 'Income_Targeting' not in overrides:
                 overrides={**overrides,'Income_Targeting':{'B5':126}}
                 keep_rows[parts['Targeting_Calc']]=1
-        routed = input_order.route_entries(overrides, ordered=input_order.SHEET in parts)
+        with Workbook(source) as layout:
+            routed = route_edits(layout, overrides)
         sheet_overrides = {parts[name]: changes for name, changes in routed.items()}
         worksheet_parts = set(parts.values())
         for item in original.infolist():
@@ -286,26 +295,6 @@ def run_case(args: argparse.Namespace, case: dict, shared: dict, row_rules: dict
     return name
 
 
-def scenario_source(source: Path, directory: Path) -> Path:
-    """Verify and encode repeated saved-run text once for all financial fixtures."""
-    with Workbook(source) as book:
-        if 'Funding_Path_Data' not in book.parts:
-            return source
-        results = book['Risk_Data']
-        context = results['Z8'].value
-        count = results['Z10'].value
-        if results['Z6'].value != 'complete':
-            return source
-        if not isinstance(context, str) or not context:
-            raise ValueError('The completed batch lacks its assumption record.')
-        if type(count) is not int or not 1 <= count <= 1000:
-            raise ValueError('A completed workbook has an invalid path count.')
-    encoded = directory / source.name
-    checked = prepare_cache_copy(source, encoded, count, context)
-    print(f'Verified {checked:,} saved assumption records before calculating financial fixtures.', flush=True)
-    return encoded
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workbook", type=Path)
@@ -326,9 +315,7 @@ def main() -> int:
         parser.error("No matching cases")
     args.scratch.mkdir(parents=True, exist_ok=True)
     failures = 0
-    with tempfile.TemporaryDirectory(dir=args.scratch, prefix="verified-fixture-") as scratch, \
-            concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as executor:
-        args.workbook = scenario_source(args.workbook, Path(scratch))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as executor:
         futures = {executor.submit(run_case, args, case, fixtures.get("common_overrides", {}), fixtures.get("row_rules", {})): case["name"] for case in cases}
         for future in concurrent.futures.as_completed(futures):
             name = futures[future]

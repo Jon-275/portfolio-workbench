@@ -19,7 +19,7 @@ from unittest.mock import patch
 import python_baseline
 import python_baseline_model
 from risk_engine import annual, quote_local
-from risk_engine.funding import FundingInputs, FundingResult, solve_funding
+from risk_engine.funding import FundingInputs, FundingRecord, FundingResult, solve_funding
 from risk_engine.quote import QuoteFacts, quote_facts
 from risk_engine.quote_local import LocalQuote
 from risk_engine.schedule import Trace
@@ -51,22 +51,27 @@ def names() -> tuple[str, ...]:
 
 @cache
 def years(name: str) -> tuple[Year, ...]:
-    """Run one household's base plan and return each year's funding question, in year order."""
+    """Run one household's base plan, inputs as stored, and return each year's funding question, in year order.
+
+    The questions test the funding arithmetic. The start age of required withdrawals the law sets is tested by
+    ``test_policy_h7_a`` and by the parity runs of ``engine_fixture.fixture_households``.
+    """
     asked: list[tuple[YearTax, TaxInputs, FundingInputs, bool, FundingResult]] = []
-    original: Callable[..., FundingResult] = annual.solve_funding
+    original = annual.solve_funding_recorded
 
-    def solve(year_tax: YearTax, income: TaxInputs, cash: FundingInputs, **options: Any) -> FundingResult:
+    def solve(year_tax: YearTax, income: TaxInputs, cash: FundingInputs,
+              **options: Any) -> tuple[FundingResult, FundingRecord | None]:
         """Call the engine's funding solver and keep what it was asked and what it returned."""
-        result = original(year_tax, income, cash, **options)
+        result, record = original(year_tax, income, cash, **options)
         asked.append((year_tax, income, cash, bool(options.get('exact', False)), result))
-        return result
+        return result, record
 
-    model = python_baseline_model.model(python_baseline.read(name))
-    annual.solve_funding = solve
+    model = python_baseline_model.model(python_baseline.read(name), as_recorded=True)
+    annual.solve_funding_recorded = solve
     try:
         plan = model.run(model.baseline_returns, audit=True)
     finally:
-        annual.solve_funding = original
+        annual.solve_funding_recorded = original
     if len(asked) != len(plan.years):
         raise ValueError('Expected one funding question for each plan year.')
     return tuple(Year(name, row.year, *question) for row, question in zip(plan.years, asked))

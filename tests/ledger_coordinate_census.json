@@ -1,5 +1,5 @@
 {
- "rule": "Each count is the number of places in the file that name a ledger sheet and a column letter by hand: Sheet!Column text (with or without Trial_, quotes or $) and VBA Worksheets(\"Sheet\").Range(\"Column...\"). This is a ratchet. \"files\" holds the most each file may have: what it had when the census began, or less. A count may fall and its number here may be lowered; it is never raised. A file that needs more, or a file not listed, fails tests/test_risk_ledger_fields.py unless \"raised\" gives it a count and a reason.",
+ "rule": "Each count is the number of places in the file that name a ledger sheet and a column letter by hand: Sheet!Column text (with or without quotes or $) and VBA Worksheets(\"Sheet\").Range(\"Column...\"). This is a ratchet. \"files\" holds the most each file may have: what it had when the census began, or less. A count may fall and its number here may be lowered; it is never raised. A file that needs more, or a file not listed, fails tests/test_risk_ledger_fields.py unless \"raised\" gives it a count and a reason.",
  "folders": [
   "tools",
   "tests"
@@ -7,27 +7,17 @@
  "began_at": "integration/1.8.0 at 464c026b",
  "files": {
   "tools/dashboard.py": 6,
-  "tools/filing_native_candidate.py": 3,
   "tools/model_plan.py": 19,
-  "tools/native_balance_checks.py": 1,
-  "tools/native_capture.py": 4,
-  "tools/native_funding_paths.py": 40,
   "tools/native_results.py": 3,
-  "tools/native_risk.py": 1,
   "tools/plan_report.py": 5,
   "tools/report_layout.py": 5,
   "tools/risk_engine/annual.py": 1,
   "tools/risk_engine/scenario.py": 10,
   "tools/risk_presentation.py": 3,
-  "tools/tax_policy.py": 2,
-  "tools/vba/RunMarketRisk.bas": 5,
-  "tools/workbook_guide.py": 1,
   "tests/audit/v170_cases.json": 169,
   "tests/fixtures.py": 10,
   "tests/golden/expected_moves/README.md": 2,
   "tests/health_fixtures.py": 53,
-  "tests/irmaa_return_history_acceptance.py": 1,
-  "tests/native_funding_witness_formulas.py": 3,
   "tests/phase1-fixtures.json": 8,
   "tests/phase2-fixtures.json": 115,
   "tests/phase2_fixtures.py": 32,
@@ -36,22 +26,49 @@
   "tests/reference/law.json": 6,
   "tests/test_audit_cases.py": 19,
   "tests/test_baseline_diff.py": 8,
-  "tests/test_capture_unpaid_chain.py": 2,
-  "tests/test_native_funding_proof_overlay.py": 3,
-  "tests/test_native_funding_proof_package.py": 4,
-  "tests/test_native_funding_witness_formulas.py": 10,
-  "tests/test_native_order.py": 1,
-  "tests/test_native_single_profile.py": 5,
   "tests/test_report_structure.py": 1,
-  "tests/test_risk_ending_residue.py": 1,
   "tests/test_risk_scenario.py": 2,
-  "tests/test_risk_single_profile_workbook_authoring.py": 8,
   "tests/test_risk_state_policy.py": 1,
-  "tests/test_runner_source_bank.py": 6,
   "tests/test_shared_state_baseline.py": 1,
   "tests/test_six_state_release_matrix.py": 1
  },
  "raised": {
+  "tests/golden/expected_moves/audit-close.json": {
+   "count": 20,
+   "reason": "New in v1.8.0 (task audit-close). The record names the audit checks that moved with earlier units and are now fixed by their v1.7.0 cells, as the audit cases do. The Summary cells are no ledger coordinates."
+  },
+  "tests/golden/expected_moves/cp5-m1.json": {
+   "count": 12,
+   "reason": "New in v1.8.0 (task cp5-m1). The record names the audit checks of seven cases that are now fixed by their v1.7.0 cells, as the audit cases do."
+  },
+  "tests/golden/expected_moves/cp5-h4-1.json": {
+   "count": 2,
+   "reason": "New in v1.8.0 (task cp5-h4-1). The record names the audit checks of cases age/excess and edge/pay that are now fixed by their v1.7.0 cells, as the audit cases do."
+  },
+  "tests/golden/expected_moves/cp5-h4-5.json": {
+   "count": 2,
+   "reason": "New in v1.8.0 (task cp5-h4-5). The record names the audit checks of cases age/excess and other/health that are now fixed by their v1.7.0 cells, as the audit cases do."
+  },
+  "tests/golden/expected_moves/cp5-c1.json": {
+   "count": 3,
+   "reason": "New in v1.8.0 (task cp5-c1). The record names the four audit checks of case control/nonqualified that are now fixed by their v1.7.0 cells, as the audit cases do. The Summary cell is no ledger coordinate."
+  },
+  "tests/golden/expected_moves/cp5-h5a.json": {
+   "count": 1,
+   "reason": "New in v1.8.0 (task cp5-h5a). The record names the audit check of case control/medicare that is now fixed by its v1.7.0 cell, as the audit cases do."
+  },
+  "tests/test_policy_h5a.py": {
+   "count": 1,
+   "reason": "New in v1.8.0 (task cp5-h5a). The test holds the same audit check, before and after, by the cell that keys it in the audit record."
+  },
+  "tests/test_policy_c1.py": {
+   "count": 6,
+   "reason": "New in v1.8.0 (task cp5-c1). The test holds the same audit checks, before and after, by the cells that key them in the audit record."
+  },
+  "tests/golden/expected_moves/cp5-h7-a.json": {
+   "count": 3,
+   "reason": "New in v1.8.0 (task cp5-h7-a). The record names the three audit checks of case cohort/default75 that are now fixed by their v1.7.0 cells, as the audit cases do."
+  },
   "tools/risk_engine/facts.py": {
    "count": 6,
    "reason": "New in v1.8.0. The facts unit names, in docstrings and refusal messages, the saved v1.7.0 cell each computed fact replaces; they name where a formula lives, and no saved cell is read or rounded to."
@@ -93,12 +110,108 @@
    "reason": "New in v1.8.0 (stage S2, owner ruling of 2026-12-16). The engine leg's tests add 11 that name the six H2 checks (other/large Z6, AC6, AF6, AV6 and edge/liquidate AC6, AF6) that the audit record holds by cell."
   },
   "tests/test_risk_reconcile_first_sale.py": {
-   "count": 2,
-   "reason": "New in v1.8.0 (stage S2, owner ruling of 2026-12-16). The module text names the workbook's sale column, Projection!V, that the tests hold reconcile to. One more since the S4 reconciliation (lead ruling of 2026-12-17): the shipped example's pinned line names the cell of the walk's largest move, Projection!BD44, as the line itself prints it."
+   "count": 1,
+   "reason": "New in v1.8.0 (stage S2, owner ruling of 2026-12-16). The module text names the workbook's sale column, Projection!V, that the tests hold reconcile to. The second coordinate, the cell of the walk's largest move in the shipped line, left with the line's walk clause (unit K-5g)."
   },
-  "tests/test_risk_reconcile_walk_undone.py": {
-   "count": 11,
-   "reason": "New in v1.8.0 (S4 reconciliation, lead ruling of 2026-12-17; transitional until unit K-5). The receipt names the cell of the walk's largest move and a refusal names the cell that differs; the pins and the two refusal tests hold those printed coordinates (8 pinned largest cells, 3 in refusals)."
+  "tests/test_risk_reconcile_shown_run.py": {
+   "count": 6,
+   "reason": "New in v1.8.0 (unit K-5g; replaces test_risk_reconcile_walk_undone.py, which had 11). A refusal names the cell that differs, and the refusal tests hold those printed coordinates: 6 cells in 4 refusals."
+  },
+  "tests/reference/short.json": {
+   "count": 15,
+   "reason": "Independent K6c formula snapshots of Planning Metrics B25 through B27 before and after the switch to the Short flag. The maximum gap remains a dollar value."
+  },
+  "tools/conversion_context.py": {
+   "count": 1,
+   "reason": "Schema 3 counts Conversion Detail for the first time. The named comparison output must bind a direct range."
+  },
+  "tools/decision_layout.py": {
+   "count": 1,
+   "reason": "Schema 3 counts Conversion Detail for the first time. Existing comparison navigation destination in the release."
+  },
+  "tools/report_layout.py": {
+   "count": 1,
+   "reason": "Schema 3 counts Conversion Detail for the first time. Existing release report reference to the comparison sheet."
+  },
+  "tests/phase2-fixtures.json": {
+   "count": 10,
+   "reason": "Schema 3 counts Conversion Detail for the first time. Frozen comparison fixture cells name original coordinates."
+  },
+  "tests/test_decision_layout.py": {
+   "count": 3,
+   "reason": "Schema 3 counts Conversion Detail for the first time. Navigation tests independently check the existing targets."
+  },
+  "tests/product_context.py": {
+   "count": 1,
+   "reason": "The state test snapshots every comparison detail slot in addition to the seven base ledgers when refusing an input."
+  },
+  "tests/shown_verdict.py": {
+   "count": 7,
+   "reason": "The independent displayed-verdict check follows saved shortfall amounts, years and flags and constructs the legacy one-cent age mutant."
+  },
+  "tests/product_faults.py": {
+   "count": 4,
+   "reason": "The disposable fault runner plants and verifies a signed zero and a subnormal value at the same first-year shortfall cell. It must check the exact address in the user message."
+  },
+  "tests/test_product_faults.py": {
+   "count": 2,
+   "reason": "The independent expected messages name the planted shortfall address so a change to the fault target cannot silently change the expected location."
+  },
+  "tests/reader_refusal_census.json": {
+   "count": 3,
+   "reason": "Three reasons document the locked Projection row-four headers that the loader uses for format and feature checks. They are labels outside the row registry."
+  },
+  "tests/conversion_transaction.py": {
+   "count": 1,
+   "reason": "The independent transaction receipt checks the on-sheet comparison warning in A2 even when a price is unavailable."
+  },
+  "tests/test_engine_conversion_workbook.py": {
+   "count": 1,
+   "reason": "Schema 3 counts Conversion Detail for the first time. An independent test pins the exact comparison rectangle."
+  },
+  "tests/cutover/navigation.py": {
+   "count": 6,
+   "reason": "The reviewed Appendix index holds the six links to cell A1 of a ledger sheet, independently of the report generator. They are navigation destinations, not ledger fields."
+  },
+  "tests/cutover/output_areas.py": {
+   "count": 8,
+   "reason": "The reviewed inventory of output areas holds the eight ledger rectangles that the Engine_Out names must bind, independently of the writer and the layout generators. They are whole areas, not ledger fields."
+  },
+  "tests/cutover/check_output_areas.py": {
+   "count": 1,
+   "reason": "The output-area test builds its own name definitions. The Conversion Detail rectangle is written out; the seven annual ledgers are built from their sheet names."
+  },
+  "tests/cutover/check_audit_map.py": {
+   "count": 1,
+   "reason": "The address-map test plants one audit check keyed by its v1.7.0 cell to show that it is found under the old column letter. The coordinate text is what it tests."
+  },
+  "tests/cutover/check_example_values.py": {
+   "count": 1,
+   "reason": "The example writer names each negative zero it wrote as 0. The test holds the two names of its receipt, one of them a ledger cell."
+  },
+  "tests/cutover/check_host_fields.py": {
+   "count": 2,
+   "reason": "The host-field comparison names the changed fields and refuses a malformed number by its cell. The test holds those printed coordinates."
+  },
+  "tests/cutover/check_shipped_ledger.py": {
+   "count": 1,
+   "reason": "The shipped-ledger check refuses a rounded, formula or mistyped value and names its cell. The test holds that printed coordinate."
+  },
+  "tests/test_engine_cutover.py": {
+   "count": 2,
+   "reason": "The host-math experiment reports the changed field and its first cell for a planted example. The test holds those two printed coordinates."
+  },
+  "tests/test_native_filing_bootstrap.py": {
+   "count": 2,
+   "reason": "The exact base comparison refuses a changed cell and a formula cell by name. The two refusal checks hold that printed coordinate."
+  },
+  "tests/cutover/dispositions.py": {
+   "count": 2,
+   "reason": "Two retired-step rows name the trial sheet cells the old scripts read and the engine tests do not hold, so the lost checks are named, not hidden."
+  },
+  "tests/cp4_declared_fields.py": {
+   "count": 6,
+   "reason": "Three output areas grow with the staged columns. The CP4 gate accepts the text of a changed name only as written, before and after, so the declaration holds both."
   }
  }
 }

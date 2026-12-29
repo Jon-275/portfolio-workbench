@@ -2,9 +2,9 @@
 
 ``contracts/engine_facts.json`` names, in order, every field of ``YearFacts``,
 ``OpeningFacts`` and ``Assumptions`` in ``risk_engine.facts``, the federal policy values of a
-year, the 44 computed law cells, the confirmed payroll of a year (``AnnualPay`` in
+year, the 38 computed law cells, the confirmed payroll of a year (``AnnualPay`` in
 ``risk_engine.annual_payroll``), the codes that stand for text, and the input blocks a
-plan is loaded from: eight every plan has, then ``Payroll``, which only a plan with
+plan is loaded from: nine every plan has, then ``Payroll``, which only a plan with
 confirmed payroll has. This module loads and checks that file and writes two files of
 constants from it:
 
@@ -53,8 +53,8 @@ KINDS = ('number', 'whole', 'flag', 'code')
 UNITS = ('usd_nominal', 'usd_cents', 'index', 'rate', 'share', 'age', 'year', 'years', 'count', 'flag', 'code')
 GROUPS = (('year', 'Year', 'FACT'), ('policy', 'Policy', 'POLICY'), ('opening', 'Opening', 'OPENING'),
           ('assumptions', 'Assume', 'ASSUME'), ('law', 'Law', 'LAW'), ('payroll', 'Pay', 'PAY'))
-BLOCKS = ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules', 'Market', 'View', 'Samples')
-# A block only some plans have, after the eight: the confirmed payroll, one row a confirmed year.
+BLOCKS = ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules', 'Sources', 'Market', 'View', 'Samples')
+# A block only some plans have, after the nine: the confirmed payroll, one row a confirmed year.
 OPTIONAL_BLOCKS = ('Payroll',)
 # The payroll block's columns for one owner; the spouse's follow the primary's under the same names.
 PAYROLL_OWNERS = ('primary', 'spouse')
@@ -62,7 +62,8 @@ PAYROLL_OWNERS = ('primary', 'spouse')
 DECLARED: dict[str, tuple[str, int]] = {
     'int': ('whole', 0), 'bool': ('flag', 0), 'str': ('code', 0), 'float': ('number', 0),
     'AccountReturns': ('number', 4), 'tuple[float, float]': ('number', 2), 'tuple[float, float, float]': ('number', 3),
-    'tuple[float, float, float, float]': ('number', 4), 'tuple[int, int]': ('whole', 2),
+    'tuple[float, float, float, float]': ('number', 4), 'tuple[int, int]': ('whole', 2), 'SavingLimits': ('number', 8),
+    'EarningsExempt': ('number', 2),
 }
 _NAME = re.compile(r'[a-z][a-z0-9]*(_[a-z0-9]+)*')
 _LAW_NAME = re.compile(r'[A-H][1-9][0-9]*')
@@ -196,7 +197,6 @@ def _engine_problems(registry: Registry) -> list[str]:
             found.append(f'group {name} does not list the fields of {owner.__name__} in order with their kinds: '
                          f'{len(listed)} listed, {len(declared)} declared; ' + '; '.join(differing))
     cells = [f'D{row}' for start, length in facts.BRACKET_TABLES for row in range(start, start + length)]
-    cells += [f'E{row}' for row in facts.SURCHARGE_ROWS]
     if [field.name for field in registry.group('law').fields] != cells:
         found.append(f'group law must list the {len(cells)} computed law cells in the order law_cells computes them')
     from risk_engine.annual_payroll import AnnualPay
@@ -210,7 +210,7 @@ def _engine_problems(registry: Registry) -> list[str]:
 def problems(registry: Registry) -> list[str]:
     """Name every way the registry breaks its rules; an empty list passes.
 
-    The rules: the six groups and the nine blocks in their fixed order, the payroll block's
+    The rules: the six groups and the ten blocks in their fixed order, the payroll block's
     columns of the spouse under the names of the primary's; a known kind and
     unit; a ``flag`` unit only for a flag and a ``code`` unit only for a code; a code field
     names a code table and no other field does; ``optional`` only with parts; names in lower
@@ -263,8 +263,14 @@ def _owner_columns(registry: Registry, owner: str) -> list[tuple[str, int]]:
 def _layout_constants(registry: Registry) -> dict[str, int]:
     """Return the constants that say where each input block holds what, by name."""
     plan, law = registry.blocks[0], registry.blocks[1]
+    sources = registry.blocks[BLOCKS.index('Sources')]
     mix, rules, market = registry.layout('Mix'), registry.layout('Rules'), registry.layout('Market')
     found = {'PLAN_ROW_TOTAL': plan['rows'], 'LAW_ROW_TOTAL': law['rows'], 'LAW_COLUMN_TOTAL': law['columns']}
+    # The law source blocks keep the row numbers of Tax_Tables: row 1 of the block is SOURCE_FIRST_ROW there.
+    found |= {'SOURCE_FIRST_ROW': sources['first_row'], 'SOURCE_ROW_TOTAL': sources['rows'],
+              'SOURCE_COLUMN_TOTAL': sources['columns']}
+    found |= {constant('BLOCK', entry['name']): position
+              for position, entry in enumerate(registry.blocks, start=1)}
     found |= {constant('MIX_ROW', name): row for row, name in enumerate(mix[:6], start=1)}
     # The correlation rows are one an asset; the two account tables follow, four rows each.
     found |= {'MIX_ACCOUNT_TOTAL': 4, 'MIX_FIXED_ROWS': 13}

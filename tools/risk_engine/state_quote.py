@@ -38,26 +38,27 @@ class KansasFacts:
 class SharedHousehold:
     """The household amounts the shared rows read besides the federal return.
 
-    Wages are the household's and the primary earner's; ``deferral`` and
-    ``hsa_contribution`` are the household's pre-tax savings. ``account_owner`` owns the
+    ``primary_benefit_share`` is the primary's part, 0 to 1, of the Social Security the household receives.
+    ``primary_deferral`` and ``primary_hsa`` are the primary's own pre-tax savings. ``account_owner`` owns the
     traditional account (1 primary, 2 spouse). ``marketplace`` is the year's actual
     premium, benchmark premium and poverty line, which price the premium tax credit.
     """
 
-    wages: float
+    primary_benefit_share: float
     primary_wages: float
-    deferral: float
-    hsa_contribution: float
+    primary_deferral: float
+    primary_hsa: float
     other_income: float
     account_owner: int
     marketplace: tuple[float, float, float]
 
     def __post_init__(self) -> None:
-        """Refuse an unknown account owner and non-finite amounts."""
+        """Refuse an unknown account owner, a share outside 0 to 1 and non-finite amounts."""
         if self.account_owner not in (1, 2):
             raise ValueError('The traditional account owner is 1 (primary) or 2 (spouse).')
-        amounts = (self.wages, self.primary_wages, self.deferral, self.hsa_contribution, self.other_income,
-                   *self.marketplace)
+        if not 0 <= self.primary_benefit_share <= 1:
+            raise ValueError("The primary's share of Social Security is from 0 to 1.")
+        amounts = (self.primary_wages, self.primary_deferral, self.primary_hsa, self.other_income, *self.marketplace)
         if len(self.marketplace) != 3 or not all(isfinite(value) for value in amounts):
             raise ValueError('Shared state household amounts must be finite.')
 
@@ -131,14 +132,6 @@ class StateQuote(Protocol):
         """Return the employee state payroll charge on the two earners' wages."""
         ...
 
-    def chart_rates(self) -> tuple[float, ...]:
-        """Return every marginal rate the quote applies, for the certified search's monotone check.
-
-        Used only by the certified cent search (``workbook_cent_requests``); unit K-5 deletes
-        this member and every quote's ``chart_rates`` with that module.
-        """
-        ...
-
 
 @dataclass(frozen=True, slots=True)
 class NoStateIncomeTax:
@@ -159,10 +152,6 @@ class NoStateIncomeTax:
     def payroll(self, primary_wages: float, spouse_wages: float) -> float:
         """No employee state payroll charge."""
         return 0.0
-
-    def chart_rates(self) -> tuple[float, ...]:
-        """No state rates."""
-        return ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,10 +179,6 @@ class CaliforniaQuote:
     def payroll(self, primary_wages: float, spouse_wages: float) -> float:
         """Employee SDI on all wages, with no wage cap."""
         return (primary_wages + spouse_wages) * self.sdi_rate if self.sdi_rate is not None else 0.0
-
-    def chart_rates(self) -> tuple[float, ...]:
-        """California bracket rates and the surcharge rate."""
-        return (*self.brackets.rates, self.surtax_rate)
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,7 +209,3 @@ class KansasQuote:
     def payroll(self, primary_wages: float, spouse_wages: float) -> float:
         """Kansas has no employee state payroll charge in this model."""
         return 0.0
-
-    def chart_rates(self) -> tuple[float, ...]:
-        """Kansas rates are checked inside its own schedule."""
-        return ()

@@ -78,7 +78,7 @@ CASES = [
          out('Healthcare!T6', 'Missing ACA quote'), out('Healthcare!O6', 0),
          {'cell': 'Summary!B25', 'prefix': 'Check healthcare'}),
     case('health_aca_magi_adds_back_social_security_and_muni_interest', {
-        'D52': 30000, 'D44': 6000, 'D45': 55, 'D46': 5000, 'D102': 1,
+        'D8': 61, 'D10': 62, 'D53': 62, 'D52': 30000, 'D44': 6000, 'D45': 62, 'D46': 5000, 'D102': 1,
         'D106': 10000, 'D116': 1, 'D119': 12000,
     }, out('Healthcare!AC6', 41000), out('Healthcare!R6', expected_credit(41000, 10000, 12000))),
     aca('health_aca_below_income_floor', FPL_2027_JOINT - .01),

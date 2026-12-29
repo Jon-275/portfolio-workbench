@@ -1,8 +1,7 @@
 """Hold the cap on money inputs: one bound, one status, every site (owner ruling of 2026-12-16, round 3, item 2).
 
 States: a money input is admitted or refused. Nothing else changes: an admitted plan runs as
-before, and the populations of the stage S2 record are held to it by hex, with the count of
-refusals, in ``test_risk_s2_record``.
+before, and ``policy_moves`` runs every recorded population: a refusal there stops it.
 
 Invariants:
 
@@ -12,8 +11,8 @@ Invariants:
    the cap. Text, a blank and a truth value are not numbers and are left to the other checks.
 2. Every field of ``PlanInputs`` and ``Scenario``, read from their type annotations, is
    classified as money or not, with the reason. Each money field refuses a planted value
-   through its constructor and names itself; so does each money row of a row mapping, and the
-   survivor's benefit in row 55, which the reader stores in dollars (share times row 44).
+   through its constructor and names itself; so does each money row of a row mapping. The
+   survivor's share in row 55 is no money: it is held from 0 to 1.
 3. The money rows are the ``Inputs`` rows the workbook shows in dollars, plus the named
    healthcare amounts, Marketplace benchmarks, dated Medicare incomes and loss carryforwards.
 4. A one-time expense is capped cell by cell. The constructors hold yearly totals and bound
@@ -23,9 +22,7 @@ Invariants:
    ``read_filing_candidate_scenario`` and ``read_state_runtime_scenario``. Each admits the cap.
    The two constructors name the field. Seven sites in all. Each scenario column is read for
    its choice in ``B4``, and an ``Inputs`` sheet that ends early is a ``ScenarioError``, as before.
-6. The Python run shows the status to the person who runs it: ``run_risk`` stops with
-   "Risk analysis stopped. InputAboveCap: ...".
-7. At the cap, the Example's base plan runs, or stops with a named error. Each money row that
+6. At the cap, the Example's base plan runs, or stops with a named error. Each money row that
    stops is named here. A run that ends holds no NaN or infinity in any number, its audited
    workings included. Each row that runs is compared with the Example's own run and counted as
    moving the result, moving only the workings, or not used by the Example, so a row the Example
@@ -36,7 +33,7 @@ Invariants:
    (Before P-5 the released search stopped these plans, and others below the limit, because its
    49 halvings could not close a bracket wider than 2.815e12.)
 
-8. The two workbook reader sites are counted on a population, the 23 audit cases, and refuse
+7. The two workbook reader sites are counted on a population, the 23 audit cases, and refuse
    none; the S2 record's populations load from recorded files and reach only the constructors.
 
 A workbook file cannot hold a NaN (openpyxl reads none), so the two readers that open a file
@@ -46,7 +43,6 @@ that take open workbooks, ``read_plan_inputs`` and the constructors.
 
 from __future__ import annotations
 
-import contextlib
 import io
 import importlib
 import math
@@ -68,7 +64,7 @@ from openpyxl import Workbook, load_workbook
 import audit_cases as audit
 import input_order
 import python_baseline as baseline
-import run_risk
+import python_baseline_model
 import saved_ledger
 from risk_engine import money_cap as cap
 from risk_engine.annual import _scenario_of
@@ -95,12 +91,13 @@ NOT_SHOWN_IN_DOLLARS = {**dict.fromkeys(range(106, 112), 'premium'), **dict.from
                         127: 'carryforward', 128: 'carryforward'}
 # Measured on the Example: at the cap, these money rows stop the base plan in the funding walk
 # (DrawAboveCentLimit), and row 30 is refused because the accessible Roth basis then exceeds the Roth balance.
-FUNDING_STOPS = (12, 33, 44, 46, 52)
+# Since cp5-h4-3 row 33 runs: the employer adds no more than the yearly limit.
+FUNDING_STOPS = (12, 44, 46, 52)
 # Measured on the Example: of the rows that run at the cap, these move a balance, shortfall or cut;
 # row 49 moves only the audited workings (the income ceiling's headroom in Projection column U); the
 # rest leave the run unchanged, as the Example does not use them. Likely reasons, not each checked:
 # detailed healthcare and long-term care are off, the withdrawal order is 1, and the plan is not in California.
-MOVE_THE_RESULT = (25, 26, 27, 31, 32, 34, 35, 36, 37, 38, 42, 43, 47, 51, 127)
+MOVE_THE_RESULT = (25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 42, 43, 47, 51, 127)
 MOVE_ONLY_THE_WORKINGS = (49,)
 NOT_USED_BY_THE_EXAMPLE = (59, 62, *range(106, 116), 118, 119, 120, 122, 123, 128)
 # The largest capacity whose whole cents doubles tell apart: 2**53 cents.
@@ -151,7 +148,7 @@ def example() -> PlanInputs:
 
 def entry(row: int, column: str = 'D') -> tuple[str, str]:
     """Return the tracked workbook's sheet and cell of a selected-scenario entry."""
-    return input_order.literal_location(f'{column}{row}', ordered=True)
+    return input_order.literal_location(f'{column}{row}', ordered=True, version=input_order.V1_VERSION)
 
 
 def refused(case: TestCase, field: str, call: Any) -> None:
@@ -214,7 +211,7 @@ class InventoryTests(TestCase):
 
     def test_the_money_rows_are_the_dollar_rows_and_the_named_amounts(self) -> None:
         """Every scenario row shown in dollars is a money row; every other money row is a named amount."""
-        book = load_workbook(baseline.WORKBOOK, read_only=True)
+        book = load_workbook(baseline.published_workbook(), read_only=True)
         try:
             cells = {row: (cells[0].value, cells[3].number_format)
                      for row, cells in enumerate(book['Inputs'].iter_rows(min_row=1, max_row=128, max_col=4), 1)}
@@ -227,11 +224,12 @@ class InventoryTests(TestCase):
         for row, word in NOT_SHOWN_IN_DOLLARS.items():
             self.assertIn(word, cells[row][0].lower(), row)
         self.assertEqual(len(cap.MONEY_ROWS), len(set(cap.MONEY_ROWS)))
+        self.assertEqual(cap.STAGED_MONEY_ROWS, tuple(staged.row for staged in input_order.STAGED if staged.style == 'money'))
 
     def test_plan_inputs_refuses_each_money_row_and_each_expense(self) -> None:
         """The constructor, for a caller that builds the inputs directly: every money row, an expense, NaN."""
         inputs = example()
-        for row in (*cap.MONEY_ROWS, cap.SURVIVOR_BENEFIT_ROW):
+        for row in (*cap.MONEY_ROWS, *cap.STAGED_MONEY_ROWS):
             for value in (ABOVE, math.nan):
                 planted = MappingProxyType({**inputs.values, row: value})
                 refused(self, f'PlanInputs.values[{row}]', lambda: replace(inputs, values=planted))
@@ -249,7 +247,7 @@ class InventoryTests(TestCase):
     def test_scenario_refuses_each_money_field(self) -> None:
         """The constructor, for a caller that builds a scenario directly: rows, expenses, owned amounts."""
         scenario = _scenario_of(example())
-        for row in (*cap.MONEY_ROWS, cap.SURVIVOR_BENEFIT_ROW):
+        for row in (*cap.MONEY_ROWS, *cap.STAGED_MONEY_ROWS):
             refused(self, f'Scenario.inputs[{row}]',
                     lambda: replace(scenario, inputs=MappingProxyType({**scenario.inputs, row: ABOVE})))
         with self.assertRaises(cap.InputAboveCap) as stopped:
@@ -285,7 +283,7 @@ class ReaderTests(TestCase):
         cls.files = {}
         for name, value in (('above', ABOVE), ('beyond', -ABOVE), ('at', CAP)):
             cls.files[name] = Path(cls.directory.name) / f'{name}.xlsm'
-            write_values(baseline.WORKBOOK, cls.files[name], {'Inputs': {'D25': value}})
+            write_values(baseline.published_workbook(), cls.files[name], {'Inputs': {'D25': value}})
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -298,9 +296,9 @@ class ReaderTests(TestCase):
                                    (122, 'D', NEXT)):
             sheet, place = entry(row, column)
             refused(self, f'Inputs!{column}{row}',
-                    lambda: load_plan_inputs(baseline.WORKBOOK, overrides={sheet: {place: value}}))
+                    lambda: load_plan_inputs(baseline.published_workbook(), overrides={sheet: {place: value}}))
         sheet, place = entry(25)
-        self.assertEqual(load_plan_inputs(baseline.WORKBOOK, overrides={sheet: {place: CAP}}).values[25], CAP)
+        self.assertEqual(load_plan_inputs(baseline.published_workbook(), overrides={sheet: {place: CAP}}).values[25], CAP)
         SEEN['sites'] = SEEN.get('sites', 0) + 1
 
     def test_the_selected_scenario_column_is_read(self) -> None:
@@ -311,7 +309,7 @@ class ReaderTests(TestCase):
             overrides: dict[str, dict[str, Any]] = {choice_sheet: {choice: selected}}
             overrides.setdefault(sheet, {})[place] = 2 * CAP
             with self.subTest(selected=selected):
-                refused(self, f'Inputs!{column}25', lambda: load_plan_inputs(baseline.WORKBOOK, overrides=overrides))
+                refused(self, f'Inputs!{column}25', lambda: load_plan_inputs(baseline.published_workbook(), overrides=overrides))
 
     def test_two_expenses_of_one_year_each_below_the_cap_load(self) -> None:
         """The cap is on each expense cell; two of one year add up above it and still load."""
@@ -320,7 +318,7 @@ class ReaderTests(TestCase):
             for column, value in (('B', 2030), ('C', 0.6 * CAP)):
                 sheet, place = entry(row, column)
                 overrides.setdefault(sheet, {})[place] = value
-        self.assertEqual(load_plan_inputs(baseline.WORKBOOK, overrides=overrides).one_offs[2030], 1.2 * CAP)
+        self.assertEqual(load_plan_inputs(baseline.published_workbook(), overrides=overrides).one_offs[2030], 1.2 * CAP)
 
     def test_an_inputs_sheet_that_ends_early_is_a_scenario_error(self) -> None:
         """A sheet with no row 128, or no row 4, reads as blank there; the readers stop as they did before the cap."""
@@ -423,12 +421,11 @@ class ReaderPopulationTests(TestCase):
             return patch.object(module, 'refuse_entries_above_cap', side_effect=counted)
 
         with TemporaryDirectory(prefix='money-cap-audit-') as directory, \
-                counting('plan_inputs'), counting('scenario'):
-            for case in cases:
+                counting('plan_inputs'), counting('scenario'), saved_ledger.any_claim_age():
+            for case in cases:  # One case has a claim age this release refuses. Its money entries are checked all the same.
                 with self.subTest(case=case['id']):
                     copy = Path(directory) / f"{case['id'].replace('/', '-')}.xlsx"
-                    write_values(baseline.WORKBOOK, copy,
-                                 input_order.route_entries({'Inputs': dict(case['inputs'])}, ordered=True))
+                    write_values(baseline.published_workbook(), copy, {'Inputs': audit.entered(case)})
                     load_plan_inputs(copy)
                     try:
                         load_scenario(copy)
@@ -442,22 +439,6 @@ class ReaderPopulationTests(TestCase):
                 self.assertGreaterEqual(counted['checked'], len(cases) * len(cap.MONEY_ROWS))
         SEEN['readers'] = '; '.join(f'{site} {counted["calls"]} cases ({counted["checked"]} money values checked, '
                                     f'{counted["refused"]} refused)' for site, counted in counts.items())
-
-
-class SurfaceTests(TestCase):
-    """Where a person sees the status."""
-
-    def test_the_python_run_stops_with_the_status(self) -> None:
-        """``run_risk`` exits 1 and prints the status after "Risk analysis stopped."."""
-        with TemporaryDirectory(prefix='money-cap-run-') as directory:
-            source = Path(directory) / 'plan.xlsm'
-            write_values(baseline.WORKBOOK, source, {'Inputs': {'D25': ABOVE}})
-            shown = io.StringIO()
-            with contextlib.redirect_stderr(shown), self.assertRaises(SystemExit) as stopped:
-                run_risk.main([str(source), '--output', str(Path(directory) / 'report.json'), '--cached'])
-        self.assertEqual(stopped.exception.code, 1)
-        self.assertIn('Risk analysis stopped. InputAboveCap: Inputs!D25 is 1,000,000,000,001.0. A money input '
-                      'must be a number from -1,000,000,000,000 to 1,000,000,000,000 dollars.', shown.getvalue())
 
 
 class AtTheCapTests(TestCase):
@@ -475,7 +456,7 @@ class AtTheCapTests(TestCase):
     @staticmethod
     def example_run() -> Any:
         """Run the Example's base plan as it is, with its audited workings."""
-        inputs = load_plan_inputs(baseline.WORKBOOK)
+        inputs = python_baseline_model.entered()
         model = NativeAnnualModel.from_facts(inputs, plan_facts(inputs))
         return model.run(model.baseline_returns, audit=True)
 
@@ -505,7 +486,7 @@ class AtTheCapTests(TestCase):
             sheet, place = entry(row)
             with self.subTest(row=row):
                 try:
-                    inputs = load_plan_inputs(baseline.WORKBOOK, overrides={sheet: {place: CAP}})
+                    inputs = python_baseline_model.entered({sheet: {place: CAP}})
                 except ScenarioError as error:
                     self.assertEqual((row, str(error)),
                                      (30, 'Inputs!B27:B30: accessible Roth IRA basis exceeds its opening balance.'))

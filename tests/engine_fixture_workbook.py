@@ -36,8 +36,10 @@ from openpyxl import Workbook
 from openpyxl.utils.cell import get_column_letter
 from openpyxl.workbook.defined_name import DefinedName
 
+# One source for the kind markers: the candidate's context generator (K-6c) uses the same branches.
+from engine_context import SEGMENT_BRANCHES, SEGMENT_END, SEGMENT_ERROR
 import workbook_protection
-from package_macro import package_macro
+from package_macro import package_engine_candidate
 from xlsx_read import Workbook as SavedWorkbook
 from xlsx_values import X, sheet_parts
 
@@ -121,13 +123,6 @@ BANNER = f'=IF(B5="none","{BANNER_NONE}",IF(B5="stale","{BANNER_STALE}",""))'
 # value as a number. A text carries its length, so no text can pass for the end of its segment and
 # the start of the next. A cell of no kind, which is a calculation error, makes the segment an
 # error: the live context is then an error, and nothing shows as current.
-SEGMENT_BRANCHES: tuple[tuple[str, str, str, str], ...] = (
-    ('ISBLANK', 'ENGINE_CELL_BLANK', 'b', ''),
-    ('ISLOGICAL', 'ENGINE_CELL_FLAG', 'l', '&IF({cell},1,0)'),
-    ('ISNUMBER', 'ENGINE_CELL_NUMBER', 'n', '&TEXT({cell},"0.00000000000000E+00")'),
-    ('ISTEXT', 'ENGINE_CELL_TEXT', 't', '&LEN({cell})&":"&{cell}'),
-)
-SEGMENT_ERROR, SEGMENT_END = 'NA()', '|'
 STANDARD, NEVER_CURRENT, FORMULA_IN_LEDGER = '', 'status-never-current', 'formula-in-ledger'
 VARIANTS = (STANDARD, NEVER_CURRENT, FORMULA_IN_LEDGER)
 NEVER_CURRENT_STATUS = '=IF(B3="","none","stale")'
@@ -258,7 +253,7 @@ def build_fixture(folder: Path, *, version: str | None = None, variant: str = ST
                                        inputs=inputs)
     guarded = protect(plain, folder / 'engine-fixture.xlsx')
     packaged = folder / 'engine-fixture.xlsm'
-    package_macro(guarded, packaged, engine=True)
+    package_engine_candidate(guarded, packaged)
     return packaged
 
 

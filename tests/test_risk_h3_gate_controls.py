@@ -26,7 +26,8 @@ G3. The combined case: at $25.00 Marketplace MAGI is $63,840, the credit $7,475.
     the best failed $25.00. Both equal the reference over every cent.
 G4. The design's own figures do not reproduce, by a fixed amount per filing status: every
     margin it quotes is $0.50 below the engine's for Single and $0.25 above it for Joint. The
-    offsets are pinned and printed (a named finding; the cause is not established here).
+    printed chart rounds the cumulative base. The frozen engine carries it unrounded.
+    See test_boundary_bridge for the independent reconstruction and active comparison.
 The sweeps and the combined case price Oregon on v1.7.0's Oregon amounts, the Legislative
 Revenue Office figures its probes read (``or1_undone.undone``, entered for those two classes):
 they reproduce v1.7.0's figures. Unit OR-1 moved the Oregon basis; its controls on the
@@ -96,7 +97,7 @@ def year(name: str, filing: str, ages: tuple[int, int], ordinary: float, benefit
          traditional: float, marketplace: tuple[float, float, float] = (0.0, 0.0, 0.0)
          ) -> tuple[YearTax, TaxInputs, FundingInputs]:
     """Return one control year: ordinary income and benefits, bills, and a traditional balance as the only draw."""
-    household = SharedHousehold(wages=0.0, primary_wages=0.0, deferral=0.0, hsa_contribution=0.0,
+    household = SharedHousehold(primary_benefit_share=0.5, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0,
                                 other_income=ordinary, account_owner=1, marketplace=marketplace)
     income = TaxInputs(ordinary, social_security=benefits, household=household)
     cash = FundingInputs(cash_income=ordinary + benefits, required_spending=bills, hsa_paid=0, opening_tax_payable=0,

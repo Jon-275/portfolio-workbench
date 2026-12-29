@@ -1,13 +1,12 @@
 """Roll forward the workbook's cash and accounts under one market path."""
 
-from bisect import bisect_right
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from copy import copy
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from itertools import accumulate
-from math import floor, isfinite
+from math import isfinite
 from types import MappingProxyType
 from typing import Any
 
@@ -18,9 +17,10 @@ from state_policy import FLORIDA_POLICY
 from .annual_payroll import AnnualPay
 from .cash_precision import decimal_sum, owned_cash_tape
 from .facts import (
-    OpeningFacts, PlanFacts, YearFacts, input_rows, law_cells, plan_facts, scenario_inputs,
+    EarningsExempt, OpeningFacts, PlanFacts, SavingLimits, SurchargeTable, YearFacts, input_rows, law_cells, plan_facts,
+    scenario_inputs, senior_law, surcharge_law, surcharge_table,
 )
-from .funding import FundingInputs, FundingResult, solve_funding
+from .funding import FundingInputs, FundingRecord, FundingResult, solve_funding_recorded
 from .funding_direct import Counters, WalkNeedsReview
 from .funding_domain import Money
 from .missouri_editable_tax import MISSOURI_OWNER_PREVIEW, MissouriAtParFacts
@@ -31,7 +31,9 @@ from .scenario import Scenario, YearSnapshot
 from roth_contributions import reduced_limit
 
 from .shared_state_quote import SharedStateQuote
+from .social_security import primary_share
 from .state_quote import SharedHousehold
+from .state_schedules import check_annual_forecast
 from .tax import TaxInputs, TaxResult, TaxTables, YearTax
 
 SHORTFALL = 0.01
@@ -120,6 +122,12 @@ class Period:
     sepp_window: bool
     primary_wages: float
     dating_rate: float
+    surcharge: SurchargeTable
+    contribution_limits: SavingLimits
+    earnings_test_exempt: EarningsExempt
+    primary_deferral: float
+    primary_hsa: float
+    primary_benefit_share: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,6 +144,7 @@ class YearResult:
     brokerage_cash_by_owner: tuple[Decimal, ...] = ()
     unfunded: bool = False
     walk: tuple[Counters, ...] = field(default=(), compare=False, repr=False)
+    ledger: Mapping[str, Any] | None = field(default=None, compare=False, repr=False)
 
     @property
     def short(self) -> bool:
@@ -196,6 +205,7 @@ class _CashSettlement:
     dividends: float = 0.0
     unfunded: bool = False
     walk: tuple[Counters, ...] = ()
+    record: FundingRecord | None = None
 
 
 class YearNeedsReview(WalkNeedsReview):
@@ -203,25 +213,24 @@ class YearNeedsReview(WalkNeedsReview):
 
     ``written`` holds the computed rows of the years before it, so an output can show them as
     the owner decided on 2026-12-17 (item 4: earlier years shown, later ones withheld with a
-    message). No production output shows them yet: ``run_risk`` stops and saves nothing, which
-    keeps any prior report. The workbook's base-plan runner (unit K-6, not yet built) will show
-    them. No later year is computed.
+    message). The workbook's engine shows them; a Python caller that catches this error has them
+    here. No later year is computed.
     """
 
     def __init__(self, cause: WalkNeedsReview, year: int, written: tuple[YearResult, ...]) -> None:
         """Keep the walk's review, its year and the years before it."""
         super().__init__(cause.rule, cause.piece, cause.convert, cause.detail)
         self.year, self.written = year, written
-        self.args = (f'{year} needs review: {cause}. The run stops at that year, after computing the '
-                     f'{len(written)} years before it. No year of this run is shown or saved.',)
+        self.args = (f'{year} needs review: {cause}. The run stops at that year and keeps the '
+                     f'{len(written)} years computed before it. No later year is computed.',)
 
 
 class RequestRuleEnded(ValueError):
-    """TRANSITIONAL, deleted by unit K-5: the workbook's own request rule could not finish a year.
+    """A substitute request rule could not finish a year.
 
-    Raised only by ``workbook_cent_requests`` while ``reconcile`` runs the plan under the
-    workbook's rule. ``reason`` is the rule's own words; ``run`` adds the year and the rows
-    of the years before it. A run with the walk never raises it.
+    The engine's own solver, the walk, never raises it. A test that runs a plan under the
+    formula workbook's old request rule does, when that rule cannot choose a year's draw.
+    ``reason`` is the rule's own words; ``run`` adds the year and the rows of the years before it.
     """
 
     def __init__(self, reason: str) -> None:
@@ -240,9 +249,6 @@ class AnnualModel:
     A loaded scenario keeps its saved rows only for ``reconcile`` to compare results with.
     """
 
-    # TRANSITIONAL, deleted by unit K-5: the rule that chooses a year's request in place of the
-    # walk. Only ``workbook_cent_requests.run`` sets it, on a copy of the model, for ``reconcile``.
-    _request_rule: Callable[[YearTax, TaxInputs, FundingInputs], FundingResult] | None = None
     # The year whose funding question ``asked_in`` keeps, on a copy of the model; None on every
     # model that produces shown results. Keeping it changes nothing the run computes.
     _asked_year: int | None = None
@@ -318,12 +324,9 @@ class AnnualModel:
         self.opening_age = _whole(values[8])
         self.sepp_start = max(1, self.retirement_age - self.opening_age)
         self.sepp_owner_age = _whole(values[8 + self.owner]) + self.sepp_start
-        self.surcharges = tuple(tax[f'E{row}'] for row in range(89, 95))
-        self.irmaa_single = tuple(tax[f'B{row}'] for row in range(182, 188))
-        self.irmaa_joint = tuple(tax[f'B{row}'] for row in range(89, 95))
-        self.rmd_divisors = (27.4, *(tax[f'B{row}'] for row in range(99, 132)),
-                             *(tax[f'H{row}'] for row in range(99, 114)))
         self.plan_inputs = inputs
+        self.senior_law = senior_law(inputs)
+        self._surcharge_law = surcharge_law(inputs)
         self._opening = facts.opening
         self._bind(tuple(self._period_of(year) for year in facts.years),
                    {year.year: (year.primary_wages, year.spouse_wages) for year in facts.years}, confirmed_payroll)
@@ -334,9 +337,9 @@ class AnnualModel:
         return self._opening
 
     def _period_of(self, year: YearFacts) -> 'Period':
-        """Bind one year's tax quote and payroll taxes to its facts."""
+        """Bind one year's tax quote, payroll taxes and Medicare surcharge table to its facts."""
         year_tax = self.tables.for_year(year.year, year.dating_rate, year.tax_index, year.filing_status,
-                                        year.age, year.spouse_age)
+                                        year.age, year.spouse_age, senior_law=self.senior_law)
         payroll, sdi = year_tax.payroll_taxes(year.primary_wages, year.spouse_wages)
         # The year's wages and long-term care, filed under their v1.7.0 cells; they are computed facts.
         empty: Mapping[str, Any] = MappingProxyType({})
@@ -350,7 +353,10 @@ class AnnualModel:
             year.cash_income, year.core_spending, year.flexible_base, year.one_off, year.medical,
             year.qualified_medical, year.medicare_count, year.surcharge_qualifies, year.legacy_irmaa_count,
             year.irmaa_single, year.aca, year.roth_target, year.savings_capacity, year.roth_phaseout,
-            year.savings_share, year.rmd_divisor, year.sepp_window, year.primary_wages, year.dating_rate)
+            year.savings_share, year.rmd_divisor, year.sepp_window, year.primary_wages, year.dating_rate,
+            surcharge_table(self._surcharge_law, year.tax_index / (1 + year.dating_rate)), year.contribution_limits,
+            year.earnings_test_exempt, year.deferral_by_owner[0], year.primary_hsa_contribution,
+            primary_share(*year.benefit_by_owner))
 
     def _tax_tables(self, scenario: Scenario, years: tuple[int, ...], opening_year: int) -> TaxTables:
         """Use the workbook's registered tax policy in the usual annual path."""
@@ -375,9 +381,7 @@ class AnnualModel:
     def _fund(self, period: Period, income: TaxInputs, cash: FundingInputs) -> _CashSettlement:
         """Choose the year's draw by the funding walk and retain its current tax liability.
 
-        TRANSITIONAL until unit K-5: ``_request_rule`` is None on every model that produces shown
-        results; only the copy ``workbook_cent_requests.run`` makes for ``reconcile`` sets it, to
-        the workbook's own request rule.
+        The settlement carries the walk's funding record (``solve_funding_recorded``).
         """
         facts = self.scenario.missouri_at_par
         if facts is not None:
@@ -387,7 +391,8 @@ class AnnualModel:
             if any((period.wages, period.deferral, period.hsa_contribution, period.match)):
                 raise ValueError('The Missouri brokerage preview requires retired, ordinary nonpayroll income.')
             cash = replace(cash, missouri_at_par=facts)
-        funding = (self._request_rule or solve_funding)(period.year_tax, income, cash)
+        check_annual_forecast(period.year_tax)
+        funding, record = solve_funding_recorded(period.year_tax, income, cash)
         if period.sheet.year == self._asked_year:
             self._asked.append((period, income, cash, funding))
         if funding.status not in ('Funded', 'Unfunded'):
@@ -398,7 +403,7 @@ class AnnualModel:
             brokerage_basis_removed=funding.brokerage_basis_sold,
             state_income=funding.state_income, brokerage_sales=funding.brokerage_sales,
             interest=funding.interest, dividends=funding.dividends, unfunded=funding.status == 'Unfunded',
-            walk=funding.walk,
+            walk=funding.walk, record=record,
         )
 
     def asked_in(self, year: int, returns: Sequence[Any]) -> tuple[PathResult, Period, TaxInputs, FundingInputs,
@@ -436,28 +441,19 @@ class AnnualModel:
                      payable=opening.tax_payable or 0, brokerage_ownership=ownership,
                      first_workplace_roth_year=workplace_years)
 
-    def _legacy_tier(self, state: State, period: Period) -> int:
-        """Return the Medicare surcharge tier of a simple-budget year from income two years back."""
-        limits = self.irmaa_single if period.irmaa_single else self.irmaa_joint
-        return max(0, bisect_right(limits, state.irmaa_magi[0] / period.tax_index) - 1)
+    def _surcharge_tier(self, state: State, period: Period) -> int:
+        """Return the Medicare surcharge tier of the return two years back, or 0 in a year when nobody is covered.
 
-    def _surcharge(self, state, period):
-        magi, index = state.irmaa_magi[0], period.tax_index
-        if not self.detailed_health:
-            return self.surcharges[self._legacy_tier(state, period)] * index * period.legacy_irmaa_count
-        if not period.medicare_count or magi < 0:
+        ``irmaa_magi`` holds the incomes of the last two settled years, and ``irmaa_single`` says whether that return is a
+        Single one. In the first two years both are what a person entered.
+        """
+        if not period.medicare_count + period.legacy_irmaa_count:
             return 0
-        joint = 1 if period.irmaa_single else 2
-        top_joint = 1 if period.irmaa_single else 1.5
-        top_index = (1 if period.sheet.year <= 2027
-                     else max(1, index / (1 + period.dating_rate)))
+        return period.surcharge.tier(state.irmaa_magi[0], period.irmaa_single)
 
-        def threshold(value, factor):
-            return floor(value * factor / 1000 + 0.5) * 1000
-
-        tier = sum(magi > threshold(value, index) * joint for value in self.irmaa_single[1:-1])
-        tier += magi >= threshold(self.irmaa_single[-1], top_index) * top_joint
-        return self.surcharges[tier] * index * period.medicare_count
+    def _surcharge(self, state: State, period: Period) -> float:
+        """Return the year's Medicare surcharge: the amount of its tier for each covered person, in either healthcare mode."""
+        return period.surcharge.amounts[self._surcharge_tier(state, period)] * (period.medicare_count + period.legacy_irmaa_count)
 
     def _roth_access(self, state, period, year):
         ages = period.age, period.spouse_age
@@ -548,7 +544,7 @@ class AnnualModel:
                 raise ValueError('Use a retired Single or Joint plan with unchanged brokerage ownership.')
             if any(i[row] for row in (63, 64, 65, 66)):
                 raise ValueError('The owned brokerage check requires zero investment yields.')
-        surcharge = self._surcharge(state, p)
+        surcharge, tier, tested = self._surcharge(state, p), self._surcharge_tier(state, p), state.irmaa_magi[0]
         healthcare = p.medical + (surcharge if self.detailed_health or not p.working else 0)
         qualified = min(healthcare, p.qualified_medical + (surcharge if p.surcharge_qualifies else 0))
         hsa_paid = min(state.hsa, qualified)
@@ -591,7 +587,8 @@ class AnnualModel:
             hsa_contribution=ca_addback, payroll_tax=payroll, sdi=sdi,
             opening_federal_loss=state.federal_loss, opening_ca_loss=state.ca_loss,
             household=SharedHousehold(
-                wages=p.wages, primary_wages=p.primary_wages, deferral=deferral, hsa_contribution=hsa,
+                primary_benefit_share=p.primary_benefit_share, primary_wages=p.primary_wages,
+                primary_deferral=p.primary_deferral, primary_hsa=p.primary_hsa,
                 other_income=p.other_income, account_owner=self.owner + 1, marketplace=p.aca,
             ) if isinstance(p.year_tax.state, SharedStateQuote) else None,
         )
@@ -748,9 +745,18 @@ class AnnualModel:
                     for key, value in values.items():
                         if isinstance(value, Decimal):
                             values[key] = float(value)
+            # What only the written view reads (unit K-6a, ``ledger_view``), kept apart from ``audit`` so
+            # that nothing that reads every audited key (reconcile, the price-route digests, the precision
+            # records) sees it: the settled pass's record (None under a substitute
+            # solver), the posted status, the year's tax detail, the seasoned conversion basis the Roth
+            # access was measured from, the year's returns, its Medicare surcharge tier and
+            # the income that the tier tests.
+            ledger = {'funding': funding.record, 'status': 'Unfunded' if funding.unfunded else 'Funded',
+                      'tax': tax, 'seasoned': seasoned, 'rates': tuple(rates),
+                      'surcharge_tier': tier, 'surcharge_income': tested}
         return YearResult(year, p.age, balance / p.cpi, balance, float(shortfall) / p.cpi,
                           float(shortfall), cut / p.cpi, checks, brokerage, state.brokerage_cash_by_owner,
-                          funding.unfunded, funding.walk)
+                          funding.unfunded, funding.walk, None if checks is None else MappingProxyType(ledger))
 
 
 def _whole(value: object) -> int:
@@ -821,59 +827,35 @@ def compared_prefix(workbook_rows: Sequence[Mapping[str, Any]], engine_rows: Seq
     return first, workbook_first, engine_first
 
 
-def held_to_workbook(saved_years: Sequence[Any], held: Sequence[Any], shown: Sequence[Any], *,
-                     tolerance: float = SHORTFALL, ended: tuple[int, str] | None = None) -> dict[str, Any]:
-    """Hold the workbook's saved rows to ``held`` up to the first yielding sale, and count what ``shown`` moves.
+def held_to_workbook(saved_years: Sequence[Any], shown: Sequence[Any], *, tolerance: float = SHORTFALL) -> dict[str, Any]:
+    """Hold the workbook's saved rows to ``shown`` up to the first yielding sale, and count the rest.
 
-    Three sets of rows of one plan on one return path:
+    Two sets of rows of one plan on one return path: ``saved_years``, the workbook's saved
+    rows, and ``shown``, the run they are held to, whose figures a user sees.
 
-    - ``saved_years``, the workbook's saved rows: formulas that choose each draw to the cent;
-    - ``held``, this engine under the workbook's own request rule (``workbook_cent_requests``);
-    - ``shown``, this engine as it runs (whole dollars of total draw), whose figures a user sees.
+    Every value of every year before the first brokerage sale with a nonzero yield must agree
+    within ``tolerance``, or the run is refused, naming the cells (owner ruling of 2026-12-16).
+    That year is read from the workbook's own sale column and from ``shown`` by one test
+    (``compared_prefix``). The years from it on are counted as known H2 differences. The
+    receipt also names the first shortfall ages of the workbook's rows (a cent or more unpaid
+    in the cash sheet's shortfall column) and of ``shown``, and counts every value of
+    ``shown`` that differs from the workbook, whichever year it is in.
 
-    The workbook is held to ``held`` and to nothing else. Every value of every year before
-    the first brokerage sale with a nonzero yield must agree within ``tolerance``, or the run
-    is refused (owner ruling of 2026-12-16; lead ruling of 2026-12-17). That year is read
-    from the workbook's own sale column and from ``held`` by one test (``compared_prefix``).
-    The years from it on are counted as known H2 differences. No difference between
-    ``shown`` and either of the others refuses a run: what the walk moves is counted and
-    named (values of ``shown`` against ``held``, the years, the first year, the largest and
-    its cell), and so are the first shortfall ages of the workbook's rows (a cent or more
-    unpaid in the cash sheet's shortfall column) and of ``shown``, and the values of ``shown`` that differ
-    from the workbook.
-
-    ``ended`` is the calendar year the workbook's rule could not finish and its reason;
-    ``held`` then stops before that year. When the year lies in the years that must be held,
-    the run is refused, naming the year and the reason; when it lies at or after the
-    workbook's first yielding sale, the years before are held as usual and the years from it
-    are counted as held to nothing and not measured.
+    No request rule runs here, so the receipt's ``request_rule_ended_year`` and
+    ``request_rule_ended_reason`` are ``None`` and its unmeasured counts are zero. The four
+    keys stay for the receipt's readers.
     """
-    saved_years, held, shown = tuple(saved_years), tuple(held), tuple(shown)
+    saved_years, shown = tuple(saved_years), tuple(shown)
     if len(saved_years) != len(shown):
         raise ValueError('The run and the workbook do not hold the same plan years.')
-    if len(held) != len(saved_years) if ended is None else (
-            len(held) >= len(saved_years) or saved_years[len(held)].year != ended[0]):
-        raise ValueError("The run under the workbook's own request rule does not hold the plan's years.")
     workbook_rows = [source.projection for source in saved_years]
-    held_rows = [result.audit['Projection'] for result in held]
+    shown_rows = [result.audit['Projection'] for result in shown]
     calendar = [source.year for source in saved_years]
-    workbook_first = first_yielding_sale(workbook_rows, tolerance)
-    if ended is not None and first_yielding_sale(held_rows, tolerance) is None and (
-            workbook_first is None or workbook_first >= len(held)):
-        if workbook_first != len(held):
-            raise ValueError(
-                f"The run under the workbook's own request rule could not be completed: it ended in {ended[0]} "
-                f'({ended[1]}), a year that must be held to the workbook, so nothing certifies the workbook there.')
-        # The rule ended in the workbook's own first yielding sale year: every year before it is held.
-        prefix, engine_first = len(held), None
-    else:
-        prefix, workbook_first, engine_first = compared_prefix(workbook_rows, held_rows, tolerance, calendar)
+    prefix, workbook_first, engine_first = compared_prefix(workbook_rows, shown_rows, tolerance, calendar)
     first = None if workbook_first is None and engine_first is None else prefix
     discrepancies: list[str] = []
     comparisons = later = later_differing = 0
     max_delta = later_delta = 0.0
-    walk_values = walk_differing = walk_years = unmeasured = 0
-    walk_delta, walk_cell, walk_first = 0.0, None, None
     apart = shortfall_years = 0
     apart_delta = 0.0
     workbook_age = shown_age = None
@@ -884,8 +866,6 @@ def held_to_workbook(saved_years: Sequence[Any], held: Sequence[Any], shown: Seq
             workbook_age = result.age
         if result.short and shown_age is None:
             shown_age = result.age
-        cents = held[position].audit if position < len(held) else None
-        moved = False
         for sheet, expected in (
             ('Projection', source.projection), ('Cash_Flow', source.cash),
             ('Healthcare', source.health), ('Roth_Access', source.roth),
@@ -895,22 +875,9 @@ def held_to_workbook(saved_years: Sequence[Any], held: Sequence[Any], shown: Seq
                 cell = f'{sheet}!{column}{source.row}'
                 refuse_subnormal(f"The workbook's saved {cell}", saved)
                 refuse_subnormal(f'The results shown {cell}', calculated)
-                gap = abs(calculated - saved)
-                apart += gap > tolerance
-                apart_delta = max(apart_delta, gap)
-                if cents is None:
-                    unmeasured += 1
-                    continue
-                value = cents[sheet][column]
-                refuse_subnormal(f"The run under the workbook's own requests {cell}", value)
-                walk_values += 1
-                step = abs(calculated - value)
-                if step > tolerance:
-                    walk_differing += 1
-                    moved = True
-                if step > walk_delta:
-                    walk_delta, walk_cell = step, cell
-                delta = abs(value - saved)
+                delta = abs(calculated - saved)
+                apart += delta > tolerance
+                apart_delta = max(apart_delta, delta)
                 if position >= prefix:
                     later += 1
                     later_differing += delta > tolerance
@@ -920,9 +887,6 @@ def held_to_workbook(saved_years: Sequence[Any], held: Sequence[Any], shown: Seq
                 max_delta = max(max_delta, delta)
                 if delta > tolerance:
                     discrepancies.append(cell)
-        walk_years += moved
-        if moved and walk_first is None:
-            walk_first = source.year
     if discrepancies:
         samples = '\n  '.join(discrepancies[:8])
         raise ValueError(f'No-shock reconciliation failed for {len(discrepancies)} values.\n  {samples}')
@@ -934,61 +898,43 @@ def held_to_workbook(saved_years: Sequence[Any], held: Sequence[Any], shown: Seq
     return {'years': len(shown), 'values_compared': comparisons, 'max_difference': max_delta,
             'tolerance_dollars': tolerance, 'first_yielding_sale_year': year_of(first),
             'first_yielding_sale_years': {'workbook': year_of(workbook_first), 'engine': year_of(engine_first)},
-            'years_reconciled': prefix, 'known_h2_years': len(held) - prefix, 'known_h2_values': later,
+            'years_reconciled': prefix, 'known_h2_years': len(shown) - prefix, 'known_h2_values': later,
             'known_h2_values_differing': later_differing, 'known_h2_max_difference': later_delta,
-            'held_to': 'cent requests',
-            'known_walk_values': walk_values, 'known_walk_values_differing': walk_differing,
-            'known_walk_years_differing': walk_years, 'known_walk_first_year': walk_first,
-            'known_walk_max_difference': walk_delta if walk_differing else 0.0,
-            'known_walk_largest_cell': walk_cell if walk_differing else None,
             'first_shortfall_ages': {'workbook': workbook_age, 'shown': shown_age},
             'shortfall_years_differing': shortfall_years,
             'shown_values_differing_from_workbook': apart, 'shown_max_difference_from_workbook': apart_delta,
-            'request_rule_ended_year': None if ended is None else ended[0],
-            'request_rule_ended_reason': None if ended is None else ended[1],
-            'unmeasured_years': len(saved_years) - len(held), 'unmeasured_values': unmeasured}
+            'request_rule_ended_year': None, 'request_rule_ended_reason': None,
+            'unmeasured_years': 0, 'unmeasured_values': 0}
 
 
-def reconcile(model: Any, base: PathResult, returns: Sequence[Any] | None = None, *,
-              tolerance: float = SHORTFALL) -> dict[str, Any]:
-    """Hold the workbook's saved annual calculation to the engine, up to the first yielding sale.
+def reconcile(model: Any, base: PathResult, *, tolerance: float = SHORTFALL) -> dict[str, Any]:
+    """Hold the workbook's saved annual calculation to the run shown, up to the first yielding sale.
 
     This is the one place the engine reads a workbook's saved annual rows: they are what the
     results are checked against, never what they are computed from.
 
-    TRANSITIONAL until unit K-5 (lead ruling of 2026-12-17): the workbook's formulas choose
-    each draw to the cent and the engine walks whole dollars of total draw, so the workbook
-    is held to this engine under the workbook's own request rule
-    (``workbook_cent_requests.run``, computed here, compared and dropped), with the
-    first-yielding-sale rule of the owner ruling of 2026-12-16 unchanged
-    (``held_to_workbook``). The receipt counts and names what the walk moves. The results a
-    user sees are ``base``, the walk; no figure of the other run leaves this function.
+    The workbook's saved rows are held to ``base``, the run whose figures a user sees, by the
+    first-yielding-sale rule of the owner ruling of 2026-12-16 (``held_to_workbook``). One run
+    is both what is shown and what the workbook is held to.
 
-    ``base`` must be this model's own run of ``returns`` (the model's baseline path when
-    ``None``): it is run again here and any audited value that differs refuses the call, so a
-    run of another plan, path or spending rule is never counted as "what the walk moves".
+    ``base`` must be this model's own run of its baseline path: the plan is run again here and
+    any audited value that differs refuses the call, so a run of another plan, path, spending
+    rule or request rule is never taken for the plan's own.
     """
     saved_years = tuple(model.scenario.years)
     if len(saved_years) != len(base.years):
         raise ValueError('The run and the workbook do not hold the same plan years.')
-    path = model.baseline_returns if returns is None else returns
-    if [row.audit for row in model.run(path, audit=True).years] != [row.audit for row in base.years]:
+    if [row.audit for row in model.run(model.baseline_returns, audit=True).years] != [row.audit for row in base.years]:
         raise ValueError("The run passed is not this plan's own run of the path it is reconciled on.")
-    from . import workbook_cent_requests  # the one import of the transitional module: K-5 deletes both
-
-    held = workbook_cent_requests.run(model, path)
-    ended = None if held.ended_year is None or held.ended_reason is None else (held.ended_year, held.ended_reason)
-    return held_to_workbook(saved_years, held.years, base.years, tolerance=tolerance, ended=ended)
+    return held_to_workbook(saved_years, base.years, tolerance=tolerance)
 
 
 def reconciled_line(receipt: Mapping[str, Any]) -> str:
-    """Write what ``reconcile`` proved and what it reported, for a run's output and the risk report.
+    """Write what ``reconcile`` proved and what it reported, for a run's output.
 
     A plan whose first plan year already sells with a yield compares no year with the workbook,
-    and the line says so rather than that the reconciliation passed. The line always says
-    which run the workbook was held to and what the results shown differ from it by, also
-    when nothing differs; it names both first shortfall ages when the workbook's rows and the
-    results shown differ in a shortfall year, and a request rule that ended early.
+    and the line says so rather than that the reconciliation passed. The line names both first
+    shortfall ages when the workbook's rows and the results shown differ in a shortfall year.
     """
     if receipt['years_reconciled'] == 0:
         line = ('No-shock reconciliation compared no year with the workbook: the first plan year sells from the '
@@ -1001,24 +947,10 @@ def reconciled_line(receipt: Mapping[str, Any]) -> str:
                  f'{receipt["known_h2_years"]} years and {receipt["known_h2_values"]:,} values are reported as known '
                  f'H2 differences, not held to the workbook ({receipt["known_h2_values_differing"]:,} differ by more than '
                  f'{receipt["tolerance_dollars"]}, the largest by {receipt["known_h2_max_difference"]:.2f})')
-    sides, ended = receipt['first_yielding_sale_years'], receipt['request_rule_ended_year']
-    if sides['workbook'] != sides['engine'] and not (ended is not None and sides['engine'] is None):
-        line += (f'; the workbook first sells with a yield in {sides["workbook"] or "no year"} and the engine under '
-                 f"the workbook's own requests in {sides['engine'] or 'no year'}, so the years are compared up to the "
-                 'earlier')
-    line += "; the workbook is held to the engine run under the workbook's own requests to the cent, not to the results shown"
-    if receipt['known_walk_values_differing']:
-        line += (f': {receipt["known_walk_values_differing"]:,} of {receipt["known_walk_values"]:,} values of the '
-                 f'results shown differ from that run by more than {receipt["tolerance_dollars"]}, in '
-                 f'{receipt["known_walk_years_differing"]} years from {receipt["known_walk_first_year"]}, the largest '
-                 f'by {receipt["known_walk_max_difference"]:.2f} at {receipt["known_walk_largest_cell"]}')
-    else:
-        line += (f', which differ from that run in none of {receipt["known_walk_values"]:,} values by more than '
-                 f'{receipt["tolerance_dollars"]}')
-    if ended is not None:
-        line += (f'; that run ended in {ended} ({receipt["request_rule_ended_reason"]}), so '
-                 f'{receipt["unmeasured_years"]} years and {receipt["unmeasured_values"]:,} values from {ended} are held '
-                 'to nothing and not measured')
+    sides = receipt['first_yielding_sale_years']
+    if sides['workbook'] != sides['engine']:
+        line += (f'; the workbook first sells with a yield in {sides["workbook"] or "no year"} and the engine '
+                 f"in {sides['engine'] or 'no year'}, so the years are compared up to the earlier")
     ages = receipt['first_shortfall_ages']
     if ages['workbook'] != ages['shown'] or receipt['shortfall_years_differing']:
         line += (f"; the workbook's rows first show a shortfall at age {ages['workbook'] or 'none'} and the results "

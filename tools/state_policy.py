@@ -22,9 +22,14 @@ WORKBOOK_STATE_POLICY_TABLE_LABELS = (
 WORKBOOK_JURISDICTION_ROW = 136
 WORKBOOK_JURISDICTION_LABEL = 'State tax jurisdiction'
 WORKBOOK_STATE_POLICY_SELECTION = f'INDEX($D${WORKBOOK_JURISDICTION_ROW}:$F${WORKBOOK_JURISDICTION_ROW},1,$B$4)'
+# The active state: blank while the chosen scenario's entry is blank. A scenario selector that is not 1, 2 or
+# 3 shows as the error it is, as in every other active cell of Inputs, and Inputs!B71 names it.
 WORKBOOK_STATE_POLICY_SELECTOR_FORMULA = (
-    f'IFERROR(IF(ISBLANK({WORKBOOK_STATE_POLICY_SELECTION}),"",{WORKBOOK_STATE_POLICY_SELECTION}),"")'
+    f'IF(ISBLANK({WORKBOOK_STATE_POLICY_SELECTION}),"",{WORKBOOK_STATE_POLICY_SELECTION})'
 )
+# TRANSITIONAL: the published v1.7.0 workbook wrapped the selection in IFERROR, which showed that error as a
+# blank state. A reader of the published workbook takes this text too, until the release replaces it.
+PUBLISHED_STATE_POLICY_SELECTOR_FORMULA = f'IFERROR({WORKBOOK_STATE_POLICY_SELECTOR_FORMULA},"")'
 WORKBOOK_JURISDICTION_ERROR = 'Check state tax jurisdiction'
 WORKBOOK_JURISDICTION_NOTE = 'Use CA for a full-year California household.'
 LEGACY_CA_POLICY_HEADERS = (
@@ -90,13 +95,13 @@ KANSAS_CANDIDATE_POLICY = StatePolicy(
 
 KANSAS_PLANNING_POLICY = replace(KANSAS_CANDIDATE_POLICY, version='ks-individual-2027-nominal-v1')
 
-# Priced every year in the shared candidate rows from the household's own figures
-# (tools/kansas_state_quote.py), with no Kansas-only entries.
+# Priced every year by the engines from the household's own figures, with no Kansas-only entries
+# (risk_engine/state_schedules.py, on the law values of risk_engine/kansas_shared_quote.py).
 KANSAS_SHARED_POLICY = replace(KANSAS_CANDIDATE_POLICY, version='ks-individual-v1')
 
-# Priced every year in the shared candidate rows from the household's own figures
-# (tools/oregon_shared_quote.py), with no Oregon-only entries. Since OR-1 it prices the
-# Department of Revenue's estimated 2026 figures (OR-ESTIMATE 2026); v1.7.0 priced the
+# Priced every year by the engines from the household's own figures, with no Oregon-only entries
+# (risk_engine/state_schedules.py, on the law values of risk_engine/oregon_shared_quote.py).
+# Since OR-1 it prices the Department of Revenue's estimated 2026 figures (OR-ESTIMATE 2026); v1.7.0 priced the
 # Legislative Revenue Office's. The version and the source stay as v1.7.0 saved them until the
 # release rebuilds the saved workbook: the engine refuses a saved record whose policy versions
 # differ, and a saved plan's policy is compared whole. The release moves both together.
@@ -109,7 +114,8 @@ OREGON_SHARED_POLICY = StatePolicy(
     sdi_source='',
 )
 
-# Priced every year in the shared candidate rows (tools/missouri_state_quote.py).
+# Priced every year by the engines (risk_engine/state_schedules.py, on the law values of
+# risk_engine/missouri_shared_quote.py).
 MISSOURI_POLICY = StatePolicy(
     jurisdiction='MO',
     version='mo-individual-v1',
@@ -156,15 +162,6 @@ def saved_california(version: object) -> StatePolicy:
     """Return the California policy a saved workbook names, or the current one when it names none."""
     return CALIFORNIA_POLICIES[version] if isinstance(version, str) and version in CALIFORNIA_POLICIES \
         else CALIFORNIA_POLICY
-
-
-def runner_for(text: str, california: StatePolicy) -> str:
-    """Return generated runner text as it was written for a workbook built under ``california``.
-
-    A runner names the California version it checks; the runner saved in a workbook built for an
-    earlier version is the same text with that version's literal, which is all that differs.
-    """
-    return text if california is CALIFORNIA_POLICY else text.replace(CALIFORNIA_POLICY.version, california.version)
 
 
 WORKBOOK_STATE_POLICY_NATIVE_SUFFIX = native_suffix()

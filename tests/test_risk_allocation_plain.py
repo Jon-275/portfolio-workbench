@@ -7,7 +7,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import funding_s3
-from risk_engine import workbook_cent_requests
+import workbook_cent_requests
 from risk_engine import funding
 from risk_engine.allocation import AllocationFacts, allocation_facts, plain_draws
 from risk_engine.funding import FundingInputs

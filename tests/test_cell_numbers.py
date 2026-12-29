@@ -8,9 +8,8 @@ exact transport keeps -0; and no shipped or compared value may be subnormal
 
 1. ``CellNumbers``: -0 becomes +0, counted and named; a subnormal is refused by name;
    every other value is returned with the same bits.
-2. ``xlsx_values.write_values`` (inputs, captures and run state) and
-   ``risk_workbook._replace_snapshot`` (risk results) write +0 for -0 and return the
-   named count, and refuse a subnormal before any file is written.
+2. ``xlsx_values.write_values`` (inputs, captures and run state) writes +0 for -0 and
+   returns the named count, and refuses a subnormal before any file is written.
 3. ``cache_model.py`` (cached formula and chart values) writes every number through
    ``CellNumbers`` and prints its count.
 4. The engine comparison (``engine_parity.compare_values``, and so ``compare_facts`` and the
@@ -19,7 +18,7 @@ exact transport keeps -0; and no shipped or compared value may be subnormal
 5. The authoring writers (``workbook_plan.write_plan`` for ``model_plan.py``'s constants,
    ``author_model.author`` and ``package_model.py``) write +0 for -0, print the named count,
    and refuse a subnormal value, naming its cell, before their file is written.
-6. ``annual.reconcile`` (``held_to_workbook``) refuses a subnormal value on any of its three
+6. ``annual.reconcile`` (``held_to_workbook``) refuses a subnormal value on either of its two
    compared sides, naming the side and the cell. It writes no cell, so the -0 rule does not apply.
 7. ``mfs_workbook.py`` (the separate-returns diagnostic) writes its ``Decimal`` amounts through
    ``CellNumbers``: -0 becomes 0, counted, named and printed; a subnormal amount is refused, naming
@@ -47,13 +46,12 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import engine_parity as parity
 import mfs_workbook
 import package_model
-import risk_workbook
 from author_model import author
 from cell_numbers import SMALLEST_NORMAL, CellNumbers, SubnormalValue, is_negative_zero, is_subnormal
 from ledger_fields import ref
 from risk_engine import annual
 from workbook_plan import read_plan, write_plan
-from xlsx_values import X, sheet_parts, write_values
+from xlsx_values import CacheNumbers, X, sheet_parts, write_values
 
 TINY = math.ldexp(1.0, -1074)
 LARGEST_SUBNORMAL = SMALLEST_NORMAL - TINY
@@ -129,17 +127,6 @@ class Writers(TestCase):
                 write_values(shell, Path(scratch) / 'out.xlsx', {'Inputs': {'A1': 1.0, 'B7': TINY}})
             self.assertFalse((Path(scratch) / 'out.xlsx').exists())
 
-    def test_the_risk_snapshot_writes_negative_zero_as_zero_and_refuses_a_subnormal(self) -> None:
-        sheet = etree.fromstring(f'<worksheet xmlns="{X[1:-1]}"><sheetData><row r="5"><c r="AF5"><v>7</v></c></row>'
-                                 '</sheetData></worksheet>'.encode())
-        numbers = CellNumbers()
-        risk_workbook._replace_snapshot(sheet, {'AF5': -0.0, 'AG5': 2.5, 'AH6': -0.0}, numbers)
-        self.assertEqual({cell.get('r'): cell.findtext(X + 'v') for cell in sheet.iter(X + 'c')},
-                         {'AF5': '0.0', 'AG5': '2.5', 'AH6': '0.0'})
-        self.assertEqual(numbers.negative_zeros, [f'{risk_workbook.SHEET}!AF5', f'{risk_workbook.SHEET}!AH6'])
-        with self.assertRaisesRegex(SubnormalValue, rf'^{risk_workbook.SHEET}!AI5 holds the subnormal number'):
-            risk_workbook._replace_snapshot(sheet, {'AI5': -TINY}, CellNumbers())
-
     def test_the_cache_writer_writes_every_number_through_the_rules(self) -> None:
         source = (ROOT / 'tools' / 'cache_model.py').read_text(encoding='utf-8')
         # Every <v> or chart point text that holds a number comes from CellNumbers.text.
@@ -153,7 +140,14 @@ class Writers(TestCase):
                                                                                    *ROOT.glob('tests/*.py'))
                        for name in re.findall(r'^class (\w+)\(CellNumbers\)', path.read_text(encoding='utf-8'),
                                               re.MULTILINE))
-        self.assertEqual(kinds, ['tests/exact_cells.py:ExactCells'])
+        # ``CacheNumbers`` adds only the list of cache type changes to the report: it writes through the two rules.
+        self.assertEqual(kinds, ['tests/exact_cells.py:ExactCells', 'tools/xlsx_values.py:CacheNumbers'])
+        for name in ('cell', 'text', 'report'):
+            self.assertIs(getattr(CacheNumbers, name), getattr(CellNumbers, name), name)
+        cache = CacheNumbers()
+        self.assertEqual((cache.text('Inputs!A1', -0.0), cache.negative_zeros), ('0.0', ['Inputs!A1']))
+        with self.assertRaisesRegex(SubnormalValue, r'^Inputs!B7 holds the subnormal number 5e-324\.'):
+            cache.text('Inputs!B7', TINY)
         users = sorted(path.relative_to(ROOT).as_posix()
                        for path in (*ROOT.glob('tools/**/*.py'), *ROOT.glob('tests/*.py'))
                        if re.search(r'numbers=ExactCells\(\)', path.read_text(encoding='utf-8')))
@@ -274,7 +268,7 @@ class Authoring(TestCase):
 
 
 class Reconcile(TestCase):
-    """6. ``annual.reconcile`` compares no subnormal value: the workbook's rows, the held run, the results shown."""
+    """6. ``annual.reconcile`` compares no subnormal value: the workbook's rows and the results shown."""
 
     @staticmethod
     def rows(value: float) -> dict[str, dict[str, float]]:
@@ -282,20 +276,20 @@ class Reconcile(TestCase):
         return {'Projection': {'V': 0.0, 'AC': 0.0, 'AF': 0.0}, 'Cash_Flow': {'V': 0.0},
                 'Healthcare': {'T': value}, 'Roth_Access': {}}
 
-    def receipt(self, saved: float, held: float, shown: float) -> dict[str, object]:
+    def receipt(self, saved: float, shown: float) -> dict[str, object]:
         """``held_to_workbook`` on one year whose ``healthcare.healthcare_status`` is each side's value."""
         workbook = self.rows(saved)
         source = SimpleNamespace(year=2027, row=6, projection=workbook['Projection'], cash=workbook['Cash_Flow'],
                                  health=workbook['Healthcare'], roth=workbook['Roth_Access'])
-        return annual.held_to_workbook([source], [SimpleNamespace(audit=self.rows(held))],
-                                       [SimpleNamespace(audit=self.rows(shown), short=False, age=60)])
+        return annual.held_to_workbook([source], [SimpleNamespace(audit=self.rows(shown), short=False, age=60)])
 
     def test_a_subnormal_compared_value_is_refused_by_side_and_cell(self) -> None:
-        self.assertEqual(self.receipt(1.0, 1.0, 1.0)['values_compared'], 5)
+        self.assertEqual(self.receipt(1.0, 1.0)['values_compared'], 5)
         cell = re.escape(ref('healthcare.healthcare_status', 6).replace('$', ''))
-        for values, side in (((TINY, 1.0, 1.0), "The workbook's saved"),
-                             ((1.0, -TINY, 1.0), "The run under the workbook's own requests"),
-                             ((1.0, 1.0, LARGEST_SUBNORMAL), 'The results shown')):
+        # Two sides since unit K-5g: the run under the workbook's own requests is no longer a side of the comparison.
+        for values, side in (((TINY, 1.0), "The workbook's saved"),
+                             ((-TINY, 1.0), "The workbook's saved"),
+                             ((1.0, LARGEST_SUBNORMAL), 'The results shown')):
             with self.assertRaisesRegex(SubnormalValue, rf'^{side} {cell} holds the subnormal number '):
                 self.receipt(*values)
 

@@ -26,11 +26,13 @@ Option Explicit
 
 Private Const PARITY_NOT_BUILT As Long = 20702
 Private Const PARITY_OTHER_FIELDS As Long = 20703
-' The next two lines are written by tests/parity_fields.py: run it and paste its output
+' The next lines are written by tests/parity_fields.py: run it and paste its output
 ' here when a field list changes. A test fails while the lines differ.
 Private Const FIELDS_DIGEST As String = "53a355c675e94306a26b08668fd943f660b58cd3673ea5667e31f34dc2534444"
 Private Const STUB_FIELDS_DIGEST As String = "3008f8d9eae8e6e357571d3e629622282ed40b20f322d45d5a1d2c976d67b1aa"
-Private Const FACT_FIELDS_DIGEST As String = "118715c397ce989e61596b0f9d6fdf1d8b172e07d332044ce58e995b41e2213d"
+Private Const FACT_FIELDS_DIGEST As String = "3ce58d4841a3374b649b94098f13b0e54c175864f23f87e29f8fbd0113c9fb70"
+Private Const QUOTE_FIELDS_DIGEST As String = "6687e4038e7bba11e3f45f1537af42df7882555e85613638a9ba4d9f8584015c"
+Private Const POLICY_FIELDS_DIGEST As String = "d1eba5dee9c4e6de817372efb4cf2c3c1dc7712c922a95ba35c4030cccad43fc"
 Private Const FIELD_ECHO As Long = 1
 Private Const FIELD_SQR As Long = 2
 Private Const FIELD_LOG As Long = 3
@@ -40,6 +42,8 @@ Private Const SUM_LIMIT_DOUBLINGS As Long = 40
 Private Const EXP_LIMIT As Long = 700
 
 ' Write one line of text to a new file. Public for ParityLoader.
+' Rule: an entry point writes a result file and a done file.
+' Source: record:vba-port-rules
 Public Sub Parity_WriteText(ByVal path As String, ByVal content As String)
     Dim f As Integer
     f = FreeFile
@@ -52,6 +56,8 @@ End Sub
 ' this module holds for that mode: the stub list for codec and transform, the facts list
 ' for facts, the ledger list for every other mode. A manifest with another digest, or with none, is refused.
 ' Public for ParityLoader.
+' Rule: a manifest whose field list differs is refused before any value is written.
+' Source: record:harness-results
 Public Function Parity_ReadMode(ByVal folderName As String) As String
     Dim lines() As String
     Dim total As Long
@@ -69,6 +75,8 @@ Public Function Parity_ReadMode(ByVal folderName As String) As String
     If found = "codec" Then held = STUB_FIELDS_DIGEST
     If found = "transform" Then held = STUB_FIELDS_DIGEST
     If found = "facts" Then held = FACT_FIELDS_DIGEST
+    If found = "quote" Then held = QUOTE_FIELDS_DIGEST
+    If found = "policy" Then held = POLICY_FIELDS_DIGEST
     If carried <> held Then
         Err.Raise PARITY_OTHER_FIELDS, "ParityHarness", "manifest.txt was written for another field list: " & _
             "its digest is not the one this harness holds for mode " & found & "."
@@ -77,6 +85,8 @@ Public Function Parity_ReadMode(ByVal folderName As String) As String
 End Function
 
 ' Mode codec: every number read is written back, so the two files must be equal.
+' Rule: every double must come back unchanged, and the two files must be equal line for line.
+' Source: record:harness-results
 Private Sub RunCodec(ByVal folderName As String)
     Dim v() As Double
     Dim n As Long
@@ -96,6 +106,9 @@ End Sub
 ' size than 2^40, so it cannot overflow and its last bits depend on the order. The
 ' exponential is taken where the size is at most 700, and the logarithm where the
 ' number is not zero.
+' Rule: the stub holds no financial rule; it returns the number, three functions of it and one sum.
+' Source: record:harness-results
+' Python: engine_parity:transform_expected
 Private Sub RunTransform(ByVal folderName As String)
     Dim v() As Double
     Dim n As Long
@@ -124,6 +137,8 @@ Private Sub RunTransform(ByVal folderName As String)
 End Sub
 
 ' Run the mode the manifest names. A mode that is not built yet is an error, not a pass.
+' Rule: the manifest names the mode, and its field list must be the one that mode writes.
+' Source: record:harness-results
 Private Sub RunMode(ByVal folderName As String)
     Dim modeName As String
     modeName = Parity_ReadMode(folderName)
@@ -136,6 +151,8 @@ Private Sub RunMode(ByVal folderName As String)
         Err.Raise PARITY_NOT_BUILT, "ParityHarness", "Parity mode loader starts at ParityLoader_Run, not here."
     ElseIf modeName = "facts" Then
         Err.Raise PARITY_NOT_BUILT, "ParityHarness", "Parity mode facts starts at ParityFacts_Run, not here."
+    ElseIf modeName = "quote" Or modeName = "policy" Then
+        Err.Raise PARITY_NOT_BUILT, "ParityHarness", "Parity mode " & modeName & " starts at ParityQuote_Run, not here."
     Else
         Err.Raise PARITY_NOT_BUILT, "ParityHarness", "Parity mode " & modeName & " is not built yet."
     End If
@@ -143,6 +160,8 @@ Private Sub RunMode(ByVal folderName As String)
 End Sub
 
 ' Run in the given folder. Always leaves done.txt; error.txt names a failure.
+' Rule: an entry point traps its errors, writes a result file and a done file, and shows no dialog.
+' Source: record:vba-port-rules
 Public Sub Parity_RunIn(ByVal folderName As String)
     Dim message As String
     On Error GoTo Failed
@@ -162,6 +181,8 @@ Cleanup:
 End Sub
 
 ' Headless entry point: the folder comes from the environment.
+' Rule: the harness installs the modules in a throwaway profile and starts them by a macro URL.
+' Source: record:how-it-runs
 Public Sub Parity_Run()
     Parity_RunIn Environ("ENGINE_PARITY_DIR")
 End Sub

@@ -1,10 +1,12 @@
 # Desktop Excel verification and performance
 
+> Cutover unit K9-4 removed the formula trial model, its runner and the checks that measured them. This page still describes that work as a record. These files it names are gone from the current tree and can be read at the `v1.7.0` tag: `RunMarketRisk.bas`, `desktop_funding_proof_replay.py`, `desktop_guarded_calculation.py`, `desktop_reuse_profile.py`, `desktop_stage_profile.py`, `mac_funding_proof_driver.py`, `native_bootstrap.py`, `native_funding_proof_overlay.py`, `native_funding_proof_package.py`, `native_funding_witness_formulas.py`, `native_order_acceptance.py`, `test_native_funding_proof_overlay.py`, `test_native_funding_witness_formulas.py`.
+
 Use the [enhancement ledger](enhancement-plan.md) to track the implementation and evidence. A Calc or Python pass supplies model evidence. Record repair prompts, execution, save and reopen, and pagination from desktop Excel for Mac.
 
 ## D1. Build fixtures and check evidence
 
-The desktop benchmark builder creates a disposable `.xlsm` from a workbook that matches both its published SHA-256 and the tracked workbook at the specified Git revision. It writes the declared inputs and records the resulting input hash and resolved commit in `fixture.json`. Replay uses that commit even if the original branch name moves. The released fictional snapshot is the seed-2026 reference for the standard example, including a 100-pair subset with independently ranked funding histories. For an edited case, the builder independently authors and packages a fresh pre-VBA `.xlsx` from the pinned source and template. It applies the same overrides and gives the empty result batch to `native_bootstrap`. [Benchmark builder](../../tests/desktop_benchmark.py) · [Bootstrap](../../tools/native_bootstrap.py)
+The desktop benchmark builder creates a disposable `.xlsm` from a workbook that matches both its published SHA-256 and the tracked workbook at the specified Git revision. It writes the declared inputs and records the resulting input hash and resolved commit in `fixture.json`. Replay uses that commit even if the original branch name moves. The released fictional snapshot is the seed-2026 reference for the standard example, including a 100-pair subset with independently ranked funding histories. For an edited case, the builder independently authors and packages a fresh pre-VBA `.xlsx` from the pinned source and template. It applies the same overrides and gives the empty result batch to `native_bootstrap`. [Benchmark builder](../../tests/desktop_benchmark.py) · Bootstrap
 
 | Fixture ID | Inputs or action | Evidence |
 | --- | --- | --- |
@@ -24,10 +26,10 @@ Run from the repository root with the [maintainer dependencies](../../tests/READ
 ```sh
 commit=$(git rev-parse HEAD)
 mkdir -p scratch
-git show "$commit:workbook/retirement-model.xlsm" > scratch/retirement-model.xlsm
-release_sha256=$(shasum -a 256 scratch/retirement-model.xlsm | awk '{print $1}')
+git show "$commit:workbook/portfolioworkbench-model.xlsm" > scratch/portfolioworkbench-model.xlsm
+release_sha256=$(shasum -a 256 scratch/portfolioworkbench-model.xlsm | awk '{print $1}')
 fixture_dir=scratch/benchmarks/example-95-100
-python3 tests/desktop_benchmark.py prepare scratch/retirement-model.xlsm "$fixture_dir" \
+python3 tests/desktop_benchmark.py prepare scratch/portfolioworkbench-model.xlsm "$fixture_dir" \
   --revision "$commit" --sha256 "$release_sha256" --fixture example-95 --pairs 100
 python3 tests/desktop_benchmark.py reference "$fixture_dir"
 cp "$fixture_dir/desktop-input.xlsm" "$fixture_dir/mac-01.xlsm"
@@ -139,7 +141,7 @@ Use licensed desktop Excel on Apple Silicon. Record the Excel edition, build and
 
 Time the native macro independently of open, fixture preparation and save. For `example-95`, `extended-125` and `full-0-125`, collect 100- and 1,000-pair timings with one cold run and three warm repeats on the same Mac with fixed settings. Close other workbooks during benchmark runs. Record the individual values and warm median. Report percentiles only with a sample that supports them. Capture peak memory where safely measurable and record progress latency separately. Budget for the existing long-running fixtures as an integration lane, with full grids on candidates touching execution and smaller smoke coverage on unrelated changes.
 
-Instrument preflight/snapshot, trial preparation, recalculation, verified capture, fallback, ranking, publish and restore. Count executed and reused trials, fallback reasons, and all 33 stresses. Store timing and counters in test evidence outside plan identity and financial outputs. Measure the primary full calculation in `FinishTrialCalculation`, the year-ordered retry and workbook ranking separately. Inspect formula dependencies with `native_order_acceptance.py` before trying to narrow the calculation scope. [Native runner](../../tools/vba/RunMarketRisk.bas) · [Order acceptance](../../tests/native_order_acceptance.py) · [Excel calculation performance](https://learn.microsoft.com/en-us/office/vba/excel/concepts/excel-performance/excel-improving-calculation-performance)
+Instrument preflight/snapshot, trial preparation, recalculation, verified capture, fallback, ranking, publish and restore. Count executed and reused trials, fallback reasons, and all 33 stresses. Store timing and counters in test evidence outside plan identity and financial outputs. Measure the primary full calculation in `FinishTrialCalculation`, the year-ordered retry and workbook ranking separately. Inspect formula dependencies with `native_order_acceptance.py` before trying to narrow the calculation scope. Native runner · Order acceptance · [Excel calculation performance](https://learn.microsoft.com/en-us/office/vba/excel/concepts/excel-performance/excel-improving-calculation-performance)
 
 ### Capture a stage profile
 
@@ -311,7 +313,7 @@ The integrated proof arm ran on the same pinned fixture and Mac build as the ful
 
 The warm medians were **2,184.715 seconds** for the full-first control and **1,682.782 seconds** for the proof runner. The candidate median was **22.97% lower** and missed the 25% target for this workload. The calculation still needs qualification on the other fixtures, production coverage for conversion and unfunded years, and full publication recovery before release. Windows remains unverified.
 
-The Mac API opened the pinned candidate and saved each batch after the native macro returned. It restored the prior alert setting after each save. Excel used its existing automation-security setting. The display was unlocked at the API open and save observations. Same-process CPU samples advanced during the macOS screen lock. [Local evidence replay](../../tests/desktop_funding_proof_replay.py)
+The Mac API opened the pinned candidate and saved each batch after the native macro returned. It restored the prior alert setting after each save. Excel used its existing automation-security setting. The display was unlocked at the API open and save observations. Same-process CPU samples advanced during the macOS screen lock. Local evidence replay
 
 The comparison JSON SHA-256 is `be4cce57a1ede65d1b0f3b51c2adc94782882df425e5041e718e6ac896d42dad`. The source, independent reference and diagnostic hashes are retained with the eight capture records. The raw workbooks stay local.
 
@@ -357,7 +359,7 @@ Run `PYTHONPATH=tools python tests/native_funding_witness_formulas.py 126` to em
 
 Fill columns A, B and C with the claimed funding status, gross draw request and independently established conversion mode for that year. Keep the raw mode in the native trace. Mode 1 can produce a zero conversion when the current year has no eligible request. Leave C blank when the current policy branch is uncertain. An unfunded claim needs the applicable grid. A nonpositive or near-zero lower quote does not settle a claim, including when the quote crosses an ACA discontinuity. A fresh positive lower quote is a counterexample under the established policy.
 
-Refresh and verify the current trial's annual sources before calculating D and G, then the breakpoints AP:AR, then the candidate economics H:AO and the result AS. Read the repriced margin in Z. The Mac canaries first priced both requests using the original solver range, then independently repriced the generated row 126. The generated lower quote gave a $0.00872003 deficit for the recovered draw and a $200,440.85428905 surplus for the stale draw. It also exercised zero draw, unsupported conversion mode and the unfunded disposition. The prior batch was preserved after cancellation. The generated-row capture SHA-256 is `d4b334b80f0f76bd00569ee44baf3d73bc67288a07f097be6c209ab3c6c7f6c9`. [Formula generator](../../tests/native_funding_witness_formulas.py) · [Structure tests](../../tests/test_native_funding_witness_formulas.py)
+Refresh and verify the current trial's annual sources before calculating D and G, then the breakpoints AP:AR, then the candidate economics H:AO and the result AS. Read the repriced margin in Z. The Mac canaries first priced both requests using the original solver range, then independently repriced the generated row 126. The generated lower quote gave a $0.00872003 deficit for the recovered draw and a $200,440.85428905 surplus for the stale draw. It also exercised zero draw, unsupported conversion mode and the unfunded disposition. The prior batch was preserved after cancellation. The generated-row capture SHA-256 is `d4b334b80f0f76bd00569ee44baf3d73bc67288a07f097be6c209ab3c6c7f6c9`. Formula generator · Structure tests
 
 Prepare and verify a disposable full-span bank from the repository root.
 
@@ -373,7 +375,7 @@ PYTHONPATH=tools python tests/native_funding_proof_package.py \
   "$proof_work/fixture/desktop-input.xlsm" "$proof_work/proof-bank.xlsm" --check
 ```
 
-For the 1,000-pair fixture, repeat the commands in a new temporary directory with `--pairs 1000`. The builder accepts only the two pinned fictional `full-0-125` fixtures. It verifies the names and decompressed bytes of every package part, including the original VBA. ZIP timestamps, compression and member ordering may differ. It changes only `Trial_Checks` worksheet XML. The check verifies the exact generated formulas and all original package parts before the separate diagnostic VBA is layered in. [Package builder](../../tests/native_funding_proof_package.py)
+For the 1,000-pair fixture, repeat the commands in a new temporary directory with `--pairs 1000`. The builder accepts only the two pinned fictional `full-0-125` fixtures. It verifies the names and decompressed bytes of every package part, including the original VBA. ZIP timestamps, compression and member ordering may differ. It changes only `Trial_Checks` worksheet XML. The check verifies the exact generated formulas and all original package parts before the separate diagnostic VBA is layered in. Package builder
 
 The bank spans BA6:CS130. BA and BB read the selected solver status in AC and gross request in D. BC certifies numeric zero only when the current annual inputs preclude conversion, such as a zero request or an ineligible year. Unresolved years stay inconclusive. Calculate BA:BC, BD:BG, CP:CR, BH:CO and CS in that order after confirming the source year is current. BZ holds the independent margin. At projection row 126 the selected solver row is 14884.
 
@@ -383,7 +385,7 @@ Run `PYTHONPATH=tools python tests/native_funding_proof_overlay.py DESKTOP-INPUT
 
 The runner checks that the proof formulas exist before changing calculation settings, protection or the trial selector. Before the existing capture guard accepts a trial, it calculates its active proof rows and checks that the requested selector and calculated trial agree. A numerical lower funded quote under a certified zero-conversion policy triggers the existing guarded full and ordered recovery stages. Inconclusive quotes and unfunded decisions still rely on the existing guard. The overlay preserves the original capture, publication and restoration checks.
 
-After a run, read `ReadFundingProofCounts` alongside the existing stage and fallback profiles. Keep the proof counts and the independently reconciled native batch together. Exercise the false-pass case separately from timing. Promotion requires coverage for uncertified conversion policies, tax and benefit discontinuities, genuinely unfunded paths and rollback after a publication error. Windows remains unverified. [Proof runner](../../tests/native_funding_proof_overlay.py) · [Runner tests](../../tests/test_native_funding_proof_overlay.py)
+After a run, read `ReadFundingProofCounts` alongside the existing stage and fallback profiles. Keep the proof counts and the independently reconciled native batch together. Exercise the false-pass case separately from timing. Promotion requires coverage for uncertified conversion policies, tax and benefit discontinuities, genuinely unfunded paths and rollback after a publication error. Windows remains unverified. Proof runner · Runner tests
 
 On November 26, 2026, the combined diagnostic reconciled all 233 outcomes and 80,454 fields in both a 100-pair cold run and one warm repeat in the same Excel process. The cold run took 199.399 seconds and evaluated 23,750 proof rows with zero findings. The warm run took 241.531 seconds and evaluated 26,500 proof rows. It recorded six fresh-quote rejections, 16 full fallbacks and six ordered retries. Both runs retained 46 verified flexible reuses. The prototype has one warm observation. Open gates include the 1,000-pair timing and branch coverage needed for production.
 

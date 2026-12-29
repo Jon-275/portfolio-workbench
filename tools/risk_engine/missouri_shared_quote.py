@@ -1,7 +1,8 @@
 """Price Missouri for one shared-model year, the way the workbook's Missouri slots do.
 
 The workbook carries household totals, so the owner split follows fixed rules (see
-``tools/missouri_state_quote.py``): wages, deferrals and HSA follow the wage split,
+``tools/missouri_state_quote.py``): each owner has their own wages and deferrals,
+HSA contributions are those of the account's owner, taxable Social Security follows what each received,
 traditional draws and conversions belong to the account owner, and the rest of the
 household's income is split equally. The Missouri rules are the ones in
 ``missouri_tax._estimate_owner_tax``. 2027 uses the CPI forecast chart; later years scale
@@ -28,7 +29,8 @@ class MissouriYearFacts:
     """One candidate's federal facts and the household amounts the owner split needs.
 
     Money is nominal dollars. ``tax_index`` is the workbook's tax index for the year and
-    ``inflation`` its modeled annual inflation, so 2027 has index ``1 + inflation``.
+    ``inflation`` its modeled annual inflation, so 2027 has index ``1 + inflation``. ``primary_benefit_share``
+    is the primary's part, 0 to 1, of the Social Security the couple receives.
     """
 
     year: int
@@ -40,10 +42,10 @@ class MissouriYearFacts:
     federal_agi: float
     federal_capital_income: float
     taxable_social_security: float
-    wages: float
+    primary_benefit_share: float
     primary_wages: float
-    deferrals: float
-    hsa: float
+    primary_deferral: float
+    primary_hsa: float
     account_owner: int
     traditional_draw: float
     conversion: float
@@ -74,25 +76,24 @@ def chart_tax(taxable: float, scale: float) -> float:
 
 def owners(facts: MissouriYearFacts) -> tuple[MissouriOwner, ...]:
     """Split the household's federal facts between the owners."""
+    # The primary's amount starts from their own wages less their own savings. The spouse has the rest.
     capital = facts.federal_capital_income
     if not facts.joint:
         return (MissouriOwner(age=facts.primary_age, federal_agi=facts.federal_agi,
                               federal_net_capital_gain=capital,
                               federal_taxable_social_security=facts.taxable_social_security,
                               qualified_private_pension=facts.traditional_draw),)
-    share = facts.primary_wages / facts.wages if facts.wages > 0 else 0
     account = facts.traditional_draw + facts.conversion
-    shared = (facts.other_income + facts.interest + facts.dividends
-              + facts.taxable_social_security + capital) / 2
-    primary = (facts.primary_wages - (facts.deferrals + facts.hsa) * share
-               + (account if facts.account_owner == 1 else 0) + shared)
+    own = facts.primary_benefit_share * facts.taxable_social_security
+    shared = (facts.other_income + facts.interest + facts.dividends + capital) / 2
+    primary = (facts.primary_wages - facts.primary_deferral - facts.primary_hsa
+               + (account if facts.account_owner == 1 else 0) + shared + own)
     draws = (facts.traditional_draw, 0.0) if facts.account_owner == 1 else (0.0, facts.traditional_draw)
     return tuple(
         MissouriOwner(age=age, federal_agi=agi, federal_net_capital_gain=capital / 2,
-                      federal_taxable_social_security=facts.taxable_social_security / 2,
-                      qualified_private_pension=draw)
-        for age, agi, draw in zip((facts.primary_age, facts.spouse_age),
-                                  (primary, facts.federal_agi - primary), draws, strict=True)
+                      federal_taxable_social_security=social, qualified_private_pension=draw)
+        for age, agi, social, draw in zip((facts.primary_age, facts.spouse_age), (primary, facts.federal_agi - primary),
+                                          (own, facts.taxable_social_security - own), draws, strict=True)
     )
 
 

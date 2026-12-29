@@ -17,40 +17,189 @@ was still read from a calculated cell could not match the record.
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import replace
+from functools import cache
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, TypeVar
+from unittest.mock import patch
+
+from openpyxl import load_workbook
 
 import python_baseline as baseline
+import input_order
+import law_sources
+import v170_surcharge
 from filing_profile import PROFILE_ROW
 from irmaa_history import HISTORY, projected_return_status
 from payroll_policy import PayrollReturnQuote
+import risk_engine.facts
+import risk_engine.scenario
 from risk_engine.annual import Period, State
+from risk_engine.facts import EXEMPT_CELLS, EarningsExempt, SavingLimits
 from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.plan_inputs import PlanInputs, load_plan_inputs
-from risk_engine.scenario import Cell, Scenario, YearSnapshot, is_joint_plan_survivor, load_state_runtime_scenario
+from risk_engine.scenario import Cell, Scenario, ScenarioError, YearSnapshot, is_joint_plan_survivor, load_state_runtime_scenario
 from roth_contributions import annual_limits
+from shared_state_baseline import zero_returns
+from v170_price_path import primary_saving
 
 Record = Mapping[str, Any]
+Plan = TypeVar('Plan', PlanInputs, Scenario)
 # Validation results the v1.7.0 loader required to read OK; they have no value to compute.
 GATE_ROWS = (71, 99, 125, 129)
 # Simple-budget healthcare cells that hold the year's Medicare surcharge: a result, not a fact.
 SURCHARGE_CELLS = (('Healthcare', 'L'), ('Healthcare', 'P'))
+# The law figures of this release, for a plan recorded in a layout that has no place for them. Only the test side
+# supplies them: the engine refuses such a layout.
+LAW_FIGURES: Mapping[str, Cell] = MappingProxyType(dict(law_sources.FIGURES))
+DETAILED_ROW = 101
+# What a v1.7.0 workbook asked for: the benefit at the claim age. It has no row for the basis, and this release assumes none for a
+# blank, so the test side says it (task cp5-h1-3).
+BENEFIT_BASES: Mapping[int, Cell] = MappingProxyType({148: 1, 149: 1})
+# v1.7.0 had no limit on what a person saves to a 401(k) or an HSA or an employer adds: one that no request reaches stands for that.
+NO_LIMIT = 1e12
+NO_LIMITS = SavingLimits(NO_LIMIT, 0, 0, NO_LIMIT, NO_LIMIT, NO_LIMIT, NO_LIMIT, 0)
+# Its wages withheld no Social Security: the exempt amounts are ones no wages reach.
+NO_TEST = EarningsExempt(12 * NO_LIMIT, 12 * NO_LIMIT)
+# Its returns had no deduction for people aged 65 or over beyond the standard one: the last tax year is the law's first, 2025.
+SENIOR_ENDED: Mapping[str, Cell] = MappingProxyType({'B512': 2025})
+Plan = TypeVar('Plan', PlanInputs, Scenario)
+# With household budgets v1.7.0 let the HSA pay every healthcare cost, which this release says as three shares of 100%.
+V170_HSA_SHARES: Mapping[int, Cell] = MappingProxyType({124: 1, 144: 1, 145: 1})
 
 
-_LOADED: dict[str, PlanInputs] = {}
+Entries = Mapping[str, Mapping[str, Any]]
+_LOADED: dict[str, tuple[PlanInputs, str, Entries]] = {}
+
+
+@cache
+def _tracked_entry(address: str) -> Any:
+    """Return what the tracked workbook holds in a cell of its Plan Inputs."""
+    book = load_workbook(baseline.published_workbook(), read_only=True)
+    try:
+        return book[input_order.SHEET][address].value
+    finally:
+        book.close()
+
+
+def confirmed_zero(overrides: Entries) -> dict[str, dict[str, Any]]:
+    """Return a plan's entries with an income of 0 on both past returns that the Medicare surcharge can test.
+
+    With yearly budgets v1.7.0 asked for no past return and tested an income of 0. This release needs the returns when someone
+    is on Medicare in the first two plan years, so there such a plan says the same with a confirmed 0 (task cp5-h5b). The
+    status of the returns is that of the household's profile. A return that holds an entry is an error: a 0 never replaces it.
+    """
+    entered = dict(overrides.get(input_order.SHEET, {}))
+
+    def held(source: str) -> Any:
+        """Return an entry of the plan by its Inputs address."""
+        address = input_order.V1_ENTRIES[source]
+        return entered[address] if address in entered else _tracked_entry(address)
+
+    column = 'DEF'[int(entered.get('B4', _tracked_entry('B4'))) - 1]
+    returns = zero_returns(column, joint=held(f'{column}{PROFILE_ROW}') == 'Joint', opening=int(held('B130')))
+    unknown = {f'{column}{entry.magi}' for entry in HISTORY}
+    for address in returns:
+        if held(address) not in ((None, '', -1) if address in unknown else (None, '')):
+            raise ValueError(f'Inputs!{address} already holds {held(address)!r}; a confirmed 0 would replace it.')
+    entered.update({input_order.V1_ENTRIES[address]: value for address, value in returns.items()})
+    return {**{sheet: dict(cells) for sheet, cells in overrides.items()}, input_order.SHEET: entered}
+
+
+def earliest_claim(overrides: Entries) -> dict[str, dict[str, Any]]:
+    """Return a plan's entries with a Social Security claim at 62, the earliest age there is.
+
+    v1.7.0 took any claim age. This release refuses one below 62 (task cp5-h1-1), and no lawful age gives the figures of
+    an earlier one. So the figures of this twin are its own, and the household's recorded ones are compared with
+    ``as_recorded`` inputs under ``any_claim_age``.
+    """
+    entered = dict(overrides.get(input_order.SHEET, {}))
+    column = 'DEF'[int(entered.get('B4', _tracked_entry('B4'))) - 1]
+    entered[input_order.V1_ENTRIES[f'{column}{input_order.CLAIM_AGE_ROW}']] = input_order.YOUNGEST_CLAIM
+    return {**{sheet: dict(cells) for sheet, cells in overrides.items()}, input_order.SHEET: entered}
+
+
+@contextmanager
+def any_claim_age() -> Iterator[None]:
+    """Let the reader and the engine take any claim age for the length of a block, as v1.7.0 did.
+
+    Only a comparison with its figures needs it.
+    """
+    with patch.object(risk_engine.facts, 'claim_age_allowed', lambda age: True), \
+            patch.object(risk_engine.scenario, 'claim_age_allowed', lambda age: True):
+        yield
+
+
+def _twin(entered: Entries, refused: str) -> Entries:
+    """Return the entries of a refused household's twin, by what the reader says is wrong; another refusal has none."""
+    if any(f' {entry.name} on ' in refused for entry in HISTORY):
+        return confirmed_zero(entered)
+    if 'Social Security claim age' in refused:
+        return earliest_claim(entered)
+    raise ScenarioError(refused)
+
+
+def _read(record: Record) -> tuple[PlanInputs, str, Entries]:
+    """Load a recorded household once in a test run: its inputs, what the reader says of its own entries, if it refuses them,
+    and what to enter for it."""
+    name = record['household']
+    if name not in _LOADED:
+        overrides, refused = record['entered']['overrides'], ''
+        try:
+            found = load_plan_inputs(baseline.published_workbook(), overrides=overrides)
+        except ScenarioError as error:
+            refused = str(error)
+            overrides = _twin(overrides, refused)
+            found = load_plan_inputs(baseline.published_workbook(), overrides=overrides)
+        _LOADED[name] = for_this_release(found), refused, overrides
+    return _LOADED[name]
+
+
+def for_this_release(found: PlanInputs) -> PlanInputs:
+    """Return the inputs of a v1.7.0 workbook with what this release's engine needs beside them: ``LAW_FIGURES`` and ``BENEFIT_BASES``."""
+    return replace(found, sources=LAW_FIGURES, values=MappingProxyType({**found.values, **BENEFIT_BASES}))
+
+
+def entries(record: Record) -> Entries:
+    """Return what to enter for a recorded household in this release: its own entries, or those of its twin if it is refused."""
+    return _read(record)[2]
 
 
 def plan_inputs(record: Record) -> PlanInputs:
-    """Load a recorded household's entered inputs from the tracked workbook, never recalculated.
+    """Load a recorded household's entered inputs from the tracked workbook, never recalculated, with ``LAW_FIGURES``.
 
-    Each household is read from the file once in a test run; the inputs cannot be changed.
+    A household this release refuses is read as its twin. One that lacks a past return has ``confirmed_zero`` entered, so
+    every figure recorded for it is still compared. One with a claim age below 62 has ``earliest_claim``, and its recorded
+    figures are compared through ``recorded_inputs``. ``refusal`` says which households are refused. Each household is read
+    from the file once in a test run; the inputs cannot be changed.
     """
-    name = record['household']
-    if name not in _LOADED:
-        _LOADED[name] = load_plan_inputs(baseline.WORKBOOK, overrides=record['entered']['overrides'])
-    return _LOADED[name]
+    return _read(record)[0]
+
+
+def refusal(record: Record) -> str:
+    """Return what the reader says of a household it refuses, or nothing for one it accepts."""
+    return _read(record)[1]
+
+
+def recorded_inputs(record: Record) -> PlanInputs:
+    """Return ``plan_inputs`` with the claim age the household was recorded with."""
+    return with_recorded_claim(plan_inputs(record), record)
+
+
+def with_recorded_claim(found: PlanInputs, record: Record) -> PlanInputs:
+    """Return a plan with the claim age its household was recorded with. The engine takes one below 62 only in ``any_claim_age``."""
+    row = input_order.CLAIM_AGE_ROW
+    recorded = baseline.uncell(record['scenario']['inputs'][str(row)])
+    return found if found.values[row] == recorded else replace(found, values=MappingProxyType({**found.values, row: recorded}))
+
+
+def twin_rows(record: Record) -> dict[int, Cell]:
+    """Return what the twin of a refused household enters instead, by ``Inputs`` row; none for another one."""
+    row = input_order.CLAIM_AGE_ROW
+    claim = plan_inputs(record).values[row]
+    return confirmed_rows(record) | ({} if recorded_inputs(record).values[row] == claim else {row: claim})
 
 
 def forget_inputs() -> None:
@@ -59,10 +208,71 @@ def forget_inputs() -> None:
 
 
 def scenario(record: Record) -> Scenario:
-    """Return the scenario the v1.7.0 loader produced, holding the saved cells the engine read."""
+    """Return the scenario the v1.7.0 loader produced, holding the saved cells the engine read, with ``LAW_FIGURES``.
+
+    The rows such a workbook does not have are what this release reads for it (``carried_rows``): each HSA share is 0%. A
+    household refused for want of a past return has the ``confirmed_zero`` of its twin. v1.7.0 held the survivor's benefit in
+    dollars, and this release holds its share of the household's one benefit.
+    """
     stored = record['scenario']
     one_offs = {int(year): baseline.unnumber(amount) for year, amount in stored['one_offs'].items()}
-    return replace(baseline.scenario_from(record), one_offs=MappingProxyType(one_offs), **stored['conventions'])
+    held = baseline.scenario_from(record)
+    share = input_order.SURVIVOR_SHARE_ROW
+    inputs = MappingProxyType({**held.inputs, share: survivor_share(held.inputs), **carried_rows(), **confirmed_rows(record)})
+    return replace(held, inputs=inputs, one_offs=MappingProxyType(one_offs), sources=LAW_FIGURES, **stored['conventions'])
+
+
+def survivor_share(inputs: Mapping[int, Cell]) -> float:
+    """Return the survivor's share of a stored household, which gives its stored dollars back to the last bit."""
+    dollars, benefit = inputs[input_order.SURVIVOR_SHARE_ROW], inputs[input_order.BENEFIT_ROW]
+    assert isinstance(dollars, int | float) and isinstance(benefit, int | float)
+    share = dollars / benefit if dollars else 0.0
+    if share * benefit != dollars:
+        raise ValueError(f'No share of {benefit!r} is {dollars!r}.')
+    return share
+
+
+def as_v170(values: Mapping[int, Cell]) -> Mapping[int, Cell]:
+    """Return a plan's inputs with ``V170_HSA_SHARES`` where they are v1.7.0's rule: with household budgets."""
+    return values if values[DETAILED_ROW] == 1 else MappingProxyType({**values, **V170_HSA_SHARES})
+
+
+def no_limits(inputs: Plan) -> Plan:
+    """Return a plan, or the scenario of its workbook, whose yearly limits on 401(k) saving, an employer's money and HSA saving never bind.
+
+    Nor do its wages withhold a benefit, and its return has no deduction for people aged 65 or over. v1.7.0 had none of these rules. Two more rules of v1.8.0 on HSA saving stay, with yearly
+    budgets: none from age 65 on, and none by a survivor of the owner. No recorded plan or audit case asks for either:
+    ``test_policy_h4_5.Movement`` holds that no year of one has the status of either rule, but for a year at the entered Medicare
+    age, which v1.7.0 stopped too.
+    """
+    limits = dict.fromkeys(('C413', 'C416', 'C418', 'C419'), NO_LIMIT)
+    return without_senior_deduction(without_earnings_test(replace(inputs, sources=MappingProxyType({**inputs.sources, **limits}))))
+
+
+def without_earnings_test(inputs: Plan) -> Plan:
+    """Return a plan, or its scenario, with exempt amounts that no wages reach, so that each benefit is received whole (task cp5-h1-4)."""
+    return replace(inputs, sources=MappingProxyType({**inputs.sources, **dict.fromkeys(EXEMPT_CELLS, NO_LIMIT)}))
+
+
+def without_senior_deduction(plan: Plan) -> Plan:
+    """Return a plan, or the scenario of its workbook, with a deduction for people aged 65 or over that ended before the first
+    plan year (task cp5-m1)."""
+    return replace(plan, sources=MappingProxyType({**plan.sources, **SENIOR_ENDED}))
+
+
+def with_law_figures(older: Scenario) -> Scenario:
+    """Return the scenario of a workbook built before v1.8.0 with ``LAW_FIGURES``, so this release's engine can run it.
+
+    Its cells hold v1.7.0's figures, so the HSA pays what it paid there (``as_v170``) and its benefit is the one at the claim
+    age (``BENEFIT_BASES``). The file is not changed. A workbook that has the source blocks keeps its own figures and entries.
+    """
+    return older if older.sources else replace(older, sources=LAW_FIGURES,
+                                               inputs=MappingProxyType({**as_v170(older.inputs), **BENEFIT_BASES}))
+
+
+def live(workbook: Path) -> Scenario:
+    """Read a recalculated workbook of either release for this release's engine (see ``with_law_figures``)."""
+    return with_law_figures(load(workbook))
 
 
 def load(workbook: Path) -> Scenario:
@@ -88,9 +298,7 @@ class SavedModel(NativeAnnualModel):
         self.opening_age = int(inputs[8])
         self.sepp_start = max(1, self.retirement_age - self.opening_age)
         self.sepp_owner_age = int(inputs[8 + self.owner]) + self.sepp_start
-        self.surcharges = tuple(tax[f'E{row}'] for row in range(89, 95))
-        self.irmaa_single = tuple(tax[f'B{row}'] for row in range(182, 188))
-        self.irmaa_joint = tuple(tax[f'B{row}'] for row in range(89, 95))
+        # v1.7.0 held the divisor of age 72 in its code.
         self.rmd_divisors = (27.4, *(tax[f'B{row}'] for row in range(99, 132)),
                              *(tax[f'H{row}'] for row in range(99, 114)))
         wages = {row.year: (_number(row.projection['BT']), _number(row.projection['BU'])) for row in scenario.years}
@@ -177,6 +385,8 @@ class SavedModel(NativeAnnualModel):
             (limit + (catchup if age >= 50 else 0),
              limit + (catchup if spouse_age >= 50 else 0) if has_spouse else 0), roth_phaseout,
             i[91] if has_spouse else 1, divisor, sepp, p['BT'], i[14],
+            v170_surcharge.table(self.scenario.tax, row.year, p['H'], i[14], self.detailed_health),
+            NO_LIMITS, NO_TEST, primary_saving(p['BT'], wages, deferral + hsa_contribution), 0.0, v170_surcharge.HALF_EACH,
         )
 
 
@@ -193,10 +403,30 @@ def model(record: Record) -> SavedModel:
 
 
 def entered_rows(record: Record) -> dict[int, Cell]:
-    """Return the ``Inputs`` rows the v1.7.0 loader read as entered values."""
+    """Return the ``Inputs`` rows the v1.7.0 loader read as entered values, with the survivor's share for the dollars it made of it.
+
+    A household with no benefit has 0 dollars at every share, so its share is the one it is entered with now.
+    """
     stored = record['scenario']
     calculated = set(stored['calculated_input_rows'])
-    return {int(row): baseline.uncell(value) for row, value in stored['inputs'].items() if int(row) not in calculated}
+    found = {int(row): baseline.uncell(value) for row, value in stored['inputs'].items() if int(row) not in calculated}
+    row = input_order.SURVIVOR_SHARE_ROW
+    return found | {row: survivor_share(found) if found[input_order.BENEFIT_ROW] else plan_inputs(record).values[row]}
+
+
+def carried_rows() -> dict[int, Cell]:
+    """Return the ``Inputs`` rows of ``input_order.STAGED`` for a workbook without them: as the loader gives them, with ``BENEFIT_BASES``."""
+    return {staged.row: None if staged.optional else staged.carry for staged in input_order.STAGED} | dict(BENEFIT_BASES)
+
+
+def confirmed_rows(record: Record) -> dict[int, Cell]:
+    """Return the past returns that ``confirmed_zero`` enters for a refused household, by ``Inputs`` row; none for another one."""
+    if str(HISTORY[0].status) not in record['scenario']['inputs']:
+        return {}  # A workbook from before the dated returns is not entered again.
+    values, refused = plan_inputs(record).values, refusal(record)
+    if not any(f' {entry.name} on ' in refused for entry in HISTORY):
+        return {}
+    return {row: values[row] for entry in HISTORY for row in (entry.magi, entry.status, entry.year)}
 
 
 def law_literals(record: Record) -> dict[str, Cell]:

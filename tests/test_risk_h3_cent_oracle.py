@@ -65,12 +65,13 @@ import schedule_cases
 from reference import cent_oracle
 from reference.cent_oracle import Answer, first_paying_cent
 from reference.legal_requests import ALLOWANCE, Point, first_paying, pays
-from risk_engine import funding, workbook_cent_requests
+import workbook_cent_requests
+from risk_engine import funding
 import funding_s3
 from funding_s3 import _FundingSearch, select_funding_cent, solve_funding
 from risk_engine.funding import FundingInputs
 from risk_engine.quote import quote_cash
-from risk_engine.workbook_cent_requests import funding_requirements, tax_floor
+from workbook_cent_requests import funding_requirements, tax_floor
 from risk_engine.tax import TaxInputs, YearTax
 from test_risk_h3_jump_inventory import variants
 from test_risk_cent_selector_sweep import constructed, dividend_only
@@ -106,8 +107,8 @@ class _Refused(types.ModuleType):
 
 
 SEARCH_FILE = select_funding_cent.__code__.co_filename
-# The engine, and the test-side copy of the stage S3 search that holds the cent search since P-5.
-ENGINE_MODULES = ('risk_engine', 'funding_s3')
+# The engine, and the two test-side modules that hold the stage S3 cent search (the oracle since K-5g and its re-export).
+ENGINE_MODULES = ('risk_engine', 'funding_s3', 'workbook_cent_requests')
 # The search module's functions the oracle may run: they price a draw, bound its tax and classify it against a cutoff.
 MAY_RUN = ('CashQuote.', 'FundingCutoff.is_higher', '_after_tax', 'tax_floor')
 

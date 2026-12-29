@@ -101,7 +101,7 @@ FIRST_DIFFERENCES = 20
 # ruling of 2026-12-18 (option (a), extending the 2026-12-17 23:30 ruling that no shipped or compared value may be
 # subnormal): this household is the one named exception.
 SUBNORMAL_HOUSEHOLDS: tuple[str, ...] = ('constructed-signed-zero',)
-# Its subnormal expected facts by field, as the ruling records them: 84 of the fixture's 656,842 compared facts.
+# Its subnormal expected facts by field, as the ruling records them: 84 of the 748,942 facts the fixture then compared.
 # A test recounts them from the exported fixture (test_engine_facts_export).
 SUBNORMAL_FACTS: tuple[tuple[str, int], ...] = (
     ('Year!exempt', 72), ('Year!cash_income', 8), ('Year!one_off', 2), ('Opening!basis', 2))
@@ -640,10 +640,11 @@ def kernel_sources() -> dict[str, str]:
 
 
 def loader_sources() -> dict[str, str]:
-    """The set the loader mode is installed as: the kernel modules, then every harness module."""
-    from vba_modules import HARNESS, sources
+    """Install all harness dependencies, including ParityMarket's array-only Excel module."""
+    from vba_modules import ENGINE, HARNESS, sources
 
-    return {**kernel_sources(), **sources(HARNESS)}
+    rows, = (module for module in ENGINE if module.name == 'EngineMarketRows')
+    return {**kernel_sources(), **sources([*HARNESS, rows])}
 
 
 def run_loader(profile: Path, folder: Path, blocks: Mapping[str, Sequence[Sequence[CellValue]]], *,

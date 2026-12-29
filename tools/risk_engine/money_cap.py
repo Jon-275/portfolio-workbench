@@ -44,9 +44,9 @@ MONEY_ROWS = (12, 25, 26, 27, 30, 31, 32, 33, 34, 35, 36, 37, 38, 42, 43, 44, 46
 EXPENSE_ROWS = range(75, 83)
 # The most the expense cells of one year can add to.
 EXPENSE_TOTAL_CAP = len(EXPENSE_ROWS) * MONEY_CAP
-# The survivor's Social Security: the reader stores the share in ``D55`` times the benefit in row 44,
-# a dollar amount, so the constructors check it; the cell itself holds a share and is not read here.
-SURVIVOR_BENEFIT_ROW = 55
+# The dollar rows of ``input_order.STAGED``. Their own check refuses more than the cap, and only where the plan reads the
+# row, so ``refuse_entries_above_cap`` leaves them to it. The constructors check them.
+STAGED_MONEY_ROWS = (146, 152, 153)
 
 
 class InputAboveCap(ValueError):
@@ -83,13 +83,13 @@ _LAW = NotMoney('published law amounts and rates, not a household entry; an unus
 _CALCULATED = NotMoney('cells the workbook calculated, not entries; the bound on grown amounts is K-4 invariant I5')
 _RATES = NotMoney('rates, volatilities and correlations')
 _TEXT = NotMoney('text, a flag or a policy record')
-_ROWS = Money((*MONEY_ROWS, SURVIVOR_BENEFIT_ROW))
+_ROWS = Money((*MONEY_ROWS, *STAGED_MONEY_ROWS))
 _EXPENSES = Money(limit=EXPENSE_TOTAL_CAP, subject="A year's one-time expenses")
 FIELDS: dict[str, dict[str, Money | NotMoney]] = {
     'PlanInputs': {
         'values': _ROWS, 'one_offs': _EXPENSES, 'allocation': _RATES, 'law': _LAW,
         'risk': NotMoney('market settings: counts, a seed, rates and ages'), 'state_policy': _TEXT,
-        'conventions': _TEXT, 'digest': _TEXT,
+        'conventions': _TEXT, 'digest': _TEXT, 'sources': _LAW,
     },
     'Scenario': {
         'selected': NotMoney('the scenario number'), 'inputs': _ROWS, 'tax': _LAW, 'allocation': _RATES,
@@ -98,7 +98,7 @@ FIELDS: dict[str, dict[str, Money | NotMoney]] = {
         'opening_cash': _CALCULATED, 'opening_health': _CALCULATED, 'opening_roth': _CALCULATED, 'years': _CALCULATED,
         'digest': _TEXT, 'workbook_sha256': _TEXT, 'retained_investment_basis': _TEXT, 'state_policy': _TEXT,
         'state_pilot': _TEXT, 'state_filing': _TEXT, 'brokerage_ownership': Money(), 'missouri_at_par': Money(),
-        'one_offs': _EXPENSES, 'real_wage_growth': _TEXT, 'benefit_floor': _TEXT,
+        'one_offs': _EXPENSES, 'real_wage_growth': _TEXT, 'benefit_floor': _TEXT, 'sources': _LAW,
     },
 }
 

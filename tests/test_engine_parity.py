@@ -14,6 +14,7 @@ import math
 import os
 import re
 import signal
+import subprocess
 import sys
 import time
 import warnings
@@ -280,7 +281,8 @@ def alive(pid: int) -> bool:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
-    listed = os.popen(f'ps -o stat= -p {pid}').read().strip()
+    listed = subprocess.run(['ps', '-o', 'stat=', '-p', str(pid)], stdout=subprocess.PIPE, text=True,
+                            check=False).stdout.strip()
     return bool(listed) and not listed.startswith('Z')
 
 
@@ -496,15 +498,22 @@ class Profile(TestCase):
     def test_no_harness_module_reads_a_file_by_line_input(self) -> None:
         # In Excel for Mac 16.118 Line Input ends a piece at LF and keeps a CR before it, so every file is read
         # by ParityCodec_ReadLines, which splits each piece again at LF and drops that CR (ParityCodec_PieceLines).
+        # One reader streams instead, named here: the market host probes (K-7a, M19) are 1,040,318 lines, so
+        # ParityMarket's `hostmath` reads them a piece at a time, and each piece goes to ParityCodec_PieceLines
+        # on the next line, as in the shared reader.
         from vba_modules import HARNESS, sources
 
+        streaming = {'ParityMarket': 1}
         for name, source in sources(HARNESS).items():
             code = '\n'.join(row.split("'")[0] for row in source.splitlines())
             reader = code[code.index('Function ParityCodec_ReadLines('):] if name == 'ParityCodec' else ''
             reader = reader[:reader.index('End Function')] if reader else ''
             with self.subTest(name):
-                self.assertEqual(code.count('Line Input'), reader.count('Line Input'))
-                self.assertEqual(code.count('For Input As'), reader.count('For Input As'))
+                pattern = r'Line Input #\w+, piece\n\s+\w+ = ParityCodec_PieceLines\(piece, parts\)'
+                streamed = len(re.findall(pattern, code)) - len(re.findall(pattern, reader))
+                self.assertEqual(streamed, streaming.get(name, 0))
+                self.assertEqual(code.count('Line Input'), reader.count('Line Input') + streamed)
+                self.assertEqual(code.count('For Input As'), reader.count('For Input As') + streamed)
                 self.assertIn('= ParityCodec_PieceLines(piece, parts)', reader or '= ParityCodec_PieceLines(piece, parts)')
 
     def test_every_name_the_harness_uses_is_declared_in_the_modules_installed_with_it(self) -> None:
@@ -521,12 +530,26 @@ class Profile(TestCase):
                          [('ParityHarness', 'undeclared', 'ENGINE_CELL_BLANK'),
                           ('ParityHarness', 'undeclared', 'EngineInputs_Kind')])
 
+    def test_every_loader_can_resolve_the_market_array_builder(self) -> None:
+        """Even a non-market loader must be able to compile the common ParityMarket module."""
+        import market_full
+        sources = parity.loader_sources()
+        self.assertEqual(sources, market_full.sources())
+        self.assertNotIn('EngineMarketRows', parity.kernel_sources())
+        self.assertNotIn('EngineWriter', sources)
+        self.assertNotIn('EngineSheetRead', sources)
+        del sources['EngineMarketRows']
+        self.assertEqual([(item.module, item.message.split()[0]) for item in undeclared_names(sources)],
+                         [('ParityMarket', 'EngineMarketRows_Build')])
+
     def test_every_name_the_loader_uses_is_declared_in_the_modules_installed_with_it(self) -> None:
         # The loader is installed beside the kernel modules, so the check is given their sources.
         sources = parity.loader_sources()
         self.assertEqual(list(sources), ['EngineTypes', 'EngineFactFields', 'EngineInputs', 'EnginePlan', 'EngineFacts',
-                                         'EnginePolicy', 'EngineKernel', 'ParityCodec', 'ParityHarness', 'ParityLoader',
-                                         'ParityFacts'])
+                                         'EnginePolicy', 'EngineStatePolicy', 'EngineKernel', 'EngineSchedule', 'EngineDecimal', 'EngineState',
+                                         'EngineQuote', 'EngineMath', 'EngineLegal', 'EngineWalk', 'EngineFunding', 'EngineYear', 'EngineSettle', 'EngineLedgerFields', 'EngineLedger',
+                                         'EngineRandom', 'EnginePaths', 'EngineMarket', 'EngineConversion', 'EngineSocialSecurity', 'ParityCodec', 'ParityHarness', 'ParityLoader', 'ParityFacts', 'ParityQuote',
+                                         'ParityFunding', 'ParityMarket', 'ParityConversion', 'EngineMarketRows'])
         self.assertEqual([str(finding) for finding in undeclared_names(sources)], [])
         for entry in ('ParityLoader_Run', 'ParityLoader_RunIn'):
             self.assertRegex(sources['ParityLoader'], rf'(?m)^Public Sub {entry}\(')
@@ -534,7 +557,8 @@ class Profile(TestCase):
         # Without the engine the loader could not compile: that is why it is a module of its own.
         alone = {name: source for name, source in sources.items() if not name.startswith('Engine')}
         missing = {finding.message.split()[0] for finding in undeclared_names(alone)}
-        self.assertEqual({finding.module for finding in undeclared_names(alone)}, {'ParityLoader', 'ParityFacts'})
+        self.assertEqual({finding.module for finding in undeclared_names(alone)},
+                         {'ParityLoader', 'ParityFacts', 'ParityQuote', 'ParityFunding', 'ParityMarket', 'ParityConversion'})
         self.assertLessEqual({'EngineInputs_Clear', 'EngineInputs_Kind', 'ENGINE_CELL_BLANK'}, missing)
         # A name that no installed module declares is still found with the engine's sources there.
         for old, new, name in (('ENGINE_CELL_BLANK', 'ENGINE_CELL_EMPTY', 'ENGINE_CELL_EMPTY'),
@@ -553,20 +577,28 @@ class Profile(TestCase):
         self.assertEqual(parity_fields.harness_constants(), [
             f'Private Const FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity_fields.FIELDS)}"',
             f'Private Const STUB_FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity.STUB_FIELDS)}"',
-            f'Private Const FACT_FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity_fields.FACT_FIELDS)}"'])
+            f'Private Const FACT_FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity_fields.FACT_FIELDS)}"',
+            f'Private Const QUOTE_FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity_fields.QUOTE_FIELDS)}"',
+            f'Private Const POLICY_FIELDS_DIGEST As String = "{parity_fields.fields_digest(parity_fields.POLICY_FIELDS)}"'])
         self.assertEqual(parity.STUB_FIELDS, ('Stub!echo', 'Stub!sqr', 'Stub!log', 'Stub!exp', 'Stub!sum'))
         self.assertEqual([parity_fields.mode_fields(mode) is parity.STUB_FIELDS
                           for mode in ('codec', 'transform', 'loader', 'base', 'audit', 'paths', 'full')],
                          [True, True, False, False, False, False, False])
         self.assertIs(parity_fields.mode_fields('facts'), parity_fields.FACT_FIELDS)
+        self.assertIs(parity_fields.mode_fields('quote'), parity_fields.QUOTE_FIELDS)
+        self.assertIs(parity_fields.mode_fields('policy'), parity_fields.POLICY_FIELDS)
         # A changed list changes the lines, so a harness that still holds the old ones fails this test.
         held = [row for row in rows if '_DIGEST As String' in row]
         with patch.object(parity_fields, 'FIELDS', (*parity_fields.FIELDS[1:], parity_fields.FIELDS[0])):
-            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [False, True, True])
+            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [False, True, True, True, True])
         with patch.object(parity_fields, 'STUB_FIELDS', (*parity.STUB_FIELDS, 'Stub!new')):
-            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, False, True])
+            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, False, True, True, True])
         with patch.object(parity_fields, 'FACT_FIELDS', (*parity_fields.FACT_FIELDS[1:], parity_fields.FACT_FIELDS[0])):
-            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, True, False])
+            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, True, False, True, True])
+        with patch.object(parity_fields, 'QUOTE_FIELDS', (*parity_fields.QUOTE_FIELDS[1:], parity_fields.QUOTE_FIELDS[0])):
+            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, True, True, False, True])
+        with patch.object(parity_fields, 'POLICY_FIELDS', (*parity_fields.POLICY_FIELDS[1:], parity_fields.POLICY_FIELDS[0])):
+            self.assertEqual([one == other for one, other in zip(parity_fields.harness_constants(), held)], [True, True, True, True, False])
 
 
 class Report(TestCase):
@@ -730,7 +762,7 @@ class Facts(TestCase):
     def setUpClass(cls) -> None:
         import python_baseline as baseline
         from engine_fixture import export_facts
-        from risk_engine.plan_inputs import load_plan_inputs
+        import python_baseline_model
 
         scratch = TemporaryDirectory(prefix='engine-facts-')
         cls.addClassCleanup(scratch.cleanup)
@@ -738,8 +770,7 @@ class Facts(TestCase):
         cls.names = ('texas-example', 'x-tx-single-aca')
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', UserWarning)   # openpyxl names a print area it does not read
-            households = {name: load_plan_inputs(baseline.WORKBOOK, overrides=baseline.read(name)['entered']['overrides'])
-                          for name in cls.names}
+            households = {name: python_baseline_model.inputs(baseline.read(name)) for name in cls.names}
         cls.total = export_facts(cls.exported, households).counts['values']
 
     def stand_in(self, change: Callable[[dict[Key, float]], dict[Key, float] | str] | None = None, *,
@@ -766,7 +797,7 @@ class Facts(TestCase):
         return next(key for key, value in rows.items() if key[3] == index and key[0] == 1 and (value or not nonzero))
 
     def test_the_exact_output_passes_with_the_pinned_total(self) -> None:
-        self.assertEqual(self.total, 2 * (60 * 105 + 79) + 2 * (39 * 105 + 79))
+        self.assertEqual(self.total, 2 * (60 * 120 + 73) + 2 * (39 * 120 + 73))
         report = parity.compare_facts(self.stand_in(), total=self.total)
         self.assertTrue(report.passes, report.lines())
         self.assertEqual(report.summary(), f'2 households, {self.total} of {self.total} values compared, 0 differing, '
@@ -831,7 +862,7 @@ class Facts(TestCase):
         (folder / 'texas-example' / 'actual_facts.txt').unlink()
         report = parity.compare_facts(folder, total=self.total)
         self.assertFalse(report.passes)
-        self.assertEqual((report.absent, report.count('missing')), (['texas-example'], 2 * (60 * 105 + 79)))
+        self.assertEqual((report.absent, report.count('missing')), (['texas-example'], 2 * (60 * 120 + 73)))
         self.assertIn('texas-example: no actual_facts.txt', report.lines())
         folder = self.stand_in()
         (folder / 'another').mkdir()
@@ -843,7 +874,7 @@ class Facts(TestCase):
         (folder / 'households.txt').write_text('texas-example\n', encoding='ascii')
         report = parity.compare_facts(folder, total=self.total)
         self.assertEqual((report.passes, report.unlisted, report.count('compared')),
-                         (False, ['x-tx-single-aca'], 2 * (60 * 105 + 79)))
+                         (False, ['x-tx-single-aca'], 2 * (60 * 120 + 73)))
 
     def test_a_fixture_for_another_field_list_or_mode_is_refused(self) -> None:
         folder = self.stand_in()

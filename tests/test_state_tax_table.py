@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import cache
 import json
 import re
 from hashlib import sha256
@@ -16,6 +17,7 @@ from openpyxl import load_workbook
 
 from author_model import author
 import kansas_state_quote
+import law_sources
 import published_tax
 import state_quote_slots
 import state_tax_table as table
@@ -26,7 +28,7 @@ from risk_engine.kansas_tax import KANSAS_JOINT_AMOUNTS, KANSAS_LOWER_RATE, KANS
 from risk_engine.missouri_bracket_forecast import MISSOURI_PLAN_CHART
 from risk_engine.oregon_indexed_forecast import _RATES as OREGON_RATES, _SINGLE_TOP
 from risk_engine.missouri_tax import _FEDERAL_DEDUCTION_BOUNDS, _FEDERAL_DEDUCTION_RATES, _PRIVATE_PENSION_CAP
-from state_policy import CALIFORNIA_POLICY, MISSOURI_POLICY
+from state_policy import CALIFORNIA_POLICY, MISSOURI_POLICY, resolve_engine_state_policy
 from shared_state_baseline import SOFFICE
 from workbook_recalc import recalculate
 from xlsx_read import Workbook
@@ -269,6 +271,17 @@ class StateTaxTableValueTests(TestCase):
                     else:
                         self.assertEqual(value, 0)
 
+    def test_structural_rules_hold_in_every_column(self) -> None:
+        """Brackets start at 0, and only a state on the Single chart rounds its chart base tax."""
+        rows = {row.name: row for row in table.rows()}
+        for state in table.STATES:
+            with self.subTest(state=state):
+                first = rows['Bracket floor 1'].value(state)
+                self.assertIn(first, (0, '=$E$160'))
+                if rows['Chart base tax rounded to the nearest dollar'].value(state):
+                    self.assertEqual(rows['Joint bracket multiplier'].value(state), 1)
+        self.assertEqual(published_tax.CALIFORNIA[160][0], 0)
+
 
 REPORT_TEXT = {
     'CA': ('California', 'US federal and California taxes', 'Published tables (2026 income / 2027 SDI)',
@@ -319,19 +332,41 @@ class StateTaxTableReportTextTests(TestCase):
         self.assertEqual(table.selected('State name'), 'Tax_Tables!$H$402')
 
 
+@cache
+def built_plan() -> dict:
+    """The plan of the six-state build, compiled once."""
+    with TemporaryDirectory(prefix='state-tax-table-') as folder:
+        plan_path = Path(folder) / 'plan.json'
+        subprocess.run([sys.executable, '-W', 'ignore', 'tools/model_plan.py', '--test-ordered-state-catalog-runtime',
+                        str(TEMPLATE), str(plan_path)], cwd=ROOT, check=True, capture_output=True,
+                       env={'PYTHONPATH': 'tools', 'PATH': '/usr/bin:/bin'})
+        return json.loads(plan_path.read_text())
+
+
 class StateTaxTablePlanTests(TestCase):
+    def test_engine_prices_every_table_state(self) -> None:
+        """Each table state resolves as an engine policy, so the reader admits it."""
+        for policy in table.TABLE_POLICIES:
+            with self.subTest(state=policy.jurisdiction):
+                self.assertIs(resolve_engine_state_policy(policy.jurisdiction, policy.version), policy)
+
+    def test_plan_state_tax_headers_are_state_neutral(self) -> None:
+        """A Kansas, Oregon or Missouri plan must not show California headers over its state tax."""
+        cells = built_plan()['cells']['Projection']
+        self.assertEqual((cells['AS4'], cells['AT4']), ('State taxable income', 'State income tax'))
+
     def test_rows_280_on_hold_only_the_table(self) -> None:
-        """The template ends before row 280, and a six-state build writes nothing else there."""
+        """The template ends before row 280, and a six-state build writes only the table there, then the source blocks from row 410."""
         self.assertLess(load_workbook(TEMPLATE)[table.SHEET].max_row, table.FIRST_ROW)
-        with TemporaryDirectory(prefix='state-tax-table-') as folder:
-            plan_path = Path(folder) / 'plan.json'
-            subprocess.run([sys.executable, '-W', 'ignore', 'tools/model_plan.py', '--test-ordered-state-catalog-runtime',
-                            str(TEMPLATE), str(plan_path)], cwd=ROOT, check=True, capture_output=True,
-                           env={'PYTHONPATH': 'tools', 'PATH': '/usr/bin:/bin'})
-            plan = json.loads(plan_path.read_text())
+        plan = built_plan()
         tables = plan['cells'][table.SHEET]
         later = {address: value for address, value in tables.items() if int(address.lstrip('ABCDEFGHIJ')) >= 280}
-        self.assertEqual(later, {address: value for address, (value, _) in written_cells().items()})
+        blocks = {f'{column}{number}': value for block in law_sources.BLOCKS.values()
+                  for number, cells in enumerate(block.rows, block.first)
+                  for column, value in zip(law_sources.COLUMNS, cells, strict=True) if value is not None}
+        states = {address: value for address, (value, _) in written_cells().items()}
+        self.assertEqual(states.keys() & blocks.keys(), set())
+        self.assertEqual(later, states | blocks)
         self.assertEqual(tables['A2'], table.CAPTION)
 
 

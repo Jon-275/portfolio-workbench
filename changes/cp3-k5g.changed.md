@@ -1,0 +1,1 @@
+The reconciliation check now holds a workbook's saved yearly figures to the one engine run whose figures you see. The second run under the old formula model's cent-level withdrawal rule is removed from the engine and kept only as a test oracle. No figure in the workbook or the report changes.

@@ -126,7 +126,7 @@ class TestDocsAndGlossary(unittest.TestCase):
         )
 
     def test_current_walkthroughs_use_the_ordered_input_sheet(self) -> None:
-        """Send readers to the editable worksheet used in the current release."""
+        """Show where to edit and how to calculate after each change."""
         for filename, section in (
             ('docs/risk-analysis.md', '# Market risk'),
             ('tests/README.md', '## Verify a changed workbook in Excel'),
@@ -135,6 +135,13 @@ class TestDocsAndGlossary(unittest.TestCase):
                 text = (ROOT / filename).read_text(encoding='utf-8')
                 first_paragraph = text.split(section + '\n\n', 1)[1].split('\n\n', 1)[0]
                 self.assertIn('**Plan Inputs**', first_paragraph)
+
+        for filename in ('README.md', 'site/index.html'):
+            with self.subTest(filename=filename):
+                text = ' '.join(_plain_text(ROOT / filename).split())
+                self.assertIn('enable macros to calculate the plan and run market risk', text.lower())
+                self.assertRegex(text, r'After (?:each|every) change, choose Calculate plan on Summary')
+                self.assertIn('Automatic', text)
 
     def test_guides_name_the_release_example_scenario(self) -> None:
         """The release opens on scenario 1, and every scenario has the state and filing dropdowns."""
@@ -268,13 +275,30 @@ class TestPortRule21Record(unittest.TestCase):
         row = re.search(r'^\| 21 \| .*$', text, re.M)
         assert row is not None
         for part in ('`Rule:`', '`Source:`', '`Python:`', '(#rule-21-headers)',
-                     'Raw-text scan for the comment line; review for the fields'):
+                     'Raw-text scan for the comment line. `test_vba_declarations` and `test_engine_step_names` '
+                     'for the fields'):
             self.assertIn(part, row.group(0))
 
     def test_the_section_names_the_four_source_kinds(self) -> None:
         section = _rule_21_section()
         for kind in ('`law:<id>`', '`table:<id>`', '`record:<anchor>`', '`doc:<path>#<anchor>`'):
             self.assertIn(kind, section)
+
+    def test_vba_record_sources_resolve(self) -> None:
+        """Resolve every record citation in the existing VBA source headers."""
+        anchors = _anchors_in_markdown(RECORD)
+        referenced = set()
+        for path in sorted((ROOT / 'tools/vba').rglob('*.bas')):
+            for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+                if not line.lstrip().startswith("' Source:"):
+                    continue
+                for item in line.split(':', 1)[1].split(','):
+                    kind, _, target = item.strip().partition(':')
+                    if kind == 'record':
+                        referenced.add(target)
+                        with self.subTest(module=path.name, line=number):
+                            self.assertIn(target, anchors)
+        self.assertTrue(referenced, 'No VBA record citations found')
 
     def test_the_example_header_has_every_field_and_resolves(self) -> None:
         block = re.search(r'```vba\n(.*?)```', _rule_21_section(), re.S)
@@ -312,15 +336,17 @@ class TestPortRule21Record(unittest.TestCase):
     def test_the_section_names_every_open_gap(self) -> None:
         section = ' '.join(_rule_21_section().split())
         self.assertIn('not a comment-only line with text. A bare `\'` line, code with a comment after it and a '
-                      'blank line each count as no header. It does not read the fields yet.', section)
-        for gap in ("The lint's list of rules left to review does not name rule 21, although its fields are "
-                    'reviewed.',
-                    'No `table:` id exists until plan unit L-2b adds the `Tax_Tables` source blocks',
-                    'No step register exists until D-2a, so no test checks that a `Python:` line names a step',
-                    'name the Python counterpart in free text, not as `module:qualname`.'):
+                      'blank line each count as no header. It does not read the fields.', section)
+        for gap in ("The lint's list of rules left to review does not name rule 21.",
+                    'All seven source blocks have a rule, so any `table:` id can be cited: `rmd_start_age` and '
+                    '`uniform_lifetime` (task cp5-h7-a), `medicare_surcharge` (task cp5-h5a), '
+                    '`contribution_limits` (task cp5-h4-1), `social_security_claim_factors` (task cp5-h1-3), '
+                    '`earnings_test_exempt` (task cp5-h1-4) and `senior_deduction` (task cp5-m1)',
+                    'A header whose first line is a field or is empty does not pass.',
+                    'the kept Excel receipt holds the text of `ParityCodec`'):
             self.assertIn(gap, section)
         record = ' '.join(RECORD.read_text(encoding='utf-8').split())
-        self.assertIn('The header fields of rule 21 are also left to review, and the list does not name them '
+        self.assertIn('Two tests check the header fields of rule 21, not the lint '
                       '(see [rule 21 headers](#rule-21-headers)).', record)
         guide = ' '.join((ROOT / 'tests/README.md').read_text(encoding='utf-8').split())
         self.assertIn('**Not in that list: the header fields of rule 21.**', guide)

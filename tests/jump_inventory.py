@@ -29,7 +29,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cache
-from math import ceil
+from math import ceil, isfinite
 from typing import Any
 from unittest.mock import patch
 
@@ -44,7 +44,7 @@ from reference.legal_requests import jump_threshold as legal_jump_threshold
 from risk_engine import annual, quote_local, schedule
 from risk_engine.allocation import split_knots
 from risk_engine import oregon_shared_quote as oregon
-from funding_s3 import _FundingSearch, tax_floor
+from funding_s3 import _FundingSearch, marketplace_magi_at_agi, tax_floor
 from risk_engine.funding import FundingInputs
 from risk_engine.funding_domain import CashQuote
 from risk_engine.missouri_shared_quote import _BASES, _BOUNDS, _RATES
@@ -157,7 +157,12 @@ def _california(state: CaliforniaQuote) -> list[InventoryJump]:
         return _jumps('CaliforniaExemptionSteps', 'federal_agi', knots, 'right', values)
     if state.policy == CALIFORNIA_POLICY_V1:
         return []
-    count = ceil(state.credit / state.credit_reduction) if state.credit_reduction > 0 and state.credit > 0 else 0
+    quotient = state.credit / state.credit_reduction if state.credit_reduction > 0 and state.credit > 0 else 0.
+    # This oracle constructs one record per knot and must never silently sample or truncate the list.
+    if not isfinite(quotient) or quotient > schedule.DENSE_CREDIT_STEPS:
+        raise ValueError('The exhaustive California jump oracle requires a dense forecast. '
+                         'Use the indexed boundary checks for larger forecasts.')
+    count = ceil(quotient)
     knots = tuple(state.credit_threshold + step * state.credit_step + 0.5 for step in range(count))
     values = tuple(state.credit_count * max(0.0, state.credit - state.credit_reduction * step) for step in range(count + 1))
     return _jumps('CaliforniaExemptionSteps', 'federal_agi', knots, 'right', values)
@@ -237,7 +242,8 @@ def knot_inventory(facts: QuoteFacts) -> tuple[tuple[str, float], ...]:
     jump_rules = {'CaliforniaExemptionSteps', 'OregonCapTier', 'OregonExemptionCutoff', 'MissouriFederalDeductionTier',
                   'MissouriOwnerShare', 'MissouriChartPrimary', 'MissouriChartSpouse',
                   *(('OregonChart',) if oregon.CHART_ROUNDED else ())}
-    return tuple((sch.rule, knot) for sch in year_schedules(facts.tax) if sch.rule not in jump_rules
+    return tuple((sch.rule, knot) for sch in year_schedules(facts.tax)
+                 if isinstance(sch, Schedule) and sch.rule not in jump_rules
                  for knot in sch.knots)
 
 
@@ -353,7 +359,8 @@ def _reader(facts: QuoteFacts, convert: bool, rule: str, measure: str, measures:
         $2,599,999.999998999, 1.0012e-6 short of the brokerage exhaustion point; the Missouri
         owner share's denominator, $4.75e-8 there, falls to zero at the full sale, so ``T0``
         past the draw it is not positive). Any other refusal is raised. Every rule read from
-        such a quote is counted in ``SIDE_BEFORE``, once per draw.
+        such a quote is counted in ``SIDE_BEFORE``, once per draw. The Missouri share is no longer refused
+        there: with no income above zero it is not read, and counts as 0.
         """
         if priced.draw not in memo:
             with measures.active():
@@ -380,7 +387,7 @@ def oracle_cutoffs(facts: QuoteFacts, convert: bool) -> tuple[_Cutoff, ...]:
     for jump in jump_inventory(facts):
         if jump.rule.startswith('Marketplace') and jump.measure == 'marketplace_ratio' and not facts.marketplace:
             continue
-        hint = (tax.marketplace_magi_at_agi(jump.knot, income) if jump.measure == 'federal_agi'
+        hint = (marketplace_magi_at_agi(tax, jump.knot, income) if jump.measure == 'federal_agi'
                 else jump.knot if jump.measure == 'marketplace_magi'
                 else jump.knot * facts.cash.aca_fpl if jump.measure == 'marketplace_ratio' else None)
         found.append(_Cutoff(jump.rule, jump.knot, jump.owner == 'right', hint,
@@ -553,7 +560,7 @@ def roth_access(name: str) -> tuple[tuple[float, ...], ...]:
         kept.append(tuple(float(limit) for limit in found[1]))
         return found
 
-    model = python_baseline_model.model(python_baseline.read(name))
+    model = python_baseline_model.model(python_baseline.read(name), as_recorded=True)
     with patch.object(annual.AnnualModel, '_roth_access', keep):
         plan = model.run(model.baseline_returns, audit=True)
     if len(kept) != len(plan.years):

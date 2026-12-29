@@ -5,9 +5,8 @@ rules a token or raw-text scan can decide. Every rule it cannot decide is listed
 counted for a reviewer by `--review-sites`. There is no inline suppression.
 
 The command fails on any finding, and on a listed module whose file is missing unless
-the module list marks it as not written yet. The old runner is not held to the port
-rules: what they would find in it is counted. It is still part of the project checks,
-and only its counted casing findings are left out there.
+the module list marks it as not written yet. No module is excluded: the old runner, the
+one module that was, is deleted (cutover unit K9-4).
 """
 
 from argparse import ArgumentParser
@@ -22,15 +21,11 @@ from typing import Protocol
 
 from pyopenvba.interpreter import tokenize
 
-from vba_modules import ENGINE, HARNESS, VBA, Kind, VbaModule
+from vba_modules import ENGINE, HARNESS, Kind, VbaModule
 
 
-# The old runner is not held to the port rules. The command line names it and counts what
-# the rules would find in it.
-EXCLUDED: tuple[VbaModule, ...] = (VbaModule('MarketRiskRunner', VBA / 'RunMarketRisk.bas', 'excel'),)
-# The project findings of the old runner that are counted and not refused: Excel already
-# re-cases five of its identifiers. Every other project finding in it is refused.
-OLD_RUNNER_PROJECT_RULES = frozenset({'casing'})
+# Modules left out of the lint. None: the old runner, the one module ever excluded, is deleted (K9-4).
+EXCLUDED: tuple[VbaModule, ...] = ()
 FAULT_SEAM = 'RunEngine'
 FAULT_SEAM_TEST_ENTRY = 'EngineTest_Run'
 # A parameter whose name starts with this word carries a fault to a later stage.
@@ -44,15 +39,16 @@ ASSIGNING_WORDS = frozenset({'let', 'set', 'for'})
 # other name that no module of the installed set declares.
 VBA_WORDS = frozenset({
     'and', 'append', 'as', 'binary', 'boolean', 'byref', 'byval', 'call', 'case', 'close', 'const', 'dim', 'do', 'double',
-    'each', 'else', 'elseif', 'end', 'enum', 'error', 'exit', 'explicit', 'false', 'for', 'function', 'get', 'gosub',
+    'each', 'else', 'elseif', 'end', 'enum', 'erase', 'error', 'exit', 'explicit', 'false', 'for', 'function', 'get', 'gosub',
     'goto', 'if', 'in', 'input', 'integer', 'is', 'let', 'line', 'long', 'loop', 'mod', 'next', 'not', 'on', 'open',
     'option', 'optional', 'or', 'output', 'preserve', 'print', 'private', 'public', 'put', 'redim', 'reset', 'resume',
     'select', 'set', 'static', 'step', 'string', 'sub', 'then', 'to', 'true', 'type', 'until', 'wend', 'while',
-    'with', 'write', 'xor',
+    'variant', 'with', 'write', 'xor',
 })
 VBA_BUILT_INS = frozenset({
-    'abs', 'asc', 'cdbl', 'chr', 'clng', 'cstr', 'environ', 'eof', 'err', 'exp', 'fix', 'freefile', 'instr', 'int',
-    'kill', 'lbound', 'left', 'len', 'log', 'mid', 'right', 'split', 'sqr', 'strcomp', 'ubound',
+    'abs', 'asc', 'cdbl', 'chr', 'clng', 'cos', 'cstr', 'environ', 'eof', 'err', 'exp', 'fix', 'freefile', 'hex',
+    'instr', 'int', 'kill', 'lbound', 'left', 'len', 'log', 'mid', 'right', 'sin', 'split', 'sqr', 'strcomp', 'ubound',
+    'empty', 'isarray', 'isempty', 'val', 'vartype', 'vbdouble', 'vbempty', 'vbstring',
 })
 # The words that are followed by a label.
 JUMPS = frozenset({'goto', 'gosub', 'resume'})
@@ -118,8 +114,8 @@ REVIEW_RULES = {
     '10': 'No constant expression that LibreOffice would fold, such as a constant divided by a literal. '
           'Listed: each / with a literal on one side.',
     '12': 'Never produce infinity: no division by a value that can be zero.',
-    '13': 'Sums are plain left-to-right adds from zero, as facts._total does in Python; max and min return the first '
-          'argument on a tie.',
+    '13': 'A compensated sum where Python uses sum() of floats, and plain left-to-right adds from zero otherwise, as '
+          'facts._total does; max and min return the first argument on a tie.',
     '14': 'A 32-bit word is a whole Double; Xor only on 16-bit halves; no intermediate reaches 2^53.',
     '16': 'In the kernel no number becomes text and no text becomes a number: CDbl takes a number, & joins texts '
           'only, and no text takes part in arithmetic. Listed: each CDbl and each & in the kernel.',
@@ -129,6 +125,12 @@ REVIEW_RULES = {
 }
 # Review rules that apply to one kind of module only.
 REVIEW_RULE_KINDS: dict[str, Kind] = {'16': 'kernel', '17': 'harness'}
+# Rule 24: the comparison operators and words, the words that end one part of an expression, and the words that start
+# a clause whose first = is a comparison, not an assignment.
+COMPARISONS = frozenset({'<', '<=', '>', '>=', '=', '<>'})
+COMPARISON_WORDS = frozenset({'is', 'like'})
+CHAIN_BREAKS = frozenset({'and', 'or', 'xor', 'eqv', 'imp', 'to', 'step'})
+CONDITION_WORDS = frozenset({'if', 'elseif', 'do', 'loop', 'while', 'case', 'select'})
 INTEGER_LIMIT = 32767
 LONG_LIMIT = 2147483647
 
@@ -146,6 +148,10 @@ PROCEDURE_LINE = re.compile(
     r'\s*(?:(?:Public|Private|Friend|Static)\s+)*(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+\w', re.IGNORECASE)
 VBA_SUPPORT = re.compile(r'\bOption\s+VBASupport\b', re.IGNORECASE)
 COMMENT_WORD = re.compile(r'\s*Rem(?:\s|$)', re.IGNORECASE)
+# A comment goes on in the next line when it ends in an underscore after a space or a tab. Blanks may follow the underscore.
+CONTINUED = re.compile(r'[ \t]_[ \t]*$')
+# A line-end `_` that touches the text before it (rule 26). Excel does not read it as a continuation.
+UNSPACED_CONTINUATION = re.compile(r'[^ \t]_[ \t]*$')
 
 
 class Token(Protocol):
@@ -160,12 +166,6 @@ class Token(Protocol):
 def _label(rule: str) -> str:
     """Name a rule for the reader: a port rule by its number, a project check by its name."""
     return f'rule {rule}' if rule.isdigit() else rule
-
-
-def _rule_order(item: tuple[str, int]) -> tuple[bool, int, str]:
-    """Order counted rules for printing: port rules by number, then the project checks by name."""
-    rule = item[0]
-    return (not rule.isdigit(), int(rule) if rule.isdigit() else 0, rule)
 
 
 @dataclass(frozen=True, order=True)
@@ -452,6 +452,94 @@ def _word_findings(module: VbaModule, statements: Sequence[Sequence[Token]]) -> 
                 yield Finding(module.name, line, '22', 'The engine opens no file and reads no environment: Line Input.')
 
 
+def _compares(token: Token) -> bool:
+    """Say whether the token is a comparison: an operator, ``Is`` or ``Like``."""
+    return (token.kind == 'op' and token.text in COMPARISONS) or (token.kind == 'ident' and token.lower in COMPARISON_WORDS)
+
+
+def _chained(tokens: Sequence[Token]) -> Iterator[Token]:
+    """Yield the second comparison of each part of ``tokens`` that holds two or more.
+
+    A part ends at a comma, at ``And``, ``Or``, ``Xor``, ``Eqv``, ``Imp``, ``To``, ``Step`` or ``:=``. A bracket
+    is an expression of its own, read the same way, and counts as one operand of the part around it: a bracketed
+    comparison compared again, as in ``(owners = 2) <> joint``, is written on purpose and left to review.
+    """
+    seen = 0
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if _is_op(token, '('):
+            inner, index = _group(tokens, index)
+            yield from _chained(inner)
+            continue
+        if (token.kind == 'op' and token.text in (',', ':=')) or (
+                token.kind == 'ident' and token.lower in CHAIN_BREAKS):
+            seen = 0
+        elif _compares(token):
+            seen += 1
+            if seen == 2:
+                yield token
+        index += 1
+
+
+def _assignment(body: Sequence[Token]) -> int | None:
+    """The index of the ``=`` that assigns a clause's target, or None when the clause does not start with one.
+
+    A target is an optional ``Let``, ``Set`` or ``For``, then a name or a leading dot, followed only by
+    brackets and ``.member`` parts. A bare call statement such as ``Check a = b`` has no target, so its
+    ``=`` is a comparison.
+    """
+    index = 1 if body[0].kind == 'ident' and body[0].lower in ASSIGNING_WORDS else 0
+    if index < len(body) and _is_op(body[index], '.'):
+        index += 1
+    if index >= len(body) or body[index].kind != 'ident':
+        return None
+    index += 1
+    while index < len(body):
+        if _is_op(body[index], '('):
+            _, index = _group(body, index)
+        elif _is_op(body[index], '.') and index + 1 < len(body) and body[index + 1].kind == 'ident':
+            index += 2
+        else:
+            return index if _is_op(body[index], '=') else None
+    return None
+
+
+def _comparison_findings(module: str, statements: Sequence[Sequence[Token]]) -> Iterator[Finding]:
+    """Rule 24: no expression holds two comparisons without ``And`` or ``Or`` between them.
+
+    VBA reads ``a <= b <= c`` as ``(a <= b) <= c``: a Boolean, -1 or 0, compared with ``c``, with no
+    error in Excel or LibreOffice. A clause that does not start with a condition word (``If``,
+    ``ElseIf``, ``Do``, ``Loop``, ``While``, ``Case``, ``Select``) may assign a target, so the ``=`` that
+    assigns it is not read as a comparison; the ``Is`` of ``Case Is > 1`` is part of the case, not a comparison.
+    """
+    for statement in statements:
+        for clause in _clauses(statement):
+            body = list(clause)
+            if body[0].kind != 'ident' or body[0].lower not in CONDITION_WORDS:
+                first = _assignment(body)
+                if first is not None:
+                    body = body[first + 1:]
+            elif body[0].lower == 'case':
+                body = [token for place, token in enumerate(body) if not (
+                    token.kind == 'ident' and token.lower == 'is' and place
+                    and (body[place - 1].lower == 'case' or _is_op(body[place - 1], ',')))]
+            for token in _chained(body):
+                yield Finding(module, token.line, '24', 'Two comparisons in one expression: VBA compares the first '
+                              'answer, a Boolean, with the next operand. Join the two comparisons with And.')
+
+
+def _depth_at(tokens: Sequence[Token], position: int) -> int:
+    """The bracket depth at ``tokens[position]``."""
+    depth = 0
+    for token in tokens[:position]:
+        if _is_op(token, '('):
+            depth += 1
+        elif _is_op(token, ')'):
+            depth -= 1
+    return depth
+
+
 def _lines(source: str) -> list[_Line]:
     """Split each physical line into code and comment. Strings are emptied, so a quote hides no rule."""
     lines: list[_Line] = []
@@ -475,7 +563,7 @@ def _lines(source: str) -> list[_Line]:
                 elif not in_string:
                     parts.append(character)
             code = ''.join(parts)
-        continued_comment = comment is not None and comment.endswith(' _')
+        continued_comment = comment is not None and bool(CONTINUED.search(comment))
         lines.append(_Line(number, code, comment))
     return lines
 
@@ -498,7 +586,7 @@ def _logical_lines(lines: Sequence[_Line]) -> list[tuple[int, str]]:
 
 
 def _text_findings(module: VbaModule, source: str) -> Iterator[Finding]:
-    """The raw-text rules 10, 11, 18 and 21, and the whole-number product and sum of rule 5.
+    """The raw-text rules 10, 11, 18, 21 and 26, and the whole-number product and sum of rule 5.
 
     The tokenizer drops comments, rewrites hex literals and drops the `#` of `65536#`,
     so these rules read the text.
@@ -510,6 +598,8 @@ def _text_findings(module: VbaModule, source: str) -> Iterator[Finding]:
         if not text.isascii():
             yield Finding(module.name, number, '18', 'The source must be ASCII.')
     for line in lines:
+        if line.comment is None and UNSPACED_CONTINUATION.search(line.code):
+            yield Finding(module.name, line.number, '26', 'A line-end _ needs a space before it: Excel refuses the module.')
         if VBA_SUPPORT.search(line.code):
             yield Finding(module.name, line.number, '18', 'Option VBASupport is added by the CI installer only.')
         if RADIX.search(line.code):
@@ -543,6 +633,7 @@ def lint_module(module: VbaModule, source: str) -> list[Finding]:
     findings.extend(_syntax_findings(module.name, statements))
     findings.extend(_word_findings(module, statements))
     findings.extend(_declaration_findings(module, statements))
+    findings.extend(_comparison_findings(module.name, statements))
     return sorted(findings)
 
 
@@ -751,14 +842,15 @@ def lint_project(sources: Mapping[str, str]) -> list[Finding]:
     casings anywhere in the project: Excel keeps one casing for the whole project and
     rewrites the other on save, which breaks the exact comparison of a module with its
     source. Each module that takes part gets its own finding. The fault seam is checked
-    here too, because its caller can sit in any module. Text the tokenizer cannot read is
+    here too, because its caller can sit in any module, and so is rule 25: who writes a
+    Public variable. Text the tokenizer cannot read is
     a finding, because no check sees it.
     """
     findings: list[Finding] = []
     public: dict[str, dict[str, _Declared]] = {}
     spellings: dict[str, dict[str, dict[str, int]]] = {}
     parsed = {module: _statements(source) for module, source in sources.items()}
-    listed = (module.name for module in (*ENGINE, *HARNESS, *EXCLUDED))
+    listed = (module.name for module in (*ENGINE, *HARNESS))
     modules = frozenset(name.lower() for name in (*sources, *listed))
     takers: dict[str, list[int]] = {}
     for statements in parsed.values():
@@ -774,6 +866,13 @@ def lint_project(sources: Mapping[str, str]) -> list[Finding]:
                     seen = spellings.setdefault(_name(token), {}).setdefault(module, {})
                     seen.setdefault(token.text.rstrip(SUFFIXES), token.line)
         findings.extend(_seam_findings(module, statements, takers, modules))
+    procedures = {_name(statement[start]): _changeable(statement, start) for statements in parsed.values()
+                  for statement in statements for shape, start in [_statement_shape(statement)]
+                  if shape == 'procedure' and start < len(statement)}
+    for module, statements in parsed.items():
+        storage = {name: f'{owner}.{declared.token.text}' for name, by_name in public.items()
+                   for owner, declared in by_name.items() if declared.kind == 'variable' and owner != module}
+        findings.extend(_storage_findings(module, statements, storage, procedures))
     for by_name in public.values():
         if len(by_name) > 1:
             for module, declared in by_name.items():
@@ -788,6 +887,127 @@ def lint_project(sources: Mapping[str, str]) -> list[Finding]:
                                         f'Identifier is spelled with {len(forms)} casings in the project: '
                                         f'{", ".join(forms)}.'))
     return sorted(set(findings))
+
+
+@dataclass(frozen=True)
+class _Changeable:
+    """The parameters of one procedure, and which of them can change the caller's variable."""
+
+    names: tuple[str, ...]
+    by_reference: tuple[bool, ...]
+
+
+def _changeable(statement: Sequence[Token], start: int) -> _Changeable:
+    """Read the parameters of the procedure named at `start`. Without `ByVal` a parameter is by reference."""
+    rest = statement[start + 1:]
+    inside = _group(rest, 0)[0] if rest and _is_op(rest[0], '(') else []
+    parts = _split_top_level(inside) if inside else []
+    return _Changeable(tuple(_parameters(statement, start)),
+                       tuple(all(token.lower != 'byval' for token in part) for part in parts))
+
+
+def _storage_at(tokens: Sequence[Token], index: int, storage: Mapping[str, str]) -> str | None:
+    """Return the `Module.name` of the Public variable that starts at `index`, or None.
+
+    It is written with its module in front, or its own name starts with the module's (`EngineSettle_FaultYear`).
+    """
+    part = tokens[index:index + 3]
+    if not part or part[0].kind != 'ident':
+        return None
+    if len(part) == 3 and _is_op(part[1], '.') and part[2].kind == 'ident':
+        label = storage.get(_name(part[2]))
+        return label if label is not None and label.partition('.')[0].lower() == part[0].lower else None
+    label = storage.get(_name(part[0]))
+    return label if label is not None and _names_its_module(label) else None
+
+
+def _names_its_module(label: str) -> bool:
+    """Say whether a variable's own name starts with its module's, so that it is clear without the module in front."""
+    owner, _, name = label.partition('.')
+    return name.startswith(f'{owner}_')
+
+
+def _written(clause: Sequence[Token], storage: Mapping[str, str]) -> list[str]:
+    """Return the storage one clause writes: by an assignment, a For, a ReDim or an Erase."""
+    words = [token.lower if token.kind == 'ident' else '' for token in clause]
+    if words[0] in ('redim', 'erase'):
+        items = _split_top_level(clause[2 if words[1:2] == ['preserve'] else 1:])
+        found = [_storage_at(item, 0, storage) for item in items]
+    elif _assignment(clause) is not None:
+        found = [_storage_at(clause, 1 if words[0] in ASSIGNING_WORDS else 0, storage)]
+    else:
+        found = []
+    return [label for label in found if label is not None]
+
+
+def _given(clause: Sequence[Token], index: int) -> list[list[Token]]:
+    """Return the arguments of the call at `index`.
+
+    In a call statement without `Call`, a bracket belongs to the first argument and passes it by value.
+    """
+    if index == 0 or (index == 2 and _is_op(clause[1], '.')):
+        return _split_top_level(clause[index + 1:])
+    if index + 1 < len(clause) and _is_op(clause[index + 1], '('):
+        return _split_top_level(_group(clause, index + 1)[0])
+    return []
+
+
+def _lent(clause: Sequence[Token], storage: Mapping[str, str],
+          procedures: Mapping[str, _Changeable]) -> Iterator[tuple[str, str]]:
+    """Yield each storage a clause gives to a parameter that can change it, with the procedure's name.
+
+    Only the variable itself, or one element of it, is passed by reference; an expression is a copy.
+    """
+    for index, token in enumerate(clause):
+        takes = procedures.get(_name(token)) if token.kind == 'ident' else None
+        if takes is None or _assignment(clause) == index + 1:
+            continue
+        for position, argument in enumerate(_given(clause, index)):
+            if len(argument) > 2 and _is_op(argument[1], ':='):
+                position = takes.names.index(_name(argument[0]))
+                argument = argument[2:]
+            label = _storage_at(argument, 0, storage)
+            after = 3 if len(argument) > 1 and _is_op(argument[1], '.') else 1
+            if after < len(argument) and _is_op(argument[after], '('):
+                _, after = _group(argument, after)
+            if (label is not None and after == len(argument)
+                    and position < len(takes.by_reference) and takes.by_reference[position]):
+                yield label, token.text
+
+
+def _storage_findings(module: str, statements: Sequence[Sequence[Token]], storage: Mapping[str, str],
+                      procedures: Mapping[str, _Changeable]) -> Iterator[Finding]:
+    """Rule 25: a Public variable is written by its own module only, and named elsewhere with the module in front.
+
+    `storage` holds the Public variables of the other modules. A name that the module, or the
+    procedure it is used in, declares itself is its own.
+    """
+    top: set[str] = set()
+    local: set[str] = set()
+    inside = False
+    bare: list[tuple[Token, frozenset[str]]] = []
+    for statement in statements:
+        words = [token.lower for token in statement if token.kind == 'ident']
+        if len(words) == 2 and words[0] == 'end' and words[1] in PROCEDURES:
+            inside = False
+            continue
+        if _statement_shape(statement)[0] == 'procedure':
+            inside, local = True, set()
+        (local if inside else top).update(_declared_here(statement))
+        if not inside:
+            continue
+        bare.extend((token, frozenset(local)) for before, token in zip([None, *statement], statement)
+                    if token.kind == 'ident' and _name(token) in storage and (before is None or not _is_op(before, '.')))
+        for clause in _clauses(statement):
+            for label in _written(clause, storage):
+                yield Finding(module, clause[0].line, '25',
+                              f'{label} is written here, and only {label.partition(".")[0]} may write it.')
+            for label, procedure in _lent(clause, storage, procedures):
+                yield Finding(module, clause[0].line, '25',
+                              f'{label} can be changed through a parameter of {procedure} that is not ByVal.')
+    for token, declared in bare:
+        if _name(token) not in top | declared and not _names_its_module(storage[_name(token)]):
+            yield Finding(module, token.line, '25', f'{token.text} needs its module in front: {storage[_name(token)]}.')
 
 
 def _declared_here(statement: Sequence[Token]) -> list[str]:
@@ -858,11 +1078,6 @@ def undeclared_names(sources: Mapping[str, str]) -> list[Finding]:
     return sorted(set(findings))
 
 
-def old_runner_counted(finding: Finding) -> bool:
-    """Say whether a project finding is one the old runner is known to carry: counted, not refused."""
-    return finding.rule in OLD_RUNNER_PROJECT_RULES and finding.module in {module.name for module in EXCLUDED}
-
-
 def _print_review(modules: Mapping[VbaModule, str]) -> None:
     """Print each review site and a count for every rule left to review, in every module."""
     for module, source in modules.items():
@@ -906,13 +1121,11 @@ def main(arguments: Sequence[str] | None = None) -> int:
     project = lint_project({module.name: source for module, source in present.items()})
     print(f'Project checks over {len(present)} modules: {len(project)} findings.')
     findings.extend([finding for finding in project if finding not in findings])
-    # The workbook holds the engine modules beside the old runner, and never the harness.
-    old = {module: module.path.read_text(encoding='latin-1') for module in EXCLUDED}
+    # The workbook holds the engine modules and never the harness.
     packaged = {module.name: source for module, source in present.items() if module.kind != 'harness'}
-    together = lint_project({**packaged, **{module.name: source for module, source in old.items()}})
-    beside = [finding for finding in together if not old_runner_counted(finding)]
-    print(f'Project checks over the {len(packaged)} packaged modules beside the old runner: {len(beside)} findings.')
-    findings.extend([finding for finding in beside if finding not in findings])
+    alone = lint_project(packaged)
+    print(f'Project checks over the {len(packaged)} packaged modules: {len(alone)} findings.')
+    findings.extend([finding for finding in alone if finding not in findings])
     for finding in findings:
         print(f'  {finding}')
     print(f'Modules not written yet and not linted: {len(pending)}'
@@ -920,12 +1133,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     if missing:
         print(f'Listed modules with no source file: {len(missing)} '
               f'({", ".join(f"{module.name} at {module.path}" for module in missing)}). This fails the lint.')
-    for module, source in old.items():
-        skipped = [*lint_module(module, source), *(finding for finding in together if old_runner_counted(finding))]
-        counts = Counter(finding.rule for finding in skipped)
-        detail = ', '.join(f'{_label(rule)}: {count}' for rule, count in sorted(counts.items(), key=_rule_order))
-        print(f'Excluded from the lint: {module.name} ({module.path.name}), the old runner. '
-              f'The rules would find {len(skipped)} there ({detail or "none"}).')
+    print(f'Excluded from the lint: {", ".join(module.name for module in EXCLUDED) or "no module"}.')
     if options.review_sites:
         _print_review(present)
     else:

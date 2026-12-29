@@ -17,11 +17,24 @@ CODES: dict[str, dict[str, int]] = {
     'phase': {'Start': 1, 'Working': 2, 'Bridge': 3, 'Pre-Medicare': 4, 'Medicare': 5},
     'coverage': {'None': 1, 'Marketplace': 2, 'Other': 3, 'COBRA': 4, 'Medicare': 5, 'Legacy budget': 6, 'Working budget': 7, 'Not covered': 8},
 }
-BLOCKS: tuple[str, ...] = ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules', 'Market', 'View', 'Samples')
+BLOCKS: tuple[str, ...] = ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules', 'Sources', 'Market', 'View', 'Samples')
 OPTIONAL_BLOCKS: tuple[str, ...] = ('Payroll',)
-PLAN_ROW_TOTAL = 141
+PLAN_ROW_TOTAL = 153
 LAW_ROW_TOTAL = 265
 LAW_COLUMN_TOTAL = 8
+SOURCE_FIRST_ROW = 410
+SOURCE_ROW_TOTAL = 129
+SOURCE_COLUMN_TOTAL = 8
+BLOCK_PLAN = 1
+BLOCK_LAW = 2
+BLOCK_MIX = 3
+BLOCK_ONEOFFS = 4
+BLOCK_RULES = 5
+BLOCK_SOURCES = 6
+BLOCK_MARKET = 7
+BLOCK_VIEW = 8
+BLOCK_SAMPLES = 9
+BLOCK_PAYROLL = 10
 MIX_ROW_ASSET_NAMES = 1
 MIX_ROW_MEANS = 2
 MIX_ROW_VOLATILITIES = 3
@@ -128,6 +141,11 @@ SPECS: dict[str, tuple[Spec, ...]] = {
         ('rmd_divisor', 'number', 'years', (), False, ''),
         ('sepp_window', 'flag', 'flag', (), False, ''),
         ('dating_rate', 'number', 'rate', (), False, ''),
+        ('deferral_by_owner', 'number', 'usd_nominal', ('primary', 'spouse'), False, ''),
+        ('primary_hsa_contribution', 'number', 'usd_nominal', (), False, ''),
+        ('benefit_by_owner', 'number', 'usd_nominal', ('primary', 'spouse'), False, ''),
+        ('contribution_limits', 'number', 'usd_nominal', ('deferral', 'catch_up', 'catch_up_60_63', 'annual_additions', 'roth_catch_up_wage_threshold', 'hsa_self_only', 'hsa_family', 'hsa_catch_up'), False, ''),
+        ('earnings_test_exempt', 'number', 'usd_nominal', ('before', 'during'), False, ''),
     ),
     'policy': (
         ('federal_deduction', 'number', 'usd_nominal', (), False, ''),
@@ -221,12 +239,6 @@ SPECS: dict[str, tuple[Spec, ...]] = {
         ('D166', 'number', 'rate', (), False, ''),
         ('D167', 'number', 'rate', (), False, ''),
         ('D168', 'number', 'rate', (), False, ''),
-        ('E89', 'number', 'usd_nominal', (), False, ''),
-        ('E90', 'number', 'usd_nominal', (), False, ''),
-        ('E91', 'number', 'usd_nominal', (), False, ''),
-        ('E92', 'number', 'usd_nominal', (), False, ''),
-        ('E93', 'number', 'usd_nominal', (), False, ''),
-        ('E94', 'number', 'usd_nominal', (), False, ''),
     ),
     'payroll': (
         ('pre_tax_cash', 'number', 'usd_nominal', (), False, ''),
@@ -295,6 +307,21 @@ VALUES: dict[str, tuple[str, ...]] = {
         'rmd_divisor',
         'sepp_window',
         'dating_rate',
+        'deferral_by_owner_primary',
+        'deferral_by_owner_spouse',
+        'primary_hsa_contribution',
+        'benefit_by_owner_primary',
+        'benefit_by_owner_spouse',
+        'contribution_limits_deferral',
+        'contribution_limits_catch_up',
+        'contribution_limits_catch_up_60_63',
+        'contribution_limits_annual_additions',
+        'contribution_limits_roth_catch_up_wage_threshold',
+        'contribution_limits_hsa_self_only',
+        'contribution_limits_hsa_family',
+        'contribution_limits_hsa_catch_up',
+        'earnings_test_exempt_before',
+        'earnings_test_exempt_during',
     ),
     'policy': (
         'federal_deduction',
@@ -430,12 +457,6 @@ VALUES: dict[str, tuple[str, ...]] = {
         'D166',
         'D167',
         'D168',
-        'E89',
-        'E90',
-        'E91',
-        'E92',
-        'E93',
-        'E94',
     ),
     'payroll': (
         'pre_tax_cash',
@@ -455,7 +476,7 @@ VALUES: dict[str, tuple[str, ...]] = {
     ),
 }
 LISTS: dict[str, str] = {'year': 'Year', 'policy': 'Policy', 'opening': 'Opening', 'assumptions': 'Assume', 'law': 'Law', 'payroll': 'Pay'}
-BASES: dict[str, int] = {'year': 0, 'policy': 51, 'opening': 105, 'assumptions': 127, 'law': 140, 'payroll': 184}
+BASES: dict[str, int] = {'year': 0, 'policy': 66, 'opening': 120, 'assumptions': 142, 'law': 155, 'payroll': 193}
 FIELDS: tuple[str, ...] = tuple(f'{LISTS[group]}!{name}' for group, names in VALUES.items() for name in names)
 KINDS: dict[str, str] = {
     'Year!year': 'whole',
@@ -509,6 +530,21 @@ KINDS: dict[str, str] = {
     'Year!rmd_divisor': 'number',
     'Year!sepp_window': 'flag',
     'Year!dating_rate': 'number',
+    'Year!deferral_by_owner_primary': 'number',
+    'Year!deferral_by_owner_spouse': 'number',
+    'Year!primary_hsa_contribution': 'number',
+    'Year!benefit_by_owner_primary': 'number',
+    'Year!benefit_by_owner_spouse': 'number',
+    'Year!contribution_limits_deferral': 'number',
+    'Year!contribution_limits_catch_up': 'number',
+    'Year!contribution_limits_catch_up_60_63': 'number',
+    'Year!contribution_limits_annual_additions': 'number',
+    'Year!contribution_limits_roth_catch_up_wage_threshold': 'number',
+    'Year!contribution_limits_hsa_self_only': 'number',
+    'Year!contribution_limits_hsa_family': 'number',
+    'Year!contribution_limits_hsa_catch_up': 'number',
+    'Year!earnings_test_exempt_before': 'number',
+    'Year!earnings_test_exempt_during': 'number',
     'Policy!federal_deduction': 'number',
     'Policy!loss_limit': 'number',
     'Policy!ss_low': 'number',
@@ -636,12 +672,6 @@ KINDS: dict[str, str] = {
     'Law!D166': 'number',
     'Law!D167': 'number',
     'Law!D168': 'number',
-    'Law!E89': 'number',
-    'Law!E90': 'number',
-    'Law!E91': 'number',
-    'Law!E92': 'number',
-    'Law!E93': 'number',
-    'Law!E94': 'number',
     'Pay!pre_tax_cash': 'number',
     'Pay!federal_income': 'number',
     'Pay!federal_compensation': 'number',
@@ -710,7 +740,22 @@ FACT_SAVINGS_SHARE = 48
 FACT_RMD_DIVISOR = 49
 FACT_SEPP_WINDOW = 50
 FACT_DATING_RATE = 51
-FACT_TOTAL = 51
+FACT_DEFERRAL_BY_OWNER_PRIMARY = 52
+FACT_DEFERRAL_BY_OWNER_SPOUSE = 53
+FACT_PRIMARY_HSA_CONTRIBUTION = 54
+FACT_BENEFIT_BY_OWNER_PRIMARY = 55
+FACT_BENEFIT_BY_OWNER_SPOUSE = 56
+FACT_CONTRIBUTION_LIMITS_DEFERRAL = 57
+FACT_CONTRIBUTION_LIMITS_CATCH_UP = 58
+FACT_CONTRIBUTION_LIMITS_CATCH_UP_60_63 = 59
+FACT_CONTRIBUTION_LIMITS_ANNUAL_ADDITIONS = 60
+FACT_CONTRIBUTION_LIMITS_ROTH_CATCH_UP_WAGE_THRESHOLD = 61
+FACT_CONTRIBUTION_LIMITS_HSA_SELF_ONLY = 62
+FACT_CONTRIBUTION_LIMITS_HSA_FAMILY = 63
+FACT_CONTRIBUTION_LIMITS_HSA_CATCH_UP = 64
+FACT_EARNINGS_TEST_EXEMPT_BEFORE = 65
+FACT_EARNINGS_TEST_EXEMPT_DURING = 66
+FACT_TOTAL = 66
 
 # Policy: engine_fixture.federal_policy over risk_engine.tax.TaxTables.for_year
 POLICY_FEDERAL_DEDUCTION = 1
@@ -849,13 +894,7 @@ LAW_D165 = 35
 LAW_D166 = 36
 LAW_D167 = 37
 LAW_D168 = 38
-LAW_E89 = 39
-LAW_E90 = 40
-LAW_E91 = 41
-LAW_E92 = 42
-LAW_E93 = 43
-LAW_E94 = 44
-LAW_TOTAL = 44
+LAW_TOTAL = 38
 
 # Pay: risk_engine.annual_payroll.AnnualPay of a confirmed year
 PAY_PRE_TAX_CASH = 1

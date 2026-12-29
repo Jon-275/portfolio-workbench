@@ -11,6 +11,10 @@ will close it; once the table is fixed the entry is stale and must be removed.
 One fixture has no cell of its own but is still compared: the Oregon joint chart base tax,
 which the planner derives from the bracket floors and rates. The comparison derives it the
 same way from the saved table values and lists what it finds like any other difference.
+
+The fixtures read for the v1.8.0 policy references (evidence row 39 on) have no cell in the
+tracked workbook. They are counted here as policy_fixtures and not compared; test_policy_h6_2 holds
+the source blocks that milestone L05 adds to Tax_Tables to them.
 """
 from __future__ import annotations
 
@@ -24,11 +28,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from fresh_risk_fixture import published_workbook
+from release_workbook import EngineReleaseReceipt, approved_workbook_receipt
 from xlsx_read import Workbook
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT / 'tests' / 'reference'
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
 RECORD = REFERENCE / 'table_differences.json'
 # Fixture id -> Tax_Tables ranges that hold the same quantity. A fixture absent here has no table cell.
 COUNTERPARTS = {
@@ -63,6 +68,7 @@ TABLE_RULES = {
 }
 
 
+POLICY_FROM = 39  # the first evidence row of the policy fixtures
 BASE_TAX = 'or.chart.base_tax.mfj Tax_Tables!F286:F288,F295:F298,F308'
 
 
@@ -142,12 +148,15 @@ def chart_base_tax(sheet: Any, floors: str, rates: str, switch: str) -> list[str
     return [str(value.normalize() + 0) for value in out]
 
 
-def observe(law: Any) -> dict[str, Any]:
+def observe(law: Any, *, workbook: Path | None = None) -> dict[str, Any]:
     """Compare every fixture with its table cells and return the differences and the fixtures without cells."""
-    differences, missing, partly, compared, derived_count = [], [], [], 0, 0
-    with Workbook(WORKBOOK) as book:
+    differences, missing, partly, compared, derived_count, policy = [], [], [], 0, 0, 0
+    with Workbook(workbook or published_workbook()) as book:
         sheet = book['Tax_Tables']
         for fixture_id, fixture in law.fixtures.items():
+            if fixture.evidence_row >= POLICY_FROM:
+                policy += 1
+                continue
             if fixture_id in DERIVED:
                 derived_count += 1
                 derived = chart_base_tax(sheet, *DERIVED[fixture_id])
@@ -174,7 +183,7 @@ def observe(law: Any) -> dict[str, Any]:
                         'fixture': fixture_id, 'cells': f'Tax_Tables!{address}',
                         'fixture_value': [str(value) for value in values], 'table_value': [str(value) for value in table],
                         'table_rule_value': ruled, 'reconciled_by_table_rule': ruled == [str(value) for value in values]})
-    counts = {'fixtures': len(law.fixtures), 'ranges_compared': compared, 'derived_compared': derived_count,
+    counts = {'fixtures': len(law.fixtures), 'policy_fixtures': policy, 'ranges_compared': compared, 'derived_compared': derived_count,
               'equal': compared + derived_count - len(differences),
               'different': len(differences), 'open_expected': len(unreconciled(differences)),
               'no_table_counterpart': len(missing), 'partly_compared': len(partly)}
@@ -226,8 +235,24 @@ class ReferenceTableTest(unittest.TestCase):
         return json.loads(RECORD.read_text(encoding='utf-8'))
 
     def test_differences_match_the_committed_record(self) -> None:
-        observed = observe(load_law())
-        print(f'\nreference fixtures against Tax_Tables: {observed["counts"]}')
+        law = load_law()
+        observed = observe(law)
+        release = ROOT / 'workbook/portfolioworkbench-model.xlsm'
+        if isinstance(approved_workbook_receipt(release), EngineReleaseReceipt):
+            # Keep all v1.7.0 observations below. On the engine release require the three
+            # old differences to close. The two alternative LRO inputs now differ by design.
+            current = observe(law, workbook=release)
+            self.assertEqual(current['no_table_counterpart'], [])
+            self.assertEqual(current['partly_compared'], observed['partly_compared'])
+            rows = [(row['fixture'], row['table_value'], row['reconciled_by_table_rule'])
+                    for row in current['differences']]
+            self.assertEqual(rows, [
+                ('or.chart.upper_bounds.mfj', ['4550', '11400', '125000'], True),
+                ('or.lro.standard_deduction.mfj', ['5800'], False),
+                ('or.lro.exemption_credit', ['260'], False),
+            ])
+            print(f'Engine release differences against the historical fixture set: {rows}')
+        print(f'\nv1.7.0 reference fixtures against Tax_Tables: {observed["counts"]}')
         for item in observed['differences']:
             print(f'  differs: {item["fixture"]} {item["cells"]} fixture {item["fixture_value"]} table {item["table_value"]}'
                   f' reconciled by table rule: {item["reconciled_by_table_rule"]}')
@@ -235,7 +260,7 @@ class ReferenceTableTest(unittest.TestCase):
             print(f'  compared in part: {item["fixture"]} {item["cells"]}; the table has no cell for {item["not_in_table"]}')
         self.assertEqual(problems(self.record(), observed), [])
         open_items = sorted({*unreconciled(observed['differences']), *unreconciled(self.record()['differences'])})
-        print(f'  open differences, each expected and waiting for a named fix: {len(open_items)} {open_items}')
+        print(f'  historical differences expected for v1.7.0: {len(open_items)} {open_items}')
         self.assertEqual(open_items, [BASE_TAX, 'or.exemption_credit Tax_Tables!F317', 'or.standard_deduction.mfj Tax_Tables!F311'])
         self.assertEqual(self.record()['counts']['open_expected'], 3)
         self.assertEqual(self.record()['no_table_counterpart'], [], 'every fixture is compared with the table, in a cell or derived')
@@ -249,8 +274,8 @@ class ReferenceTableTest(unittest.TestCase):
         floors = law.values('fed.ordinary.floors.single')
         moved = observe(law.changed('fed.ordinary.floors.single', (*floors[:-1], floors[-1] + 1)))
         self.assertEqual(problems(self.record(), moved), [
-            "counts {'fixtures': 31, 'ranges_compared': 32, 'derived_compared': 1, 'equal': 26, 'different': 7, 'open_expected': 3, "
-            "'no_table_counterpart': 0, 'partly_compared': 1} != {'fixtures': 31, 'ranges_compared': 32, 'derived_compared': 1, 'equal': 25, "
+            "counts {'fixtures': 89, 'policy_fixtures': 58, 'ranges_compared': 32, 'derived_compared': 1, 'equal': 26, 'different': 7, 'open_expected': 3, "
+            "'no_table_counterpart': 0, 'partly_compared': 1} != {'fixtures': 89, 'policy_fixtures': 58, 'ranges_compared': 32, 'derived_compared': 1, 'equal': 25, "
             "'different': 8, 'open_expected': 4, 'no_table_counterpart': 0, 'partly_compared': 1}",
             'open difference not marked expected fed.ordinary.floors.single Tax_Tables!E144:E150',
             "unlisted difference ('fed.ordinary.floors.single', 'Tax_Tables!E144:E150')"])
@@ -308,7 +333,7 @@ class ReferenceTableTest(unittest.TestCase):
 
     def test_the_planner_prices_the_second_joint_oregon_bracket_base_a_quarter_dollar_above_the_chart(self) -> None:
         law = load_law()
-        with Workbook(WORKBOOK) as book:
+        with Workbook(published_workbook()) as book:
             sheet = book['Tax_Tables']
             self.assertEqual(sheet['A308'].value, 'Chart base tax rounded to the nearest dollar')
             self.assertEqual(sheet['F308'].value, 0)
@@ -330,8 +355,7 @@ class ReferenceTableTest(unittest.TestCase):
     def test_the_table_the_source_writes_prices_the_printed_chart(self) -> None:
         """Unit OR-2: with row 407 set, the derived joint bases are the printed 0 / 432 / 1,357 / 21,237.
 
-        The tracked workbook predates OR-2 (no row 407), so its difference stays open until the
-        release rebuilds it; the rows ``state_tax_table`` writes already close it.
+        The v1.7.0 record predates OR-2 (no row 407). The rows ``state_tax_table`` writes already close it.
         """
         import state_tax_table as table
         written = {f'{column}{number}': SimpleNamespace(value=value)
@@ -339,15 +363,18 @@ class ReferenceTableTest(unittest.TestCase):
                    for column, value in (('A', row.name), ('F', row.value('OR')))}
         self.assertTrue(bands_rounded(written))
         self.assertEqual(chart_base_tax(written, *DERIVED['or.chart.base_tax.mfj']), ['0', '432', '1357', '21237'])
-        with Workbook(WORKBOOK) as book:
+        with Workbook(published_workbook()) as book:
             self.assertFalse(bands_rounded(book['Tax_Tables']))
         unset = {**written, BAND_SWITCH[1]: SimpleNamespace(value=0)}
         self.assertEqual(chart_base_tax(unset, *DERIVED['or.chart.base_tax.mfj']), ['0', '432.25', '1357', '21237'])
 
     def test_each_fixture_value_is_written_on_the_line_it_cites(self) -> None:
         fixtures = load_law().fixtures
-        unplaced = [fixture_id for fixture_id, fixture in fixtures.items() if fixture.asserted_at is None]
-        print(f'\nfixtures checked against the repository line that states them: {len(fixtures) - len(unplaced)}; '
+        policy = [fixture_id for fixture_id, fixture in fixtures.items() if fixture.evidence_row >= POLICY_FROM]
+        self.assertEqual((len(policy), {fixtures[name].asserted_at for name in policy}), (58, {None}))
+        unplaced = [fixture_id for fixture_id, fixture in fixtures.items() if fixture.asserted_at is None and fixture_id not in policy]
+        print(f'\nfixtures checked against the repository line that states them: {len(fixtures) - len(unplaced) - len(policy)}; '
+              f'policy fixtures, which no line states: {len(policy)}; '
               f'with no repository line, so not checked: {len(unplaced)} {unplaced}')
         self.assertEqual(unplaced, ['ss.benefit.base_amount.single', 'ss.benefit.adjusted_base_amount.single',
                                     'ss.benefit.adjusted_base_amount.mfj', 'ss.benefit.inclusion_rates',

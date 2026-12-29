@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterable
 import math
 from pathlib import Path
 import sys
@@ -13,11 +14,17 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 from dashboard_acceptance import planning_metrics
+import input_order
 from xlsx_read import Workbook, col_letter, q, scan_errors, sheet_parts
 
 
 # Match the workbook's funding decision independently of comparison tolerance.
 SHORTFALL_THRESHOLD = 0.01
+# The helper cells of Summary's long formulas: a run down one column from the first helper cell that
+# formula_split.HELPER_CELLS names. It is written out here because this script runs before the job installs
+# anything, and that module needs openpyxl; the script's test holds the first cell to that module. The release
+# check holds the run to the build: a helper more or fewer there fails it until this range follows.
+SUMMARY_HELPERS = 'O1:O15'
 
 REQUIRED_CASH_HEADERS = {
     "cash income", "required spending", "hsa paid", "opening tax payable", "current tax", "tax paid",
@@ -86,6 +93,42 @@ def check_chart_structure(workbook: Path) -> None:
                     raise AssertionError(f"Broken chart formula in {path}")
 
 
+ENGINE_TABS = frozenset(('Engine_State', 'Year_Policy', 'Funding_Detail', 'Path_Ledger'))
+# The formula workbook's two search sheets, which no engine workbook holds (cutover units K-6 and K9-5).
+OLD_SOLVER = ('Funding_Calc', 'Targeting_Calc')
+OLD_VIEW = 'Funding_Paths'  # The view of the three saved paths, which the engine workbook has no more (tab cleanup).
+# The sheets the engine workbook hides (tab cleanup). The formula workbook hid only the first.
+ENGINE_HIDDEN = ['Inputs', 'Report_Data', 'Risk_Data', 'Funding_Path_Data', 'Risk_Trials', 'Engine_State']
+# The formula workbook's trial model, which no engine workbook holds (cutover unit K9-4).
+TRIAL_MODEL = frozenset(('Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 'Trial_Projection',
+                         'Trial_Roth_Access', 'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc'))
+
+
+def engine_layout(sheets: Iterable[str]) -> bool:
+    """Distinguish the four engine tabs from the historical formula solver."""
+    names = set(sheets)
+    if not names.intersection(ENGINE_TABS):
+        return False
+    required = ENGINE_TABS.union(('Plan Inputs', 'Inputs', 'Risk_Data', 'Risk_Trials', 'Conversion Detail',
+                                  'Funding_Path_Data', 'Projection', 'Roth_Access', 'Checks', 'Cash_Flow', 'Healthcare'))
+    if required - names or names.intersection((*OLD_SOLVER, OLD_VIEW)) or names & TRIAL_MODEL:
+        raise AssertionError(f'Inconsistent engine layout: missing {sorted(required - names)}, '
+                             f'old solver or view present {sorted(names.intersection((*OLD_SOLVER, OLD_VIEW)))}, '
+                             f'trial model present {sorted(names & TRIAL_MODEL)}.')
+    return True
+
+
+def check_core_properties(core: ET.Element, *, engine: bool) -> None:
+    """Allow only the generator's product version on the engine package."""
+    from product_version import PRODUCT_VERSION
+
+    tag = '{http://schemas.openxmlformats.org/package/2006/metadata/core-properties}version'
+    if (core.attrib or (core.text or '').strip() or len(core) != int(engine)
+            or engine and (core[0].tag != tag or core[0].text != PRODUCT_VERSION
+                           or core[0].attrib or len(core[0]) or (core[0].tail or '').strip())):
+        raise AssertionError('Unexpected workbook properties or product version.')
+
+
 def check_release_package(workbook: Path) -> None:
     """Check release structure, sheet visibility and document metadata."""
     with ZipFile(workbook) as archive:
@@ -96,8 +139,11 @@ def check_release_package(workbook: Path) -> None:
         if ordered:
             with Workbook(workbook) as model:
                 marker = model["Inputs"]["J1"].value
-            assert hidden == ["Inputs"], f"Unexpected hidden release tabs: {hidden}"
-            assert marker == "ordered-inputs-native-v1"
+            version = input_order.known_version(marker)
+            new = engine_layout(sheet.attrib['name'] for sheet in sheets)
+            assert hidden == (ENGINE_HIDDEN if new else ENGINE_HIDDEN[:1]), f"Unexpected hidden release tabs: {hidden}"
+            assert {sheet.get("state") for sheet in sheets} <= {None, "visible", "hidden"}, "No release tab may be very hidden."
+            assert not new or version == input_order.NATIVE_VERSION, f'A new release needs the current layout: {version}'
         elif not sheets or hidden:
             raise AssertionError(f"Unexpected hidden release tabs: {hidden}")
         for view in book.findall(f"{q('bookViews')}/{q('workbookView')}"):
@@ -113,7 +159,9 @@ def check_release_package(workbook: Path) -> None:
                     target = "xl/calcChain.xml"
                 if target in discarded:
                     raise AssertionError(f"Release workbook still references removed metadata in {part}.")
-        if len(ET.fromstring(archive.read("docProps/core.xml"))) or book.find("{*}revisionPtr") is not None:
+        engine = engine_layout(sheet.attrib['name'] for sheet in sheets)
+        check_core_properties(ET.fromstring(archive.read('docProps/core.xml')), engine=engine)
+        if book.find("{*}revisionPtr") is not None:
             raise AssertionError("Release workbook contains document history or author properties.")
 
 
@@ -121,6 +169,34 @@ def check_release_sheet_view(view: ET.Element, sheet: str) -> None:
     """Keep the expected zoom and gridline setting."""
     zoom = '90' if sheet == 'Plan Inputs' else '100'
     assert view.get('zoomScale') == zoom and view.get('showGridLines') == '0', sheet
+
+
+def check_summary_notes(root: ET.Element, *, engine: bool) -> None:
+    """Reserve the old metrics area for the engine's off-page instructions and the helpers of its long formulas.
+
+    The build moves parts of Summary's long formulas to helper cells in one hidden column of the area. On an
+    engine layout exactly the cells of ``SUMMARY_HELPERS`` hold a formula, and the audit of a build holds each
+    to its one reader. Any other cell in the area is refused, a formula directly below the helpers among them.
+    """
+    area = {f'{col}{row}' for col in 'MNO' for row in range(1, 51)}
+    expected = {f'M{row}' for row in (3, 4, 7, 9, 12, 13, 14, 15, 17, 18, 21, 22)} if engine else set()
+    first, last = SUMMARY_HELPERS.split(':')
+    column = first.rstrip('0123456789')
+    rows = range(int(first[len(column):]), int(last[len(column):]) + 1)
+    helpers = {f'{column}{row}' for row in rows} if engine else set()
+    for cell in root.iter(q('c')):
+        address = cell.get('r')
+        if address not in area:
+            continue
+        if address in helpers and cell.find(q('f')) is not None:
+            helpers.remove(address)
+            continue
+        assert address in expected, f'Unexpected Summary cell {address}'
+        expected.remove(address)
+        assert cell.get('t') == 'inlineStr' and [child.tag for child in cell] == [q('is')], address
+        assert (cell.findtext(f"{q('is')}/{q('t')}") or '').strip(), address
+    assert not expected, f'Missing Summary instructions at {sorted(expected)}'
+    assert not helpers, f'Missing Summary helper cells at {sorted(helpers)}'
 
 
 def check_plan_print_layout(workbook: Path) -> None:
@@ -134,7 +210,8 @@ def check_plan_print_layout(workbook: Path) -> None:
         if 'Plan Inputs' in parts:
             model_inputs = book.find(f"{q('sheets')}/{q('sheet')}[@name='Inputs']")
             assert model_inputs.get('state') == 'hidden'
-            editor_tabs = ['Start Here', 'Plan Inputs']
+            # Since v1.8.0 Summary stands before Plan Inputs, and Appendix follows them. The workbooks of before have no engine tabs.
+            editor_tabs = ['Start Here', 'Summary', 'Plan Inputs'] if engine_layout(tabs) else ['Start Here', 'Plan Inputs']
             assert tabs[:len(editor_tabs) + 1] == [*editor_tabs, 'Inputs']
         names = {(tabs[int(name.get('localSheetId'))], name.get('name')): name.text
                  for name in book.find(q('definedNames')) if name.get('localSheetId') is not None}
@@ -142,13 +219,17 @@ def check_plan_print_layout(workbook: Path) -> None:
         if 'Risk_Trials' in parts:
             visible_tabs = [name for name in tabs if name != 'Inputs'] if 'Plan Inputs' in parts else tabs
             expected_input = 'Plan Inputs' if 'Plan Inputs' in parts else 'Inputs'
-            expected_tabs = ['Start Here', expected_input, 'Summary', 'Planning Metrics', 'Asset_Allocation',
-                             'Income_Targeting', 'Risk_Settings', 'Tax_Tables', 'Appendix',
-                             'Annual Detail', 'Risk Results']
+            first_tabs = ['Summary', expected_input] if engine_layout(tabs) else [expected_input, 'Summary']
+            settings = ['Planning Metrics', 'Asset_Allocation', 'Income_Targeting', 'Risk_Settings', 'Tax_Tables']
+            settings = ['Appendix', *settings] if engine_layout(tabs) else [*settings, 'Appendix']
+            expected_tabs = ['Start Here', *first_tabs, *settings, 'Annual Detail', 'Risk Results']
             assert visible_tabs[:len(expected_tabs)] == expected_tabs
             technical = ('Cash_Flow', 'Projection', 'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail',
                          'Report_Data', 'Funding_Calc', 'Targeting_Calc', 'Risk_Data', 'Risk_Trials',
                          'Market_Paths', 'Random_Numbers', 'Funding_Path_Data', 'Funding_Paths')
+            if engine_layout(tabs):
+                technical = tuple(name for name in technical
+                                  if name not in (*OLD_SOLVER, OLD_VIEW) and name not in TRIAL_MODEL) + tuple(ENGINE_TABS)
             assert all(tabs.index(name) > tabs.index('Appendix') for name in technical)
         elif 'Conversion Detail' in parts:
             expected_tabs = ['Start Here', 'Inputs', 'Summary', 'Asset_Allocation', 'Income_Targeting',
@@ -175,16 +256,14 @@ def check_plan_print_layout(workbook: Path) -> None:
             assert [(point.get('id'), point.get('man')) for point in input_breaks] == [('162', '1')]
         summary_root=ET.fromstring(archive.read(parts['Summary']))
         six_pages=summary_root.find(f".//{q('c')}[@r='B162']") is not None
-        report_last=189 if six_pages else 157 if consolidated else 92
+        report_last=192 if six_pages else 157 if consolidated else 92
         assert names.get(('Summary', '_xlnm.Print_Area')) == f'Summary!$B$2:$I${report_last}'
         assert names.get(('Annual Detail', '_xlnm.Print_Titles')) == "'Annual Detail'!$5:$5"
         root = summary_root
         if 'Planning Metrics' in parts:
             link = root.find(f"{q('hyperlinks')}/{q('hyperlink')}[@ref='{'K38' if six_pages else 'K34'}']")
             assert link is not None and link.get('location') == "'Planning Metrics'!A1"
-            addresses = {cell.get('r') for cell in root.iter(q('c'))}
-            for address in (f'{column}{row}' for column in 'MNO' for row in range(1, 51)):
-                assert address not in addresses, address
+            check_summary_notes(root, engine=engine_layout(parts))
         breaks = root.find(q('rowBreaks'))
         expected_breaks = ('32','64','96','128','160') if six_pages else ('32','64','96','128') if consolidated else ('32','64')
         assert [(point.get('id'), point.get('man')) for point in breaks] == [(row, '1') for row in expected_breaks]
@@ -197,6 +276,10 @@ def check_plan_print_layout(workbook: Path) -> None:
             check_schedule_layout(archive, parts)
 
 
+# The last column of Cash_Flow: in v1.7.0, and since the checks stand on Checks alone.
+CASH_ENDS = ('AW', 'AM')
+
+
 def check_schedule_layout(archive, parts):
     sheets = {
         'Annual Detail': ('B6:J131', '$B6', 'D131'), 'Risk Results': ('B58:K183', '$B58', 'F183'),
@@ -207,16 +290,22 @@ def check_schedule_layout(archive, parts):
         'Funding_Calc': ('A2:AR15376', '$A2', 'D15376'),
         'Targeting_Calc': ('A2:AS6397', '$A2', 'D6397'),
     }
+    if engine_layout(parts):
+        for name in OLD_SOLVER:
+            del sheets[name]
+        sheets['Risk_Data'] = ('A5:F130', '$A5', 'C130')  # The tab cleanup took out the columns after F.
     cash = ET.fromstring(archive.read(parts['Cash_Flow']))
     if cash.find(f".//{q('c')}[@r='AR4']") is not None:
-        sheets['Cash_Flow'] = ('A5:AW130', '$A5', 'C130')
+        sheets['Cash_Flow'] = (f'A5:{CASH_ENDS[0]}130', '$A5', 'C130')
+    elif cash.find(f".//{q('c')}[@r='AH4']") is not None:
+        sheets['Cash_Flow'] = (f'A5:{CASH_ENDS[1]}130', '$A5', 'C130')
     projection = ET.fromstring(archive.read(parts['Projection']))
     if projection.find(f".//{q('c')}[@r='CG4']") is not None:
         sheets['Projection'] = ('A5:CG130', '$A5', 'C130')
     styles = ET.fromstring(archive.read('xl/styles.xml')).find(q('cellXfs'))
     for sheet, (area, key, address) in sheets.items():
         raw = ET.fromstring(archive.read(parts[sheet]))
-        if sheet in ('Funding_Calc', 'Targeting_Calc') and raw.find(f".//{q('c')}[@r='AR1']") is not None:
+        if sheet in OLD_SOLVER and raw.find(f".//{q('c')}[@r='AR1']") is not None:
             # The state return step columns end the solver tables at AS (Targeting_Calc at AT), and
             # the per-year state amounts lengthen them: the stripe ends on the sheet's last row.
             last = raw.find(q('dimension')).get('ref').split(':')[1].lstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZ')
@@ -226,7 +315,7 @@ def check_schedule_layout(archive, parts):
             area, address = f'A2:{end}{last}', f'D{max(rows)}'
         fmt = raw.find(f"{q('conditionalFormatting')}[@sqref='{area}']/{q('cfRule')}/{q('formula')}")
         assert fmt is not None and fmt.text == f'AND({key}<>"",MOD(ROW(),2)=1)', sheet
-        if sheet in ('Funding_Calc', 'Targeting_Calc'):
+        if sheet in OLD_SOLVER:
             assert raw.find(q('autoFilter')).get('ref') == area.replace('A2:', 'A1:'), sheet
         cell = raw.find(f".//{q('c')}[@r='{address}']")
         assert cell is not None, (sheet, address)
@@ -238,7 +327,7 @@ def check_probe_formula_encoding(workbook: Path) -> None:
     # Excel for Mac drops shared formulas with cross-sheet references on open.
     with ZipFile(workbook) as archive:
         parts = sheet_parts(archive)
-        for name in ('Funding_Calc', 'Targeting_Calc'):
+        for name in OLD_SOLVER:
             if name not in parts:
                 continue
             with archive.open(parts[name]) as source:
@@ -265,7 +354,8 @@ def validate_model(wb: Workbook, tolerance: float = 0.01, *, include_reports=Tru
     modern = "Risk_Settings" in wb.parts
     legacy_risk = ("Monte_Carlo", "Sequence_Risk")
     risk_sheets = ("Risk_Settings", "Report_Data") if modern else legacy_risk
-    for name in ("Inputs", "Projection", "Cash_Flow", "Roth_Access", "Funding_Calc", "Checks", "Summary", *risk_sheets):
+    schedules = ENGINE_TABS if engine_layout(wb.parts) else ('Funding_Calc',)
+    for name in ("Inputs", "Projection", "Cash_Flow", "Roth_Access", *schedules, "Checks", "Summary", *risk_sheets):
         if name not in wb.parts:
             raise AssertionError(f"Missing worksheet: {name}")
     if modern:
@@ -322,7 +412,10 @@ def validate_model(wb: Workbook, tolerance: float = 0.01, *, include_reports=Tru
     previous_tax_payable = 0.0
     previous_spending_payable = 0.0
     cumulative_unpaid_spending = 0.0
-    carries_spending = cash['AR4'].value == 'Opening unpaid spending'
+    # The five columns of unpaid spending: where v1.7.0 has them, and where they stand since the checks left Cash_Flow.
+    unpaid = next((columns for columns in (('AR', 'AS', 'AT', 'AU', 'AV'), ('AH', 'AI', 'AJ', 'AK', 'AL'))
+                   if cash[f'{columns[0]}4'].value == 'Opening unpaid spending'), None)
+    carries_spending = unpaid is not None
     max_shortfall = 0.0
     first_shortfall = None
     first_retirement_row = None
@@ -364,7 +457,7 @@ def validate_model(wb: Workbook, tolerance: float = 0.01, *, include_reports=Tru
             equal(f'{label} net healthcare',h('S'),h('P')-credit,tolerance)
             equal(f'{label} HSA draw',p('P'),min(expect_number(projection,f'BG{row-1}'),h('Q')),tolerance)
             status = health[f'T{row}'].value
-            healthcare_review |= status not in ('OK','Legacy budget')
+            healthcare_review |= status not in ('OK','Legacy budget',"HSA treated as the surviving spouse's")
             income += credit
         equal(f"{label} cash income", cf("cash income"), income, tolerance)
         equal(f"{label} required spending", cf("required spending"), spending, tolerance)
@@ -377,16 +470,16 @@ def validate_model(wb: Workbook, tolerance: float = 0.01, *, include_reports=Tru
         equal(f"{label} ending tax payable", cf("ending tax payable"), tax_due - cf("tax paid"), tolerance)
         equal(f"{label} unpaid spending", cf("unpaid spending"), spending - cf("spending paid") - p("P"), tolerance)
         if carries_spending:
-            opening = expect_number(cash, f'AR{row}')
-            repaid = expect_number(cash, f'AS{row}')
+            opening = expect_number(cash, f'{unpaid[0]}{row}')
+            repaid = expect_number(cash, f'{unpaid[1]}{row}')
             current_paid = cf("spending paid") - repaid
             newly_unpaid = max(0, current_spending - p("P") - current_paid)
             cumulative_unpaid_spending += newly_unpaid
             equal(f'{label} opening spending obligations', opening, previous_spending_payable, tolerance)
             equal(f'{label} prior spending repaid first', repaid, min(opening, cf("spending paid")), tolerance)
-            equal(f'{label} current spending paid', expect_number(cash, f'AT{row}'), current_paid, tolerance)
-            equal(f'{label} newly unpaid spending', expect_number(cash, f'AU{row}'), newly_unpaid, tolerance)
-            equal(f'{label} cumulative new obligations', expect_number(cash, f'AV{row}'), cumulative_unpaid_spending, tolerance)
+            equal(f'{label} current spending paid', expect_number(cash, f'{unpaid[2]}{row}'), current_paid, tolerance)
+            equal(f'{label} newly unpaid spending', expect_number(cash, f'{unpaid[3]}{row}'), newly_unpaid, tolerance)
+            equal(f'{label} cumulative new obligations', expect_number(cash, f'{unpaid[4]}{row}'), cumulative_unpaid_spending, tolerance)
             equal(f'{label} obligation roll-forward', opening + newly_unpaid - repaid, cf("unpaid spending"), tolerance)
             equal(f'{label} net resources after obligations', p('BJ'), p('BH')-p('BI')-cf("ending tax payable")-cf("unpaid spending"), tolerance)
             previous_spending_payable = cf("unpaid spending")

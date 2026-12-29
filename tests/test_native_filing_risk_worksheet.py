@@ -53,10 +53,13 @@ class NativeFilingRiskWorksheetTests(unittest.TestCase):
 
     def test_v1_and_v2_keep_the_pinned_previous_output(self) -> None:
         """Pin the complete compiler output without filing identity, including the spouse credit start age."""
-        # The rank formulas compare ending balances in whole cents since the residue fix.
+        # The rank formulas compare ending balances in whole cents since the residue fix. Cutover unit K9-4 took
+        # the trial model out of this output and nothing else: the 286 row 7 templates of Risk_Trials, the 254
+        # cells written to Trial_Projection and the name RiskTrialCurrent. The tab cleanup of v1.8.0 took out the 765 cells of
+        # Risk_Data that ``tab_cleanup.REMOVED`` names, with their styles, and nothing else.
         previous = (
-            (False, 'd7879893e883865a9ce244287eb28f7b21076874021dc2237afb1cc97e1cc6c0'),
-            (True, '006387eff433d38b188c48d31b6065c1e185d720e011f4228ac5577fbf3a5c1a'),
+            (False, '33cf62825277f1d914370ecaa22212b7c13478c5bcb781b566c712fc58aff1b8'),
+            (True, '1eb7d70f2623f494da04a82c27dc746c1c0269192ae7b950efa8451759b86ca3'),
         )
         for california, digest in previous:
             with self.subTest(california=california):
@@ -83,7 +86,7 @@ class NativeFilingRiskWorksheetTests(unittest.TestCase):
         old_results = common.cells['Risk_Data']
         self.assertEqual(v3.cells['Risk_Data'], {**old_results, 'Z2': FILING_NATIVE_SCHEMA})
         self.assertEqual(common.cells['Risk_Trials'], v3.cells['Risk_Trials'])
-        self.assertEqual(common.cells['Trial_Projection'], v3.cells['Trial_Projection'])
+        self.assertEqual([plan.cells.get('Trial_Projection') for plan in (common, v3)], [None, None])
         self.assertEqual(common.styles['Risk_Data'], v3.styles['Risk_Data'])
         self.assertEqual(common.native_names, v3.native_names)
 
@@ -118,8 +121,8 @@ class NativeFilingRiskWorksheetTests(unittest.TestCase):
         for filing_identity in (False, True):
             with self.subTest(filing_identity=filing_identity):
                 plan = WorksheetPlan()
-                native_risk._calendar_and_returns(plan, with_state_policy=True, with_single_native_profile=True,
-                                                  with_irmaa_history=True, with_filing_identity=filing_identity)
+                native_risk._readiness(plan, with_state_policy=True, with_single_native_profile=True,
+                                       with_irmaa_history=True, with_filing_identity=filing_identity)
                 market = plan.cells['Market_Paths']
                 self.assertEqual(market['AL3'], MARKET_DISABLED_REASON)
                 self.assertEqual(market['AL5'], workbook_status_formula(end_age='$F$3', prefix='Inputs!'))

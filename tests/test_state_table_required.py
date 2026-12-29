@@ -18,7 +18,7 @@ import state_tax_table
 from state_tax_table import SHEET
 
 ROOT = Path(__file__).resolve().parents[1]
-# Compile one multi-state mode, whose quotes read the table, with the table writer switched off.
+# Compile the draft with the table writer switched off. The engine prices every state from the table.
 WITHOUT_TABLE = '''
 import runpy, sys
 import state_tax_table
@@ -66,12 +66,12 @@ class StateTableRequiredTests(TestCase):
                 state_tax_table.require(cells)
 
     def test_the_compiler_refuses_a_plan_without_the_table(self) -> None:
-        """Compiling a multi-state plan whose table was never written fails and writes no plan."""
+        """Compiling the draft when its table was never written fails and writes no plan."""
         with TemporaryDirectory() as directory:
             plan = Path(directory) / 'plan.json'
             environment = {**os.environ, 'PYTHONPATH': str(ROOT / 'tools')}
             result = subprocess.run(
-                [sys.executable, '-W', 'ignore', '-c', WITHOUT_TABLE, '--test-multi-state-runtime',
+                [sys.executable, '-W', 'ignore', '-c', WITHOUT_TABLE, '--test-ordered-state-catalog-runtime',
                  'workbook/build-template.xlsx', str(plan)],
                 cwd=ROOT, env=environment, capture_output=True, text=True, check=False)
             self.assertNotEqual(result.returncode, 0, result.stdout[-2000:])

@@ -12,20 +12,7 @@ TABLE_GUIDES = {
         'These values feed the Summary chart and cash-flow table.',
         'The source values use opening-year dollars. Chart values follow the Dollar view.',
         'Each modeled year has one row, including the opening year.',
-    ), 'Summary!B3'),
-    'Funding_Calc': ('BF', 'Withdrawal calculation', (
-        'The model tries different withdrawal amounts each year.',
-        'A trial includes the tax and Marketplace credit it would produce.',
-        'Skipped means the model did not need that trial. See Selected draw for the result.',
-        'Cash_Flow shows the chosen result for each year.',
-        'Linked sources begin in BD. Clear the trial filter to inspect every source row.',
-    ), 'Cash_Flow!A1'),
-    'Targeting_Calc': ('BF', 'Conversion calculation', (
-        'These are the withdrawal and tax trials for one retirement year.',
-        'Each run uses the same starting balances and tests a different conversion.',
-        'Skipped means the model did not need that trial. The last column identifies the conversion request.',
-        'Linked sources begin in BD. Clear the trial filter to inspect every source row.',
-    ), 'Income_Targeting!A1'),
+    )),
 }
 
 TAX_LINKS = {
@@ -33,7 +20,7 @@ TAX_LINKS = {
     'J4': ('California income tax', 'A28'),
     'J5': ('Payroll and contribution limits', 'A49'),
     'J6': ('Marketplace premium credits', 'A66'),
-    'J7': ('Medicare surcharges', 'A87'),
+    'J7': ('Medicare surcharges', 'A438'),
     'J8': ('Single-filer tables', 'A141'),
     'J9': ('Published tax-year updates', 'A230'),
 }
@@ -42,12 +29,10 @@ TAX_LINKS = {
 def configure(put: Callable[[str, str, str, str], None], *, with_state_filing: bool = False,
               with_state_catalog: bool = False) -> None:
     """Write guidance for the workbook's decision and calculation sheets."""
-    for sheet, (column, title, notes, _) in TABLE_GUIDES.items():
+    for sheet, (column, title, notes) in TABLE_GUIDES.items():
         put(sheet, f'{column}1', title, 'detail_title')
         for row, note in enumerate(notes, 2):
             put(sheet, f'{column}{row}', note, 'report_caption')
-        put(sheet, f'{column}7', 'See results', 'report_link')
-        put(sheet, f'{column}8', 'View calculation table', 'report_link')
 
     put('Projection', 'A1', 'Year-by-year projection', 'detail_title')
     put('Projection', 'A2', 'The annual balances feed Cash_Flow, Annual Detail and Summary. Most amounts use future dollars.', 'report_caption')
@@ -90,16 +75,13 @@ def configure(put: Callable[[str, str, str, str], None], *, with_state_filing: b
         if with_state_catalog:
             tax_note = 'Federal tables apply in all three states. California has separate rates. Florida and Texas have no individual income tax.'
         put('README', 'B11', STATE_FILING_COMPARISON, 'report_body')
-        put('Inputs', 'A2', 'Choose a scenario in B4. Use the shaded cells in its column. State and filing are in rows 136–137.', 'report_body')
-        put('Inputs', 'A3', '=IF(B71<>"OK",B71,IF(B70=0,\'Planning Metrics\'!$B$25,'
-            '"Save the first Summary. To compare retirement ages, change only D10 in Example plan."))', 'report_caption')
-        put('Inputs', 'J13', 'Tax and shared settings', 'report_link')
         for address, note in {
-            'G9': 'Joint only. Enter your spouse’s age at the start of the opening year.',
-            'G11': 'Use 1 for Single. For Joint, enter how many people earn wages.',
-            'G32': 'Enter total annual pre-tax 401(k) contributions for the plan.',
+            'G9': 'Joint only. Your spouse’s age in the opening year. Plan Inputs asks for the birth year.',
+            'G11': 'Use 1 for Single. For Joint, enter how many people earn wages. With one wage earner the plan takes that person to be you. If only your spouse works, enter 2 earners and a primary share of 0%.',
+            'G32': 'Enter total annual pre-tax 401(k) contributions for the plan. Each person saves up to the yearly limit. The rest stays in taxed pay.',
+            'G33': 'Enter what employers add each year for the plan. One yearly limit covers this and each person’s own saving. What is above it is not added. Projection shows it.',
             'G35': 'Enter the annual Roth IRA savings goal for the plan.',
-            'G44': 'Enter total yearly benefits for the claim age in row 45.',
+            'G44': 'Enter your own yearly benefit. Row 148 says which age it is for.',
             'G54': 'Joint only. Enter your age at first death, or 999 to keep both people.',
         }.items():
             put('Inputs', address, note, 'note')

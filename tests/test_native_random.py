@@ -1,7 +1,7 @@
 """Check the independent reference vector, repeatability and sampled moments."""
 from statistics import mean,pstdev
 import unittest
-from native_random import MASK,next_word,normal_draws,seed_state
+from risk_engine.generator import MASK,next_word,normal_draws,seed_state
 
 
 class NativeRandomTests(unittest.TestCase):

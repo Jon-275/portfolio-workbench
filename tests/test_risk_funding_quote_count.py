@@ -29,10 +29,10 @@ import v170_precision
 import funding_s3
 from funding_s3 import select_funding_cent
 from test_risk_quote_pure import certified_cases
-from risk_engine import funding
-from risk_engine import workbook_cent_requests
+from risk_engine import annual, funding
+import workbook_cent_requests
 from risk_engine.funding_domain import CashQuote, Money
-from risk_engine.workbook_cent_requests import FundingCutoff
+from workbook_cent_requests import FundingCutoff
 
 Quote = Callable[[Money], CashQuote]
 # Name: quote, balance, structural draws, income cutoffs; then the selection, the quotes asked for
@@ -106,7 +106,8 @@ class QuoteCountTests(TestCase):
             return solve(search, exact)
 
         walked = [0]
-        counted = funding.solve_funding_counted
+        # The year loop solves through annual.solve_funding_recorded (unit K-6a), so the walk's solves are counted there.
+        counted = annual.solve_funding_recorded
 
         def walking(*arguments: Any, **options: Any) -> Any:
             """Count a solve by the walk and make it."""
@@ -114,16 +115,16 @@ class QuoteCountTests(TestCase):
             return counted(*arguments, **options)
 
         def run_all() -> int:
-            """Build and run every household's plan and return the funding solves so far, by either search."""
+            """Build and run every household's plan as v1.7.0 priced it and return the funding solves so far, by either search."""
             for household in baseline.households():
-                model = python_baseline_model.model(baseline.read(household.name))
+                model = python_baseline_model.model(baseline.read(household.name), as_recorded=True)
                 model.run(model.baseline_returns)
             return solves[0] + walked[0]
 
         years = sum(len(baseline.read(household.name)['ledger']['years']) for household in baseline.households())
         with patch.object(workbook_cent_requests, 'select_funding_cent', selecting), \
                 patch.object(funding_s3._FundingSearch, 'solve', solving), \
-                patch.object(funding, 'solve_funding_counted', walking):
+                patch.object(annual, 'solve_funding_recorded', walking):
             plain = run_all()
             self.assertEqual(walked[0], plain)
             with v170_precision.reapplied():

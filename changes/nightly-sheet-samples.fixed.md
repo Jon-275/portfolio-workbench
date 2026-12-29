@@ -1,0 +1,1 @@
+The nightly sheet-reader test now uses the same 2,001 exact inputs as the standalone measurement. It verifies the stored values before checking what Calc returns. The workbook still rejects subnormal inputs.

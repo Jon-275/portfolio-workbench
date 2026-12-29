@@ -14,20 +14,16 @@ from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
-from native_capture_layout import (
-    ANNUAL_CAPACITY, FIRST_CAPTURE_ROW, FUNDING_ANNUAL_FIRST, FUNDING_CLOSING_OFFSET,
-    FUNDING_RECORD_COLUMN, FUNDING_YEAR_WIDTH, TRIAL_ANNUAL_FIRST, TRIAL_RECORD_COLUMN,
-)
 import input_order
-from release_workbook import approved_workbook_receipt
+from release_workbook import APPROVED_WORKBOOKS, EngineReleaseReceipt, approved_workbook_receipt
 from workbook_privacy import audit_fixture, audit_package
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RELEASE = 'workbook/retirement-model.xlsm'
+RELEASE = 'workbook/portfolioworkbench-model.xlsm'
 TEMPLATE = 'workbook/build-template.xlsx'
 TEMPLATE_SHA256 = 'fdf966bd8556733b946ce6c1ee36b812c8a1b1abe901c17fc94bb76b90e45221'
-SPREADSHEET_EXTENSIONS = {'.xlsx', '.xls', '.xlsb', '.xlsm', '.ods'}
+SPREADSHEET_EXTENSIONS = {'.xlsx', '.xls', '.xlsb', '.xlsm', '.xltx', '.xltm', '.xlam', '.ods'}
 sys.path.insert(0, str(ROOT / 'tests'))
 
 from model_acceptance import check_release_package
@@ -165,7 +161,15 @@ def _audit_california_candidate(workbook: Workbook) -> None:
 
 def _audit_multi_state_candidate(workbook: Workbook, *, state_filing_candidate: bool = False,
                                  state_catalog_candidate: bool = False) -> None:
-    """Require the fictional state and household selection for the specified runner."""
+    """Require the fictional state and household selection for the specified runner.
+
+    This audit reads the tax check ``Inputs!B129`` by its own text. An engine build splits that formula
+    into helper cells (``formula_split``), so the text it looks for is not in the cell there. No engine
+    build reaches this audit: ``audit_candidate_file`` refuses engine parts first, and
+    ``audit_sample_workbook`` stops at the release package checks, which an engine build does not pass
+    (``test_cutover_phase_6`` holds both). An audit of an engine build must read the check whole
+    (``engine_candidate.whole_formula``).
+    """
     import state_catalog
     import state_filing
     from state_policy import (
@@ -177,11 +181,11 @@ def _audit_multi_state_candidate(workbook: Workbook, *, state_filing_candidate: 
     )
 
     inputs, tables, results = (workbook[name] for name in ('Inputs', 'Tax_Tables', 'Risk_Data'))
-    ordered = input_order.SHEET in workbook.parts
+    layout = input_order.layout_of(workbook)
 
     def entry(address: str):
         """Read a raw assumption at its approved location."""
-        sheet, address = input_order.literal_location(address, ordered=ordered)
+        sheet, address = input_order.literal_location(address, **layout)
         return workbook[sheet][address]
 
     row = WORKBOOK_JURISDICTION_ROW
@@ -319,20 +323,25 @@ def _audit_multi_state_candidate(workbook: Workbook, *, state_filing_candidate: 
     calendar = [entry(address) for address in ('D8', 'D53', 'B130')]
     if any(cell.formula is not None or cell.data_type != 'n' or type(cell.value) is not int for cell in calendar):
         raise ValueError(f'The {state_name} candidate needs literal whole ages and an opening year.')
-    _audit_saved_batch(workbook, record, *(cell.value for cell in calendar))
+    opening_age, ending_age, opening_year = (cell.value for cell in calendar)
+    _audit_saved_batch(workbook, record, opening_age, ending_age, opening_year)
 
 
 NOT_RUN = 'Market risk has not been run. Run market risk to include results.'
 
 
-def _audit_empty_results(workbook: Workbook) -> None:
+def _audit_empty_results(workbook: Workbook, *, engine: bool = False) -> None:
     """Require the release to open with no stored market run and no run stamps (R1)."""
+    # Imported here: the tracked check loads the capture layout only when it reads saved results.
+    from risk_engine.market_layout import ANNUAL_CAPACITY, FIRST_CAPTURE_ROW
+
     results = workbook['Risk_Data']
-    for row in range(6, 12):
+    for row in range(6, 15 if engine else 12):
         cell = results.rows.get(row, {}).get(26)
         if cell is not None and (cell.formula is not None or cell.value not in (None, '')):
             raise ValueError(f'Risk_Data!Z{row} must be empty: the release ships with no stored market run.')
-    for address, expected in {'Z1': 'missing', 'AB3': 0}.items():
+    statuses = {'Z1': 'none', 'Z5': 'incomplete', 'AB3': 0} if engine else {'Z1': 'missing', 'AB3': 0}
+    for address, expected in statuses.items():
         if results[address].formula is None or results[address].value != expected:
             raise ValueError(f'Risk_Data!{address} must show that market risk has not been run.')
     for name in ('Risk_Trials', 'Funding_Path_Data'):
@@ -340,6 +349,16 @@ def _audit_empty_results(workbook: Workbook) -> None:
             if number >= FIRST_CAPTURE_ROW and any(
                     cell.formula is None and cell.value not in (None, '') for cell in row.values()):
                 raise ValueError(f'{name} row {number} holds a stored market path; the release ships empty.')
+    if engine:
+        view = workbook['Path_Ledger']
+        if view['H3'].formula is None or view['H3'].value != 'none':
+            raise ValueError('The release must open without a displayed path.')
+        for number, row in view.rows.items():
+            for column, cell in row.items():
+                key = number == 3 and 11 <= column <= 14
+                display = 7 <= number < 7 + ANNUAL_CAPACITY - 1 and 1 <= column <= 8
+                if (key or display) and (cell.formula is not None or cell.value not in (None, '')):
+                    raise ValueError(f'Path_Ledger!{cell.coordinate} holds a saved path.')
     for name, address, expected in (('Summary', 'B31', NOT_RUN), ('Risk Results', 'B3', NOT_RUN),
                                     ('Risk_Data', 'BB2', None), ('Summary', 'K24', None),
                                     ('Risk Results', 'N5', None)):
@@ -350,6 +369,11 @@ def _audit_empty_results(workbook: Workbook) -> None:
 
 def _audit_saved_batch(workbook: Workbook, record: str, opening_age: int, ending_age: int, opening_year: int) -> None:
     """Validate all saved fields, their active horizons, and linked closing balances."""
+    from risk_engine.market_layout import (
+        ANNUAL_CAPACITY, FIRST_CAPTURE_ROW, FUNDING_ANNUAL_FIRST, FUNDING_CLOSING_OFFSET,
+        FUNDING_RECORD_COLUMN, FUNDING_YEAR_WIDTH, TRIAL_ANNUAL_FIRST, TRIAL_RECORD_COLUMN,
+    )
+
     trials = workbook['Risk_Trials']
     codes = (*range(1, 2001), *range(2001, 2014), *range(2101, 2114), *range(2201, 2208))
     trial_label = 'native trial'
@@ -453,6 +477,132 @@ def _audit_capture(sheet: Sheet, row: int, record: str, identifiers: range, last
     return int(code)
 
 
+ENGINE_PREFIX = 'Engine'
+ENGINE_SHEET = 'Engine_State'
+# Sheets of the formula model the engine workbook must not hold: the base funding search, the conversion
+# search (cutover unit K9-5) and the nine sheets of the trial model (cutover unit K9-4). The last is the view of the three saved
+# paths, which the tab cleanup of v1.8.0 removed.
+RETIRED_IN_CANDIDATE = ('Funding_Calc', 'Targeting_Calc', 'Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow',
+                        'Trial_Projection', 'Trial_Roth_Access', 'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc',
+                        'Funding_Paths')
+ENGINE_ACTIONS = [('Calculate plan', '[0]!CalculatePlan'), ('Cancel', '[0]!CancelCalculate'),
+                  ('Run market risk', '[0]!CalculateMarket'), ('View path', '[0]!ViewPath')]
+
+
+def engine_parts(path: Path) -> list[str]:
+    """Name every engine sheet and engine VBA module stream a workbook holds.
+
+    Sheets are read from the workbook part; modules from the project's storage directory,
+    where each stream name is UTF-16 text (the engine modules all start with ``Engine``).
+    """
+    found: list[str] = []
+    with ZipFile(path) as archive:
+        for name in sheet_parts(archive):
+            if name.startswith(ENGINE_PREFIX):
+                found.append(f'sheet {name}')
+        if 'xl/vbaProject.bin' in archive.namelist():
+            project = archive.read('xl/vbaProject.bin')
+            marker = ENGINE_PREFIX.encode('utf-16-le')
+            start = project.find(marker)
+            while start >= 0:
+                end = project.find(b'\0\0', start)
+                text = project[start:end + (end - start) % 2].decode('utf-16-le', errors='replace')
+                found.append(f'module {text}')
+                start = project.find(marker, end)
+    return sorted(set(found))
+
+
+def refuse_engine_parts(path: Path) -> None:
+    """Refuse a tracked or release workbook that carries an engine sheet or module (design K-6, 2.4)."""
+    if found := engine_parts(path):
+        raise ValueError(f'Only the engine candidate may carry engine parts: {", ".join(found)}.')
+
+
+def summary_actions(path: Path) -> list[tuple[str, str]]:
+    """The label and macro of each button on Summary's drawing."""
+    with ZipFile(path) as archive:
+        summary = PurePosixPath(sheet_parts(archive)['Summary'])
+        sheet = ElementTree.fromstring(archive.read(str(summary)))
+        drawing_ref = sheet.find(q('drawing'))
+        if drawing_ref is None:
+            raise ValueError('Summary is missing its button drawing.')
+        identifier = drawing_ref.get(f'{{{REL}}}id')
+        sheet_rels = ElementTree.fromstring(archive.read(str(summary.parent / '_rels' / (summary.name + '.rels'))))
+        targets = [rel.get('Target') for rel in sheet_rels if rel.get('Id') == identifier
+                   and rel.get('Type') == REL + '/drawing' and rel.get('TargetMode', 'Internal') == 'Internal']
+        if len(targets) != 1 or not targets[0]:
+            raise ValueError('Summary must link to one local button drawing.')
+        part = normpath(str(summary.parent / targets[0])).lstrip('/')
+        actions = []
+        for name in archive.namelist():
+            if not name.startswith('xl/drawings/') or not name.endswith('.xml'):
+                continue
+            drawing = ElementTree.fromstring(archive.read(name))
+            for shape in drawing.iter():
+                if not shape.get('macro'):
+                    continue
+                properties = shape.find('{*}nvSpPr/{*}cNvPr')
+                label = ''.join(node.text or '' for node in shape.findall('{*}txBody//{*}t'))
+                if (name != part or shape not in drawing.findall('{*}oneCellAnchor/{*}sp')
+                        or properties is None or properties.get('hidden') in ('1', 'true')
+                        or properties.get('name') != label or not label):
+                    raise ValueError('Expected a visible, labeled action on Summary.')
+                actions.append((label, shape.get('macro')))
+        return sorted(actions)
+
+
+def audit_state_selection(workbook: Workbook) -> None:
+    """Refuse a build whose active state would show a bad scenario selector as a blank state.
+
+    A build holds the selection bare, so a selector that is not 1, 2 or 3 shows as the error it is. The
+    published v1.7.0 workbook wrapped the selection in IFERROR (cutover unit K9-7).
+    """
+    from state_policy import WORKBOOK_JURISDICTION_ROW, WORKBOOK_STATE_POLICY_SELECTOR_FORMULA
+
+    address = f'B{WORKBOOK_JURISDICTION_ROW}'
+    if workbook['Inputs'][address].formula != WORKBOOK_STATE_POLICY_SELECTOR_FORMULA:
+        raise ValueError(f'Inputs!{address} must hold the active state selection, without IFERROR around it.')
+
+
+def audit_engine_candidate(path: Path, *, shipped: bool = False) -> int:
+    """Audit a built engine candidate: its file type, sheets, buttons, state selection and privacy; print its digest.
+
+    The VBA modules are checked against their sources when ``package_macro.package_engine_candidate``
+    packages them (that check needs the VBA reader, which this stdlib-only audit does not load).
+    The candidate must live outside the repository or under its ignored ``scratch/`` cache.
+    """
+    try:
+        resolved = path.resolve()
+        if resolved.is_relative_to(ROOT) and not resolved.is_relative_to(ROOT / 'scratch'):
+            raise ValueError('Keep the engine candidate under the ignored scratch/ cache.')
+        with ZipFile(path) as archive:
+            types = ElementTree.fromstring(archive.read('[Content_Types].xml'))
+            main = types.find("{*}Override[@PartName='/xl/workbook.xml']")
+            if main is None or main.get('ContentType') != 'application/vnd.ms-excel.sheet.macroEnabled.main+xml':
+                raise ValueError('The engine candidate must use the macro-enabled Excel file format.')
+            if 'xl/vbaProject.bin' not in archive.namelist():
+                raise ValueError('The engine candidate is missing its VBA project.')
+            sheets = list(sheet_parts(archive))
+        if ENGINE_SHEET not in sheets or set(RETIRED_IN_CANDIDATE) & set(sheets):
+            raise ValueError(f'The engine candidate must add {ENGINE_SHEET} and drop {", ".join(RETIRED_IN_CANDIDATE)}.')
+        if summary_actions(path) != ENGINE_ACTIONS:
+            raise ValueError('Summary must show exactly the four labeled engine actions.')
+        modules = [item for item in engine_parts(path) if item.startswith('module ')]
+        if not modules or any('MarketRiskRunner' in item for item in modules):
+            raise ValueError('The engine candidate must carry the engine modules and no market runner.')
+        audit_package(path)
+        with Workbook(path) as workbook:
+            audit_state_selection(workbook)
+            if shipped:
+                _audit_empty_results(workbook, engine=True)
+        digest = sha256(path.read_bytes()).hexdigest()
+    except (AssertionError, BadZipFile, ElementTree.ParseError, IndexError, KeyError, OSError, ValueError) as exc:
+        print(f'The engine candidate failed its audit: {exc}', file=sys.stderr)
+        return 1
+    print(f'ENGINE_CANDIDATE_SHA256 {digest}')
+    return 0
+
+
 def audit_sample_workbook(path: Path, *, california_candidate: bool = False, florida_candidate: bool = False,
                           state_filing_candidate: bool = False, state_catalog_candidate: bool = False) -> str | None:
     """Check package and example content independently of the approved checksums.
@@ -503,6 +653,7 @@ def audit_candidate_file(path: Path, *, florida_candidate: bool = False, state_f
                          state_catalog_candidate: bool = False) -> int:
     """Print digests for an audited fictional candidate or a redacted error."""
     try:
+        refuse_engine_parts(path)
         risk = audit_sample_workbook(
             path, california_candidate=not (florida_candidate or state_filing_candidate or state_catalog_candidate),
             florida_candidate=florida_candidate, state_filing_candidate=state_filing_candidate,
@@ -520,15 +671,51 @@ def audit_candidate_file(path: Path, *, florida_candidate: bool = False, state_f
     return 0
 
 
+def check_protection(path: Path) -> int:
+    """Require every worksheet to be protected with no password; return how many were checked."""
+    with ZipFile(path) as archive:
+        parts = sheet_parts(archive)
+        for name, part in parts.items():
+            flags = ElementTree.fromstring(archive.read(part)).find(q('sheetProtection'))
+            if flags is None or flags.get('sheet') not in ('1', 'true'):
+                raise ValueError(f'{name} is not protected.')
+            if any(key in flags.attrib for key in ('password', 'hashValue', 'saltValue', 'algorithmName', 'spinCount')):
+                raise ValueError(f'{name} requires a password to remove protection.')
+    return len(parts)
+
+
 def check_sample_workbook(path: Path) -> None:
-    """Check the approved package and privacy, and that the release ships with empty market results (R1)."""
+    """Check the tracked release: its approved hash, its privacy and its sheet protection.
+
+    The hash pins the exact published bytes, so the tracked v1.7.0 file needs no content audit of its
+    own. ``audit_sample_workbook`` stays for the candidate modes until the formula model goes (K9-4).
+    An engine workbook also passes the audit of a shipped engine build, which holds its privacy.
+    """
     receipt = approved_workbook_receipt(path)
-    if not receipt.state_catalog_preflight:
+    if isinstance(receipt, EngineReleaseReceipt):
+        if audit_engine_candidate(path, shipped=True):
+            raise ValueError('The approved engine workbook failed its publication audit.')
+    elif not receipt.state_catalog_preflight:
         raise ValueError('The release uses the state catalog runner and ships with empty market results.')
-    audit_sample_workbook(path, state_catalog_candidate=True)
+    else:
+        audit_package(path)
+    check_protection(path)
 
 
-def main(*, tracked=False):
+def refuse_unapproved_engine(path: Path, name: str) -> None:
+    """Refuse engine parts in a tracked workbook, except in the release approved with an engine receipt."""
+    receipt = APPROVED_WORKBOOKS.get(sha256(path.read_bytes()).hexdigest())
+    if name != RELEASE or not isinstance(receipt, EngineReleaseReceipt):
+        refuse_engine_parts(path)
+
+
+def main(*, tracked: bool = False) -> int:
+    """Check the staged workbook files, or with ``tracked`` every workbook in the index; return the exit code.
+
+    The build template is held to its approved checksum and the privacy audit; the release to
+    its approved hash, the privacy audit and sheet protection. Only a release approved with an
+    engine receipt may carry engine parts, and it passes the engine's publication audit.
+    """
     data = (git('ls-files', '--cached', '-z') if tracked else
             git('diff', '--cached', '--name-only', '--diff-filter=AMT', '--no-renames', '-z'))
     names = set(filter(None, data.split(b'\0')))
@@ -550,13 +737,13 @@ def main(*, tracked=False):
             with TemporaryDirectory(prefix='retirement-workbook-check-') as directory:
                 staged = Path(directory) / Path(name).name
                 staged.write_bytes(content)
+                refuse_unapproved_engine(staged, name)
                 if name == TEMPLATE:
-                    check_release_package(staged)
+                    if sha256(content).hexdigest() != TEMPLATE_SHA256:
+                        raise ValueError('The audited build template differs from its approved checksum.')
                     audit_package(staged, template=True)
                     with Workbook(staged) as workbook:
                         audit_fixture(workbook)
-                    if sha256(content).hexdigest() != TEMPLATE_SHA256:
-                        raise ValueError('The audited build template differs from its approved checksum.')
                 else:
                     check_sample_workbook(staged)
             checked += 1
@@ -573,6 +760,8 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--tracked', action='store_true',
                       help='Audit every workbook in the Git index, including unchanged files.')
+    # The four formula candidate modes audit a workbook built before cutover unit K9-4 removed the trial model.
+    # No route builds one now: they are for a file kept from an earlier build.
     mode.add_argument('--california-candidate', type=Path, metavar='WORKBOOK',
                       help='Audit a fictional v2 candidate and print its digests.')
     mode.add_argument('--florida-candidate', type=Path, metavar='WORKBOOK',
@@ -581,7 +770,11 @@ if __name__ == '__main__':
                       help='Audit a fictional Single Florida v5 candidate and print its digests.')
     mode.add_argument('--state-catalog-candidate', type=Path, metavar='WORKBOOK',
                       help='Audit the fictional Single Texas v6 candidate and print its digests.')
+    mode.add_argument('--engine-candidate', type=Path, metavar='WORKBOOK',
+                      help='Audit the engine candidate (design K-6) and print its digest.')
     args = parser.parse_args()
+    if args.engine_candidate is not None:
+        raise SystemExit(audit_engine_candidate(args.engine_candidate))
     if args.california_candidate is not None:
         raise SystemExit(audit_candidate_file(args.california_candidate))
     if args.florida_candidate is not None:

@@ -3,7 +3,9 @@
 -- engine's macros, edit types a number into an input cell, text types the one text a case
 -- uses into an input cell, formula types the one volatile formula a case uses into an input
 -- cell, settings reads what a run must give back: Excel's settings and each sheet's
--- protection, and facts runs the facts mode of the parity harness on a fixture folder.
+-- protection, facts runs the facts mode of the parity harness on a fixture folder, funding runs its
+-- funding modes (tests/engine_funding_mac.py) on one, and market runs a market mode of it (unit
+-- K-7a) on one.
 on run argv
     set actionName to item 1 of argv
     set expectedName to item 2 of argv
@@ -50,6 +52,19 @@ on run argv
                 if (count workbooks) is not 0 then error "Excel did not close the exact workbook."
                 return "closed"
             end if
+            if actionName is "base-state" then
+                if expectedName is not "base-plan.xlsm" then error "Unexpected base workbook."
+                if (do shell script "/usr/bin/pgrep -x 'Microsoft Excel'") is not (item 4 of argv) then error "Excel changed."
+                considering case
+                    if actualPath is not expectedPath and actualPath is not expectedHfs then error "Unexpected base path."
+                end considering
+                if calculation is not calculation automatic then error "Calculation mode changed."
+                set planStatus to value of range "B2" of worksheet "Engine_State" of book
+                set reportCount to value of range "Q2" of worksheet "Report_Data" of book
+                set saveFlag to "dirty"
+                if saved of book then set saveFlag to "saved"
+                return (planStatus as text) & "|" & reportCount & "|" & saveFlag
+            end if
             if actionName is "save" then
                 save book
                 return "saved"
@@ -66,11 +81,131 @@ on run argv
                 end timeout
                 return "ran"
             end if
+            if actionName is "funding" then
+                -- The funding modes of the parity harness (tests/engine_funding_mac.py): the macro reads
+                -- the fixture folder inside Excel's container and always leaves done.txt there.
+                with timeout of 3600 seconds
+                    run VB macro ("'" & expectedName & "'!ParityFunding_RunIn") arg1 (item 4 of argv)
+                end timeout
+                return "ran"
+            end if
+            if actionName is "market" then
+                -- A market mode of the parity harness (tests/engine_market_mac.py): the macro reads the
+                -- fixture folder inside Excel's container and always leaves done.txt there.
+                with timeout of 1800 seconds
+                    run VB macro ("'" & expectedName & "'!ParityMarket_RunIn") arg1 (item 4 of argv)
+                end timeout
+                return "ran"
+            end if
             if actionName is "call" then
                 set macroName to item 4 of argv
                 if macroName is not in {"CalculatePlan", "CalculateMarket", "CancelCalculate", "ViewPath"} then error "Unknown engine macro."
                 run VB macro ("'" & expectedName & "'!" & macroName)
                 return (run VB macro ("'" & expectedName & "'!EngineRunner_LastOutcome")) as text
+            end if
+            if actionName is "logical-transfer" then
+                if (do shell script "/usr/bin/pgrep -x 'Microsoft Excel'") is not (item 4 of argv) then error "Excel changed."
+                considering case
+                    if expectedName is not "input-check.xlsm" or (name of book) is not expectedName then error "Unexpected logical workbook."
+                    if actualPath is not expectedPath and actualPath is not expectedHfs then error "Unexpected logical path."
+                end considering
+                if calculation is not calculation automatic then error "Expected Automatic calculation."
+                set probeAction to item 5 of argv
+                set probeCell to range "E28" of worksheet "Plan Inputs" of book
+                set statusSheet to worksheet "Engine_State" of book
+                if (value2 of range "B4" of worksheet "Plan Inputs" of book) is not 1 then error "Expected scenario one."
+                if (value of range "K36" of statusSheet) is not "Plan Inputs!E28" then error "Logical entry moved."
+                if probeAction is "boolean" then
+                    if (has formula of probeCell) or (value2 of probeCell) is not 15000 then error "Unexpected inactive balance."
+                    if (value of range "B2" of statusSheet) is not "current" then error "Expected current opening plan."
+                    set value2 of probeCell to true
+                else if probeAction is "text" then
+                    set value of probeCell to "'TRUE"
+                else if probeAction is in {"restored", "retry"} then
+                    set value2 of probeCell to true
+                else if probeAction is "error" then
+                    set formula of probeCell to "=NA()"
+                else if probeAction is not in {"committed", "after"} then
+                    error "Unexpected logical entry stage."
+                end if
+                if probeAction is in {"error", "after"} then
+                    if not (has formula of probeCell) then error "Missing error formula."
+                    if (formula of probeCell) is not "=NA()" or (string value of probeCell) is not "#N/A" then error "Expected an error."
+                    set observedKind to "error"
+                    set observedMarker to (string value of range "L36" of statusSheet) & "|"
+                else
+                    if (has formula of probeCell) then error "Expected a literal entry."
+                    set heldValue to value2 of probeCell
+                    if probeAction is "text" then
+                        considering case
+                            if (class of heldValue) is not text or heldValue is not "TRUE" then error "Expected literal TRUE text."
+                        end considering
+                        set observedKind to "text"
+                    else
+                        if (class of heldValue) is not boolean or heldValue is not true then error "Expected a literal logical TRUE."
+                        set observedKind to "logical"
+                    end if
+                    set observedMarker to value2 of range "L36" of statusSheet
+                end if
+                set planStatus to value of range "B2" of statusSheet
+                set reportCount to value2 of range "Q2" of worksheet "Report_Data" of book
+                if (class of reportCount) is not real and (class of reportCount) is not integer then error "Expected report count."
+                if reportCount is not 0 and reportCount is not 61 then error "Wrong logical report count."
+                return observedKind & "|" & observedMarker & planStatus & "|" & (reportCount as integer)
+            end if
+            if actionName is "precision-transfer" then
+                if expectedName is not "input-check.xlsm" then error "Unexpected precision workbook."
+                if (do shell script "/usr/bin/pgrep -x 'Microsoft Excel'") is not (item 4 of argv) then error "Excel changed."
+                considering case
+                    if actualPath is not expectedPath and actualPath is not expectedHfs then error "Unexpected precision path."
+                end considering
+                if calculation is not calculation automatic then error "Expected Automatic calculation."
+                set probeAction to item 5 of argv
+                set directionText to item 6 of argv
+                if directionText is not in {"-1", "1"} then error "Unexpected input direction."
+                set probeCell to range "D29" of worksheet "Plan Inputs" of book
+                set statusSheet to worksheet "Engine_State" of book
+                if (value of range "K40" of statusSheet) is not "Plan Inputs!D29" then error "Precision entry moved."
+                set observedKind to "literal"
+                if probeAction is "formula" then
+                    if (has formula of probeCell) or (value2 of probeCell) is not 20000 then error "Unexpected original balance."
+                    if directionText is "-1" then
+                        set formula of probeCell to "=20000-2^-38"
+                    else
+                        set formula of probeCell to "=20000+2^-38"
+                    end if
+                    set observedKind to "formula"
+                else if probeAction is "literal" then
+                    if not (has formula of probeCell) then error "Missing transfer source."
+                    set sourceValue to value2 of probeCell
+                    set value2 of probeCell to sourceValue
+                else if probeAction is not "after" then
+                    error "Unexpected transfer stage."
+                end if
+                if (has formula of probeCell) is not (observedKind is "formula") then error "Unexpected input type."
+                set ticks to ((value2 of probeCell) - 20000.0) * 274877906944.0
+                if ticks is not (directionText as integer) then error "Input digits changed."
+                set observedError to string value of range "L40" of statusSheet
+                set planStatus to value of range "B2" of statusSheet
+                set reportCount to value of range "Q2" of worksheet "Report_Data" of book
+                if reportCount is not 0 then error "Stale figures still available."
+                return observedKind & "|" & directionText & "|" & planStatus & "|" & observedError & "|0"
+            end if
+            if actionName is "precision" then
+                if expectedName is not "input-check.xlsm" then error "Wrong precision test workbook."
+                set probeCell to range (item 4 of argv) of worksheet "Plan Inputs" of book
+                set probeAction to item 5 of argv
+                if probeAction is "restore" then
+                    set value of probeCell to ((item 6 of argv) as real)
+                else if probeAction is "literal" then
+                    set value of probeCell to 62
+                else if probeAction is in {"=62", "=62-2^-47", "=62+2^-47", "=62-2^-46", "=62+2^-46"} then
+                    set formula of probeCell to probeAction
+                else if probeAction is not "status" then
+                    error "Unknown precision check."
+                end if
+                calculate
+                return (value of range "B2" of worksheet "Engine_State" of book) as text
             end if
             if actionName is "edit" then
                 set value of range (item 5 of argv) of worksheet (item 4 of argv) of book to ((item 6 of argv) as real)

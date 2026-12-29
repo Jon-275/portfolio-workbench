@@ -38,7 +38,7 @@ Recording runs the v1.7.0 engine and nothing later. ``--write`` refuses to run u
 change. So record in a scratch checkout of the manifest's ``engine_commit`` (for example
 ``git worktree add --detach <folder> <engine_commit>``), never by changing this branch:
 
-1. copy ``tests/python_baseline.py`` and the folder ``tests/golden/python_v170`` into it;
+1. copy ``tests/python_baseline.py``, ``tests/fresh_risk_fixture.py`` and the folder ``tests/golden/python_v170`` into it;
 2. delete there the household files to replace (a file that exists is never overwritten);
 3. run there, with LibreOffice Calc installed, one process at a time (about 5 GB each):
 
@@ -71,12 +71,14 @@ from types import MappingProxyType
 from typing import Any
 
 import audit_cases
+from fresh_risk_fixture import published_workbook
 import input_order
 import investment_results
 import shared_state_baseline as baseline
 from native_capture_acceptance import prepare_trial_copy
 from risk_engine import annual, scenario as scenario_module
 from risk_engine.annual import PathResult
+import funding_seam
 from risk_engine.funding import FundingResult
 from risk_engine.native_annual import NativeAnnualModel
 try:  # The v1.7.0 engine this records with has its own ``price_path``; the engine after stage S1c has none.
@@ -95,7 +97,7 @@ from xlsx_read import Workbook
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = ROOT / 'tests' / 'golden' / 'python_v170'
 MANIFEST_FILE = 'MANIFEST.json'
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
+RELEASE_PATH = ROOT / 'workbook' / 'portfolioworkbench-model.xlsm'
 EXAMPLE = 'texas-example'
 # The ``tools`` tree of the v1.7.0 engine: the only engine that may write the record.
 ENGINE_TREE = 'ab9ea2901a7259e3951a1da70fda316e0b7cb0e3'
@@ -254,16 +256,20 @@ def households() -> tuple[Household, ...]:
 
 
 def entered(household: Household) -> Record:
-    """Say how a household's workbook is made from files in this repository, before recalculation."""
+    """Say how a household's workbook is made from files in this repository, before recalculation.
+
+    The recorded addresses are those of the v1.7.0 layout, on which every household was recorded and is read.
+    """
     if household.kind == 'state':
         return {'workbook': f'release source build ({baseline.OPTION})',
-                'overrides': next(case for case in baseline.CASES if case.name == household.key).overrides()}
+                'overrides': next(case for case in baseline.CASES if case.name == household.key).overrides(input_order.V1_VERSION)}
     if household.kind == 'example':
         return {'workbook': household.key, 'overrides': {}}
     inputs = (CONSTRUCTED[household.key] if household.kind == 'constructed' else
               next(case for case in audit_cases.load()['cases'] if case['id'] == household.key)['inputs'])
     return {'workbook': 'workbook/retirement-model.xlsm',
-            'overrides': input_order.route_entries({'Inputs': dict(inputs)}, ordered=True) if inputs else {}}
+            'overrides': input_order.route_entries({'Inputs': dict(inputs)}, ordered=True, held=input_order.EXAMPLE_ENTRIES,
+                                                  version=input_order.V1_VERSION) if inputs else {}}
 
 
 def path(name: str) -> Path:
@@ -407,22 +413,35 @@ def _observed(pairs: list[tuple[str, float, float]], same: list[int], seen: dict
         scenario_module._model_rows = model_rows
 
 
+def observed_solver(engine: Any, keep: Callable[[FundingResult], None]) -> tuple[str, Callable[..., Any]]:
+    """Return the name of the year loop's solver in ``engine`` and that solver with ``keep`` called on each result.
+
+    The engine after unit K-6a calls ``solve_funding_recorded`` (result and record); the v1.7.0
+    engine, which records new households, calls ``solve_funding`` (result only).
+    """
+    if hasattr(engine, 'solve_funding_recorded'):
+        return 'solve_funding_recorded', funding_seam.observed(engine.solve_funding_recorded, keep)
+    original: Callable[..., FundingResult] = engine.solve_funding
+
+    def solve(*arguments: Any, **options: Any) -> FundingResult:
+        """Call the v1.7.0 engine's funding solver and keep what it returned."""
+        result = original(*arguments, **options)
+        keep(result)
+        return result
+
+    return 'solve_funding', solve
+
+
 def run(model: NativeAnnualModel) -> tuple[PathResult, list[FundingResult]]:
     """Run the audited base plan and return it with each year's funding result, in year order."""
     results: list[FundingResult] = []
-    original: Callable[..., FundingResult] = annual.solve_funding
-
-    def solve(*arguments: Any, **options: Any) -> FundingResult:
-        """Call the engine's funding solver and keep what it returned."""
-        result = original(*arguments, **options)
-        results.append(result)
-        return result
-
-    annual.solve_funding = solve
+    name, solver = observed_solver(annual, results.append)
+    original = getattr(annual, name)
+    setattr(annual, name, solver)
     try:
         plan = model.run(model.baseline_returns, audit=True)
     finally:
-        annual.solve_funding = original
+        setattr(annual, name, original)
     if len(results) != len(plan.years):
         raise ValueError('Expected one funding result for each plan year.')
     return plan, results
@@ -466,7 +485,7 @@ def endings_digest(endings: Iterable[tuple[str, int, PathResult]], pairs: int) -
 def market(model: NativeAnnualModel, settings: Mapping[str, Any]) -> Record:
     """Digest the ending of each paired market path as the v1.7.0 release run computed it.
 
-    The release run (``native_bootstrap.build_captures``) priced the plan through
+    The release run (``risk_engine.market_batch.build_captures``) priced the plan through
     ``price_path`` at the entered inflation rate and ran every trial, and the guardrail's
     base plan, on that priced plan. The Example holds inflation fixed, so one priced plan
     serves all 2,000 paths.
@@ -693,7 +712,8 @@ def _git(*arguments: str) -> str:
 def calculated(selected: Sequence[Household], keep: Path | None) -> Iterator[tuple[Household, Path]]:
     """Yield each household's recalculated workbook, one Calc process at a time, reusing kept files."""
     record = audit_cases.load()
-    audit_cases.identify(record, WORKBOOK)
+    publication = published_workbook()
+    audit_cases.identify(record, publication)
     cases = {case['id']: case for case in record['cases']}
     states = {case.name: case for case in baseline.CASES}
     with TemporaryDirectory(prefix='python-baseline-') as temporary:
@@ -703,7 +723,7 @@ def calculated(selected: Sequence[Household], keep: Path | None) -> Iterator[tup
         for household in selected:
             kept = None if keep is None else keep / f'{household.name}.xlsx'
             if household.kind == 'example' or (household.kind == 'audit' and not cases[household.key]['recalculate']):
-                yield household, WORKBOOK
+                yield household, publication
                 continue
             if kept is not None and kept.is_file():
                 yield household, kept
@@ -714,7 +734,7 @@ def calculated(selected: Sequence[Household], keep: Path | None) -> Iterator[tup
             else:
                 if clean is None:
                     clean = work / 'clean.xlsx'
-                    prepare_trial_copy(WORKBOOK, clean)
+                    prepare_trial_copy(publication, clean)
                 case = cases[household.key] if household.kind == 'audit' else {
                     'id': household.key, 'inputs': CONSTRUCTED[household.key]}
                 saved = audit_cases.calculate(case, clean, work)

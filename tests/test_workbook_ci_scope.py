@@ -323,18 +323,18 @@ class WorkbookCiMigrationTests(TestCase):
         self.assertIsNotNone(match)
         program = match[1]
         for route_name, focus, job_status, event, count, passed in (
-            ('docs', '', 'skipped', 'pull_request', 8, True),
-            ('gate-migration', 'gate-migration', 'skipped', 'pull_request', 8, True),
-            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 8, True),
-            ('matrix-tools', '', 'skipped', 'pull_request', 8, False),
-            ('matrix-tools', 'gate-migration', 'skipped', 'pull_request', 8, False),
-            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 7, False),
-            ('gate-migration', 'gate-migration', 'failure', 'pull_request', 8, False),
-            ('gate-migration', 'gate-migration', 'skipped', 'workflow_dispatch', 8, False),
-            ('full', '', 'success', 'workflow_dispatch', 8, True),
-            ('full', '', 'success', 'pull_request', 8, True),
-            ('full', '', 'failure', 'pull_request', 8, False),
-            ('full', '', 'skipped', 'workflow_dispatch', 8, False),
+            ('docs', '', 'skipped', 'pull_request', 10, True),
+            ('gate-migration', 'gate-migration', 'skipped', 'pull_request', 10, True),
+            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 10, True),
+            ('matrix-tools', '', 'skipped', 'pull_request', 10, False),
+            ('matrix-tools', 'gate-migration', 'skipped', 'pull_request', 10, False),
+            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 9, False),
+            ('gate-migration', 'gate-migration', 'failure', 'pull_request', 10, False),
+            ('gate-migration', 'gate-migration', 'skipped', 'workflow_dispatch', 10, False),
+            ('full', '', 'success', 'workflow_dispatch', 10, True),
+            ('full', '', 'success', 'pull_request', 10, True),
+            ('full', '', 'failure', 'pull_request', 10, False),
+            ('full', '', 'skipped', 'workflow_dispatch', 10, False),
         ):
             with self.subTest(route=route_name, focus=focus, result=job_status, event=event, count=count):
                 needs = {str(index): {'result': job_status} for index in range(count)}
@@ -357,8 +357,10 @@ class WorkbookCiMigrationTests(TestCase):
         jobs = [name for name in re.findall(r'^      - (\w+)$', aggregate, re.M) if name != 'scope']
         core = {'fresh_workbooks', 'structure_and_reports', 'risk_tests', 'published_workbook_calc',
                 'engine_facts_calc', 'release_workbook'}
-        self.assertEqual(len(jobs), 8)
+        self.assertEqual(len(jobs), 10)
         self.assertLessEqual(core, set(jobs))
+        self.assertIn('engine_funding', set(jobs) - core)
+        self.assertIn('engine_base_calc', set(jobs) - core)
 
         def passes(results: Mapping[str, str], *, event: str = 'pull_request', focus: str = '',
                    route_name: str = 'integration') -> bool:
@@ -391,7 +393,7 @@ class WorkbookCiMigrationTests(TestCase):
             self.assertFalse(passes(expected, route_name='full'))
 
     def test_the_facts_parity_runs_in_its_own_calc_job(self) -> None:
-        """The VBA facts in Calc run in their own job, out of the 90-minute published_workbook_calc.
+        """The VBA facts in Calc run in their own job, separate from published_workbook_calc.
 
         The hosted published_workbook_calc took 79.4 minutes (run 49994636277) before the facts
         step, which takes about 21 minutes in Calc on a Mac; together they do not fit its limit.
@@ -405,20 +407,92 @@ class WorkbookCiMigrationTests(TestCase):
             return re.split(r'\n  \w+:\n', body, maxsplit=1)[0]
 
         facts = job('engine_facts_calc')
-        for line in ("timeout-minutes: 60", "run: bash .github/scripts/install-calc.sh",
+        for line in ("timeout-minutes: 120", "run: bash .github/scripts/install-calc.sh",
                      "ENGINE_PARITY_REQUIRE_CALC: '1'",
                      "python -m unittest discover -s tests -p 'test_engine_facts_export.py' -k FactsInLibreOffice",
                      "python -m unittest discover -s tests -p 'test_engine_payroll_facts.py' -k PayrollInLibreOffice",
                      "python -m unittest discover -s tests -p 'test_engine_facts_mac.py' "
-                     "-k test_a_household_that_stops"):
+                     "-k test_a_household_that_stops",
+                     "- name: Compare the VBA quote and state policy with Python in Calc",
+                     "python -m unittest discover -s tests -p 'test_engine_quote_parity.py'",
+                     "python -m unittest discover -s tests -p 'test_engine_state_policy.py'"):
             with self.subTest(line=line):
                 self.assertIn(line, facts)
+        self.assertNotIn('test_engine_funding', facts)
+        # Run 52573515056 stopped at 150 minutes with 8 of 39 modules, the baseline and the PDF left.
+        self.assertIn('timeout-minutes: 300\n', job('release_workbook'))
         published = job('published_workbook_calc')
-        for module in ('test_engine_facts_export', 'test_engine_payroll_facts', 'test_engine_facts_mac'):
+        for module in ('test_engine_facts_export', 'test_engine_payroll_facts', 'test_engine_facts_mac',
+                       'test_engine_quote_parity', 'test_engine_state_policy', 'test_engine_funding_parity'):
             with self.subTest(module=module):
                 self.assertNotIn(module, published)
         aggregate = workflow.partition('\n  workbook:\n')[2].partition('    if:')[0]
         self.assertIn('      - engine_facts_calc\n', aggregate)
+
+    def test_the_household_witness_runs_once_with_structure(self) -> None:
+        """The new audit module needs explicit discovery in the same job as the legacy audit."""
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+        structure = workflow.partition('\n  structure_and_reports:\n')[2]
+        body = re.split(r'\n  \w+:\n', structure, maxsplit=1)[0]
+        command = "          python -m unittest discover -s tests -p 'test_audit_witness.py'"
+        self.assertIn(command, body.splitlines())
+        self.assertEqual(workflow.count(command), 1)
+        bridge = "          PYTHONPATH=tools:tests python -m unittest test_boundary_bridge"
+        self.assertIn(bridge, body.splitlines())
+        self.assertEqual(workflow.count(bridge), 1)
+
+    def test_the_funding_parity_runs_in_its_own_job_outside_the_core(self) -> None:
+        """The VBA funding walk and year run in ``engine_funding`` (unit K-5d), a matrix of seven parts, on the full
+        route only: not a core integration job (lead ruling 2026-12-19); the integration-to-main PR, the nightly run and
+        the local run before every merge run it."""
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+        body = workflow.partition('\n  engine_funding:\n')[2]
+        self.assertTrue(body)
+        funding = re.split(r'\n  \w+:\n', body, maxsplit=1)[0]
+        for line in ("    needs: scope\n    if: ${{ needs.scope.outputs.route == 'full' }}",
+                     'part: [walks, years, paths, seeds-1, seeds-2, seeds-3, seeds-4]', 'fail-fast: false',
+                     "ENGINE_PARITY_REQUIRE_CALC: '1'", 'run: bash .github/scripts/install-calc.sh',
+                     "python -m unittest discover -s tests -p 'test_engine_funding_parity.py'",
+                     "PYTHONPATH=tools:tests python -m unittest test_engine_opening",
+                     '-k test_the_vba_years_on_every_recorded_and_constructed_year_and_stress_code',
+                     '-k test_the_vba_years_on_every_price_path',
+                     'ENGINE_FUNDING_SEED_SHARD="${PART#seeds-}/4"'):
+            with self.subTest(line=line):
+                self.assertIn(line, funding)
+        years = funding.partition('            years)\n')[2].partition('            paths)\n')[0]
+        modules = ('test_continuous_years', 'test_port_state', 'test_port_paths', 'test_port_transport')
+        self.assertIn('              PYTHONPATH=tools:tests python -m unittest ' + ' '.join(modules) + ' ;;',
+                      years.splitlines())
+        for module in modules:
+            self.assertEqual(workflow.count(module), 1, module)
+        command = '              PYTHONPATH=tools:tests python -m unittest test_reachable_seeds'
+        self.assertIn(command, funding.splitlines())
+        self.assertEqual(workflow.count(command), 1)
+        aggregate = workflow.partition('\n  workbook:\n')[2].partition('    if:')[0]
+        self.assertIn('      - engine_funding\n', aggregate)
+
+    def test_the_engine_candidate_is_built_and_checked_on_the_full_route_only(self) -> None:
+        """``fresh_workbooks`` builds the engine candidate and keeps it as an artifact on the full route only, and
+        ``engine_base_calc`` (unit K-6c) reads it there: not a core integration job (lead ruling 3 of 2026-12-19)."""
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+        fresh = re.split(r'\n  \w+:\n', workflow.partition('\n  fresh_workbooks:\n')[2], maxsplit=1)[0]
+        build = fresh.partition('- name: Build the engine candidate\n')[2]
+        self.assertTrue(build.startswith("        if: ${{ needs.scope.outputs.route == 'full' }}\n"
+                                         '        run: PYTHON_BIN=python python tests/engine_candidate_workbook.py --build'))
+        keep = fresh.partition('- name: Keep the engine candidate for engine_base_calc\n')[2]
+        self.assertTrue(keep.startswith("        if: ${{ needs.scope.outputs.route == 'full' }}\n"))
+        for line in ('name: engine-candidate', 'path: scratch/engine-candidate', 'if-no-files-found: error'):
+            self.assertIn(line, keep.split('\n\n')[0])
+        job = re.split(r'\n  \w+:\n', workflow.partition('\n  engine_base_calc:\n')[2], maxsplit=1)[0]
+        for line in ("    needs: [scope, fresh_workbooks]\n    if: ${{ needs.scope.outputs.route == 'full' }}",
+                     'name: engine-candidate', 'path: scratch/engine-candidate', "ENGINE_PARITY_REQUIRE_CALC: '1'",
+                     'run: bash .github/scripts/install-calc.sh',
+                     "python -m unittest discover -s tests -p 'test_engine_context.py' -k CandidateContextTest",
+                     "python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateWorkbookTest"):
+            with self.subTest(line=line):
+                self.assertIn(line, job)
+        aggregate = workflow.partition('\n  workbook:\n')[2].partition('    if:')[0]
+        self.assertIn('      - engine_base_calc\n', aggregate)
 
     def test_the_market_risk_tests_run_once_in_their_own_job(self) -> None:
         """The risk tests run in ``risk_tests`` on the current builds, and nowhere else."""
@@ -446,6 +520,20 @@ class WorkbookCiMigrationTests(TestCase):
         hosted_estimate = 48.2 * 1.68
         self.assertGreaterEqual(dispatch - hosted_estimate, 30, (dispatch, hosted_estimate))
 
+    def test_the_excel_digits_record_is_checked_once_in_a_job_without_calc(self) -> None:
+        """The Excel for Mac digits record runs once, in the privacy step of structure_and_reports.
+
+        It needs neither Excel nor Calc, and that job installs no Calc. Its kept-receipt checks skip
+        by name on a runner, which has no ``private/`` folder.
+        """
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+        line = "python -m unittest discover -s tests -p 'test_excel_digits_record.py'"
+        self.assertEqual(workflow.count(line), 1)
+        job = workflow.partition('\n  structure_and_reports:\n')[2].partition('\n\n  ')[0]
+        step = job.partition('      - name: Test workbook content privacy\n')[2].partition('\n      - ')[0]
+        self.assertIn(line, step)
+        self.assertNotIn('install-calc', job)
+
     def test_integration_route_is_selected_by_the_base_branch(self) -> None:
         """Integration PRs take their own route and check name, so a retargeted PR never passes main."""
         workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
@@ -458,7 +546,7 @@ class WorkbookCiMigrationTests(TestCase):
         for job, needs in (('fresh_workbooks', 'scope'), ('structure_and_reports', '[scope, fresh_workbooks]'),
                            ('risk_tests', '[scope, fresh_workbooks]'),
                            ('published_workbook_calc', '[scope, fresh_workbooks]'), ('engine_facts_calc', 'scope'),
-                           ('release_workbook', 'scope')):
+                           ('release_workbook', '[scope, fresh_workbooks]')):
             with self.subTest(job=job):
                 self.assertIn(f"  {job}:\n    needs: {needs}\n    if: ${{{{ contains(fromJSON('[\"full\", "
                               f"\"integration\"]'), needs.scope.outputs.route) }}}}", workflow)

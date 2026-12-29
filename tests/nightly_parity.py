@@ -69,6 +69,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, TypeVar
 
+import nightly_base_plan
+import nightly_product_states
+import nightly_reports
+import nightly_seeded_python
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / 'tools') not in sys.path:
     sys.path.insert(0, str(ROOT / 'tools'))
@@ -330,6 +335,53 @@ def facts(shard: int, of: int, limit: float) -> Measured:
         return found
 
 
+def words(shard: int, of: int, limit: float) -> Measured:
+    """Draw every word of the committed reference in VBA (unit K-7a): all 1,000 trials of seed 2026 (750,000 words,
+    against the record's SHA-256) and the four recorded trials of each other seed, word for word."""
+    import engine_market_export as export
+    import engine_parity as parity
+
+    recorded, digests, years = export.golden_words()
+    trials = sorted({(seed, trial) for seed, trial in recorded}
+                    | {(seed, trial) for seed in digests for trial in range(1, 1001)})
+    trials = block(trials, shard, of)
+    with TemporaryDirectory(prefix='nightly-words-') as scratch:
+        profile, folder = Path(scratch).resolve() / 'profile', Path(scratch).resolve() / 'fixture'
+        created = parity.create_profile(profile)
+        if created.status != 'done':
+            return from_outcome(created)
+        parity.install_profile(profile, parity.loader_sources())
+        export.write_word_trials(folder, [(seed, trial, years) for seed, trial in trials])
+        outcome = parity.run_macro(profile, 'Standard.ParityMarket.ParityMarket_Run',
+                                   {parity.FOLDER_VARIABLE: str(folder)}, done=folder / 'done.txt', limit=limit,
+                                   started=folder / 'started.txt')
+        if outcome.status != 'done':
+            return from_outcome(outcome)
+        found = export.read_words(folder / 'words.txt')
+    measured = Measured()
+    for seed, trial in trials:
+        text = found.get((seed, trial))
+        if text is None:
+            measured.missing += 1
+            measured.named.append(f'seed {seed} trial {trial}: no words')
+        elif (seed, trial) in recorded:
+            measured.compared += 1
+            if text != recorded[(seed, trial)]:
+                measured.differ(f'seed {seed} trial {trial}', 0, 'Words!word', recorded[(seed, trial)][:16],
+                                text[:16], IMPACTS[2])
+    for seed, wanted in digests.items():
+        if all((seed, trial) in found for trial in range(1, 1001)):
+            measured.compared += 1
+            got = export.words_digest(found, seed)
+            if got != wanted:
+                measured.differ(f'seed {seed} trials 1 to 1,000', 0, 'Words!word', wanted[:16], got[:16], IMPACTS[2])
+    measured.extra = len(set(found) - set(trials))
+    measured.counts.update(trials=len(trials), words=sum(len(text) // 8 for text in found.values()))
+    measured.counts['compared'] = measured.compared
+    measured.compared_by_field = {'Words!word': measured.compared}
+    return measured
+
+
 def run_states(shard: int, of: int, limit: float) -> Measured:
     """Run the engine's run-state cases on the fixture workbook, and read the sample numbers through the sheet.
 
@@ -339,10 +391,9 @@ def run_states(shard: int, of: int, limit: float) -> Measured:
     """
     import engine_parity as parity
     import engine_state_calc as calc
-    from engine_fixture import bits, read_blocks
+    from engine_fixture import bits, read_blocks, read_values
     from engine_fixture_workbook import ENTRY_SHEET, SAMPLE_ROW, SAMPLE_ROWS, VARIANTS, build_fixture
     from engine_state_cases import CASES, judge
-    from xlsx_values import write_values
 
     found = Measured()
     with TemporaryDirectory(prefix='nightly-states-') as scratch:
@@ -365,40 +416,370 @@ def run_states(shard: int, of: int, limit: float) -> Measured:
                 found.differ(case.id, 0, case.id, 'passed', failure, IMPACTS[0])
         found.counts.update(cases=len(cases), compared=found.compared)
         if shard == 1:
-            values = parity.sample_values(SAMPLE_ROWS)
-            write_values(variants[''], base / 'samples.xlsm',
-                         {ENTRY_SHEET: {f'E{SAMPLE_ROW + row}': value for row, value in enumerate(values)}})
-            done = calc.run_commands(base / 'profile', base / 'samples.xlsm', base / 'reader', ['inputs inputs.txt'])
+            from test_engine_state_calc import write_reader_samples
+
+            samples = base / 'samples.xlsm'
+            reader = base / 'reader'
+            values = write_reader_samples(variants[''], samples)
+            done = calc.run_commands(base / 'profile', samples, reader,
+                                     [f'cells {ENTRY_SHEET} 5 {SAMPLE_ROW} {SAMPLE_ROW + SAMPLE_ROWS - 1} cells.txt',
+                                      'inputs inputs.txt'])
             if done.outcome.status != 'done':
                 return from_outcome(done.outcome)
-            back = [float(str(row[0])) for row in read_blocks(base / 'reader' / 'inputs.txt')['Samples']]
+            if list(map(bits, read_values(reader / 'cells.txt'))) != list(map(bits, values)):
+                raise ValueError('Calc changed a stored sample before the Value2 measurement.')
+            rows = read_blocks(reader / 'inputs.txt')['Samples']
+            back = []
+            for row in rows:
+                if len(row) != 1 or not isinstance(row[0], float):
+                    raise ValueError('Expected a single numeric sample in each row.')
+                back.append(row[0])
             found.changed_on_read = [f'{sent.hex()} -> {got.hex()}' for sent, got in zip(values, back, strict=True)
                                      if bits(sent) != bits(got)]
             found.counts['read'] = len(back)
     return found
 
 
-def kernel_red(shard: int, of: int, limit: float) -> Measured:
-    """Run the kernel tests that stay red until K-5, and name each one with the reason it failed.
+MARKET_CASES = ('ca-single', 'ca-joint', 'fl-single', 'fl-joint', 'tx-single', 'tx-joint', 'ks-single', 'ks-joint',
+                'or-single', 'or-joint', 'mo-single', 'mo-joint', 'texas-example')
 
-    Today each fails at the run's outcome, before a path is written, so the pinned name holds
-    the test, ``run outcome`` and the harness's reason. A red test that passes is then missing
-    from the list, and one that fails another way has another name: both are differences.
-    """
+
+def market_full_batch(shard: int, of: int, limit: float) -> Measured:
+    """Run one recorded plan with five pairs and its original seed and inflation settings."""
+    from dataclasses import replace
+
+    import engine_parity as parity
+    import engine_year_opening as opening
+    import market_full
+    import python_baseline as baseline
+    import python_baseline_model
+    import saved_ledger
+
+    if of != len(MARKET_CASES) or not 1 <= shard <= of:
+        raise ValueError('Each market shard requires exactly one recorded household.')
+    name = MARKET_CASES[shard - 1]
+    inputs = python_baseline_model.entered(saved_ledger.entries(baseline.read(name)))
+    plan = replace(inputs, risk=replace(inputs.risk, pairs=5))
+    with TemporaryDirectory(prefix='nightly-market-') as scratch:
+        profile, folder = Path(scratch).resolve() / 'profile', Path(scratch).resolve() / 'fixture'
+        created = parity.create_profile(profile)
+        if created.status != 'done':
+            return from_outcome(created)
+        parity.install_profile(profile, market_full.sources())
+        market_full.write_request(folder, opening.run_household(name, plan), mode='normal')
+        request = (folder / 'manifest.txt').read_bytes()
+        if b'count_strategy 0' not in request.splitlines():
+            raise ValueError(f'{name}: expected the normal market strategy.')
+        outcome = parity.run_macro(profile, 'Standard.ParityMarket.ParityMarket_Run',
+                                   {parity.FOLDER_VARIABLE: str(folder)}, done=folder / 'done.txt', limit=limit,
+                                   started=folder / 'started.txt')
+        if outcome.status != 'done':
+            return from_outcome(outcome)
+        if request != (folder / 'manifest.txt').read_bytes():
+            raise ValueError(f'{name}: changed batch request.')
+        count = market_full.read_answer(folder, plan)
+        if count != 595_823:
+            raise ValueError(f'{name}: verified {count} market cells, expected 595820 plus 3 rank IDs.')
+        return Measured(compared=count, counts={'compared': count, 'rank_ids': 3, 'pairs': 5, 'paths': 43, name: 1},
+                        compared_by_field={'market cells': count - 3, 'rank IDs': 3})
+
+
+def market_pairs(shard: int, of: int, limit: float) -> Measured:
+    """One fresh Texas execution block, including any ranked fixed paths that fall in this block."""
+    import market_thousand as runs
+
+    if of != runs.BLOCKS or not 1 <= shard <= of:
+        raise ValueError('Expected a Texas Example market block from 1 to 20.')
+    with TemporaryDirectory(prefix='nightly-pairs-') as tmp:
+        try:
+            counts, elapsed = runs.capture(Path(tmp).resolve() / 'capture', runs.texas(), shard, limit, replay=False)
+        except runs.HostStopped as stopped:
+            return from_outcome(stopped.outcome)
+    if counts != runs.block_counts(shard) or not 0 < elapsed <= limit:
+        raise ValueError(f'Market block {shard} has incomplete counts or invalid timing.')
+    compared = counts['trial'] + counts['audit']
+    return Measured(compared=compared, counts=dict(counts, compared=compared),
+                    compared_by_field={'trial': counts['trial'], 'audit': counts['audit']})
+
+
+CONVERSION_VALUES = {'recorded': 197_801, 'matrix-250000': 856_488, 'matrix-0.49': 122_904,
+                     'matrix-0': 107_928, 'decimal': 855, 'challenge': 959}
+
+# The first shard owns one uninterrupted 52-household run. Each middle shard
+# owns all 13 plans for one display. The last owns both probes, in order.
+CONVERSION_GROUPS = (('recorded',), ('matrix-250000',), ('matrix-0.49',), ('matrix-0',), ('decimal', 'challenge'))
+# Ordered (household[/selector], I9f verdict) pairs from the recorded openings.
+# A permutation can leave the aggregate 75 matches / 94 allowance differences intact.
+RECORDED_ACTIVE = 'eeaba09539250a65f64b6ece664b281f10449cf9e9c9ad0669b542b28952633d'
+MATRIX_ACTIVE = '34048f11ce7a09fc49dfca59530c0ec3c9ed623995471d28e96283d0729b3e90'
+
+
+QUOTE_PINS = dict(compared=4_129_145, cases=4405, households=55, requests=163419, values=3348079,
+                  refused=14163, places=487741, replayed=13926, again_values=287174, purity=4405,
+                  self_check_flags=0, cap_cases=9, cap_refused=5, percents=748, digits=989)
+
+
+def quote_population(shard: int, of: int, limit: float) -> Measured:
+    """Load workbook dependencies only on the quote workers, never during shard discovery."""
+    import nightly_quote
+    if QUOTE_PINS != nightly_quote.PINS:
+        raise ValueError('Nightly quote adapter and registry disagree on coverage.')
+    return nightly_quote.run(shard, of, limit)
+
+
+LEDGER_PINS = {'plans': 71, 'years': 3070, 'compared': 1_424_779, 'Year_Policy': 538_818,
+               'Projection': 357_602, 'Cash_Flow': 119_429, 'Funding_Detail': 132_010,
+               'Roth_Access': 131_922, 'Healthcare': 104_165, 'Checks': 40_833,
+               'negative_zeros': 61, 'subnormals': 129, 'mandatory': 740, 'retry': 1,
+               'funded': 2387, 'unfunded': 683, 'controls': 7,
+               'facts': 71, 'taxed': 21, 'matrix': 13, 'older': 3, 'audit': 22}
+LEDGER_CONTROLS = ('test_audit_path_inputs', 'test_review_prefix_and_restart', 'test_one_cent_spending_steps',
+                   'test_closed_window_table', 'test_injected_report_reasons', 'test_raw_expenses',
+                   'test_review_and_state_refusal_precedence')
+
+
+def check_ledger_controls(result: Any) -> None:
+    """Reject skips, expected failures and partial runs, even when unittest reports success."""
+    if (result.testsRun != len(LEDGER_CONTROLS) or not result.wasSuccessful()
+            or result.skipped or result.expectedFailures):
+        raise ValueError(f'Ledger controls ran {result.testsRun} of {len(LEDGER_CONTROLS)}. '
+                         f'{result.failures} {result.errors} {result.skipped} '
+                         f'{result.expectedFailures} {result.unexpectedSuccesses}')
+
+
+def ledger_controls(deadline: float) -> dict[str, int]:
+    """Reuse the real opening, path, forcing and precedence witnesses, without changing their inputs."""
+    from unittest import TestResult, TestSuite
+    from unittest.mock import patch
+    import engine_parity as parity
+    from test_engine_ledger_parity import LedgerParity
+
+    original = parity.run_macro
+
+    def bounded(*args: Any, **kwargs: Any) -> Any:
+        """Pass the lesser of the control's own host limit and the remaining suite budget."""
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('The ledger control budget was exhausted.')
+        kwargs['limit'] = min(remaining, kwargs['limit'])
+        return original(*args, **kwargs)
+
+    suite = TestSuite(LedgerParity(name) for name in LEDGER_CONTROLS)
+    with patch.object(parity, 'run_macro', bounded):
+        result = suite.run(TestResult())
+    check_ledger_controls(result)
+    return {'controls': result.testsRun}
+
+
+def ledger(shard: int, of: int, limit: float) -> Measured:
+    """Run the 71 overlapping-cohort households once each, with the entire seven-sheet key space."""
+    import math
+    import engine_fixture as fixture
+    import engine_parity as parity
+    import engine_year_opening as opening
+    import test_written_rows as rows
+    from cell_numbers import is_subnormal
+    from parity_fields import LEDGER_FIELDS, fields_digest
+
+    if (shard, of) != (1, 1):
+        raise ValueError('Expected the single ledger shard.')
+    deadline = time.monotonic() + limit
+    counts: Counter[str] = Counter()
+    reports = {}
+    with TemporaryDirectory(prefix='nightly-ledger-') as scratch, every_difference(parity):
+        root = Path(scratch).resolve()
+        profile = root / 'profile'
+        created = parity.create_profile(profile)
+        if created.status != 'done':
+            return from_outcome(created)
+        parity.install_profile(profile, parity.loader_sources())
+        plans = opening.opening_households()
+        counts.update({key: len(values) for key, values in opening.cohorts(tuple(plans)).items()})
+        for index, (name, plan) in enumerate(plans.items()):
+            folder = root / f'case-{index}'
+            tapes = (None,)
+            base = opening.run_household(name, plan)
+            years = len(base.opened)
+            opening.write_supplied(folder, base, tapes)
+            fixture.write_manifest(folder, fixture.Manifest('ledger', fields_digest(LEDGER_FIELDS),
+                                                           {'households': 1, 'years': years}))
+            wanted = rows.expected(name, plan, tapes)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return Measured(state='timeout', detail=f'Ledger budget exhausted before {name}.')
+            outcome = parity.run_macro(profile, 'Standard.ParityFunding.ParityFunding_Run',
+                                       {parity.FOLDER_VARIABLE: str(folder)}, done=folder / 'done.txt',
+                                       started=folder / 'started.txt', limit=remaining)
+            if outcome.status != 'done':
+                return from_outcome(outcome)
+            if (folder / 'answered.txt').read_text('ascii').strip() != str(years):
+                raise ValueError(f'{name}: incorrect posted ledger year count.')
+            actual, repeats = fixture.read_ledger(folder / 'actual_ledger.txt', rows.NAMES)
+            report = parity.compare_values(wanted, actual, rows.NAMES, repeated=len(repeats),
+                                           subnormal_allowed=name == opening.SIGNED_ZERO)
+            if report.subnormal and not report.subnormal_allowed:
+                raise ValueError(f'{name}: unexpected subnormals {report.first_subnormal}')
+            reports[name] = report
+            counts.update(plans=1, years=years)
+            for (_, _, _, j), value in actual.items():
+                column = rows.FIELDS[j - 1]
+                counts[column.sheet] += 1
+                if column.name == 'funding_detail.only_draw_is_m' and value == 1:
+                    counts['mandatory'] += 1
+                if column.name == 'funding_detail.passes' and value == 2:
+                    counts['retry'] += 1
+                if column.name == 'funding_detail.status':
+                    label = rows.ledger.CODES[column.name][int(value) - rows.ledger.CODE_BASES[column.name]]
+                    counts[label.lower()] += 1
+                if value == 0 and math.copysign(1., value) < 0:
+                    counts['negative_zeros'] += 1
+                if is_subnormal(value):
+                    counts['subnormals'] += 1
+    counts.update(ledger_controls(deadline))
+    if time.monotonic() > deadline:
+        return Measured(state='timeout', detail='Ledger check exceeded its overall budget.')
+    result = from_reports(reports)
+    result.counts.update(counts)
+    return result
+
+
+def conversion_issue(suite: Suite, row: Receipt) -> str:
+    """Bind a successful receipt to its own work before summing the five jobs."""
+    shard = row.get('shard')
+    if (type(shard) is not int or type(row.get('of')) is not int or
+            not 1 <= shard <= row['of'] == suite.shards == len(CONVERSION_GROUPS)):
+        return 'Invalid conversion shard number or total.'
+    if row.get('state') in HOST_RED or any(row.get(key) for key in ('differing', 'missing', 'extra', 'repeated')):
+        return ''  # The ordinary failure path retains the original host verdict or field diagnostics.
+    seconds = row.get('seconds')
+    if (type(seconds) not in (float, int) or not 0 < seconds <= suite.limit_s
+            or row.get('limit_s') != suite.limit_s):
+        return f'Conversion shard {shard} has invalid timing or a different limit.'
+    groups = CONVERSION_GROUPS[shard - 1]
+    fields = {name: CONVERSION_VALUES[name] for name in groups}
+    total = sum(fields.values())
+    counts = {'compared': total, **fields}
+    names = []
+    if shard < 5:
+        matches, apart, stamp = (48, 4, RECORDED_ACTIVE) if shard == 1 else (9, 30, MATRIX_ACTIVE)
+        counts.update({'I9f matched': matches, 'I9f allowance differs': apart})
+        names = [f'{groups[0]} I9f {stamp}']
+    if (row.get('state') != 'pass' or type(row.get('compared')) is not int or row['compared'] != total
+            or row.get('counts') != counts or row.get('compared_by_field') != fields or row.get('named') != names
+            or any(type(n) is not int for key in ('counts', 'compared_by_field') for n in row[key].values())):
+        return f'Conversion shard {shard} does not prove {", ".join(groups)} and its exact I9f ownership.'
+    return ''
+
+
+def conversion(shard: int, of: int, limit: float) -> Measured:
+    """Compare the recorded requests, one complete display limit, or decimal and recovery probes."""
+    started = time.monotonic()
+    from unittest import TestCase
+
+    import conversion_challenge as challenge
+    import conversion_matrix as matrix
+    import engine_conversion_fixture as fixture
+    import engine_parity as parity
+    import review_seam
+
+    if type(shard) is not int or type(of) is not int or of != 5 or not 1 <= shard <= of:
+        raise ValueError('The conversion suite requires five groups.')
+    test = TestCase()
+    if not fixture.valid_time(limit):
+        raise ValueError('Invalid conversion job budget.')
+    test.assertEqual(matrix.LIMITS, (250000., .49, 0.))
+    manifest = {'tools_tree': fixture.quote.tools_tree()}
+    test.assertRegex(manifest['tools_tree'], r'^[a-f0-9]{40}$')
+    deadline = started + limit
+
+    def remaining() -> float:
+        """Charge the profile, fixture setup and earlier calls to this same shard."""
+        left = deadline - time.monotonic()
+        if not 0 < left <= limit:
+            raise fixture.HostStopped(parity.Outcome('timeout', 0., 'Conversion shard time budget exhausted.'))
+        return left
+
+    with TemporaryDirectory(prefix='nightly-conversion-') as scratch, every_difference(parity):
+        folder = Path(scratch).resolve()
+        profile = folder / 'profile'
+        try:
+            created = fixture.create_profile(profile, deadline=deadline)
+            if created.status != 'done':
+                return from_outcome(created)
+            modules = parity.loader_sources()
+            review_seam.assert_unarmed(modules)
+            remaining()
+            parity.install_profile(profile, modules)
+            if shard == 1:
+                actual, active = fixture.run(test, profile, folder / 'recorded', limit=remaining(), deadline=deadline)
+                verified = {'recorded': len(actual)}
+                test.assertEqual(Counter(active.values()), {'matched': 48, 'allowance differs': 4})
+            elif shard <= 4:
+                bound = matrix.LIMITS[shard - 2]
+                plans = matrix.population()
+                actual, active = matrix.run_limit(test, profile, folder / 'matrix', bound, plans,
+                                                  timeout=remaining(), deadline=deadline)
+                verified = {f'matrix-{bound:g}': len(actual)}
+                test.assertEqual(Counter(active.values()), {'matched': 9, 'allowance differs': 30})
+            else:
+                decimal = fixture.probes(test, profile, folder / 'decimal', limit=remaining(), deadline=deadline)
+                recovery = challenge.run(test, profile, folder / 'challenge', limit=remaining(), deadline=deadline)
+                verified = {'decimal': len(decimal), 'challenge': len(recovery)}
+                active = {}
+        except fixture.HostStopped as stopped:
+            return from_outcome(stopped.outcome)
+        except fixture.LedgerDifference as error:
+            report, mode = error.report, error.mode
+            if report.subnormal or report.differing != len(report.first):
+                raise
+            measured = Measured(compared=report.compared, compared_by_field={mode: report.compared},
+                                counts={'compared': report.compared}, missing=report.missing, extra=report.extra,
+                                repeated=report.repeated)
+            for one in report.first:
+                # Group 1 is an opening vector and group 2 holds solve counters. Their column numbers
+                # reuse the grid's wire positions but do not mean the same thing as a grid field.
+                column = fixture.FIELDS.index(one.field) + 1
+                grid = mode != 'decimal' and one.policy in (0, 3, 4) and one.year <= 53
+                field = one.field if grid else f'group {one.policy} row {one.year} column {column}'
+                measured.differ(f'{mode} request {one.trial} group {one.policy}', one.year, field,
+                                one.expected, one.actual)
+            measured.named = [f'{mode} {label}: {key}' for label, keys in (
+                ('missing', report.first_missing), ('extra', report.first_extra)) for key in keys[:FIRST]][:FIRST]
+            return measured
+        finally:
+            fixture.quote.check_tree(manifest)
+    test.assertEqual(tuple(verified), CONVERSION_GROUPS[shard - 1])
+    for group, count in verified.items():
+        test.assertEqual(count, CONVERSION_VALUES[group], group)
+    total = sum(verified.values())
+    counts = {'compared': total, **verified, **Counter(f'I9f {reason}' for reason in active.values())}
+    found = Measured(compared=total, counts=counts, compared_by_field=verified)
+    if active:
+        raw = json.dumps(list(active.items()), separators=(',', ':')).encode('ascii')
+        stamp = hashlib.sha256(raw).hexdigest()
+        test.assertEqual(stamp, RECORDED_ACTIVE if shard == 1 else MATRIX_ACTIVE, 'I9f membership or order changed')
+        found.named.append(f'{next(iter(verified))} I9f {stamp}')
+    return found
+
+
+LEDGER_TESTS = ('test_the_kernel_base_plan_equals_python',
+                'test_the_kernel_every_year_posts_one_transaction_and_balances_close',
+                'test_the_kernel_a_path_that_cannot_post_returns_needs_review')
+
+
+def kernel_checks(shard: int, of: int, limit: float) -> Measured:
+    """Require all three kernel checks without skips or expected failures."""
     import unittest
 
     import test_engine_kernel_parity as kernel
 
-    names = block(sorted(name for name in dir(kernel.KernelInLibreOffice) if name.startswith('test_red_until_')),
-                  shard, of)
+    names = block(list(LEDGER_TESTS), shard, of)
     result = unittest.TestResult()
     unittest.TestSuite(kernel.KernelInLibreOffice(name) for name in names).run(result)
-    found = Measured(compared=len(names), counts={'compared': len(names)}, compared_by_field={'red tests': len(names)})
-    for test, trace in result.expectedFailures:
-        reason = re.search(r'Parity mode \w+ is not built yet', trace)
-        found.failures.append(f'{test.id().rsplit(".", 1)[-1]}|run outcome|'
-                              f'{reason.group(0) if reason else trace.strip().splitlines()[-1]}')
-    stopped = [*result.failures, *result.errors]
+    found = Measured(compared=result.testsRun, counts={'compared': result.testsRun},
+                     compared_by_field={'kernel tests': result.testsRun})
+    stopped = [*result.failures, *result.errors, *result.expectedFailures]
+    stopped.extend((test, 'unexpected success') for test in result.unexpectedSuccesses)
     if stopped or result.skipped:
         found.state = 'error' if stopped else 'timeout'
         found.detail = '; '.join(f'{test.id()}: {str(text).strip().splitlines()[-1]}'
@@ -406,31 +787,120 @@ def kernel_red(shard: int, of: int, limit: float) -> Measured:
     return found
 
 
-_RED = 'Parity mode {} is not built yet'
+# The second 10,000 logical VBA slots map to eligible generator v4 seeds, after the first 10,000
+# that every local run and the engine_funding job take.
+SEEDED_FIRST = 10_000
+SEEDED_COUNT = 10_000
+
+
+def seeded_vba(shard: int, of: int, limit: float, *, first: int = SEEDED_FIRST, count: int = SEEDED_COUNT) -> Measured:
+    """Solve every year of one shard of the nightly seed batch in VBA (EngineFunding, unit K-5d) and compare every
+    value with Python's funding.solve_funding, made in the same shard.
+
+    A seed builds no case when the generator finds no aim point: counted, never compared. The receipt counts the
+    years by how they ended, the second passes and the posted requests that pay inside the allowance.
+    """
+    import engine_funding_years as years
+    import engine_parity as parity
+    from parity_fields import YEAR_FIELDS
+
+    from collections import Counter
+    import vba_seed_cases as stream
+
+    found_years: list[Any] = []
+    reasons: Counter[str] = Counter()
+    slots = block(range(first, first + count), shard, of)
+    for slot in slots:
+        built, missed = years.seeded(stream.source(slot), 1)
+        found_years += built
+        reasons.update(missed)
+    unbuilt = sum(reasons.values())
+    with TemporaryDirectory(prefix='nightly-seeded-vba-') as scratch:
+        profile, folder = Path(scratch).resolve() / 'profile', Path(scratch).resolve() / 'fixture'
+        created = parity.create_profile(profile)
+        if created.status != 'done':
+            return from_outcome(created)
+        parity.install_profile(profile, parity.loader_sources())
+        years.write_years(folder, found_years)
+        outcome = parity.run_macro(profile, 'Standard.ParityFunding.ParityFunding_Run',
+                                   {parity.FOLDER_VARIABLE: str(folder)}, done=folder / 'done.txt', limit=limit,
+                                   started=folder / 'started.txt')
+        if outcome.status != 'done':
+            return from_outcome(outcome)
+        with every_difference(parity):
+            report = parity.compare(folder / 'expected.txt', folder / 'actual.txt', YEAR_FIELDS)
+        found = from_reports({'seeded': report})
+        receipt = dict(row.split(' ') for row in (folder / 'receipt.txt').read_text(encoding='ascii').splitlines())
+        expected = dict(row.split(' ') for row in
+                        (folder / 'receipt_expected.txt').read_text(encoding='ascii').splitlines())
+        if receipt != expected:
+            found.failures.append(f'receipt {receipt} is not Python\'s {expected}')
+        if (first, count, of) == (SEEDED_FIRST, SEEDED_COUNT, 4):
+            error = stream.receipt_error(first, slots, found_years, dict(reasons), shard)
+            if error:
+                found.failures.append(error)
+        found.counts.update(seeds=len(slots), built=len(found_years),
+                            unbuilt=unbuilt, **{name: int(receipt[name]) for name in (
+                                'funded', 'unfunded', 'review', 'refused', 'fault', 'second_passes', 'allowance')})
+        return found
+
+
+# The words suite: seed 2026's 1,000 trials and the other six seeds' four recorded trials; checked are the 28
+# recorded trials and seed 2026's SHA-256 over all its words. Its limit, from the emulated container (an upper bound):
+# 200 trials took 15.5 s on the Mac and 170.6 s in the emulated Ubuntu container (11.0 times), so 1,024 trials take
+# about 875 s there; plus 50%, rounded up.
+WORD_TRIALS = 1_024
+WORD_CHECKS = 29
+WORDS_LIMIT = 1800.0
 REGISTRY: tuple[Suite, ...] = (
     Suite('codec', 'ops-nightly-parity', '100,000 doubles through the transport and the stub kernel', 'transport',
           run=codec, pins={'compared': 362_745, 'doubles': CODEC_DOUBLES, 'doubles_changed': 0}, limit_s=3600.0),
     Suite('facts', 'cp3-k3', 'the facts of every fixture household, every value, and the refusal cases', 'transport',
-          run=facts, pins={'compared': 656_842, 'households': 71, 'refusal_cases': 29}, limit_s=3600.0),
+          run=facts, pins={'compared': 748_090, 'households': 71, 'refusal_cases': 86}, limit_s=3600.0),
     Suite('run-states', 'ops-nightly-parity', 'the run-state cases in Calc and the sample numbers read through the '
           'sheet', 'sheet', run=run_states, pins={'cases': 18, 'read': 2001},
           read_changes=('-0x0.0p+0 -> 0x0.0p+0', '0x1.0000000000001p+0 -> 0x1.0000000000000p+0'), limit_s=1800.0),
-    Suite('kernel-red', 'ops-nightly-parity', 'the kernel modes that stay red until K-5', 'transport', run=kernel_red,
-          pins={'compared': 4}, limit_s=900.0, known_failures=(
-              f'test_red_until_the_kernel_a_path_that_cannot_post_returns_needs_review|run outcome|{_RED.format("paths")}',
-              f'test_red_until_the_kernel_base_plan_equals_python|run outcome|{_RED.format("base")}',
-              'test_red_until_the_kernel_every_year_posts_one_transaction_and_balances_close|run outcome|'
-              + _RED.format('audit'),
-              f'test_red_until_the_kernel_the_full_batch_equals_python|run outcome|{_RED.format("full")}')),
-    Suite('quote', 'cp3-k4', 'every request on the quote populations, refusals and cap edges', 'transport', shards=2),
+    Suite('kernel', 'cp3-k5', 'Texas base and audit plus five California paths with a real review', 'transport',
+          run=kernel_checks, pins={'compared': 3}, limit_s=1800.0),
+    Suite('quote', 'cp3-k4', 'every request on the quote populations, refusals and cap edges', 'transport',
+          run=quote_population, shards=2, pins=QUOTE_PINS, measures=frozenset({'refusals'}), limit_s=5400.),
     Suite('seeded-python', 'cp2-h3-2', '10,000 seeded cases: the walk against the enumerator and the cent oracle',
-          'python', shards=4, needs_calc=False),
-    Suite('kernel', 'cp3-k5', 'modes base, audit and paths on the fixture households', 'transport'),
-    Suite('seeded-vba', 'cp3-k5', 'the 10,000 seeded cases: the VBA walk against the Python walk', 'transport',
-          shards=4),
-    Suite('words', 'cp3-k7', 'the generator 32-bit words against the committed reference', 'transport'),
-    Suite('full', 'cp3-k7', 'mode full: 1,000 pairs and 33 stresses on each of the 13 cases', 'transport', shards=13),
-    Suite('conversion', 'cp3-k8', 'the custom conversion request and the grid of up to 51', 'transport'),
+          'python', run=nightly_seeded_python.run, pins=nightly_seeded_python.PINS, shards=4, needs_calc=False,
+          measures=frozenset({'years between two dollars'}), limit_s=1800.),
+    Suite('seeded-vba', 'cp3-k5', 'the second 10,000 seeded cases: the VBA funding year against Python\'s',
+          'transport', run=seeded_vba, shards=4, limit_s=4600.0, pins={
+              'compared': 2_021_888, 'seeds': 10_000, 'built': 9_689, 'unbuilt': 311, 'funded': 7_336,
+              'unfunded': 2_353, 'review': 0, 'refused': 0, 'fault': 0, 'second_passes': 318, 'allowance': 133}),
+    Suite('words', 'cp3-k7a', 'the generator 32-bit words against the committed reference', 'transport', run=words,
+          pins={'compared': WORD_CHECKS, 'trials': WORD_TRIALS, 'words': WORD_TRIALS * 750}, limit_s=WORDS_LIMIT),
+    # K-6's suites (unit K-6c adds them with run absent; K-6b fills ledger's run, K-6d the rest). Shards and
+    # limits from K-6c's measure: one load and Calculate of the candidate took 23.3 s on a Mac, so each
+    # limit is the provisional estimate times 2.55 (1.7 hosted, plus half), rounded up; K-6b and K-6d
+    # re-derive them from their measured times.
+    Suite('ledger', 'cp3-k6', "mode ledger: VBA's written view against Python's on K-5's population", 'transport',
+          run=ledger, pins=LEDGER_PINS, limit_s=2400.0),
+    Suite('base-plan', 'cp3-k6', 'the 13 product plans calculated on the engine candidate', 'sheet',
+          run=nightly_base_plan.run, pins=nightly_base_plan.PINS, limit_s=1800.0),
+    Suite('product-states', 'cp3-k6', 'the run states, refusals and review on the engine candidate', 'sheet',
+          run=nightly_product_states.run, shards=nightly_product_states.SHARDS, pins=nightly_product_states.PINS,
+          read_changes=nightly_product_states.READ_CHANGES, measures=frozenset({'refusals'}), limit_s=3600.0),
+    # The report-equivalence suite (every report cell of the candidate equal to the formula draft's in Calc)
+    # retired with cutover unit K9-5: the draft holds no model to recalculate.
+    Suite('shown-verdict', 'cp3-k6', "the shown verdict and shortfall age from the engine's Short flag", 'sheet',
+          run=nightly_reports.verdict, pins=nightly_reports.VERDICT_PINS, limit_s=1800.0),
+    # The per-shard limit remains provisional until timed with the full matrix.
+    Suite('full', 'cp3-k7', '5 pairs and 33 stresses on each of 13 recorded plans', 'transport',
+          run=market_full_batch, shards=13, limit_s=900.0,
+          pins={'compared': 7_745_699, 'rank_ids': 39, 'pairs': 65, 'paths': 559, **dict.fromkeys(MARKET_CASES, 1)}),
+    # Provisional 600 seconds locally times 1.7 hosted and 1.5 margin, before timing the twenty blocks.
+    Suite('pairs', 'cp3-k7', 'Texas Example at 1,000 pairs and 33 stresses in path blocks', 'transport',
+          run=market_pairs, shards=20, limit_s=1530.0,
+          pins=dict(compared=5_160_407, paths=2033, pairs=1000, stresses=33, rows=2036, ranked=3, years=122185,
+                    trial=273007, audit=4_887_400, blanks=303181, metadata=4072, negative_zeros=0)),
+    # Keep the time limit provisional until all five groups have been measured.
+    Suite('conversion', 'cp3-k8b', 'the custom conversion request and the grid of up to 51', 'transport',
+          run=conversion, shards=5, limit_s=1800.0,
+          pins={'compared': 1_286_935, **CONVERSION_VALUES, 'I9f matched': 75, 'I9f allowance differs': 94}),
 )
 
 
@@ -460,12 +930,45 @@ def host(needs_calc: bool) -> dict[str, str]:
             'image': os.environ.get('ImageVersion') or os.environ.get('NIGHTLY_IMAGE') or 'not named'}
 
 
+def host_issue(stamp: object, needs_calc: bool) -> str:
+    """Check the host used by this shard, allowing different machines and releases across jobs."""
+    if not isinstance(stamp, dict):
+        return 'missing host record'
+    for key in ('os', 'arch', 'image', 'python', 'libreoffice'):
+        value = stamp.get(key)
+        if (not isinstance(value, str) or not value.strip() or not value.isprintable()
+                or value.strip().lower() in ('missing', 'unknown', 'none')
+                or (key != 'image' and value.strip().lower() == 'not named')
+                or (key != 'libreoffice' and value.strip().lower() == 'not used')):
+            return f'invalid host {key}'
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:[a-z]+[0-9]+)?', stamp['python']):
+        return 'invalid host python version'
+    if needs_calc:
+        if not re.fullmatch(r'LibreOffice [0-9]+(?:\.[0-9]+){1,3}(?: .+)?', stamp['libreoffice']):
+            return 'invalid host libreoffice version'
+    elif stamp['libreoffice'] != 'not used':
+        return 'unexpected host libreoffice version for a Python-only shard'
+    return ''
+
+
+def valid_examples(receipt: Receipt) -> bool:
+    """A clean comparison has no differences to show. Every example must be printable."""
+    examples = receipt.get('first')
+    fields = ('path', 'year', 'field', 'impact', 'expected', 'actual')
+    return (isinstance(examples, list) and type(receipt.get('differing')) is int
+            and len(examples) <= min(FIRST, receipt['differing'])
+            and all(isinstance(one, dict) and one.get('impact') in IMPACTS
+                    and all(isinstance(one.get(key), str) for key in fields) for one in examples))
+
+
 def shard_state(receipt: Receipt) -> tuple[str, list[str]]:
     """One receipt's state and reasons from its own counts; the state it recorded is trusted only when red."""
     state = receipt['state']
     if state not in ('pass', 'differ', 'read-changed'):
         return (state if state in HOST_RED else 'error'), [receipt['detail'] or f'state {state}']
     reasons = []
+    if not valid_examples(receipt):
+        reasons.append('the first differences are malformed or exceed the differing count')
     if receipt['compared'] <= 0:
         reasons.append('no value was compared')
     for what in ('differing', 'missing', 'extra', 'repeated'):
@@ -488,6 +991,10 @@ def shard_state(receipt: Receipt) -> tuple[str, list[str]]:
 
 def suite_state(suite: Suite, receipts: Sequence[Receipt]) -> tuple[str, list[str]]:
     """A suite's state from all its shards: each shard's own state, then the pins over their sum."""
+    if suite.id == 'conversion':
+        errors = [issue for row in receipts if (issue := conversion_issue(suite, row))]
+        if errors:
+            return 'differ', errors
     states, reasons = [], []
     for receipt in receipts:
         state, found = shard_state(receipt)
@@ -522,13 +1029,25 @@ def verify(receipts: Sequence[Receipt], registry: Sequence[Suite] = REGISTRY, *,
     expected = {'schema': schema, 'commit': commit, 'tree': tree, 'registry': registry_digest(registry), 'clean': True}
     for receipt in receipts:
         gaps += [f'{receipt.get("suite")} shard {receipt.get("shard")}: {name} is {receipt.get(name)}, not {value}'
-                 for name, value in expected.items() if receipt.get(name) != value]
+                 for name, value in expected.items()
+                 if type(receipt.get(name)) is not type(value) or receipt.get(name) != value]
+        suite = built.get(receipt.get('suite'))
+        if suite and (issue := host_issue(receipt.get('host'), suite.needs_calc)):
+            gaps.append(f'{suite.id} shard {receipt.get("shard")}: {issue}')
     usable = [receipt for receipt in receipts if receipt.get('schema') == schema and receipt.get('suite') in built]
     for name, suite in built.items():
         mine = [receipt for receipt in usable if receipt['suite'] == name]
+        if name == 'conversion' and any(type(r.get(k)) is not int for r in mine for k in ('shard', 'of')):
+            suites[name] = ('differ', ['Invalid conversion shard number or total.'])
+            continue
         shards = sorted(receipt['shard'] for receipt in mine if receipt['of'] == suite.shards)
         if shards == list(range(1, suite.shards + 1)) and len(mine) == suite.shards:
             suites[name] = suite_state(suite, mine)
+            if name == 'product-states' and suites[name][0] == 'pass':
+                try:
+                    nightly_product_states.verify_receipts(mine)
+                except ValueError as exc:
+                    suites[name] = ('differ', [f'Product evidence: {exc}'])
             continue
         gaps.append(f'{name}: shards {shards or "none"} of {suite.shards} arrived, {len(mine)} receipts')
         stopped = [shard_state(receipt) for receipt in mine]
@@ -559,10 +1078,12 @@ def run_shard(suite: Suite, shard: int, out: Path, *, registry: Sequence[Suite] 
     if measured.state == 'pass' and seconds > suite.limit_s:
         measured.state, measured.detail = 'timeout', f'{seconds:.0f} s is over the limit of {suite.limit_s:.0f} s.'
     receipt: Receipt = {'schema': SCHEMA_VERSION, 'suite': suite.id, 'shard': shard, 'of': suite.shards,
-                        **(named or identity()), 'registry': registry_digest(registry),
-                        'host': dict(on or host(suite.needs_calc)), 'limit_s': suite.limit_s,
+                        **(identity() if named is None else named), 'registry': registry_digest(registry),
+                        'host': dict(host(suite.needs_calc) if on is None else on), 'limit_s': suite.limit_s,
                         'seconds': round(seconds, 1), **asdict(measured)}
     receipt['state'], receipt['reasons'] = suite_state(suite, [receipt]) if suite.shards == 1 else shard_state(receipt)
+    if suite.id == 'conversion' and receipt['state'] == 'pass' and (issue := conversion_issue(suite, receipt)):
+        receipt['state'], receipt['reasons'] = 'differ', [issue]
     out.mkdir(parents=True, exist_ok=True)
     stem = f'{suite.id}-{shard}-{suite.shards}'
     (out / f'receipt-{stem}.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='ascii')
@@ -639,8 +1160,8 @@ def summary_markdown(run: Run, receipts: Sequence[Receipt], registry: Sequence[S
     """The run's summary: every count of every built suite (N7), then the suites not built and those near a limit."""
     known = sum(len(receipt['failures']) for receipt in receipts if receipt.get('suite') in run.suites)
     headline = f'green with {known} known differences' if run.state == 'green' and known else run.state
-    hosts = sorted({', '.join(f'{name} {value}' for name, value in receipt.get('host', {}).items())
-                    for receipt in receipts})
+    hosts = sorted({', '.join(f'{name} {value}' for name, value in receipt['host'].items())
+                    for receipt in receipts if isinstance(receipt.get('host'), dict)})
     named = sorted({f'commit {receipt.get("commit")}, tree {receipt.get("tree")}' for receipt in receipts})
     rows = [f'# Nightly parity: {headline}', '', LIBREOFFICE_ONLY, '', *(f'- {row}' for row in (*named, *hosts)),
             f'- impact classes: {IMPACT_RULE}', *(f'- {reason}' for reason in run.reasons)]
@@ -653,13 +1174,18 @@ def summary_markdown(run: Run, receipts: Sequence[Receipt], registry: Sequence[S
         vba, python = ([key for receipt in mine for key in receipt[name]] for name in ('near_zero_vba', 'near_zero_python'))
         impact = _sum(mine, 'by_impact')
         changed, failed = ([name for receipt in mine for name in receipt[what]] for what in ('changed_on_read', 'failures'))
-        seconds = sum(receipt['seconds'] for receipt in mine)
-        if any(receipt['seconds'] > NEAR_LIMIT * suite.limit_s for receipt in mine):
-            near.append(suite.id)
+        clocks = [receipt.get('seconds') for receipt in mine]
+        if suite.id == 'conversion' and any(type(s) not in (float, int) or not 0 <= s < math.inf for s in clocks):
+            duration = 'invalid'
+        else:
+            duration = f'{sum(clocks):.1f}'
+            if any(seconds > NEAR_LIMIT * suite.limit_s for seconds in clocks):
+                near.append(suite.id)
         refused, between = (_sum(mine, 'refused_vba'), _sum(mine, 'refused_python')), _sum(mine, 'between_dollars')
         # A measure the suite does not fill is named as not measured, unless a receipt holds a figure for it anyway.
         fills = {name: name in suite.measures or bool(held) for name, held in
                  zip(MEASURES, (vba or python, refused[0] or refused[1], between))}
+        examples = [one for receipt in mine if valid_examples(receipt) for one in receipt['first']]
         rows += ['', f'## {suite.id}: {state}', '', f'- {suite.what}; inputs by {suite.input_route}; unit {suite.unit}',
                  f'- values: {_pairs(count)}',
                  f'- pinned counts: {_pairs({name: sum(r["counts"].get(name, 0) for r in mine) for name in suite.pins})}',
@@ -673,10 +1199,10 @@ def summary_markdown(run: Run, receipts: Sequence[Receipt], registry: Sequence[S
                  f'- changed on read: {len(changed)}{"".join(f"; {name}" for name in changed)}',
                  f'- known failures: {len(failed)}{"".join(f"; {name}" for name in failed)}',
                  f'- years between two dollars, by state: {_pairs(between) if fills[MEASURES[2]] else NOT_MEASURED}',
-                 f'- seconds: {seconds:.1f} against a limit of {suite.limit_s:.0f} a shard, {len(mine)} shards',
+                 f'- seconds: {duration} against a limit of {suite.limit_s:.0f} a shard, {len(mine)} shards',
                  *(f'- reason: {reason}' for reason in reasons),
                  *(f'- stopped: {receipt["detail"]}' for receipt in mine if receipt['detail']),
-                 *(f'    - {difference_line(one)}' for one in by_rank([one for receipt in mine for one in receipt['first']]))]
+                 *(f'    - {difference_line(one)}' for one in by_rank(examples))]
     later = [suite for suite in registry if not suite.built]
     rows += ['', f'## Not built: {len(later)} suites, {sum(suite.shards for suite in later)} planned shards', '',
              *(f'- {suite.id} (unit {suite.unit}, {suite.shards} shards): {suite.what}' for suite in later),
@@ -686,7 +1212,13 @@ def summary_markdown(run: Run, receipts: Sequence[Receipt], registry: Sequence[S
 
 def main(arguments: Sequence[str] | None = None) -> int:
     """Run shards, verify receipts or answer the workflow; 0 only for a green run or a passing shard."""
+    args = list(sys.argv[1:] if arguments is None else arguments)
+    if any(arg.startswith('--b3-') for arg in args):
+        from nightly_b3 import run_phase
+        return run_phase(args, main)
     parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n', maxsplit=1)[0])
+    parser.epilog = ('For a historical B3 pilot use --b3-phase MANIFEST --b3-sha256 DIGEST with --all or --verify. '
+                     'Verification also requires --b3-result-sha256 DIGEST.')
     parser.add_argument('--shard', help='run one shard, named SUITE/I/N')
     parser.add_argument('--all', action='store_true', help='run every built shard in turn, then verify')
     parser.add_argument('--suite', action='append', help='with --all: run only this suite (the run is then incomplete)')
@@ -720,6 +1252,12 @@ def main(arguments: Sequence[str] | None = None) -> int:
         if not (suite.shards == int(of) and 1 <= int(shard) <= suite.shards):
             parser.error(f'{name} has {suite.shards} shards')
         receipt = run_shard(suite, int(shard), options.out, registry=REGISTRY, named=here)
+        if receipt['state'] == 'pass':
+            issue = host_issue(receipt.get('host'), suite.needs_calc)
+            if receipt.get('clean') is not True or issue:
+                reason = issue or 'checkout is not attested clean'
+                print(f'{options.shard}: incomplete in {receipt["seconds"]} s', reason, sep='\n  ')
+                return 1
         print(f'{options.shard}: {receipt["state"]} in {receipt["seconds"]} s', *receipt['reasons'], sep='\n  ')
         if receipt['state'] == 'missing-host' and not required():
             print(f'skipped ({receipt["detail"]}); {REQUIRE}=1 makes this a failure, and the run cannot be green')

@@ -50,6 +50,7 @@ from pathlib import Path
 from typing import Any
 from unittest import SkipTest, TestCase, TestResult, mock
 
+import funding_seam
 import jump_inventory
 import python_baseline
 import python_baseline_model
@@ -758,42 +759,6 @@ class ReviewTests(TestCase):
         self.assertEqual(review.exception.year, review.exception.written[-1].year + 1)
         self.assertEqual(calls['walks'], 5)
 
-    def test_the_python_run_publishes_nothing_and_says_so(self) -> None:
-        """A review year stops ``run_risk`` before any output; the message names the year and claims no written year.
-
-        The years before the review year are held on the exception only; showing them is the
-        workbook's base-plan runner (unit K-6). A market report built from a partial base would
-        be shown as current, so the Python run writes nothing (AGENTS.md: only successful,
-        fresh results appear as current).
-        """
-        import contextlib
-        import io
-        from tempfile import TemporaryDirectory
-
-        import run_risk
-        original, calls = funding.walk, Counter()
-
-        def failing(facts: object, convert: bool, access: tuple[float, ...] = (), **options: object) -> object:
-            """Send the fifth walked year to review."""
-            calls['walks'] += 1
-            if calls['walks'] == 5:
-                raise WalkNeedsReview('Planted', 1, convert, 'a planted review')
-            return original(facts, convert, access, **options)
-        with TemporaryDirectory(prefix='review-run-') as directory:
-            output = Path(directory) / 'report.json'
-            shown = io.StringIO()
-            with mock.patch.object(funding, 'walk', failing), contextlib.redirect_stderr(shown), \
-                    self.assertRaises(SystemExit) as stopped:
-                run_risk.main([str(python_baseline.WORKBOOK), '--output', str(output), '--cached', '--trials', '1'])
-            self.assertFalse(output.exists())
-        message = shown.getvalue()
-        self.assertEqual(stopped.exception.code, 1)
-        self.assertIn('Risk analysis stopped. ', message)
-        self.assertRegex(message, r'Risk analysis stopped\. \d{4} needs review: NeedsReview Planted')
-        self.assertNotIn('written', message)
-        self.assertNotIn('withheld', message)
-        self.assertIn('No year of this run is shown or saved.', message)
-
     def test_a_paying_candidate_off_its_prediction_needs_review(self) -> None:
         """A plain margin $1.50 above the piece's prediction: the paying candidate is checked too, never moved down silently.
 
@@ -850,7 +815,7 @@ class ReviewTests(TestCase):
         model = schedule_cases.python_baseline_model.model(schedule_cases.python_baseline.read(name))
         original_local = funding_direct.local_quote
         walked_years: list[int] = []
-        original_solve = annual.solve_funding
+        original_solve = annual.solve_funding_recorded
         current: list[int] = [0]
 
         def solving(*arguments: object, **options: object) -> object:
@@ -863,7 +828,8 @@ class ReviewTests(TestCase):
             if not walked_years or walked_years[-1] != current[0]:
                 walked_years.append(current[0])
             return original_local(*arguments, **options)
-        with mock.patch.object(annual, 'solve_funding', solving), mock.patch.object(funding_direct, 'local_quote', noting):
+        with mock.patch.object(annual, 'solve_funding_recorded', solving), \
+                mock.patch.object(funding_direct, 'local_quote', noting):
             clean = model.run(model.baseline_returns)
         first = walked_years[0]
         self.assertGreater(first, 1)
@@ -887,6 +853,10 @@ class ReviewTests(TestCase):
                 self.assertGreaterEqual(found.piece, 0)
                 self.assertIn(found.convert, (True, False))
                 self.assertIn('pass', str(found))
+                # The message says what the error holds: the earlier years are kept and no later one is computed.
+                self.assertTrue(str(found).endswith(
+                    f'The run stops at that year and keeps the {first - 1} years computed before it. '
+                    f'No later year is computed.'), str(found))
 
     def test_an_unfunded_year_short_by_under_a_cent_sets_the_shortfall_age(self) -> None:
         """Unfunded with 0.004 unpaid is short; Funded with 0.004 is not; a cent or more is short either way."""
@@ -899,19 +869,21 @@ class ReviewTests(TestCase):
 class IsolationTests(TestCase):
     """The production path reaches no cent search, no released grid and no test-side copy.
 
-    The search lives in one transitional tools module, ``workbook_cent_requests``, which only
-    ``annual.reconcile`` imports (``test_risk_reconcile_walk_undone.OnlyCallerTests``); unit K-5 deletes it.
+    Since unit K-5g the search is a test-side oracle, ``tests/workbook_cent_requests.py``; no file
+    under ``tools`` imports or names it (``test_risk_reconcile_shown_run.IsolationTests``).
     """
 
     def test_tools_never_reach_the_released_search(self) -> None:
-        """No tools module but the transitional one names the search or funding_s3; funding calls no grid."""
+        """No tools module names the search, its module or funding_s3; the test-side oracle holds it; funding calls no grid."""
+        search = ('select_funding_cent', '_legacy_selection', 'bisected')
         for path in sorted(TOOLS.rglob('*.py')):
             text = path.read_text()
-            for name in ('select_funding_cent', '_legacy_selection', 'funding_s3', 'bisected'):
-                if path.name == 'workbook_cent_requests.py' and name != 'funding_s3':
-                    self.assertIn(name, text)
-                    continue
+            for name in (*search, 'funding_s3', 'workbook_cent_requests'):
                 self.assertNotIn(name, text, f'{path.name} names {name}')
+        self.assertFalse((TOOLS / 'risk_engine' / 'workbook_cent_requests.py').exists())
+        oracle = (TOOLS.parent / 'tests' / 'workbook_cent_requests.py').read_text()
+        for name in search:
+            self.assertIn(name, oracle)
         tree = ast.parse((TOOLS / 'risk_engine' / 'funding.py').read_text())
         called = {node.func.attr for node in ast.walk(tree) if isinstance(node, ast.Call)
                   and isinstance(node.func, ast.Attribute)}
@@ -919,11 +891,11 @@ class IsolationTests(TestCase):
 
     def test_a_population_builds_no_grid(self) -> None:
         """Running a household calls no funding_requirements (so builds no LegacyGrid) and no cent search."""
-        from risk_engine import workbook_cent_requests
+        import workbook_cent_requests
         calls = Counter()
 
         def counting(name: str) -> object:
-            """Return a stand-in for one function of the transitional module that counts its calls."""
+            """Return a stand-in for one function of the test-side search that counts its calls."""
             original = vars(workbook_cent_requests)[name]
 
             def counted(*arguments: object, **options: object) -> object:
@@ -1121,17 +1093,12 @@ class MarketPathTests(TestCase):
         import python_baseline as baseline
         recorded = baseline.read(baseline.EXAMPLE)['market']['machine']
         if baseline.machine() != recorded:
-            raise SkipTest(f'the price paths are measured on {recorded}, not {baseline.machine()}')
+            raise SkipTest(f'the walk counters of 312 price paths and 33 stress codes not compared: they are measured on '
+                           f'{recorded}, not on {baseline.machine()}')
         total, inside, margins = funding_direct.Counters(), [], []
-        original = annual.solve_funding
-
-        def kept(*arguments: object, **options: object) -> object:
-            """Keep each posted margin."""
-            found = original(*arguments, **options)
-            margins.append(float(found.margin))
-            return found
+        kept = funding_seam.observed(annual.solve_funding_recorded, lambda found: margins.append(float(found.margin)))
         for name in precision_moves.market_names('price_paths'):
-            with mock.patch.object(annual, 'solve_funding', kept):
+            with mock.patch.object(annual, 'solve_funding_recorded', kept):
                 for label, path, _, _ in precision_moves.household_paths(name):
                     total.add(path.walk)
                     posted, margins[:] = margins[-len(path.years):], []

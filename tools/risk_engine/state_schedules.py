@@ -83,13 +83,13 @@ _TABLE: tuple[tuple[str, str, str, str, str, str], ...] = (
     ('MissouriPensionCap', 'Missouri', 'traditional_draw', 'K', '', 'missouri_tax.py:213-218'),
     ('MissouriPensionPhaseOut', 'Missouri', 'state_agi', 'K', '', 'missouri_tax.py:213-218'),
     ('MissouriPensionFloor', 'Missouri', 'state_agi', 'K', '', 'missouri_tax.py:213-218'),
-    ('MissouriEligibleTaxFloor', 'Missouri', 'eligible_federal_tax', 'K', '', 'missouri_shared_quote.py:102'),
+    ('MissouriEligibleTaxFloor', 'Missouri', 'eligible_federal_tax', 'K', '', 'missouri_shared_quote.py:103'),
     ('MissouriFederalDeductionTier', 'Missouri', 'state_agi', 'J', 'left', 'missouri_tax.py:147'),
     ('MissouriFederalDeductionCap', 'Missouri', 'eligible_federal_tax', 'K', '', 'missouri_tax.py:151'),
     ('MissouriTaxableFloor', 'Missouri', 'state_agi', 'K', '', 'missouri_tax.py:223'),
     ('MissouriOwnerShare', 'Missouri', SHARE, 'J', 'right', 'missouri_tax.py:123'),
-    ('MissouriChartPrimary', 'Missouri', 'mo_owner_taxable_1', 'J', 'left', 'missouri_shared_quote.py:70'),
-    ('MissouriChartSpouse', 'Missouri', 'mo_owner_taxable_2', 'J', 'left', 'missouri_shared_quote.py:70'),
+    ('MissouriChartPrimary', 'Missouri', 'mo_owner_taxable_1', 'J', 'left', 'missouri_shared_quote.py:72'),
+    ('MissouriChartSpouse', 'Missouri', 'mo_owner_taxable_2', 'J', 'left', 'missouri_shared_quote.py:72'),
 )
 STATE_RULES: tuple[Rule, ...] = tuple(Rule(*row[:5]) for row in _TABLE)
 RULE_SOURCES: Mapping[str, str] = {row[0]: row[5] for row in _TABLE}
@@ -172,7 +172,7 @@ class _Ops:
         """Return the smaller of two values under a named switch."""
         return schedule.min2(self.tr, rule, a, b) if self.tr is not None else _const(min(a[0], b[0]))
 
-    def lookup(self, sch: Schedule, x: Local) -> Local:
+    def lookup(self, sch: Schedule | schedule.ForecastCredit, x: Local) -> Local:
         """Return a schedule's value on a measure."""
         return schedule.lookup(self.tr, sch, x) if self.tr is not None else _const(sch.value_at(x[0]))
 
@@ -181,10 +181,11 @@ class _Ops:
 
         At one point the whole percent is the return's own rounding of ``num`` and ``other``
         (``owner_percent``), so a true half-percent tie takes the higher percent. With a trace
-        the piece is chosen just past the position, where no tie remains; a zero denominator
-        reads the schedule at zero.
+        the piece is chosen just past the position, where no tie remains. A return with no income
+        above zero there, exactly or by a rounding, has no taxable income to split. Its share is
+        read at zero, as the return's percent of no income is.
         """
-        if self.tr is not None and den != (0.0, 0.0, 0.0):
+        if self.tr is not None and schedule.above_zero(self.tr, den):
             return schedule.ratio_lookup(self.tr, sch, num, den)
         if self.tr is not None:
             return _const(sch.value_at(0.0))
@@ -272,8 +273,37 @@ def _formula_credit(state: CaliforniaQuote, federal_agi: float) -> float:
     return state.credit_count * max(0.0, state.credit - state.credit_reduction * ceil(excess / state.credit_step))
 
 
+def _forecast_count(state: CaliforniaQuote) -> int:
+    """Check the same numerical bounds before either storage choice and before annual funding."""
+    first, interval, reduction = state.credit_threshold, state.credit_step, state.credit_reduction
+    credit, people = state.credit, state.credit_count
+    if not all(map(isfinite, (first, interval, credit, reduction, people))):
+        raise ValueError('California forecast parameters are unrepresentable.')
+    if first != floor(first) or interval != floor(interval) or interval <= 0 or reduction < 0:
+        raise NeedsReview('CaliforniaExemptionSteps: the credit steps need a whole-dollar threshold and '
+                          'interval and a reduction that is not negative.')
+    quotient = credit / reduction if reduction > 0 and credit > 0 else 0.
+    if not isfinite(quotient) or quotient > 2**53 or (credit > 0 and not isfinite(people * credit)):
+        raise ValueError('California forecast count or credit is unrepresentable.')
+    count = ceil(quotient)
+    if count and not (isfinite(first + (count - 1) * interval + 0.5) and isfinite(reduction * count)):
+        raise ValueError('California forecast endpoints are unrepresentable.')
+    return count
+
+
+def check_annual_forecast(tax: YearTax) -> None:
+    """Even a zero-draw year must have representable policy, independent of the point quote."""
+    state = tax.state
+    if isinstance(state, CaliforniaQuote) and state.exemption is None and state.policy != CALIFORNIA_POLICY_V1:
+        try:
+            _forecast_count(state)
+        except NeedsReview:
+            # Off-dollar policies retain their established point price and conditional walk review.
+            return
+
+
 @lru_cache(maxsize=_KEPT)
-def california_schedules(state: CaliforniaQuote) -> tuple[Schedule, ...]:
+def california_schedules(state: CaliforniaQuote) -> tuple[Schedule | schedule.ForecastCredit, ...]:
     """Return California's chart and, unless the credit phases out continuously, its credit staircase.
 
     The staircase is on federal AGI. Step ``k`` starts at the threshold plus ``k`` intervals
@@ -290,10 +320,9 @@ def california_schedules(state: CaliforniaQuote) -> tuple[Schedule, ...]:
         return (chart,)
     else:
         first, interval, reduction = state.credit_threshold, state.credit_step, state.credit_reduction
-        if first != floor(first) or interval != floor(interval) or interval <= 0 or reduction < 0:
-            raise NeedsReview('CaliforniaExemptionSteps: the credit steps need a whole-dollar threshold and '
-                              'interval and a reduction that is not negative.')
-        count = ceil(state.credit / reduction) if reduction > 0 and state.credit > 0 else 0
+        count = _forecast_count(state)
+        if count > schedule.DENSE_CREDIT_STEPS:
+            return chart, schedule.ForecastCredit(count, first, interval, state.credit, reduction, state.credit_count)
         values = tuple(state.credit_count * max(0.0, state.credit - reduction * step) for step in range(count + 1))
     knots = tuple(first + step * interval + 0.5 for step in range(count))
     steps = Schedule('CaliforniaExemptionSteps', 'federal_agi', knots, tuple((value, 0.0) for value in values),
@@ -371,7 +400,7 @@ def missouri_schedules(state: SharedStateQuote) -> tuple[Schedule, Schedule, Sch
     return tiers, share, primary, spouse
 
 
-def year_schedules(tax: YearTax) -> tuple[Schedule, ...]:
+def year_schedules(tax: YearTax) -> tuple[Schedule | schedule.ForecastCredit, ...]:
     """Return every schedule the year's state tax reads; none for a state with no income tax."""
     state = tax.state
     if isinstance(state, NoStateIncomeTax):
@@ -458,7 +487,7 @@ def _oregon(ops: _Ops, state: SharedStateQuote, measures: Mapping[str, Local]) -
 
 
 def _missouri(ops: _Ops, state: SharedStateQuote, income: TaxInputs, measures: Mapping[str, Local]) -> Local:
-    """Price Missouri (missouri_shared_quote.py:75-104, missouri_tax.py:198-231) owner by owner."""
+    """Price Missouri (missouri_shared_quote.py:77-105, missouri_tax.py:198-231) owner by owner."""
     household = income.household
     if household is None:
         raise NeedsReview('The Missouri schedules need the household amounts.')
@@ -466,20 +495,23 @@ def _missouri(ops: _Ops, state: SharedStateQuote, income: TaxInputs, measures: M
     federal_agi, benefits = _need(measures, 'federal_agi'), _need(measures, 'taxable_ss')
     capital, draw = _need(measures, 'federal_capital'), _need(measures, 'traditional_draw')
     gain = ops.max2('MissouriGainSubtraction', zero, capital)
+    # Taxable benefits belong to whoever receives them. Each person's part is exempt from that person's own 62.
+    exempt = benefits if state.primary_age >= 62 else zero
     if state.joint:
-        wage_share = household.primary_wages / household.wages if household.wages > 0 else 0.0
+        own = ops.scale(household.primary_benefit_share, benefits)
+        if (state.primary_age >= 62) != (state.spouse_age >= 62):
+            exempt = own if state.primary_age >= 62 else ops.sub(benefits, own)
         # The plain order (missouri_shared_quote.owners): the shared half, then the primary's own lines.
-        shared = ops.scale(0.5, ops.add(ops.add(ops.add(ops.add(
+        shared = ops.scale(0.5, ops.add(ops.add(ops.add(
             _const(household.other_income), _kept(ops, income.investment_interest, measures)),
-            _kept(ops, income.qualified_dividends, measures)), benefits), capital))
-        first = _const(household.primary_wages - (household.deferral + household.hsa_contribution) * wage_share)
+            _kept(ops, income.qualified_dividends, measures)), capital))
+        first = _const(household.primary_wages - household.primary_deferral - household.primary_hsa)
         if household.account_owner == 1:
             first = ops.add(first, ops.add(draw, _need(measures, 'conversion')))
-        first = ops.add(first, shared)
+        first = ops.add(ops.add(first, shared), own)
         owners = [first, ops.sub(federal_agi, first)]
-        aged = (int(state.primary_age >= 62) + int(state.spouse_age >= 62)) / 2
     else:
-        owners, aged = [federal_agi], float(state.primary_age >= 62)
+        owners = [federal_agi]
     # Each owner's federal AGI is floored at zero and capped at the return's, which is itself floored.
     owners = [ops.sub(ops.max2('MissouriOwnerAgiFloor', zero, ops.min2(
         'MissouriOwnerAgiCap', federal_agi, ops.max2('MissouriOwnerAgiFloor', zero, owner))),
@@ -493,7 +525,7 @@ def _missouri(ops: _Ops, state: SharedStateQuote, income: TaxInputs, measures: M
     cap = _federal_deduction_parameters(0, state.joint)[1]
     deduction = ops.min2('MissouriFederalDeductionCap', _const(cap), ops.mul(ops.lookup(tiers, agi), eligible))
     # The return's order (missouri_tax._estimate_owner_tax): each subtraction in turn; public pensions are zero.
-    remaining = ops.sub(ops.sub(ops.sub(agi, ops.scale(aged, benefits)), pension), deduction)
+    remaining = ops.sub(ops.sub(ops.sub(agi, exempt), pension), deduction)
     taxable = ops.note('taxable', ops.max2('MissouriTaxableFloor', zero,
                                            ops.sub(remaining, _const(state.federal_deduction))))
     scale = state.tax_index / (1 + state.inflation)

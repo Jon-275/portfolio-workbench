@@ -12,7 +12,6 @@ from unittest.mock import patch
 
 import baseline_diff as diff
 import shared_state_baseline as baseline
-import test_shared_state_baseline as state_tests
 from test_shared_state_baseline import MANIFEST
 
 
@@ -64,9 +63,10 @@ class ReceiptTests(TestCase):
         """There are thirteen stored cases with no error cells, and a snapshot does not move against itself.
 
         The snapshot is compared with itself, so this proves only that the baseline loads with no
-        error cells and that the checker accepts an empty move set. The real comparisons with a
-        fresh run are ``state_problems`` (Calc) and ``texas_problems`` (Python), which read the
-        move files, so adding a move file does not fail this test.
+        error cells and that the checker accepts an empty move set. The comparison with a fresh
+        run is ``texas_problems`` (Python), which reads the move files, so adding a move file does
+        not fail this test. The twelve state cases have no fresh run: the formula model that
+        recalculated them is gone, and ``state_problems`` is held on a stand-in capture only.
         """
         stored = diff.load()
         self.assertEqual(len(stored), 13)
@@ -333,18 +333,6 @@ class StateComparisonTests(TestCase):
         self.assertIn("('tx-single', 'base', 2030, 'Cash_Flow!B') moved", problems[0])
         self.assertIn('1 problems in all.\n', problems[-1])
         self.assertIn('tx-single: 1 moved fields, first changed year 2030', problems[-1])
-
-    def test_the_calc_test_accepts_a_listed_move(self) -> None:
-        """The recalculation test itself passes on a listed move and fails on the same move unlisted."""
-        test = state_tests.RecalculatedBaselineTests('test_this_checkout_reproduces_every_recorded_figure')
-        with patch.object(baseline, 'capture_all', return_value=self.captured) as capture:
-            with patch.object(diff, 'load_expected', return_value=self.files):
-                test.test_this_checkout_reproduces_every_recorded_figure()
-            # The stand-in capture is the stored cases, so the real files' moves would not happen in it.
-            with patch.object(diff, 'load_expected', return_value={}), \
-                    self.assertRaisesRegex(AssertionError, 'no file lists it'):
-                test.test_this_checkout_reproduces_every_recorded_figure()
-        capture.assert_called_with(baseline.CASES)
 
     def test_a_move_listed_by_its_ledger_field_name_passes(self) -> None:
         """An entry may name the registered field in place of its v1.7.0 column, in both comparisons."""

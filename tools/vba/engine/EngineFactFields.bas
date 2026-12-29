@@ -8,7 +8,7 @@ Option Explicit
 ' Zero is never a code. A constant is a value's place in its group, from 1. Its index in the
 ' facts field list of the parity harness is the group's FACTS_BASE constant plus its own.
 '
-' The input blocks load in this order: Plan, Law, Mix, OneOffs, Rules, Market, View, Samples.
+' The input blocks load in this order: Plan, Law, Mix, OneOffs, Rules, Sources, Market, View, Samples.
 ' A plan with confirmed payroll has one more after them: Payroll.
 
 ' Codes: household
@@ -38,9 +38,22 @@ Public Const CODE_COVERAGE_WORKING_BUDGET As Long = 7
 Public Const CODE_COVERAGE_NOT_COVERED As Long = 8
 
 ' Input block layouts
-Public Const PLAN_ROW_TOTAL As Long = 141
+Public Const PLAN_ROW_TOTAL As Long = 153
 Public Const LAW_ROW_TOTAL As Long = 265
 Public Const LAW_COLUMN_TOTAL As Long = 8
+Public Const SOURCE_FIRST_ROW As Long = 410
+Public Const SOURCE_ROW_TOTAL As Long = 129
+Public Const SOURCE_COLUMN_TOTAL As Long = 8
+Public Const BLOCK_PLAN As Long = 1
+Public Const BLOCK_LAW As Long = 2
+Public Const BLOCK_MIX As Long = 3
+Public Const BLOCK_ONEOFFS As Long = 4
+Public Const BLOCK_RULES As Long = 5
+Public Const BLOCK_SOURCES As Long = 6
+Public Const BLOCK_MARKET As Long = 7
+Public Const BLOCK_VIEW As Long = 8
+Public Const BLOCK_SAMPLES As Long = 9
+Public Const BLOCK_PAYROLL As Long = 10
 Public Const MIX_ROW_ASSET_NAMES As Long = 1
 Public Const MIX_ROW_MEANS As Long = 2
 Public Const MIX_ROW_VOLATILITIES As Long = 3
@@ -99,12 +112,12 @@ Public Const PAYROLL_COLUMN_TOTAL As Long = 35
 
 ' Where each group starts in the facts field list
 Public Const FACTS_BASE_YEAR As Long = 0
-Public Const FACTS_BASE_POLICY As Long = 51
-Public Const FACTS_BASE_OPENING As Long = 105
-Public Const FACTS_BASE_ASSUMPTIONS As Long = 127
-Public Const FACTS_BASE_LAW As Long = 140
-Public Const FACTS_BASE_PAYROLL As Long = 184
-Public Const FACTS_FIELD_TOTAL As Long = 198
+Public Const FACTS_BASE_POLICY As Long = 66
+Public Const FACTS_BASE_OPENING As Long = 120
+Public Const FACTS_BASE_ASSUMPTIONS As Long = 142
+Public Const FACTS_BASE_LAW As Long = 155
+Public Const FACTS_BASE_PAYROLL As Long = 193
+Public Const FACTS_FIELD_TOTAL As Long = 207
 
 ' Year: risk_engine.facts.YearFacts
 Public Const FACT_YEAR As Long = 1
@@ -158,7 +171,22 @@ Public Const FACT_SAVINGS_SHARE As Long = 48
 Public Const FACT_RMD_DIVISOR As Long = 49
 Public Const FACT_SEPP_WINDOW As Long = 50
 Public Const FACT_DATING_RATE As Long = 51
-Public Const FACT_TOTAL As Long = 51
+Public Const FACT_DEFERRAL_BY_OWNER_PRIMARY As Long = 52
+Public Const FACT_DEFERRAL_BY_OWNER_SPOUSE As Long = 53
+Public Const FACT_PRIMARY_HSA_CONTRIBUTION As Long = 54
+Public Const FACT_BENEFIT_BY_OWNER_PRIMARY As Long = 55
+Public Const FACT_BENEFIT_BY_OWNER_SPOUSE As Long = 56
+Public Const FACT_CONTRIBUTION_LIMITS_DEFERRAL As Long = 57
+Public Const FACT_CONTRIBUTION_LIMITS_CATCH_UP As Long = 58
+Public Const FACT_CONTRIBUTION_LIMITS_CATCH_UP_60_63 As Long = 59
+Public Const FACT_CONTRIBUTION_LIMITS_ANNUAL_ADDITIONS As Long = 60
+Public Const FACT_CONTRIBUTION_LIMITS_ROTH_CATCH_UP_WAGE_THRESHOLD As Long = 61
+Public Const FACT_CONTRIBUTION_LIMITS_HSA_SELF_ONLY As Long = 62
+Public Const FACT_CONTRIBUTION_LIMITS_HSA_FAMILY As Long = 63
+Public Const FACT_CONTRIBUTION_LIMITS_HSA_CATCH_UP As Long = 64
+Public Const FACT_EARNINGS_TEST_EXEMPT_BEFORE As Long = 65
+Public Const FACT_EARNINGS_TEST_EXEMPT_DURING As Long = 66
+Public Const FACT_TOTAL As Long = 66
 
 ' Policy: engine_fixture.federal_policy over risk_engine.tax.TaxTables.for_year
 Public Const POLICY_FEDERAL_DEDUCTION As Long = 1
@@ -297,13 +325,7 @@ Public Const LAW_D165 As Long = 35
 Public Const LAW_D166 As Long = 36
 Public Const LAW_D167 As Long = 37
 Public Const LAW_D168 As Long = 38
-Public Const LAW_E89 As Long = 39
-Public Const LAW_E90 As Long = 40
-Public Const LAW_E91 As Long = 41
-Public Const LAW_E92 As Long = 42
-Public Const LAW_E93 As Long = 43
-Public Const LAW_E94 As Long = 44
-Public Const LAW_TOTAL As Long = 44
+Public Const LAW_TOTAL As Long = 38
 
 ' Pay: risk_engine.annual_payroll.AnnualPay of a confirmed year
 Public Const PAY_PRE_TAX_CASH As Long = 1

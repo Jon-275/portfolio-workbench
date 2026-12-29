@@ -115,8 +115,8 @@ def amounts(index: float) -> OregonAmounts:
     """Return every indexed Oregon amount of a year with tax index ``index``: each anchor times its factor, rounded.
 
     The factor is the index, except for the bracket floors, which never fall below the 2026
-    figure (``max(1, index)``) and stop at the unindexed top floor. The workbook computes
-    the same amounts in the same order (``state_rules._rounded``).
+    figure (``max(1, index)``) and stop at the unindexed top floor. The workbook's engine
+    computes the same amounts in the same order.
     """
     scale = max(1.0, index)
     return OregonAmounts(_floor(SINGLE_DEDUCTION * index, 5), _floor(JOINT_DEDUCTION * index, 5),

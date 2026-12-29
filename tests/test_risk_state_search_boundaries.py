@@ -11,7 +11,9 @@ from risk_engine.california_exemption import CaliforniaExemptionPolicy
 from risk_engine.state_quote import CaliforniaQuote
 from risk_engine.tax import TaxInputs, TaxTables, YearTax
 from risk_engine.tax_charts import _Brackets
-from risk_engine.workbook_cent_requests import LegacyGrid, SearchBoundaries, funding_requirements, search_boundaries
+from workbook_cent_requests import (
+    LegacyGrid, SearchBoundaries, certify_federal_search, funding_requirements, search_boundaries,
+)
 from state_policy import CALIFORNIA_POLICY, FLORIDA_POLICY, KANSAS_PLANNING_POLICY, TEXAS_POLICY
 from state_quote_baseline import tax_cells
 
@@ -63,8 +65,8 @@ class FederalCertifierTests(TestCase):
             gains = tax._gains
             falling = replace(tax, _gains=_Brackets(gains.floors, tuple(reversed(gains.rates)), gains.bases))
             with self.subTest(state=policy.jurisdiction), self.assertRaisesRegex(ValueError, 'monotone tax charts'):
-                falling.certify_federal_search(marketplace=False)
-            year(policy).certify_federal_search(marketplace=True)
+                certify_federal_search(falling, marketplace=False)
+            certify_federal_search(year(policy), marketplace=True)
 
     def test_a_negative_state_rate_is_refused_before_cutoffs_are_returned(self) -> None:
         """The state's own rates are certified separately from the federal charts."""
@@ -72,6 +74,6 @@ class FederalCertifierTests(TestCase):
         tax = year(CALIFORNIA_POLICY, 2026, exemption)
         assert isinstance(tax.state, CaliforniaQuote)
         broken = replace(tax, state=replace(tax.state, surtax_rate=-.01))
-        broken.certify_federal_search(marketplace=True)
+        certify_federal_search(broken, marketplace=True)
         with self.assertRaisesRegex(ValueError, 'monotone tax charts'):
             funding_requirements(broken, TaxInputs(50_000.0), marketplace=True)

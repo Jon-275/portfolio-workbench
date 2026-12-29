@@ -148,7 +148,7 @@ class FirstShortfallYearTests(TestCase):
 
     def test_release_workbook_has_no_if_over_a_range_in_an_array_parameter(self) -> None:
         """Keep every ordinary formula of the tracked release equal in Excel and Calc."""
-        self.assertEqual(workbook_formula_hazards(ROOT / 'workbook/retirement-model.xlsm'), [])
+        self.assertEqual(workbook_formula_hazards(ROOT / 'workbook/portfolioworkbench-model.xlsm'), [])
 
     def test_calc_uses_first_threshold_and_preserves_invalid_result(self) -> None:
         """Exercise status, threshold, unused rows, and a broken projection value."""
@@ -172,10 +172,10 @@ class FirstShortfallYearTests(TestCase):
             workbook.active.title = 'Inputs'
             workbook['Inputs']['B70'] = 4
             workbook.create_sheet('Healthcare')
-            ledger = workbook.create_sheet('Cash_Flow')
-            workbook.create_sheet('Unready_Flow')
+            checks = workbook.create_sheet('Checks')
+            workbook.create_sheet('Unready_Checks')
             for row in range(5, 9):
-                ledger[f'AM{row}'] = 'OK'
+                checks[f'J{row}'] = 'OK'
             formulas = report_formulas()
             for name, (gaps, _, _) in cases.items():
                 projection = workbook.create_sheet(f'Projection_{name}')
@@ -186,7 +186,7 @@ class FirstShortfallYearTests(TestCase):
                 projection['BR9'] = '=""'
                 for address, formula in formulas.items():
                     if name == 'Unready':
-                        formula = formula.replace('Cash_Flow!', 'Unready_Flow!')
+                        formula = formula.replace('Checks!', 'Unready_Checks!')
                     metrics[address] = formula.replace('Projection!', f'{projection.title}!')
             workbook.save(archive)
             subprocess.run([office, f'-env:UserInstallation={root.as_uri()}/profile', '--headless',

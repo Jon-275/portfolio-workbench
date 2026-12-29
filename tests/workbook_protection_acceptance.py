@@ -16,9 +16,10 @@ from workbook_protection import X, _entry_cells
 from xlsx_values import sheet_parts
 
 
-# Check exact cell references so ordinary Inputs rows such as B170 do not match.
+# Check exact cell references so ordinary Inputs rows such as B170 do not match. An error message can name a cell of
+# the visible Plan Inputs, a different sheet, without quotes.
 _RETIRED_REFERENCE = re.compile(
-    r"(?<![\w.])(?:'(?:Trial_Inputs|Inputs)'|(?:Trial_Inputs|Inputs))!\$?B\$?(?:" +
+    r"(?<![\w.])(?<!Plan )(?:'(?:Trial_Inputs|Inputs)'|(?:Trial_Inputs|Inputs))!\$?B\$?(?:" +
     '|'.join(str(row) for row in sorted(investment_results.RETIRED_ROWS)) + r")(?!\d)", re.I)
 _ACCOUNT_BASE_RATES = tuple(investment_results.reference(row)
                             for row in (17, 18, 19, 20, 21, 22, 134, 135))

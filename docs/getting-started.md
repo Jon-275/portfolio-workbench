@@ -1,54 +1,73 @@
 # Try the example
 
-Open the fictional Texas Single plan and see what changes when you retire five years later. Start with the base plan. The download has no market results: Summary shows **Market risk has not been run** until you run market risk. Run it if you want to compare simulated results.
+Open the fictional Texas Single plan and see what changes when you retire five years later. The download has the base plan worked out. It has no market results, so Summary shows **Market risk has not been run**. Start with the base plan. Run market risk later if you want to test other markets.
 
-[Download for Excel for Mac](https://github.com/Jon-275/financial-model/releases/latest/download/retirement-model.xlsm) · [View the example report](https://github.com/Jon-275/financial-model/releases/latest/download/retirement-plan-example.pdf)
+[Download for Excel for Mac](https://github.com/Jon-275/portfolio-workbench/releases/latest/download/portfolioworkbench-model.xlsm) · [View the example report](https://github.com/Jon-275/portfolio-workbench/releases/latest/download/retirement-plan-example.pdf)
 
 ## Start Here: save a copy
 
-Open the workbook in desktop Excel for Mac and save a private copy in `.xlsm` format. Keep calculation set to **Automatic**. Windows is unverified.
+1. Open the workbook in desktop Excel for Mac. Windows is unverified.
+2. If Excel asks about macros, choose **Enable Macros**. The buttons that calculate need them. [What works without macros](#macros-are-off)
+3. Save a private copy. Keep the `.xlsm` format.
 
-On **Start Here**, choose **Open Plan Inputs** or use the **Plan Inputs** sheet tab.
+## Read the first result
 
-## Plan Inputs and Summary
+1. On **Start Here**, choose **Open Plan Inputs**.
+2. Confirm that **Scenario to view or edit (1–3)** shows **1** and **Example plan · `TX` · Single**.
+3. Open **Summary**. The line under the title says **Up to date with the inputs.**
+4. Write down whether the base plan covers spending and taxes through the end age, and the estimated portfolio.
 
-1. Confirm that **Scenario to view or edit (1–3)** shows **1** and **Example plan · `TX` · Single**. In **Household and plan dates**, confirm Texas (`TX`), `Single`, the opening year and the ages.
-2. Keep the fictional figures in the next three sections. At **Review your plan**, choose **Open Summary** and record whether the base plan covers costs through the end age.
-3. Return to **Household and plan dates**. Change only **Retirement age** from **60** to **65** in **Example plan**. [Compare the base results](model-guide.md#compare-one-choice) on **Summary**. If you want to compare market results, run market risk after the edit.
-4. Restore the retirement age or close your practice copy. For a second one-input comparison, change one savings contribution. [Investing early lesson](investing-early.md)
+## Change one entry and calculate
 
-Before entering your own figures, check the [state and filing choices](model-guide.md#state-choices). Every state uses the same inputs. Scenario 1 holds the example, so enter your own figures in any scenario and rename it. Fields marked **Shared** apply to all scenarios.
+The workbook does not work out a new plan by itself. You change an entry, then choose **Calculate plan**.
 
-If a plan shows a shortfall, find the first unpaid cost and the age and year it occurs. [Read the first-shortfall example](model-guide.md#first-shortfall)
+1. On **Plan Inputs**, change **Retirement age** from **60** to **65** in the **Example plan** column. Change nothing else.
+2. Go back to **Summary**. The line under the title now says **Out of date. Choose Calculate plan.** The results are blank, so you cannot mistake the old ones for new ones.
+3. Choose **Calculate plan**. The buttons are on the right of the page.
+4. Wait until the line says **Up to date with the inputs.** Then [compare the result](model-guide.md#compare-one-choice) with the one you wrote down.
+5. To go back, enter **60** again and choose **Calculate plan**. Or close the practice copy without saving.
+
+For a second practice, change one savings contribution. [Investing early lesson](investing-early.md)
+
+Before you enter your own figures, check the [state and filing choices](model-guide.md#state-choices). You can use any of the three scenarios and rename it. If a plan has a shortfall, look for the first year with an unpaid cost. [Read the first shortfall](model-guide.md#first-shortfall)
 
 ## Optional market risk
 
-Review **Asset_Allocation**, then set **Paired market paths** to **100** on **Risk_Settings** for a practice run. Close other workbooks and choose **Run market risk** on **Summary**. Wait for **Risk results are current**. [Setup, macros and runtime](risk-analysis.md#run-the-analysis)
+1. On **Summary**, check that the plan is up to date.
+2. On **Risk_Settings**, set **Paired market paths** to **100** for a practice run.
+3. Close other workbooks. On **Summary**, choose **Run market risk**.
+4. Wait for **Risk results are current.** [How to run and read it](risk-analysis.md#run-the-analysis)
 
-## Summary: save the report
+## Save the report
 
-On **Summary**, choose a **Dollar view**. Use **Today's dollars** to compare with your current budget. Use **Future dollars** to see amounts at each year's projected prices.
+On **Summary**, choose a **Dollar view**. Use **Today’s dollars** to compare with your current budget. Use **Future dollars** to see amounts at each year's projected prices.
 
-Select only the **Summary** sheet. Choose **File → Print → Active Sheets** and check that the preview has six pages before printing or saving a PDF.
+Select only the **Summary** sheet. Choose **File → Print → Active Sheets** and check that the preview has six pages before you print or save a PDF.
 
-For your own plan, save another private copy and review all inputs before relying on the results. Save a report before changing a plan. A new market run replaces the old results. [Workbook guide](model-guide.md)
+Save a report before you change a plan. A new calculation replaces the old results. For your own plan, save another private copy and review every input. [Workbook guide](model-guide.md)
 
 ## If something does not work
 
-### Inputs need attention
+### An entry needs attention
 
-Follow the message below the Summary result and check the scenario on your input sheet. If results are slow to update, confirm calculation is set to **Automatic**.
+**Summary** says **An entry needs attention. Choose Calculate plan to see which one.** The message names the entry where it can. The top of **Plan Inputs** also says what most entries need. Correct the entry and choose **Calculate plan** again.
 
-### Risk is out of date
+### Results are out of date
 
-Finish editing and start a fresh run if you want updated results. For a failed run, check the message in **Risk_Settings!A44**. If **Summary** blanks while the status bar shows progress, allow the run time to finish. [Market risk and recovery](risk-analysis.md#run-the-analysis)
+Choose **Calculate plan**. If the page does not react when you change an entry, Excel may be set to manual calculation. Set it to **Automatic**. [Manual calculation](macro-runner.md#manual-calculation)
+
+### Macros are off
+
+You can still open every sheet and read the saved results of the example. You can also type entries, and **Summary** then says that its results are out of date. The buttons do not run, so you get no new results.
+
+To calculate, close the workbook, open it again and choose **Enable Macros**. Do this only for a workbook you trust. If Excel does not ask, look at **Excel → Preferences → Security**: with **Disable all macros without notification** it never asks. Choose **Disable all macros with notification**, then open the workbook again.
+
+### A run stopped
+
+Read the message before you close it. It says why the run stopped. [What the messages mean](macro-runner.md#what-the-messages-mean)
 
 ### Printing
 
 The [print guide](model-guide.md#print-your-plan) explains the sheet selection and page preview.
 
-### Macros are blocked
-
-With macros off, use the sheet tabs to open **Plan Inputs** and **Summary** for the Texas example. Run market risk in desktop Excel after enabling macros for a workbook you trust.
-
-[Ask for help](https://github.com/Jon-275/financial-model/issues/new/choose) with the planner version or download date, Excel and macOS versions, steps and exact message. Use fictional figures and keep your personal workbook and report private.
+[Ask for help](https://github.com/Jon-275/portfolio-workbench/issues/new/choose) with the planner version or download date, Excel and macOS versions, steps and exact message. Use fictional figures and keep your personal workbook and report private.

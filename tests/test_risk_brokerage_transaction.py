@@ -37,7 +37,8 @@ from unittest.mock import patch
 import brokerage_reference_check as check
 import funding_s3
 import python_baseline
-from risk_engine import funding, funding_direct, workbook_cent_requests
+import workbook_cent_requests
+from risk_engine import funding, funding_direct
 from risk_engine import ledger as fields
 from risk_engine.allocation import allocation_facts, plain_draws
 from risk_engine.funding import FundingInputs, solve_funding
@@ -46,7 +47,7 @@ from risk_engine.funding_domain import CashQuote, Money
 from risk_engine.quote import (QuoteFacts, _split, pooled_closing, pooled_sale, post, quote, quote_cash,
                                quote_facts)
 from risk_engine.state_quote import SharedHousehold
-from risk_engine.workbook_cent_requests import LegacyGrid, funding_requirements, tax_floor
+from workbook_cent_requests import LegacyGrid, funding_requirements, tax_floor
 from risk_engine.tax import KansasTaxInputs, TaxInputs, TaxTables, YearTax
 from state_policy import KANSAS_CANDIDATE_POLICY, OREGON_SHARED_POLICY
 from test_risk_quote_pure import certified_cases
@@ -555,7 +556,7 @@ class CentSearchTests(TestCase):
 
         def year(market: tuple[float, float, float]) -> tuple[TaxInputs, FundingInputs]:
             """Return the year's income and cash with one Marketplace record."""
-            household = SharedHousehold(wages=0.0, primary_wages=0.0, deferral=0.0, hsa_contribution=0.0,
+            household = SharedHousehold(primary_benefit_share=0.5, primary_wages=0.0, primary_deferral=0.0, primary_hsa=0.0,
                                         other_income=70_000.0, account_owner=1, marketplace=market)
             return (TaxInputs(70_000.0, qualified_dividends=150.0, investment_interest=200.0, household=household),
                     FundingInputs(

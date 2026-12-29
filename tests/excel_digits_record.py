@@ -47,21 +47,65 @@ BRANCHES = {'M2': CELL_BRANCHES, 'M3': CELL_BRANCHES,
                     'R-a10-not-exact')}
 NAMED_AT_MOST = 50
 # The run's receipt, kept in the repository's ignored private/ folder (in the main checkout), and its SHA-256.
-RECEIPT = 'private/v18-evidence/excel-digits-mac-20261217-222445/receipt.json'
-RECEIPT_SHA256 = '8b52868ad670e26a213767eacad9724a1f19236d732f4ff7bd37f2666efa9bff'
+RECEIPT = 'private/v18-evidence/excel-digits-mac-20261227-191540/receipt.json'
+RECEIPT_SHA256 = 'ed70605b7e6767bc9a2573e4881b01aea35fe03ad44e8c57420004dcd39c88f6'
 # None while the kept receipt verifies at this commit; otherwise the change after which it does not, and the
 # problem `--verify` prints for it.
-STALE: Mapping[str, str] | None = {
-    'since': 'the correction of the comment above `ParityCodec_ReadLines` (the K-3 follow-up, the commit after '
-             '`6ad0b0d1`); it verified at `db54ab19`, `0ced6e2b`, `f58d306c`, `f6beb9eb` and `6ad0b0d1`',
-    'problem': 'The workbook does not hold the module ParityCodec as this commit writes it.'}
-# What the first run did to the designed M6 gate, and why the gate is narrower now (lead ruling, 2026-12-17 23:30).
+STALE: Mapping[str, str] | None = None
+# The first run's receipt, kept beside this one, its SHA-256, and the commits at which it verified (before the
+# K-3 follow-up changed the module its workbook holds).
+FIRST_RECEIPT = 'private/v18-evidence/excel-digits-mac-20261217-222445/receipt.json'
+FIRST_RECEIPT_SHA256 = '8b52868ad670e26a213767eacad9724a1f19236d732f4ff7bd37f2666efa9bff'
+FIRST_VERIFIED_AT = ('db54ab19', '0ced6e2b', 'f58d306c', 'f6beb9eb', '6ad0b0d1')
+# The second run's receipt, kept beside this one, its SHA-256, the commit at which it verified and the commit that
+# changed the driver the host ran, after which it does not.
+SECOND_RECEIPT = 'private/v18-evidence/excel-digits-mac-20261219-061845/receipt.json'
+SECOND_RECEIPT_SHA256 = '5816cb6edf281d5aa30c9caeb6c5c1167dfb1a45b8a3a9a5f950b912839b4e11'
+SECOND_VERIFIED_AT = 'e983caa0'
+SECOND_STALE_SINCE = 'e8a8d02f'
+# The third run's receipt, kept beside this one, its SHA-256, the commit at which it verified and the commit that
+# changed comments of the module its workbook holds, after which it does not.
+THIRD_RECEIPT = 'private/v18-evidence/excel-digits-mac-20261223-215608/receipt.json'
+THIRD_RECEIPT_SHA256 = 'd2f411944fc9ed9fb6229ea9e9faf6bf270e6a5b5a953092258aa8497e3ef9e6'
+THIRD_VERIFIED_AT = '8b4db115'
+THIRD_STALE_SINCE = '03d79ba8'
+# The fourth run's receipt, kept beside this one, its SHA-256 and the commit at which it verified. Nothing it holds
+# changed: Excel was updated after it.
+FOURTH_RECEIPT = 'private/v18-evidence/excel-digits-mac-20261226-061130/receipt.json'
+FOURTH_RECEIPT_SHA256 = '2bdc5b56c131f82110c80b5dbf5f265495c520a71e7d0c1462a1d92d643f7952'
+FOURTH_VERIFIED_AT = 'b7223182'
+# What the first run did to the designed M6 gate, why the gate is narrower now (lead ruling, 2026-12-17 23:30),
+# and how the second run, the third, the fourth and the fifth, whose figures the record gives, fared under the narrowed gate.
 GATE_HISTORY = (
-    'The run failed the designed M6 gate (all five files) at its own commit, `51981fa4`: `ReadLines` did not return '
-    'the eight lines of `ends-cr.txt` and `ends-mixed.txt` (2 of 5 files), and the run ended with exit 1. The gate '
-    'was narrowed afterwards, at `db54ab19`, to the three files whose lines end with LF or CRLF and to `Print #`. '
-    'The lead ruling of 2026-12-17 23:30 accepted the narrowing as a named limit, because no product module reads a '
-    'text file and Python never writes a line ended by CR alone. The receipt verifies only under the narrowed gate.')
+    'The first run failed the designed M6 gate (all five files) at its own commit, `51981fa4`: `ReadLines` did not '
+    'return the eight lines of `ends-cr.txt` and `ends-mixed.txt` (2 of 5 files), and the run ended with exit 1. The '
+    'gate was narrowed afterwards, at `db54ab19`, to the three files whose lines end with LF or CRLF and to '
+    '`Print #`. The lead ruling of 2026-12-17 23:30 accepted the narrowing as a named limit, because no product '
+    'module reads a text file and Python never writes a line ended by CR alone. That run\'s receipt '
+    f'(`{FIRST_RECEIPT.split("/")[-2]}`, SHA-256 `{FIRST_RECEIPT_SHA256}`, kept beside this run\'s) verified only '
+    'under the narrowed gate, at '
+    + ', '.join(f'`{commit}`' for commit in FIRST_VERIFIED_AT[:-1]) + f' and `{FIRST_VERIFIED_AT[-1]}`, '
+    'and stopped verifying after the K-3 follow-up corrected the comment above `ParityCodec_ReadLines`. The '
+    f'second run, at `{SECOND_VERIFIED_AT}` (2026-12-19), was made under the narrowed gate: it passed it and ended '
+    'with exit 0. `ReadLines` again did not return the eight lines of the same two files. Every count came out as in '
+    'the first run; only the phase times, the commit and the digests of the files differ. That run\'s receipt '
+    f'(`{SECOND_RECEIPT.split("/")[-2]}`, SHA-256 `{SECOND_RECEIPT_SHA256}`, kept beside this run\'s) verified at '
+    f'`{SECOND_VERIFIED_AT}` and stopped verifying when `{SECOND_STALE_SINCE}` changed the driver the host ran, '
+    '`tests/excel_digits_mac.py`, to import the Excel session from `excel_session` in place of '
+    f'`mac_funding_proof_driver`. The third run was at `{THIRD_VERIFIED_AT}` (2026-12-23), in the same '
+    'Excel build as the second run (16.118.26121439) and on macOS 27.3.1, where the second ran on macOS 26.7.3: it '
+    'passed the narrowed gate and ended with exit 0, and `ReadLines` again did not return the eight lines of the same '
+    'two files. Every count came out as in the first two runs; against the second run only the phase times, the '
+    'commit, the macOS build and the digests of the files differ. That run\'s receipt '
+    f'(`{THIRD_RECEIPT.split("/")[-2]}`, SHA-256 `{THIRD_RECEIPT_SHA256}`, kept beside this run\'s) verified at '
+    f'`{THIRD_VERIFIED_AT}` and stopped verifying when `{THIRD_STALE_SINCE}` added comments to `ParityCodec.bas`. '
+    f'The fourth run was at `{FOURTH_VERIFIED_AT}` (2026-12-26), on the same Excel and macOS builds as '
+    'the third: it passed the narrowed gate and ended with exit 0. Every count came out as in the third run; only the '
+    'phase times, the commit and the digests of the files differ. Excel was updated after it. That run\'s receipt '
+    f'(`{FOURTH_RECEIPT.split("/")[-2]}`, SHA-256 `{FOURTH_RECEIPT_SHA256}`) is kept beside this run\'s. '
+    'The figures above are those of the fifth run, at `e15c66d3` (2026-12-27), in the updated Excel (16.118.26121929) '
+    'and on the same macOS build: it passed the narrowed gate and ended with exit 0. Every count came out as in the '
+    'fourth run; only the phase times, the commit, the Excel build and the digests of the files differ.')
 # The design (r3/design-digits.md) has two outcomes for a cell channel; the lead ruling of 2026-12-17 23:30 amends it.
 AMENDMENT = (
     'Design amendment. The design gives a cell channel two outcomes: R-cells-exact, or R-cells-move when any class or '
@@ -76,13 +120,13 @@ CELL_RULES = (
     '(`xlsx_values.write_values`, the risk snapshot, `cache_model.py`, and the authoring writers: '
     '`workbook_plan.write_plan` for the `model_plan.py` template constants, `author_model.py` and '
     '`package_model.py`, and the separate-returns diagnostic `mfs_workbook.py`, whose amounts are `Decimal` and '
-    'are compared exactly); `annual.reconcile` refuses one on each side it compares (the workbook\'s saved rows, the '
-    'run under the workbook\'s own requests and the results shown), naming the side and the cell; and '
+    'are compared exactly); `annual.reconcile` refuses one on each side it compares (the workbook\'s saved rows '
+    'and the results shown), naming the side and the cell; and '
     '`engine_parity.compare_values` fails a comparison of the two engines that holds one on either side '
     '(`tests/test_cell_numbers.py`). The one exception, '
     'by the lead ruling of 2026-12-18 (option (a)), is K-3\'s constructed edge household `constructed-signed-zero`, '
     'which feeds the smallest double into the facts on purpose to probe signed zero and tiny values: its subnormal '
-    'facts are counted and named in every report, never refused silently, and they are 84 of the 656,842 compared '
+    'facts are counted and named in every report, never refused silently, and they are 84 of the 748,942 compared '
     'facts (`Year!exempt` 72, `Year!cash_income` 8, `Year!one_off` 2, `Opening!basis` 2), held in '
     '`engine_parity.SUBNORMAL_HOUSEHOLDS` and `SUBNORMAL_FACTS` and recounted from the fixture by '
     '`test_engine_facts_export`. A subnormal fact in any other household fails the comparison. One writer does '
@@ -424,8 +468,11 @@ def render(evidence: Mapping[str, Any]) -> str:
                     f'The raw pieces differ for {", ".join(differing)} from the ones the design expected, which '
                     'took `Line Input` to end a piece at CR only (R-lines): the harness relies on `ReadLines` only, '
                     'so no figure changes. The comment in `ParityCodec.bas` and the decision record stated that '
-                    'expectation; both were corrected after the run (the K-3 follow-up), and that correction changed '
-                    'the module the run\'s workbook holds (see where the receipt is kept, above).'),
+                    'expectation; '
+                    + ('both were corrected after the first run (the K-3 follow-up), before this run, so the '
+                       'module this run\'s workbook holds has the corrected comment.' if STALE is None else
+                       'both were corrected after the run (the K-3 follow-up), and that correction changed the '
+                       'module the run\'s workbook holds (see where the receipt is kept, above).')),
                  '', '### Time', '', '| Phase | Seconds | Budget |', '| --- | ---: | ---: |',
                  *(f'| {phase["name"]} | {phase["seconds"]} | {phase["budget"]} |' for phase in evidence['phases']),
                  '', '### Moved and refused values', '', *listed(evidence), '', '## What it means', '',

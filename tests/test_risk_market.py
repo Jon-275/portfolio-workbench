@@ -37,8 +37,9 @@ import python_baseline
 import v170_precision
 import python_baseline_model
 import saved_ledger
-from baseline_diff import ROOT, TEXAS_FILE
-from native_bootstrap import MarketTapeReceipt
+from baseline_diff import TEXAS_FILE
+from fresh_risk_fixture import published_workbook
+from risk_engine.market_batch import MarketTapeReceipt
 from risk_engine import market
 from risk_engine.annual import PathResult
 from risk_engine.facts import Assumptions, PlanFacts, compound, plan_facts
@@ -48,11 +49,10 @@ from v170_price_path import price_path
 from risk_engine.native_paths import NativeReturnModel
 from risk_engine.paths import Guardrail, RiskInputs
 from risk_engine.plan_inputs import Conventions, PlanInputs, RiskSettings
-from risk_engine.scenario import Scenario, load_state_runtime_scenario
+from risk_engine.scenario import Scenario
 from xlsx_read import Workbook
 
 
-WORKBOOK = ROOT / 'workbook' / 'retirement-model.xlsm'
 PAIRS = 1000
 # Recorded from the v1.7.0 loader and the v1.7.0 route before market.py was written.
 SCENARIO_DIGEST = '1a22fd107bd2ba221b7d0f2fad61fb9625fba3329b3555cc5bf1d5a41ce7584f'
@@ -186,14 +186,14 @@ def assumptions(scenario: Scenario) -> Assumptions:
 @cache
 def example() -> tuple[Scenario, PlanInputs, Assumptions]:
     """Load the shipped example once, with its run settings from ``Risk_Settings``."""
-    scenario = load_state_runtime_scenario(WORKBOOK)
-    with Workbook(WORKBOOK) as book:
+    scenario = saved_ledger.live(published_workbook())
+    with Workbook(published_workbook()) as book:
         pairs, seed, volatility, vary, deviation, persistence, lower, upper = (
             book['Risk_Settings'][f'B{row}'].value for row in range(29, 37))
     stand_in = plan_inputs(scenario)
     risk = replace(stand_in.risk, pairs=int(pairs), seed=int(seed), volatility=volatility, vary_inflation=bool(vary),
                    inflation_sd=deviation, persistence=persistence, inflation_lower=lower, inflation_upper=upper)
-    return scenario, replace(stand_in, risk=risk), assumptions(scenario)
+    return scenario, replace(stand_in, risk=risk, sources=scenario.sources), assumptions(scenario)
 
 
 @cache
@@ -500,6 +500,39 @@ class CalendarTests(TestCase):
                 self.assertEqual(hexes(base_returns(inputs, base, ages)), hexes(model.baseline_returns))
                 COMPARED['households'] += 1
         self.assertEqual(COMPARED["households"], 52)
+
+    def test_horizon_before_drawing_or_pricing(self) -> None:
+        """Ages 0 through 125 permit 125 projections. The opening has no investment return."""
+        _, inputs, _ = example()
+        newborn = replace(inputs, values={**inputs.values, 8: 0, 53: 125})
+        self.assertEqual(plan_ages(newborn), tuple(range(1, 126)))
+        self.assertEqual({market._stress_end(newborn, stress) for stress in market.FIXED_STRESSES}, {125})
+        self.assertEqual(plan_facts(newborn, (), end_age=0).years, ())
+        for opening, last in ((-1, 125), (35, 126), (35, 125.5), (35, True)):
+            changed = replace(inputs, values={**inputs.values, 8: opening})
+            with self.subTest(opening=opening, end=last):
+                with self.assertRaisesRegex(ValueError, '0 to 125'):
+                    plan_ages(changed, last)
+                # An empty tape prevents calculation even if the age check is accidentally removed.
+                with self.assertRaisesRegex(ValueError, '0 to 125'):
+                    plan_facts(changed, (), end_age=last)
+        with self.assertRaisesRegex(ValueError, '0 to 125'):
+            old_generator().baseline_path(range(126), 65)
+
+    def test_same_prices_cannot_reuse_a_different_horizon(self) -> None:
+        """A malformed override cannot acquire a previously priced path, even on a cache hit."""
+        _, inputs, _ = example()
+        spec = PathSpec(1, ((0.,) * 4,), (.03,), int(inputs.values[8]) + 1, 0., False)
+        with patch.object(market, '_last_priced', []), patch.object(market, 'priced_model') as price:
+            self.assertIs(path_model(inputs, spec), price.return_value)
+            self.assertIs(path_model(inputs, replace(spec, returns=())), price.return_value)
+            with self.assertRaises(ValueError):
+                run_path(inputs, replace(spec, returns=()), None)
+            for invalid in (replace(spec, end_age=126), replace(spec, end_age=spec.end_age + 1),
+                            replace(spec, inflation=())):
+                with self.assertRaises(ValueError):
+                    path_model(inputs, invalid)
+            price.assert_called_once_with(inputs, spec)
 
     def test_a_calendar_needs_whole_ages_and_a_year_to_plan(self) -> None:
         """A missing or fractional age, or a last age at the opening age, is refused by row, not by value."""

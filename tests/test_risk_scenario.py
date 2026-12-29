@@ -12,7 +12,8 @@ from zipfile import ZipFile
 from lxml import etree
 
 import state_catalog
-from fresh_risk_fixture import fresh_risk_workbook
+from fresh_risk_fixture import fresh_formula_workbook
+from risk_engine import ledger
 from risk_engine.scenario import ScenarioError, load_scenario, load_state_runtime_scenario
 from state_filing import NATIVE_SCHEMA as STATE_FILING_NATIVE_SCHEMA
 from state_policy import CALIFORNIA_POLICY, MULTI_STATE_NATIVE_SCHEMA
@@ -22,21 +23,33 @@ from xlsx_read import Workbook, q, sheet_parts
 from xlsx_values import X, update_sheet, write_values
 
 
-_WORKBOOK = fresh_risk_workbook()
-
 
 def _replace_saved_number(source: Path, destination: Path, sheet: str, coordinate: str, value: float) -> None:
+    if sheet == 'Inputs' and not coordinate.startswith('B'):
+        with Workbook(source) as book:
+            sheet, coordinate = input_order.literal_location(coordinate, **input_order.layout_of(book))
     with ZipFile(source) as original, ZipFile(destination, 'x') as modified:
-        parts = sheet_parts(original)
-        if sheet == 'Inputs' and not coordinate.startswith('B'):
-            sheet, coordinate = input_order.literal_location(coordinate, ordered=input_order.SHEET in parts)
-        part = parts[sheet]
+        part = sheet_parts(original)[sheet]
         for entry in original.infolist():
             payload = original.read(entry)
             if entry.filename == part:
                 tree = ElementTree.fromstring(payload)
                 cell = next(cell for cell in tree.iter(q('c')) if cell.get('r') == coordinate)
                 cell.find(q('v')).text = str(value)
+                payload = ElementTree.tostring(tree, encoding='UTF-8', xml_declaration=True)
+            modified.writestr(entry, payload)
+
+
+def _remove_saved_value(source: Path, destination: Path, sheet: str, coordinate: str) -> None:
+    """Copy a workbook with the saved result of one cell removed, as a calculation that did not finish leaves it."""
+    with ZipFile(source) as original, ZipFile(destination, 'x') as modified:
+        part = sheet_parts(original)[sheet]
+        for entry in original.infolist():
+            payload = original.read(entry)
+            if entry.filename == part:
+                tree = ElementTree.fromstring(payload)
+                cell = next(cell for cell in tree.iter(q('c')) if cell.get('r') == coordinate)
+                cell.remove(cell.find(q('v')))
                 payload = ElementTree.tostring(tree, encoding='UTF-8', xml_declaration=True)
             modified.writestr(entry, payload)
 
@@ -92,8 +105,9 @@ def _write_legacy_policy_fixture(source: Path, destination: Path) -> None:
 class ScenarioWorkbookTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.scenario = load_scenario(_WORKBOOK)
-        with Workbook(_WORKBOOK) as saved:
+        cls.book = fresh_formula_workbook()
+        cls.scenario = load_scenario(cls.book)
+        with Workbook(cls.book) as saved:
             schema = saved['Risk_Data']['Z2'].value if 'Risk_Data' in saved.parts else None
             cls.state_catalog = schema == state_catalog.NATIVE_SCHEMA
             cls.state_filing = schema == STATE_FILING_NATIVE_SCHEMA
@@ -106,7 +120,7 @@ class ScenarioWorkbookTests(unittest.TestCase):
         self.assertEqual(s.opening_projection['C'], s.inputs[8])
         self.assertEqual(len(s.years), s.inputs[53] - s.inputs[8])
         self.assertEqual(s.years[-1].projection['C'], s.inputs[53])
-        self.assertEqual(s.workbook_sha256, hashlib.sha256(_WORKBOOK.read_bytes()).hexdigest())
+        self.assertEqual(s.workbook_sha256, hashlib.sha256(self.book.read_bytes()).hexdigest())
         self.assertAlmostEqual(sum(s.allocation.working[0]), 1.0)
 
     def test_workbook_preserves_its_state_identity(self) -> None:
@@ -121,7 +135,7 @@ class ScenarioWorkbookTests(unittest.TestCase):
             changed = Path(folder) / 'unidentified-tax-layout.xlsx'
             if self.multi_state:
                 downgraded = Path(folder) / 'downgraded-native-schema.xlsx'
-                write_values(_WORKBOOK, downgraded, {'Risk_Data': {'Z2': 'retirement-risk-native-v1'}})
+                write_values(self.book, downgraded, {'Risk_Data': {'Z2': 'retirement-risk-native-v1'}})
                 if self.ordered:
                     schema_error = 'Plan Inputs: use the native market route for this ordered workbook'
                 elif self.state_catalog:
@@ -132,29 +146,29 @@ class ScenarioWorkbookTests(unittest.TestCase):
                     schema_error = 'Tax_Tables!B266: use an explicit multi-state'
                 with self.assertRaisesRegex(ScenarioError, schema_error):
                     load_scenario(downgraded)
-                write_values(_WORKBOOK, changed, {'Tax_Tables': {'B266': None}})
+                write_values(self.book, changed, {'Tax_Tables': {'B266': None}})
                 error = 'Tax_Tables!B266: missing or unsupported multi-state policy marker'
             else:
                 legacy = Path(folder) / 'legacy-california.xlsx'
-                _write_legacy_policy_fixture(_WORKBOOK, legacy)
+                _write_legacy_policy_fixture(self.book, legacy)
                 write_values(legacy, changed, {'Projection': {'BY4': None}})
                 error = 'Projection!BY4: cannot identify the legacy California tax layout'
             with self.assertRaisesRegex(ScenarioError, error):
                 load_scenario(changed)
             if self.state_catalog:
                 missing_version = Path(folder) / 'missing-catalog-states.xlsx'
-                write_values(_WORKBOOK, missing_version, {'Tax_Tables': {state_catalog.STATES_CELL: None}})
+                write_values(self.book, missing_version, {'Tax_Tables': {state_catalog.STATES_CELL: None}})
                 with self.assertRaisesRegex(ScenarioError, 'Tax_Tables!B272: missing or unsupported multi-state'):
                     load_scenario(missing_version)
 
     def test_explicit_state_policy_preserves_its_versioned_digest(self) -> None:
         """Keep the distinct v2 digest and use the same native digest through both entry points."""
         if self.multi_state:
-            self.assertEqual(load_state_runtime_scenario(_WORKBOOK).digest, self.scenario.digest)
+            self.assertEqual(load_state_runtime_scenario(self.book).digest, self.scenario.digest)
             return
         with TemporaryDirectory() as folder:
             legacy_path = Path(folder) / 'legacy-california.xlsx'
-            _write_legacy_policy_fixture(_WORKBOOK, legacy_path)
+            _write_legacy_policy_fixture(self.book, legacy_path)
             explicit = Path(folder) / 'explicit-california.xlsx'
             _write_explicit_policy_fixture(legacy_path, explicit)
             legacy = load_scenario(legacy_path)
@@ -170,7 +184,7 @@ class ScenarioWorkbookTests(unittest.TestCase):
         active = 'DEF'[s.selected - 1]
         with TemporaryDirectory() as folder:
             changed = Path(folder) / 'active-input.xlsx'
-            _replace_saved_number(_WORKBOOK, changed, 'Inputs', f'{active}12', float(s.inputs[12]) + 1)
+            _replace_saved_number(self.book, changed, 'Inputs', f'{active}12', float(s.inputs[12]) + 1)
             with self.assertRaisesRegex(ScenarioError, 'Inputs!B12: saved calculation differs'):
                 load_scenario(changed)
 
@@ -179,7 +193,7 @@ class ScenarioWorkbookTests(unittest.TestCase):
         inactive = 'DEF'[s.selected % 3]
         with TemporaryDirectory() as folder:
             changed = Path(folder) / 'inactive-input.xlsx'
-            _replace_saved_number(_WORKBOOK, changed, 'Inputs', f'{inactive}12', float(s.inputs[12]) + 1)
+            _replace_saved_number(self.book, changed, 'Inputs', f'{inactive}12', float(s.inputs[12]) + 1)
             candidate = load_scenario(changed)
         self.assertEqual(candidate.digest, s.digest)
         self.assertNotEqual(candidate.workbook_sha256, s.workbook_sha256)
@@ -188,18 +202,31 @@ class ScenarioWorkbookTests(unittest.TestCase):
         s = self.scenario
         with TemporaryDirectory() as folder:
             changed = Path(folder) / 'projection-cache.xlsx'
-            _replace_saved_number(_WORKBOOK, changed, 'Projection', 'I6', float(s.years[0].projection['I']) + 1)
+            _replace_saved_number(self.book, changed, 'Projection', 'I6', float(s.years[0].projection['I']) + 1)
             with self.assertRaisesRegex(ScenarioError, 'Projection!I6: saved calculation differs'):
                 load_scenario(changed)
 
+    def test_the_published_layout_refuses_a_blank_in_a_field_an_engine_run_leaves_blank(self) -> None:
+        """The published v1.7.0 workbook fills the implied return and the draw search width, and a blank there is missing."""
+        fields = {ledger.PROJECTION_IMPLIED_PORTFOLIO_RETURN: 'projection', ledger.CASH_FLOW_DRAW_SEARCH_WIDTH: 'cash'}
+        self.assertEqual([(field.name, year.row) for field, cells in fields.items() for year in self.scenario.years
+                          if type(getattr(year, cells)[field.column]) not in (int, float)], [])
+        first = self.scenario.years[0].row
+        for field in fields:
+            with self.subTest(field=field.name), TemporaryDirectory() as folder:
+                blank = Path(folder) / 'blank.xlsx'
+                _remove_saved_value(self.book, blank, field.sheet, f'{field.column}{first}')
+                with self.assertRaisesRegex(ScenarioError, f'^{field.sheet}!{field.column}{first}: missing saved calculation'):
+                    load_scenario(blank)
+
     def test_editing_return_basis_updates_report_inputs_without_a_recalculation(self):
         s = self.scenario
-        with ZipFile(_WORKBOOK) as original:
+        with ZipFile(self.book) as original:
             modern = 'Risk_Settings' in sheet_parts(original)
         sheet, address = ('Risk_Settings', 'B9') if modern else ('Monte_Carlo', 'B8')
         with TemporaryDirectory() as folder:
             changed = Path(folder) / 'report-settings.xlsx'
-            _replace_saved_number(_WORKBOOK, changed, sheet, address, 3 - s.return_basis)
+            _replace_saved_number(self.book, changed, sheet, address, 3 - s.return_basis)
             candidate = load_scenario(changed)
             self.assertEqual(candidate.return_basis, 3 - s.return_basis)
             self.assertEqual(candidate.years, s.years)
@@ -208,8 +235,8 @@ class ScenarioWorkbookTests(unittest.TestCase):
     def test_disposable_copy_clears_dependent_formula_caches(self):
         with TemporaryDirectory() as folder:
             clean = Path(folder) / 'no-caches.xlsx'
-            clear_formula_results(_WORKBOOK, clean)
-            with ZipFile(_WORKBOOK) as source, ZipFile(clean) as prepared:
+            clear_formula_results(self.book, clean)
+            with ZipFile(self.book) as source, ZipFile(clean) as prepared:
                 part = sheet_parts(source)['Projection']
                 for archive, expect_saved in ((source, True), (prepared, False)):
                     projection = ElementTree.fromstring(archive.read(part))
@@ -218,9 +245,9 @@ class ScenarioWorkbookTests(unittest.TestCase):
                     self.assertEqual(headroom.find(q('v')) is not None, expect_saved)
                 self.assertEqual(set(source.namelist()), set(prepared.namelist()))
                 self.assertEqual(source.read('xl/drawings/drawing1.xml'), prepared.read('xl/drawings/drawing1.xml'))
-            self.assertEqual(hashlib.sha256(_WORKBOOK.read_bytes()).hexdigest(), self.scenario.workbook_sha256)
+            self.assertEqual(hashlib.sha256(self.book.read_bytes()).hexdigest(), self.scenario.workbook_sha256)
             with self.assertRaisesRegex(RecalculationError, 'Use a new destination'):
-                clear_formula_results(_WORKBOOK, clean)
+                clear_formula_results(self.book, clean)
 
 
 if __name__ == '__main__':

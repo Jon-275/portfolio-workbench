@@ -59,7 +59,7 @@ import python_baseline_model
 from risk_engine import annual
 from risk_engine.annual import AnnualModel, YearResult
 from risk_engine import ledger as fields
-from risk_engine.funding import FundingInputs, FundingResult
+from risk_engine.funding import FundingInputs, FundingRecord, FundingResult
 from risk_engine.quote import pooled_closing, pooled_sale
 from risk_engine.tax import TaxInputs, YearTax
 
@@ -122,20 +122,21 @@ class Asked:
 def plan(name: str) -> tuple[AnnualModel, tuple[Asked, ...]]:
     """Run one recorded household's base plan and return its model and every year as the engine ran it."""
     asked: list[tuple[YearTax, TaxInputs, FundingInputs, FundingResult]] = []
-    original: Callable[..., FundingResult] = annual.solve_funding
+    original = annual.solve_funding_recorded
 
-    def solve(year_tax: YearTax, income: TaxInputs, cash: FundingInputs, **options: Any) -> FundingResult:
+    def solve(year_tax: YearTax, income: TaxInputs, cash: FundingInputs,
+              **options: Any) -> tuple[FundingResult, FundingRecord | None]:
         """Call the engine's funding solver and keep what it was asked and what it returned."""
-        result = original(year_tax, income, cash, **options)
+        result, record = original(year_tax, income, cash, **options)
         asked.append((year_tax, income, cash, result))
-        return result
+        return result, record
 
     model = python_baseline_model.model(python_baseline.read(name))
-    annual.solve_funding = solve
+    annual.solve_funding_recorded = solve
     try:
         ran = model.run(model.baseline_returns, audit=True)
     finally:
-        annual.solve_funding = original
+        annual.solve_funding_recorded = original
     return model, tuple(Asked(row, period.working, tuple(rates), *question) for row, period, rates, question in zip(
         ran.years, model.periods, model.baseline_returns, asked, strict=True))
 

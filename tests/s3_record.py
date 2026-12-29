@@ -17,8 +17,8 @@ unless
 4. this machine is the one the market was recorded on.
 
 ``test_risk_s3_record`` pins the manifest's hash, requires the stage S2 record
-(``golden/python_s2``) with the stage S3 movement applied to equal this record by hex, and
-holds the engine to it.
+(``golden/python_s2``) with the stage S3 movement applied to equal this record by hex.
+The engine is held by ``policy_moves``.
 
     PYTHONPATH=tools:tests python tests/s3_record.py --write
 """

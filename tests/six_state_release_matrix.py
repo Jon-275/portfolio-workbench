@@ -16,16 +16,22 @@ from lxml import etree
 from openpyxl.formula.tokenizer import Tokenizer
 from openpyxl.formula.translate import Translator
 
-from check_workbook_commit import check_native_package
-from desktop_benchmark import digest, read_json, write_json
-from desktop_evidence import vba_identity
+from check_workbook_commit import ENGINE_ACTIONS, summary_actions
+from engine_candidate import GATE
+import engine_context
+from example_values import verify_empty_comparison, verify_empty_results
+from package_macro import verify_engine_candidate
+from risk_engine.market_layout import trial
+from state_catalog import NATIVE_SCHEMA
+from workbook_privacy import audit_package
+from workbook_evidence import digest, read_json, vba_identity, write_json
 import input_order
 from multi_state_native_acceptance import _completed_batch, check_hidden_risk_results
 from native_excel_acceptance import positions, same_saved_value
 from native_filing_desktop_acceptance import compare_retained
 from risk_engine.paths import TrialOutcome
 from risk_engine.report import _representative_trials
-from xlsx_read import Cell, Workbook, q, scan_errors, sheet_parts
+from xlsx_read import Cell, Workbook, col_letter, q, scan_errors, sheet_parts
 from xlsx_values import write_values
 
 
@@ -35,6 +41,8 @@ CASES = tuple(f'{state.lower()}-{filing.lower()}' for state in STATES for filing
 SCHEMA = 'SixStateReleaseEvidence/v1'
 SHARED_FIXTURE_MODE = 'shared-state-v1'
 SHARED_BASE_YEARS = 43
+# The age and the four balance series of the Summary chart, rows 2 to 127.
+CHART_SOURCES = tuple(f'{column}{row}' for row in range(2, 128) for column in ('A', 'AE', 'AF', 'AG', 'AH'))
 SHARED_MARKET_TAPES = ('return_tape_sha256', 'inflation_tape_sha256')
 SHARED_ASSETS = (
     (.06, .16, 0, .015), (.055, .18, 0, .018), (.04, .07, .025, 0),
@@ -47,6 +55,8 @@ SHARED_STRESS_RETURNS = (-.20, -.18, -.16, -.14, -.12, -.10, -.08, -.06, -.04, -
 PAIRS = 1000
 STRESSES = 33
 OUTCOMES = 2 * PAIRS + STRESSES
+# K7 output rectangles plus all nine metadata cells, including the three fixed-path IDs.
+SAVED_POSITIONS = OUTCOMES * 286 + 3 * 4792 + 9
 EDITOR_SHEETS = ('Plan Inputs', 'Inputs', 'Asset_Allocation', 'Risk_Settings',
                  'Income_Targeting', 'Summary', 'Tax_Tables')
 # Before the measured run, Excel runs the case once with this scenario row raised by the step,
@@ -94,7 +104,7 @@ def case_inputs(seed: int, name: str, case: dict) -> dict[str, dict]:
     if (not isinstance(stated, dict) or not set(stated) <= allowed
             or not all(isinstance(cells, dict) for cells in stated.values())):
         raise ValueError(f'{name}: use literal editor and market fixture overrides.')
-    values = input_order.route_entries(stated, ordered=True)
+    values = input_order.route_entries(stated, ordered=True, held=input_order.EXAMPLE_ENTRIES)
     if 'Inputs' in values:
         raise ValueError(f'{name}: use an editable Plan Inputs address.')
     if set(values.get('Plan Inputs', {})) - set(input_order.ENTRIES.values()):
@@ -144,7 +154,7 @@ def shared_household_cells(book: Workbook, slot: int) -> dict[tuple[str, str], t
         if cell.formula is not None or cell.data_type == 'e':
             raise ValueError(f'Plan Inputs!{physical} must be a literal household value.')
         row = int(logical[1:])
-        optional_blank = 75 <= row <= 82 or 138 <= row <= 141
+        optional_blank = 75 <= row <= 82 or row in input_order.OPTIONAL_BLANKS
         fact = ('blank', None) if optional_blank and cell.value in (None, '') else _fixture_value(cell)
         cells[('Plan Inputs', key)] = (physical, fact)
     for sheet in ('Asset_Allocation', 'Risk_Settings'):
@@ -290,6 +300,42 @@ def ordinary_spec(candidate: Path, seed: int = 2026, slot: int = 3) -> dict:
     return spec
 
 
+def base_context(book: Workbook, expected: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Check the stored engine chunks independently of the worksheet's status label."""
+    state = book[engine_context.STATE_SHEET]
+    status = state[engine_context.CELLS['Engine_BaseStatus']]
+    if status.formula is None or status.value != expected:
+        raise ValueError(f'Expected {expected} at Engine_State!B2.')
+    count = state[engine_context.CELLS['Engine_ChunkCount']].value
+    limit = engine_context.column_index(engine_context.SEGMENT_SOURCE_COLUMN) - 1
+    if type(count) not in (int, float) or not 1 <= count < limit or count != int(count):
+        raise ValueError('Invalid base context width.')
+    live, stored = [], []
+    for index in range(2, int(count) + 2):
+        col = col_letter(index)
+        source, saved = state[f'{col}{engine_context.LIVE_ROW}'], state[f'{col}{engine_context.STORED_ROW}']
+        if (not source.formula or saved.formula is not None or
+                any(type(cell.value) is not str or not cell.value or cell.data_type == 'e' for cell in (source, saved))):
+            raise ValueError(f'Invalid base context at Engine_State column {col}.')
+        live.append(source.value)
+        stored.append(saved.value)
+    if (live == stored) != (expected == 'current'):
+        raise ValueError('The current and stored base inputs contradict the status.')
+    return tuple(live), tuple(stored)
+
+
+def check_native_package(candidate: Path) -> None:
+    """Admit the source-matched engine project and the unused market and conversion stores."""
+    verify_engine_candidate(candidate)
+    if summary_actions(candidate) != ENGINE_ACTIONS:
+        raise ValueError('Summary must expose all four engine actions.')
+    audit_package(candidate)
+    verify_empty_results(candidate)
+    verify_empty_comparison(candidate)
+    with Workbook(candidate) as book:
+        base_context(book, 'current')
+
+
 def stage(candidate: Path, spec_file: Path, bundle: Path) -> None:
     """Derive each disposable input from a single exact macro-enabled build."""
     spec = read_json(spec_file)
@@ -340,19 +386,65 @@ def stale_edit(fixture: Path, slot: int) -> tuple[str, int | float]:
     return address, cell.value
 
 
+def check_transition(before: Workbook, withheld: Workbook, after: Workbook) -> None:
+    """Require the edited publication to survive the restore until the new calculation."""
+    edited, _ = base_context(before, 'current')
+    restored, kept = base_context(withheld, 'stale')
+    final, _ = base_context(after, 'current')
+    if edited != kept or restored != final:
+        raise ValueError('The base publication was lost or the restored plan did not match the rerun.')
+    prior, stale, rerun = (book['Risk_Data'] for book in (before, withheld, after))
+    for data, status in ((prior, 'current'), (stale, 'stale'), (rerun, 'current')):
+        if data['Z1'].value != status or data['Z6'].value != 'complete':
+            raise ValueError(f'Expected a completed {status} market batch.')
+        stamp = data['Z7'].value
+        if type(stamp) not in (int, float) or not isfinite(stamp) or stamp <= 0:
+            raise ValueError('Invalid market refresh timestamp.')
+    if any(prior[f'Z{i}'].value != stale[f'Z{i}'].value for i in range(6, 15)):
+        raise ValueError('Restoring the input changed the completed market metadata or rank IDs.')
+    sheet, key = trial.CONTEXT.replace('$', '').split('!')
+    if (rerun['Z7'].value <= prior['Z7'].value or rerun['Z8'].value == prior['Z8'].value
+            or before[sheet][key].value != prior['Z8'].value
+            or withheld[sheet][key].value != rerun['Z8'].value or after[sheet][key].value != rerun['Z8'].value):
+        raise ValueError('The rerun does not belong to the restored inputs.')
+
+
+def check_ranks(book: Workbook, ranked: tuple[int, ...]) -> None:
+    """Check the three fixed-path witnesses, visible selections and funded IDs separately."""
+    for index, code in enumerate(ranked):
+        for sheet, address, formula in (('Risk_Data', f'Z{12 + index}', False),
+                                        ('Risk_Data', f'AX{5 + index}', True),
+                                        ('Funding_Path_Data', f'A{8 + index}', False)):
+            cell = book[sheet][address]
+            if (cell.formula is not None) != formula or type(cell.value) not in (float, int) or cell.value != code:
+                raise ValueError(f'{sheet}!{address} does not match its fixed-path rank.')
+
+
+def chart_gaps(book: Workbook) -> frozenset[str]:
+    """Name the chart sources of a stale save, once each one holds the engine's own #N/A.
+
+    The engine withholds a chart source as ``NA()`` until the plan is current, so the chart draws nothing.
+    LibreOffice only ever calculated current plans here, so these gaps first show in an Excel save.
+    """
+    base_context(book, 'stale')
+    sheet = book['Report_Data']
+    for address in CHART_SOURCES:
+        cell = sheet[address]
+        formula = cell.formula or ''
+        if (cell.data_type, cell.value) != ('e', '#N/A') or not (
+                formula.startswith(f'IF({GATE},') and formula.endswith(',NA())')):
+            raise ValueError(f'Report_Data!{address} does not withhold its value while the plan is out of date.')
+    return frozenset(f'Report_Data!{address}' for address in CHART_SOURCES)
+
+
 def verify_stale_transition(fixture: Path, slot: int, first: Path, stale: Path, saved: Path) -> None:
     """Require the edited run, the withheld result after the restore and a rerun for the restored inputs."""
     with Workbook(fixture) as book:
         schema = book['Risk_Data']['Z2'].value
     _completed_batch(first, schema=schema)
     with Workbook(first) as before, Workbook(stale) as withheld, Workbook(saved) as after:
-        if withheld['Risk_Data']['Z1'].value != 'stale':
-            raise ValueError('Restoring the edited input did not mark the completed result stale.')
+        check_transition(before, withheld, after)
         check_hidden_risk_results(before, withheld)
-        prior, rerun = before['Risk_Data'], after['Risk_Data']
-        if (rerun['Z7'].value <= prior['Z7'].value or rerun['Z8'].value == prior['Z8'].value
-                or withheld['Market_Paths']['BB3'].value != rerun['Z8'].value):
-            raise ValueError('The rerun does not belong to the restored inputs.')
     compare_retained(first, stale)
     address, value = stale_edit(fixture, slot)
     for path in (first, stale):
@@ -365,7 +457,7 @@ def verify_stale_transition(fixture: Path, slot: int, first: Path, stale: Path, 
     verify_workbook_contents(fixture, stale)
     for path in (first, stale):
         with Workbook(path) as book:
-            scan_errors(book)
+            scan_errors(book, chart_gaps(book) if path == stale else frozenset())
 
 
 def observations(before: str, reopened: str, name: str, slot: int, seed: int, ranked: tuple[int, ...]) -> None:
@@ -378,10 +470,6 @@ def observations(before: str, reopened: str, name: str, slot: int, seed: int, ra
         raise ValueError(f'{name}: the native observations differ from the requested completed capture.')
 
 
-# The receipt key that counts the base-plan values the whole-dollar walk moves (optional until the CP3 gate).
-WALK_COUNT = 'base_known_walk_values_differing'
-
-
 def independent_result(output: str) -> dict:
     """Require a machine-readable result covering all paths after financial comparison."""
     lines = output.strip().splitlines()
@@ -392,8 +480,9 @@ def independent_result(output: str) -> dict:
     if (not isinstance(result, dict)
             or any(type(result.get(key)) is not int or result[key] != count
                    for key, count in (('outcomes', OUTCOMES), ('ranked_histories', 3)))
-            or type(result.get('compared_fields')) is not int or result['compared_fields'] <= 0):
-        raise ValueError('Independent verification must report 2,033 outcomes, three ranked histories and compared fields.')
+            or type(result.get('compared_fields')) is not int or result['compared_fields'] != SAVED_POSITIONS):
+        raise ValueError(f'Independent verification must report 2,033 outcomes, three ranked histories '
+                         f'and {SAVED_POSITIONS:,} saved positions.')
     if (type(result.get('base_years')) is not int or result['base_years'] != SHARED_BASE_YEARS
                    or type(result.get('base_compared_fields')) is not int
                    or result['base_compared_fields'] < SHARED_BASE_YEARS):
@@ -401,25 +490,18 @@ def independent_result(output: str) -> dict:
     if any(not isinstance(result.get(key), str) or not re.fullmatch(r'[a-f0-9]{64}', result[key])
                       for key in SHARED_MARKET_TAPES):
         raise ValueError('Independent verification must identify the compared return and inflation tapes.')
-    moved = result.get(WALK_COUNT)
-    if WALK_COUNT in result and (type(moved) is not int or moved < 0):
-        raise ValueError('Independent verification must count the base values the whole-dollar walk moves as a whole number.')
     return result
 
 
-def without_walk_count(records: list[dict]) -> list[str]:
-    """Name the audited cases whose receipt does not count what the whole-dollar walk moves.
-
-    TRANSITIONAL: the count (``base_known_walk_values_differing``) exists since the lead ruling
-    of 2026-12-17 and is optional until the CP3 gate, where the Mac receipts are recorded again;
-    a receipt without it is counted and named here, never passed silently.
-    """
-    return [record['case'] for record in records if WALK_COUNT not in record.get('independent', {})]
-
-
-def worksheet_formulas(archive: ZipFile, part: str) -> dict[str, tuple[str, str | None, str]]:
-    """Expand shared formula groups and omit the serialized formula caches."""
+def worksheet_formulas(archive: ZipFile, part: str, *,
+                       protection: dict[str, str] | None = None) -> dict[str, tuple[str, str | None, str]]:
+    """Expand shared formulas and optionally capture protection in the same pass."""
     root = etree.fromstring(archive.read(part), etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=True))
+    guard = root.find(q('sheetProtection'))
+    if guard is not None and protection is not None:
+        # Excel drops the explicit false defaults on a native save.
+        protection.update({k: v for k, v in guard.attrib.items()
+                           if not (k in ('selectLockedCells', 'selectUnlockedCells') and v == '0')})
     shared: dict[str, Translator] = {}
     result = {}
     for cell in root.iter(q('c')):
@@ -473,8 +555,12 @@ def verify_workbook_contents(source: Path, saved: Path) -> None:
         if left.keys() != right.keys():
             raise ValueError('The reopened workbook has a different worksheet set.')
         for name, part in left.items():
-            original = worksheet_formulas(before, part)
-            reopened = worksheet_formulas(after, right[name])
+            old_guard: dict[str, str] = {}
+            new_guard: dict[str, str] = {}
+            original = worksheet_formulas(before, part, protection=old_guard)
+            reopened = worksheet_formulas(after, right[name], protection=new_guard)
+            if old_guard != new_guard:
+                raise ValueError(f'The native save changed worksheet protection on {name}.')
             for address in original.keys() | reopened.keys():
                 a, b = original.get(address), reopened.get(address)
                 if a == b:
@@ -503,6 +589,9 @@ def verify_batch(source: Path, saved: Path, state: str, filing: str, slot: int, 
     with Workbook(source) as before, Workbook(saved) as book:
         scan_errors(book)
         schema = before['Risk_Data']['Z2'].value
+        if schema != NATIVE_SCHEMA:
+            raise ValueError('Expected the shared-state engine market schema.')
+        base_context(book, 'current')
         batch = _completed_batch(saved, schema=schema)
         inputs, data = book['Inputs'], book['Risk_Data']
         if (inputs['B136'].value, inputs['B137'].value, inputs['B4'].value,
@@ -528,15 +617,15 @@ def verify_batch(source: Path, saved: Path, state: str, filing: str, slot: int, 
         old, stamp = before['Risk_Data']['Z7'].value, data['Z7'].value
         if old not in (None, '') and (type(old) not in (int, float) or not isfinite(old) or stamp <= old):
             raise ValueError('The reopened workbook needs a new completed native batch.')
-        if book['Market_Paths']['AL3'].value != 'OK':
+        home, ready = trial.READY.replace('$', '').split('!')
+        if book[home][ready].value != 'OK':
             raise ValueError('The reopened workbook has no admitted route.')
         rows, trial_sheet = positions(book), book['Risk_Trials']
         fixed = [TrialOutcome(code, trial_sheet[f'E{rows[code]}'].value,
                               trial_sheet[f'G{rows[code]}'].value, trial_sheet[f'F{rows[code]}'].value)
                  for code in range(1, PAIRS + 1)]
         ranked = tuple(code for _, _, code in _representative_trials(fixed))
-        if tuple(book['Funding_Path_Data'][f'A{row}'].value for row in range(8, 11)) != ranked:
-            raise ValueError('A stored funding history does not match its fixed-path rank.')
+        check_ranks(book, ranked)
         return ranked
 
 
@@ -676,10 +765,7 @@ def main() -> None:
         audit(args.bundle, args.case)
     else:
         _, records = checked_matrix(args.bundle)
-        missing = without_walk_count(records)
-        print(f'Verified {len(records)} audited state and filing cases. {len(missing)} of them do not count what the '
-              f'whole-dollar walk moves in the base plan (required from the CP3 gate)'
-              + (f': {", ".join(missing)}.' if missing else '.'))
+        print(f'Verified {len(records)} audited state and filing cases.')
 
 
 if __name__ == '__main__':

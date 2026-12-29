@@ -6,9 +6,9 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-import mac_funding_proof_driver as mac_driver
+import excel_session as mac_driver
 import shared_state_mac as mac
-from desktop_benchmark import digest, read_json
+from workbook_evidence import digest, read_json
 from six_state_release_matrix import SHARED_FIXTURE_MODE
 
 
@@ -35,6 +35,9 @@ class SharedStateMacTests(TestCase):
         self.saves = 0
         self.edits: list[tuple[str, ...]] = []
         self.restored_status = 'stale'
+        self.restored_base = 'stale'
+        self.plan_outcome = 'done|'
+        self.market_outcome = 'done|'
         self.change_reopened = False
         self.change_summary = False
         self.reject_run = False
@@ -58,10 +61,12 @@ class SharedStateMacTests(TestCase):
             case 'open':
                 self.assertEqual(arguments, (digest(working),))
                 return 'policy-unchanged|/Applications/Microsoft Excel.app'
+            case 'plan':
+                return self.plan_outcome
             case 'run':
                 if self.reject_run:
                     raise ValueError('The prior market batch was not replaced.')
-                return 'returned'
+                return self.market_outcome
             case 'inspect':
                 self.inspect_count += 1
                 if self.change_reopened and self.inspect_count == 2:
@@ -71,7 +76,9 @@ class SharedStateMacTests(TestCase):
                 return self.recorded
             case 'edit':
                 self.edits.append(arguments)
-                return 'edited|' + ('stale' if len(self.edits) == 1 else self.restored_status)
+                if len(self.edits) == 1:
+                    return 'edited|stale|none'
+                return f'edited|{self.restored_base}|{self.restored_status}'
             case 'save':
                 self.saves += 1
                 working.write_text(f'workbook save {self.saves}')
@@ -85,10 +92,21 @@ class SharedStateMacTests(TestCase):
 
     def test_records_exact_save_and_reopened_route(self) -> None:
         """Record the receipt after a timed run, save, reopen and verification."""
-        receipt = mac.run_case(self.bundle, 'or-joint', self.excel)
+        timed: list[str] = []
+
+        def clock() -> float:
+            """Record the last operation when sampling the market timer."""
+            timed.append(self.excel.call.call_args.args[0])
+            return float(len(timed))
+
+        with patch.object(mac, 'perf_counter', side_effect=clock):
+            receipt = mac.run_case(self.bundle, 'or-joint', self.excel)
+        self.assertEqual(timed, ['plan', 'run', 'plan', 'run'])
+        self.assertEqual((receipt['first_seconds'], receipt['seconds']), (1.0, 1.0))
+        self.assertEqual((self.bundle / 'run-times.txt').read_text(), 'first_seconds 1.0\nseconds 1.0\n')
         self.assertEqual([call.args[0] for call in self.excel.call.call_args_list],
-                         ['open', 'edit', 'run', 'save', 'edit', 'save', 'run', 'inspect', 'save', 'close',
-                          'open', 'inspect', 'close'])
+                         ['open', 'edit', 'plan', 'run', 'save', 'edit', 'save', 'plan', 'run',
+                          'inspect', 'save', 'close', 'open', 'inspect', 'close'])
         self.assertEqual(self.edits, [('F32', '55000'), ('F32', '54000')])
         self.assertEqual(receipt['excel_build'], '16.102.0')
         self.assertEqual(receipt['input_sha256'], digest(self.fixture))
@@ -101,8 +119,49 @@ class SharedStateMacTests(TestCase):
         self.assertEqual(list((self.excel_documents / mac_driver.RUNS).iterdir()), [])
         self.assertEqual(receipt, read_json(self.bundle / 'native.json'))
         self.assertEqual((self.bundle / 'before.txt').read_text(), (self.bundle / 'reopened.txt').read_text())
-        self.assertGreater(receipt['seconds'], 0)
         self.verify_batch.assert_called_once()
+
+    def test_plan_failure_prevents_market(self) -> None:
+        """Preserve the plan refusal even when prior market results were current."""
+        self.plan_outcome = 'failed|Invalid inputs'
+        with self.assertRaisesRegex(ValueError, 'CalculatePlan.*Invalid inputs'):
+            mac.run_case(self.bundle, 'or-joint', self.excel)
+        self.assertEqual([call.args[0] for call in self.excel.call.call_args_list],
+                         ['open', 'edit', 'plan', 'close'])
+
+    def test_cancelled_market_withholds_receipt(self) -> None:
+        """A retained batch cannot count for a cancelled run."""
+        self.market_outcome = 'cancelled|Prior results retained'
+        with self.assertRaisesRegex(ValueError, 'CalculateMarket.*cancelled'):
+            mac.run_case(self.bundle, 'or-joint', self.excel)
+        self.assertEqual(self.saves, 0)
+        self.assertFalse((self.bundle / 'native.json').exists())
+
+    def test_refuses_runner_cleanup_failure(self) -> None:
+        """Even a done outcome cannot pass with unrestored application settings."""
+        self.market_outcome = 'done|1 Excel settings could not be restored.'
+        with self.assertRaisesRegex(ValueError, 'settings could not be restored'):
+            mac.run_case(self.bundle, 'or-joint', self.excel)
+        self.assertEqual(self.saves, 0)
+
+    def test_restore_requires_stale_base(self) -> None:
+        """A stale market alone is insufficient after restoring the spending input."""
+        self.restored_base = 'current'
+        with self.assertRaisesRegex(ValueError, 'did not withhold the completed result'):
+            mac.run_case(self.bundle, 'or-joint', self.excel)
+        self.assertEqual(self.saves, 1)
+        self.assertFalse((self.bundle / 'stale.xlsm').exists())
+
+    def test_script_uses_public_actions(self) -> None:
+        """Require the real VBA entry points and inspect current plans after reopening."""
+        script = mac.SCRIPT.read_text()
+        for name in ('CalculatePlan', 'CalculateMarket', 'EngineRunner_LastOutcome'):
+            self.assertIn(f"'!{name}", script)
+        self.assertIn('worksheet "Engine_State" of book', script)
+        guard = 'value of range "B2" of engineState is not "current"'
+        self.assertIn(guard, script.split('if actionName is "inspect" then')[1])
+        self.assertIn(guard, script.split("'!CalculateMarket")[0])
+        self.assertIn('value of range "Z6" of riskData is not "complete"', script)
 
     def test_a_restore_that_does_not_withhold_the_result_stops_the_case(self) -> None:
         """Excel must report the completed result stale once the edited input is restored."""
@@ -163,7 +222,7 @@ class SharedStateMacTests(TestCase):
     def test_cleanup_pid_timeout_preserves_the_first_failure(self) -> None:
         """A timed-out process lookup during cleanup cannot replace the runner error."""
         self.reject_run = True
-        self.excel.pid.side_effect = [*['314'] * 5, TimeoutExpired('pgrep', 5)]
+        self.excel.pid.side_effect = [*['314'] * 7, TimeoutExpired('pgrep', 5)]
         with self.assertRaisesRegex(ValueError, 'prior market batch') as stopped:
             mac.run_case(self.bundle, 'or-joint', self.excel)
         self.assertIn('timed out', stopped.exception.__notes__[0])

@@ -5,13 +5,14 @@ Two checks, neither starts LibreOffice.
 The source check walks every Python file under ``tools``, in any folder, and names each read
 of a saved annual cell: an opening row, a saved sheet of a year, a scenario's saved rows, a
 cell taken by its column letter, or a loader function used or imported. A saved workbook's
-calculated rows may be read in six functions: the loader's four (``_read``, ``_model_rows``,
-``_validate_year``, ``_validate_irmaa_year``), which check a recalculated file, and
-``reconcile`` with its comparison ``held_to_workbook``, which compare results with the saved
-rows. Six more entries are listed because they read computed amounts under the workbook's
-column letters or the years of the engine's own runs, which the check cannot tell from saved
-cells: each is named with its count and its reason in ``ALLOWED`` and ``COMPUTED``. A new read
-fails even inside a listed function.
+calculated rows may be read in seven functions: the loader's five (``_read``, ``_model_rows``,
+``_validate_year``, ``_validate_irmaa_year``, and ``_engine_blank``, which decides whether a
+blank is the engine's own), which check a recalculated file, and ``reconcile`` with its
+comparison ``held_to_workbook``, which compare results with the saved rows. Six more entries
+are listed because they read computed amounts under the workbook's column letters or the years
+of the engine's own runs, which the check cannot tell from saved cells: each is named with its
+count and its reason in ``ALLOWED`` and ``COMPUTED``. A new read fails even inside a listed
+function.
 
 The source check is a lint on names. It sees the written forms a reviewer used to get round
 it (``getattr``, ``vars``, ``__dict__``, a column letter on ``cash`` or ``roth``, ``years``
@@ -46,8 +47,9 @@ import python_baseline as baseline
 import saved_ledger
 import test_python_baseline as gate
 import v170_precision
-import native_bootstrap
-from native_bootstrap import RunSettings, build_captures
+import v170_surcharge
+from risk_engine import market_batch
+from risk_engine.market_batch import RunSettings, build_captures
 from risk_engine.facts import assumptions, plan_facts, scenario_inputs
 from risk_engine.market import path_specs, run_path
 from risk_engine.native_annual import NativeAnnualModel
@@ -73,40 +75,55 @@ ALLOWED: dict[tuple[str, str], int] = {
     # (the cash sheet twice: its shortfall column gives the workbook's first shortfall age); the sixth finds
     # the first brokerage sale with a yield in the saved sale column (owner ruling of 2026-12-16).
     ('risk_engine/annual', 'held_to_workbook'): 6,
-    # One read hands the scenario's saved rows to ``held_to_workbook``. The other two are not saved cells: the
-    # years of the engine's own two runs (the plan run again, and the run under the workbook's cent requests).
-    ('risk_engine/annual', 'reconcile'): 3,
-    # Not saved cells: the years of the engine's own run under the workbook's cent requests (until unit K-5).
-    ('risk_engine/workbook_cent_requests', 'run'): 1,
+    # One read hands the scenario's saved rows to ``held_to_workbook``. The other is not a saved cell: the years
+    # of the engine's own run, the plan run again (the second run, under cent requests, left with unit K-5g).
+    ('risk_engine/annual', 'reconcile'): 2,
     # The loader: checks a recalculated file's saved rows against its inputs and keeps them for ``reconcile``.
     ('risk_engine/scenario', '_validate_year'): 5,
     ('risk_engine/scenario', '_validate_irmaa_year'): 5,
-    ('risk_engine/scenario', '_model_rows'): 4,
+    # The fifth read hands the prior year's saved row to ``_engine_blank``.
+    ('risk_engine/scenario', '_model_rows'): 5,
     ('risk_engine/scenario', '_read'): 3,
+    # Decides whether a blank in a completed engine run is one the engine leaves by its own rule: its one counted
+    # read is the year's net portfolio cash flow, and it also reads the prior year's total portfolio through
+    # ``prior``, a name this lint does not follow. The two give the year's capital, which is only compared with
+    # zero: neither is ever an input to a calculation.
+    ('risk_engine/scenario', '_engine_blank'): 1,
     # Not saved cells: the engine's own audited results of a year, kept under the workbook's column letters.
     ('risk_engine/report', '_first_shortfall'): 16,
     # Not saved cells: a funding row is laid out from the engine's audited results of a path, by column letter.
-    ('native_bootstrap', '_funding_year'): 40,
-    ('native_bootstrap', '_funding_row'): 6,
+    ('risk_engine/market_batch', '_funding_year'): 40,
+    ('risk_engine/market_batch', '_funding_row'): 6,
     # Not a saved cell: the name of the packaged ``projection`` module.
     ('package_model', 'paths'): 1,
+    # Not saved cells: the years of the engine's own base run, priced from the entered inputs of the example
+    # (``plan_inputs`` and ``plan_facts``); the two reads check that the run is whole and hand it to the written view.
+    ('example_values', 'base_view'): 2,
 }
 # An attribute taken by a name worked out at run time cannot be checked here, so each is counted.
 DYNAMIC: dict[tuple[str, str], int] = {
     ('mfs_synthetic_manifest', '_return_result'): 1,
-    ('native_bootstrap', '_trial_row'): 1,
+    ('risk_engine/market_batch', '_trial_row'): 1,
     ('risk_engine/missouri_editable_tax', 'quote'): 1,
     ('risk_engine/missouri_editable_tax', 'quote_missouri_plan_tax'): 1,
+    # The written view (unit K-6a) reads the year's tax detail by the names of ``ledger_view.TAX_FIELDS`` and
+    # ``_TAX_DEFAULTS`` (two reads), and the walk counters by the names of ``funding_direct.Counters`` (two reads):
+    # the engine's own results, never a saved cell.
+    ('risk_engine/ledger_view', '_funding_row'): 2,
+    ('risk_engine/ledger_view', '_year_rows'): 2,
+    # The figures of the law's deduction for people of 65 or over, by the names of ``ledger_view._SENIOR``: the plan's own law, never a saved cell.
+    ('risk_engine/ledger_view', '_policy_row'): 1,
+    # The year's federal policy (unit K-6a, ``policy_view``), read from its ``YearTax`` by the names of the facts
+    # registry, as ``tests/engine_fixture.federal_values`` reads it: a computed quote, never a saved cell.
+    ('risk_engine/policy_view', 'federal_policy'): 2,
     # The money cap reads only the fields ``money_cap.FIELDS`` names as money, and their records' fields;
     # every calculated field is classified as not money (``test_risk_input_cap``).
     ('risk_engine/money_cap', '_walk'): 1,
     ('risk_engine/money_cap', 'check_fields'): 1,
     ('risk_engine/quote', 'quote_facts'): 1,
-    # Moved with ``FundingCutoff`` from ``funding_domain`` (transitional, until unit K-5).
-    ('risk_engine/workbook_cent_requests', 'is_higher'): 1,
 }
 # Reads in the functions that load or compare a saved workbook which are not saved cells (the engine's own runs).
-COMPUTED = {('risk_engine/annual', 'reconcile'): 2}
+COMPUTED = {('risk_engine/annual', 'reconcile'): 1}
 POISON = float('nan')
 
 
@@ -231,7 +248,7 @@ class SourceTests(TestCase):
         self.assertGreater(len([path for path in files if path.parent != TOOLS]), 20, 'and every folder under it')
         saved = {place: count for place, count in ALLOWED.items() if place[0] in ('risk_engine/annual', 'risk_engine/scenario')}
         own = sum(COMPUTED.values())
-        self.assertEqual((sum(saved.values()) - own, len(saved)), (24, 6))
+        self.assertEqual((sum(saved.values()) - own, len(saved)), (26, 7))
         print(f'\nsaved-cell reads: {sum(saved.values()) - own} in {len(saved)} functions that load or compare a saved workbook; '
               f'{sum(ALLOWED.values()) - sum(saved.values()) + own} reads of computed amounts by column letter or of the '
               f"engine's own runs in {len(ALLOWED) - len(saved)} more functions and in reconcile "
@@ -299,12 +316,13 @@ class RunTests(TestCase):
             with self.subTest(household=name):
                 record = baseline.read(name)
                 scenario = saved_ledger.scenario(record)
+                scenario = replace(scenario, inputs=saved_ledger.as_v170(scenario.inputs))
                 spoiled = poisoned(scenario)
                 changed = sum(value != value for value in (*spoiled.inputs.values(), *spoiled.tax.values())
                               if isinstance(value, float))
                 self.assertEqual(changed, len(record['scenario']['calculated_input_rows'])
                                  + len(record['scenario']['tax_formula_cells']))
-                ledger, funding = baseline.computed(NativeAnnualModel(spoiled))
+                ledger, funding = baseline.computed(v170_surcharge.older(NativeAnnualModel(spoiled)))
                 expected = precision_moves.at_stage('households', name, precision_moves.STAGES[-1])
                 found = gate.differences(expected['ledger'], ledger, 'ledger') + gate.differences(expected['funding'], funding, 'funding')
                 self.assertEqual(found, [], name)
@@ -321,12 +339,12 @@ class RunTests(TestCase):
         scenario = saved_ledger.scenario(baseline.read(baseline.EXAMPLE))
         clean, spoiled = NativeAnnualModel(scenario), NativeAnnualModel(poisoned(scenario))
         settings = RunSettings(2, 2026, 1.0, True, .015, .5, -.02, .10)
-        inputs = native_bootstrap._run_inputs(spoiled, settings)
-        self.assertEqual(inputs, native_bootstrap._run_inputs(clean, settings))
+        inputs = market_batch._run_inputs(spoiled, settings)
+        self.assertEqual(inputs, market_batch._run_inputs(clean, settings))
         spec = next(iter(path_specs(inputs, assumptions(inputs), pairs=2)))
         self.assertNotEqual(len(set(spec.inflation)), 1, 'the path has its own prices')
         ending = run_path(inputs, spec, None)
-        self.assertEqual(ending, run_path(native_bootstrap._run_inputs(clean, settings), spec, None))
+        self.assertEqual(ending, run_path(market_batch._run_inputs(clean, settings), spec, None))
         captured = build_captures(spoiled, settings, 95, 'context', 0, progress=None)
         self.assertEqual(captured, build_captures(clean, settings, 95, 'context', 0, progress=None))
         values = sum(len(cells) for cells in captured.values())
@@ -346,7 +364,9 @@ class RunTests(TestCase):
         inputs = saved_ledger.plan_inputs(record)
         direct = NativeAnnualModel.from_facts(inputs, plan_facts(inputs))
         loaded = NativeAnnualModel(saved_ledger.scenario(record))
-        self.assertEqual(scenario_inputs(saved_ledger.scenario(record)).values, dict(inputs.values))
+        # The record's scenario comes from the v1.7.0 loader, which had no row for the inputs no rule uses yet.
+        self.assertEqual({**scenario_inputs(saved_ledger.scenario(record)).values, **saved_ledger.carried_rows()},
+                         dict(inputs.values))
         self.assertEqual(loaded.periods, direct.periods)
         self.assertEqual(loaded.run(loaded.baseline_returns, audit=True), direct.run(direct.baseline_returns, audit=True))
 
@@ -359,7 +379,7 @@ class ScenarioInputsTests(TestCase):
         self.scenario = saved_ledger.scenario(baseline.read(baseline.EXAMPLE))
 
     def test_no_calculated_row_or_formula_cell_is_passed_on(self) -> None:
-        """The 19 calculated rows and the 44 tax formula cells are left behind; everything entered is kept."""
+        """The 19 calculated rows and the 44 tax formula cells of v1.7.0 are left behind; everything entered is kept."""
         record = baseline.read(baseline.EXAMPLE)
         plan = scenario_inputs(self.scenario)
         self.assertEqual(set(self.scenario.inputs) - set(plan.values), set(record['scenario']['calculated_input_rows']))

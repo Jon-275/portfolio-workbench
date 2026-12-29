@@ -10,9 +10,8 @@ Invariants:
 3. The v1.7.0 records with the movement sections up to the record's stage applied are this
    record, number for number, by hex. Neither was made from the other: the sections were
    measured before the record was written, and the record is the engine's own output.
-4. The engine in this checkout gives the record with the movement sections of every later
-   stage applied, by hex: stage S1c moves no base plan, and stage S2 (H2) moves numbers and
-   sets the values its section names.
+4. This checkout's engine is held to ``policy_moves`` and not to this record: the policy units of L06 move it
+   on. The last ``tools`` tree on which it gives every stage by hex is ``policy_moves.CP4_TOOLS``.
 """
 
 from __future__ import annotations
@@ -27,14 +26,13 @@ import python_baseline as baseline
 from test_python_baseline import differences
 
 MANIFEST_SHA256 = '6024027df34d0d416c0286142b659523e35b2b5ad4821a49e51a28b0ebde04d3'
-COMPARED = {'plans': 0, 'numbers': 0, 'sections': 0, 'engine_plans': 0, 'engine_numbers': 0}
+COMPARED = {'plans': 0, 'numbers': 0, 'sections': 0}
 
 
 def tearDownModule() -> None:
     """Print what was compared, so that a figure in a description comes from a run."""
     print(f'\n{record.GOLDEN.name}: the v1.7.0 records with {COMPARED["sections"]} movement sections applied equal '
-          f'the record in {COMPARED["plans"]} plans, {COMPARED["numbers"]} numbers by hex; the engine equals it in '
-          f'{COMPARED["engine_plans"]} plans, {COMPARED["engine_numbers"]} numbers; market part not recorded')
+          f'the record in {COMPARED["plans"]} plans, {COMPARED["numbers"]} numbers by hex; market part not recorded')
 
 
 def numbers(figures: dict[str, Any]) -> int:
@@ -123,20 +121,6 @@ class RecordTests(TestCase):
                     COMPARED['plans'] += 1
                     COMPARED['numbers'] += numbers(found)
         self.assertEqual((COMPARED['plans'], COMPARED['numbers']), (55, 297205))
-
-    def test_the_engine_gives_the_record_with_any_later_sections(self) -> None:
-        """The engine's base plans are the record's, moved by each stage after the record's, by hex."""
-        later = moves.STAGES[moves.STAGES.index(record.STAGE) + 1:]
-        for population in moves.RECORDED:
-            for name in moves.names(population):
-                with self.subTest(population=population, plan=name):
-                    expected = record.read(population, name)
-                    for stage in later:
-                        expected = moves.placed(moves.shifted(expected, moves.stage_file(stage)[population].get(name, {})),
-                                                moves.stage_values(stage).get(population, {}).get(name, {}))
-                    self.assertEqual(moved(expected, moves.computed(population, name))[:12], [])
-                    COMPARED['engine_plans'] += 1
-                    COMPARED['engine_numbers'] += numbers(expected)
 
     def test_one_number_one_double_away_is_seen(self) -> None:
         """A record that differs from the sections' result by one representable double fails the comparison."""

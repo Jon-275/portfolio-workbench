@@ -1,0 +1,382 @@
+{
+ "schema": 1,
+ "baseline": "v1.7.0",
+ "engine_commit": "53edae576cf8625d7a477954cf964b4163e08a58",
+ "tools_tree": "ab9ea2901a7259e3951a1da70fda316e0b7cb0e3",
+ "fields_digest": "0f69324a7f44cd1e720bb3394bc10af52668b6f90e2a1c35a818ac2a4db64954",
+ "recorded_on": {
+  "machine": "darwin-arm64",
+  "python": "3.12.16"
+ },
+ "households": [
+  {
+   "household": "ca-single",
+   "kind": "state",
+   "sha256": "8d6ef43d2cf95420bb4f2215a17bb659987afc61a40bc0575bab783d403d9b5f",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "ca-joint",
+   "kind": "state",
+   "sha256": "82fda51d7ae8ecc5e23cdab36412a98248efaee0549f1e496790e84e32f7fa85",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "fl-single",
+   "kind": "state",
+   "sha256": "6790fff75a911c941f8fb455550cbb2a64b5560c4ec330c3e097c78932e25abe",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "fl-joint",
+   "kind": "state",
+   "sha256": "7def1ba269311d52fcd546cec4491d5b6f38038133635e549e64c2fc29f37a31",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "tx-single",
+   "kind": "state",
+   "sha256": "00a20b8a5f5dedbca985e95ba2a4f03ca82fbe64d26ab55692d718086354fe72",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "tx-joint",
+   "kind": "state",
+   "sha256": "791e351b44d7311337f180cf3464a863c83813abc6b4c94c56df7ab92682ead6",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "ks-single",
+   "kind": "state",
+   "sha256": "97c49dcb7965ba9866d0417fe4bad9dcb45dbfbfdeeba3b1e711b1a76ee88737",
+   "cells": 1106,
+   "numbers": 1055
+  },
+  {
+   "household": "ks-joint",
+   "kind": "state",
+   "sha256": "5bd8d1103d9102a02cd3938ccb5a5913748f3033d278d88a69930c6874843350",
+   "cells": 1106,
+   "numbers": 1055
+  },
+  {
+   "household": "or-single",
+   "kind": "state",
+   "sha256": "e93a8ee42b09ab0b845b363d3b59ce0f91d92182f33bd6ccd2885576f3ea8c65",
+   "cells": 8212,
+   "numbers": 7807
+  },
+  {
+   "household": "or-joint",
+   "kind": "state",
+   "sha256": "a58209c667c9129e1f35e0e8b1246125eee37ced9861b86a9c3442be1993a95e",
+   "cells": 8212,
+   "numbers": 7807
+  },
+  {
+   "household": "mo-single",
+   "kind": "state",
+   "sha256": "4dcac0f956f3663b3495652cf708803ba62ae190ca81439e5eebab07196f6e08",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "mo-joint",
+   "kind": "state",
+   "sha256": "dd7f1fe5475cb39c460ba5101fe630e83d34d0f7b01e8619c722bc118edc9caf",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "texas-example",
+   "kind": "example",
+   "sha256": "124c53f2f9394a24abe673e58c1f3a1335d638ee55a256749abe99d4a9f83a44",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-age-base",
+   "kind": "audit",
+   "sha256": "dc92a88fb4c25f07d77b35cb535b3704c07bacad6bc66c92716b7ac074acd57a",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-age-45",
+   "kind": "audit",
+   "sha256": "535b055704270198bc0e17b1184e8daf42b18342cee4df3eedeecc849f227a63",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-age-65",
+   "kind": "audit",
+   "sha256": "f8bbe8d2b8f7138ae0049c0a800c7e710be77a9ce15926ac9ec23bef5647e347",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-age-67",
+   "kind": "audit",
+   "sha256": "0203f029346a16620ee789ea8f84a60b7143c6e10aa45910823afbb0511c1432",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-age-all",
+   "kind": "audit",
+   "sha256": "cd48995008435e1ffb3ae8bb338712e69ce69047c304461dbd7f63940057d8f7",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-age-excess",
+   "kind": "audit",
+   "sha256": "84a356584d1e7e47467d7546f37babae939e2c2820f8c42841dde3085edddce6",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-age-rmd",
+   "kind": "audit",
+   "sha256": "654b443a86acf7378394a300e0e3efa2d87f8b6a0c5d57e1afba9b03234cf79c",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-age-early",
+   "kind": "audit",
+   "sha256": "fcd9756d0834328be408ee196c35cc672d0c104bb3a88116fdba4348cdfdcb8c",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-age-cpi",
+   "kind": "audit",
+   "sha256": "8a3b83549d5dafacb778672e637a92a20227ee9578a41f6ac14091432debaf26",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-edge-oregon",
+   "kind": "audit",
+   "sha256": "b16ee25574af8730fb6221db7aa472342606779e955809b7b5d5054e76839cb5",
+   "cells": 1327,
+   "numbers": 1266
+  },
+  {
+   "household": "audit-edge-pay",
+   "kind": "audit",
+   "sha256": "7bdaf4813a7d54c526fdb630643f898eff65f28e6d987e34f062eedf64438f1d",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-edge-senior",
+   "kind": "audit",
+   "sha256": "c380bd520a653be58c60053f38f28269fbf39f8d13bb6f50b806656074d8133b",
+   "cells": 1327,
+   "numbers": 1266
+  },
+  {
+   "household": "audit-edge-liquidate",
+   "kind": "audit",
+   "sha256": "2b9d3107eba7dcfffe8999b7f8d5e783c26a0aa4e4fa7176a3675b8466e60188",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-other-oregon",
+   "kind": "audit",
+   "sha256": "fc97a1790c81f6732b422cdd8901a4cab7e89d7a2441af5b5f0c572296a293b2",
+   "cells": 1327,
+   "numbers": 1266
+  },
+  {
+   "household": "audit-other-large",
+   "kind": "audit",
+   "sha256": "3c581917ad9f3bac8673e508df43881ba35a98d01316728b3ac70cc3845a5125",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-other-health",
+   "kind": "audit",
+   "sha256": "c9ec73de42ce6e8a7f8cbfa1e3690c842fd575eb2edf7ca8e695f221b802155c",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-claim-claim45",
+   "kind": "audit",
+   "sha256": "9d4cced49cae20072d4be6eeab2b443b31b3749f2db32bacdebdffd485287e46",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-claim-employed62",
+   "kind": "audit",
+   "sha256": "5c85fa40513027c7586e3bf688966f6643ae578caa5d01af8877e055f0f941c4",
+   "cells": 7736,
+   "numbers": 7385
+  },
+  {
+   "household": "audit-cohort-default75",
+   "kind": "audit",
+   "sha256": "076c36560a9c73a1c5894196196b3ec4d52b099cfdead07fbeebe6c7e1967640",
+   "cells": 1990,
+   "numbers": 1899
+  },
+  {
+   "household": "audit-cohort-cohort73",
+   "kind": "audit",
+   "sha256": "f28bb47e2c0d8c2a2ff10a27a64df61875bab0da2d5d2f24b765dbddb51225e4",
+   "cells": 1990,
+   "numbers": 1899
+  },
+  {
+   "household": "audit-control-smaller",
+   "kind": "audit",
+   "sha256": "b292c82b1b4c163d253df00e7e0df5d3df0c4b5a03ed02139f731c2464c997f9",
+   "cells": 1327,
+   "numbers": 1266
+  },
+  {
+   "household": "audit-control-nonqualified",
+   "kind": "audit",
+   "sha256": "a6567057ed1db7049dab0a45cf447abf8712d90334e00b0084ec74348a651b54",
+   "cells": 13482,
+   "numbers": 12871
+  },
+  {
+   "household": "audit-control-medicare",
+   "kind": "audit",
+   "sha256": "d4718d9d0434ccab952fe6dcc4f02f982a67547d89edefb98a1eb2a943e7278a",
+   "cells": 1332,
+   "numbers": 1266
+  },
+  {
+   "household": "x-or-joint-o2-conv",
+   "kind": "constructed",
+   "sha256": "894b57d8d7984c56c2ddadb297f2c895fac9dca31f9c0676c8af2dbe4f5defbe",
+   "cells": 7515,
+   "numbers": 7174
+  },
+  {
+   "household": "x-or-single-o2-conv",
+   "kind": "constructed",
+   "sha256": "20b98f2f5f8cfb7ee231241b5c1ff4e07a2a2a41d554562588356576823b34b7",
+   "cells": 7294,
+   "numbers": 6963
+  },
+  {
+   "household": "x-mo-joint-o2-conv-aca",
+   "kind": "constructed",
+   "sha256": "34b7164df07ba61427911fc5b028cc9aba0186d2a6afbbd964773b8cf5908c2e",
+   "cells": 8430,
+   "numbers": 8018
+  },
+  {
+   "household": "x-ca-single-high-conv",
+   "kind": "constructed",
+   "sha256": "f67b3483156e97daa91b65239f99ab9c490395930c14ff088a519f92c6f0f433",
+   "cells": 7515,
+   "numbers": 7174
+  },
+  {
+   "household": "x-tx-single-aca",
+   "kind": "constructed",
+   "sha256": "7901fde866967978d5264a8676bdbb29a9e40545a9ffbfdf95341c8f65e2c9ea",
+   "cells": 8872,
+   "numbers": 8440
+  },
+  {
+   "household": "x-or-joint-retry",
+   "kind": "constructed",
+   "sha256": "1bcd60ed5f135db6384706d9788df8457a3f03465cb81c3b88bb3204602b720b",
+   "cells": 7515,
+   "numbers": 7174
+  },
+  {
+   "household": "x-tx-single-retry",
+   "kind": "constructed",
+   "sha256": "4c7a3f23068a2851426ae8f1d729ff5a20d731204eb56987b68d76d40b6b6eee",
+   "cells": 7957,
+   "numbers": 7596
+  },
+  {
+   "household": "x-ks-joint-survivor-health",
+   "kind": "constructed",
+   "sha256": "c2ce90067302ec2ad9451b7616dcbff5eaf81d3e42abb74619ff1a3f5564fad8",
+   "cells": 6660,
+   "numbers": 6330
+  },
+  {
+   "household": "x-tx-single-late-open",
+   "kind": "constructed",
+   "sha256": "356258eb320946a4c8e8fbdeebdbc7405ec0ef6bb08e0a06280cc908c01f2f36",
+   "cells": 9504,
+   "numbers": 9073
+  },
+  {
+   "household": "x-fl-joint-sepp-spouse-owner",
+   "kind": "constructed",
+   "sha256": "205ea4e1faa3c859413aeba77245b5f75cf0e1d3e0e5fd6f409a368ca529df83",
+   "cells": 12418,
+   "numbers": 11816
+  },
+  {
+   "household": "x-tx-single-zero-basis-exempt",
+   "kind": "constructed",
+   "sha256": "cdd7b905526fb16644c2f92ce2f157e85106a20f5bc2a42ea77a5addbb445cee",
+   "cells": 7736,
+   "numbers": 7385
+  },
+  {
+   "household": "x-or-single-loss-late-open",
+   "kind": "constructed",
+   "sha256": "fe8709badc29d0cf9e586770a09d454af3518d21426fcd2dc8912f2d5e48673d",
+   "cells": 7294,
+   "numbers": 6963
+  },
+  {
+   "household": "x-ca-single-loss-carry",
+   "kind": "constructed",
+   "sha256": "b0699567328a656acb81d38b058a8042b682f2f8dfd8e5a562090235799a363a",
+   "cells": 7515,
+   "numbers": 7174
+  },
+  {
+   "household": "x-ks-joint-save-cobra-sell",
+   "kind": "constructed",
+   "sha256": "209811f2871a403efe282c918944ede75e1b9b5dd87ed2a8176e0b6841b0c442",
+   "cells": 9756,
+   "numbers": 9284
+  },
+  {
+   "household": "x-mo-joint-survivor-sales",
+   "kind": "constructed",
+   "sha256": "8f80d222b174ddedfa828615755f96ed6cbb2118d89298308525d180e1ace530",
+   "cells": 7073,
+   "numbers": 6752
+  },
+  {
+   "household": "x-fl-joint-hsa-limit-aca",
+   "kind": "constructed",
+   "sha256": "601b837e7e19253dd0a3ada74fbdd7b291ccc05f0136b3108137e1ac68461baa",
+   "cells": 7545,
+   "numbers": 7174
+  }
+ ],
+ "totals": {
+  "households": 52,
+  "cells": 491159,
+  "numbers": 468631
+ }
+}

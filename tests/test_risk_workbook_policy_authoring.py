@@ -8,7 +8,6 @@ from lxml import etree
 from openpyxl import Workbook
 
 import input_validation
-import model_plan
 import native_capture
 import native_risk
 from risk_engine.scenario import _workbook_state_policy, workbook_has_explicit_state_policy
@@ -29,12 +28,6 @@ class WorkbookPolicyAuthoringTests(unittest.TestCase):
         self.model.put = put
         self.baseline = Workbook()
         self.baseline.active.title = 'Tax_Tables'
-
-    def test_compiler_defaults_to_legacy(self) -> None:
-        """Require a deliberate test invocation before adding explicit policy cells."""
-        args = ['source.xlsx', 'plan.json']
-        self.assertFalse(model_plan._arguments(args).test_california_policy)
-        self.assertTrue(model_plan._arguments([*args, '--test-california-policy']).test_california_policy)
 
     def test_authoring_matches_the_reader_and_keeps_numeric_tax_validation(self) -> None:
         """Author each scenario's literal and require metadata and a working selector."""
@@ -71,7 +64,7 @@ class WorkbookPolicyAuthoringTests(unittest.TestCase):
                 raw[name][address] = None
         self.assertTrue(workbook_has_explicit_state_policy(raw))
 
-    def test_native_context_binds_state_and_trial_links(self) -> None:
+    def test_native_context_binds_the_state(self) -> None:
         """Include only the active selection and its versions in each capture context."""
         native_capture._context(self.model, self.baseline)
         legacy = dict(self.model.cells['Market_Paths'])
@@ -90,10 +83,6 @@ class WorkbookPolicyAuthoringTests(unittest.TestCase):
             self.assertEqual(new['BB' + address[2:]], f'=IF(ISBLANK({reference}),"",{reference})')
             self.assertNotIn(address, legacy)
 
-        native_risk._clone_annual(self.model, self.baseline, with_state_policy=True)
-        trial = self.model.cells['Trial_Inputs']
-        self.assertEqual(trial['B136'], '=IF(ISBLANK(Inputs!B136),"",Inputs!B136)')
-        self.assertIn('Inputs!B70>1', trial['B70'])
         self.assertIn('Inputs!B129', native_risk._validation(with_state_policy=True))
         self.assertNotIn('Inputs!B129', native_risk._validation())
 

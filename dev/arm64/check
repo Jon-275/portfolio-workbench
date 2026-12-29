@@ -1,0 +1,25 @@
+#!/bin/bash
+# A short offline check of the developer image and disposable workspace.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+python3 -IB dev/arm64/check_snapshot.py
+test "$(dev/arm64/run git rev-parse HEAD)" = "$(git rev-parse HEAD)"
+dev/arm64/run bash -euc '
+  test "$(uname -m)" = aarch64
+  test "$(ls /sys/class/net)" = lo
+  test ! -e /var/run/docker.sock
+  test ! -e private
+  test ! -e .venv
+  test -z "$(git remote)"
+  test ! -e .git/objects/info/alternates
+  python --version
+  git --version
+  /usr/bin/python3 -I -c "import uno"
+  soffice --version
+  node --version
+  python -c "import yaml, lxml, openpyxl, pyopenvba"
+  python -m unittest test_engine_conversion_parity.Offline
+'
+rc=0
+dev/arm64/run bash -c 'exit 17' || rc=$?
+test "$rc" = 17
