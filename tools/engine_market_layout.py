@@ -29,7 +29,7 @@ CONTROLS = {'Engine_LiveMarketContext': trial.CONTEXT, 'Engine_MarketStatus': f'
 # same addresses (cutover unit K9-3m) and drops the sheet.
 HOME = trial.CONTEXT.split('!')[0]
 DRAFT = results.CONTEXT.split('!')[0]
-BLOCK = ('BA1:BD725', 'AK3:AL6', 'F3', 'AO6:AY22')
+BLOCK = ('BA1:BD789', 'AK3:AL6', 'F3', 'AO6:AY22')
 # What a block formula may read.
 BLOCK_SOURCES = ('Inputs', 'Plan Inputs', 'Tax_Tables', 'Asset_Allocation', 'Risk_Settings')
 # The readiness message as a formula on another sheet names it: relative, as the release wrote it.

@@ -2042,6 +2042,9 @@ TAB_CLEANUP = TaskCount('tab-cleanup', added=19, gone=3, modules=('test_tab_clea
          'test_report_structure.ReportStructureTests.test_appendix_links_each_funding_path_view_once',
          'test_sheet_layers.Tabs.test_the_order_and_the_names_are_those_of_before')),))
 
+# The market list took the entry rows and law figures of v1.8.0.
+MARKET_KEY = TaskCount('market-key', added=1, tests=('test_engine_context.CandidateContextTest.test_market_key_covers_every_base_entry',))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
@@ -2049,7 +2052,7 @@ LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE, CP6_U3,
                                        CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_LOOK_FIXES,
                                        CP6_SPEED, CP6_STATUS_BAR, CP6_SHOWN_SHEET,
-                                       CP6_GATE, CP7_MAC, CP7_R1, PRODUCT_NAME, TAB_CLEANUP_LEDGER, TAB_CLEANUP)
+                                       CP6_GATE, CP7_MAC, CP7_R1, PRODUCT_NAME, TAB_CLEANUP_LEDGER, TAB_CLEANUP, MARKET_KEY)
 
 
 def tests_now() -> int:

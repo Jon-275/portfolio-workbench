@@ -26,6 +26,7 @@ from engine_context import (
     chunk_formulas, closure, mix_cells, plan_rows, segment, segment_formula, status_formula,
 )
 from filing_profile import PROFILE_ROW
+from input_order import ENTRIES
 from irmaa_history import HISTORY
 from risk_engine.money_cap import EXPENSE_ROWS, MONEY_ROWS, STAGED_MONEY_ROWS
 from risk_engine.plan_inputs import load_plan_inputs
@@ -269,8 +270,9 @@ class CandidateContextTest(unittest.TestCase):
         graph = order.precedents(self.view)
         helpers = long_formula_helpers(self.view)
         # The tab cleanup took out 78 cells of the 39 law figures here, 93 of the market list and 6 sums of Tax_Tables.
+        # The market list then took the 11 entry rows and 98 law figures of v1.8.0: two cells each, and 7 chunks.
         self.assertEqual(Counter(s for s, _ in set(graph) - helpers), {
-            'Inputs': 478, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6, 'Engine_State': 1138 + 797 + 42 + 1559 - 2 - 78 - 93})
+            'Inputs': 478, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6, 'Engine_State': 1138 + 797 + 42 + 1559 - 2 - 78 - 93 + 225})
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 91, 'Inputs': 65, 'Asset_Allocation': 4})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
@@ -320,7 +322,7 @@ class CandidateContextTest(unittest.TestCase):
         # The tab cleanup added the three path codes and took out what tab_cleanup.FORMULAS counts for the sheets of this graph.
         # Task cp6-u2 added the result line of Summary, and cp6-u1 two ages and two limits on Plan Inputs.
         self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10 + 3 - 2 + 1 + 6 + 1 + 4
-                         - 78 - 93 - 6 - 386 - 1 + 3)
+                         - 78 - 93 - 6 - 386 - 1 + 3 + 225)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
                          {'Engine_State': 91, 'Inputs': 73, 'Summary': 5 + 8, 'Asset_Allocation': 4})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
@@ -332,7 +334,7 @@ class CandidateContextTest(unittest.TestCase):
         controls = order.market_controls(self.view)
         self.assertEqual(Counter(s for s, _ in set(controls) - helpers), {
             # The check of a birth month reads the survivor's share of the benefit, Inputs!B55 (cp5-h1-4).
-            'Engine_State': 1544 - 93, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6})
+            'Engine_State': 1544 - 93 + 225, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6})
         self.assertEqual(Counter(s for s, _ in set(controls) & helpers), {'Engine_State': 35, 'Inputs': 65, 'Asset_Allocation': 4})
         self.assertFalse(order.unresolved(controls, first))
         for i in range(len(first)):
@@ -427,6 +429,24 @@ class CandidateContextTest(unittest.TestCase):
                         layout.names(mutated)
                 finally:
                     formulas[address] = old
+
+    def test_market_key_covers_every_base_entry(self) -> None:
+        """An entry that makes the plan out of date also makes the market batch out of date, but for the scenario names."""
+        reached: set[tuple[str, str]] = set()
+        pending = [('Engine_State', 'BB3')]
+        while pending:
+            sheet, address = node = pending.pop()
+            if node in reached:
+                continue
+            reached.add(node)
+            cell = self.view.cell(sheet, address)
+            if cell.is_formula:
+                pending.extend((item.sheet, found) for item in references(cell.formula, sheet, self.view)
+                               for found in item.cells())
+        entries = closure(self.view).entries
+        self.assertGreater(len(entries), 900)
+        self.assertEqual(sorted(set(entries) - reached),
+                         [('Plan Inputs', ENTRIES[f'{column}7']) for column in 'DEF'])
 
     def test_order_rejects_an_unexpected_read_or_cycle(self) -> None:
         """A report input, oversized range or circular state formula cannot silently pass the schedule."""

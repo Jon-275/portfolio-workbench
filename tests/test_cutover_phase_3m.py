@@ -3,7 +3,7 @@
 The states of the market result are unchanged: ``none``, ``missing``, ``incomplete``, ``stale``,
 ``current``, ``invalid`` and the written ``running``, ``cancelled`` and ``failed``. The build moves
 the market identity block from ``Market_Paths`` to ``Engine_State`` at the same addresses: the
-assumption record ``BB3``, the readiness cells ``AL3:AL6`` and what they read (``BA1:BD725``,
+assumption record ``BB3``, the readiness cells ``AL3:AL6`` and what they read (``BA1:BD789``,
 ``AK3:AL6``, ``F3``, ``AO6:AY22``). Invariants held here:
 
 - M1. Same text: the block on ``Engine_State`` is the block the draft authors on its staging
@@ -64,7 +64,7 @@ from xlsx_read import Workbook
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE_VBA = ROOT / 'tools' / 'vba' / 'engine'
 HOME, OLD = 'Engine_State', 'Market_Paths'
-BLOCK = ('BA1:BD725', 'AK3:AL6', 'F3', 'AO6:AY22')
+BLOCK = ('BA1:BD789', 'AK3:AL6', 'F3', 'AO6:AY22')
 READINESS = ('AL3', 'AL4', 'AL5', 'AL6')
 # The trial model: the nine sheets K9-4 removed.
 TRIAL_MODEL = (OLD, 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 'Trial_Projection', 'Trial_Roth_Access',
@@ -109,7 +109,7 @@ class Sources(unittest.TestCase):
         self.assertFalse(hasattr(trial, 'MARKET'))
         self.assertEqual(layout.CONTROLS, {name: NAMES[name] for name in (
             'Engine_LiveMarketContext', 'Engine_MarketStatus', 'Engine_MarketReady')})
-        self.assertEqual(len(block_addresses()), 2900 + 8 + 1 + 187)
+        self.assertEqual(len(block_addresses()), 2900 + 4 * 64 + 8 + 1 + 187)
 
     def test_reader_block_is_the_generated_one(self) -> None:
         """The VBA reader binds the two names to Engine_State, and no engine module names an old sheet."""
@@ -181,7 +181,8 @@ class Built(unittest.TestCase):
         captions = [address for address in block_addresses()
                     if address in old and not old[address].is_formula and old[address].value not in (None, '')]
         # Less the 45 law figures of the tab cleanup: a caption, a segment and a check of each, and 3 chunks.
-        self.assertEqual((len(formulas), len(captions)), (1559 - 93, 749 - 45))
+        # The 11 entry rows and 98 law figures of v1.8.0 have the same three each, and 7 chunks.
+        self.assertEqual((len(formulas), len(captions)), (1559 - 93 + 225, 749 - 45 + 109))
         # Unit K9-6 moved arguments of AL4, AL5 and AL6 to helper cells: each text is read with its helpers put back.
         self.assertEqual([address for address in formulas if address not in home
                           or engine_candidate.whole_formula(self.view, HOME, address) != old[address].formula], [])
@@ -212,7 +213,7 @@ class Built(unittest.TestCase):
         self.assertEqual(self.view.cell('Risk_Settings', 'A44').formula, MESSAGE)
 
     def test_identity_closes_over_kept_sheets(self) -> None:
-        """BB3 and AL3 are settled by the base visits from the input sheets, in 676 segments over 26 settings."""
+        """BB3 and AL3 are settled by the base visits from the input sheets, in 785 segments over 26 settings."""
         controls = order.market_controls(self.view)
         # The helper cells of the long formulas (unit K9-6) are counted apart: the cells of before are unchanged.
         helpers = {(sheet, reference.replace('$', '')) for sheet in order.SHEETS
@@ -220,7 +221,7 @@ class Built(unittest.TestCase):
         # The tab cleanup took out a segment and a check of 45 law figures, 3 chunks and 6 sums of Tax_Tables.
         # Task cp5-h1-4 added one of Inputs: the check of a birth month reads the survivor's share of the benefit, B55.
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) - helpers),
-                         {HOME: 1544 - 93, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6})
+                         {HOME: 1544 - 93 + 225, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6})
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) & helpers),
                          {HOME: 35, 'Inputs': 65, 'Asset_Allocation': 4})
         direct = {item.sheet for sheet, address in controls if sheet == HOME
@@ -229,9 +230,9 @@ class Built(unittest.TestCase):
         self.assertEqual(self.view.cell(HOME, 'F3').formula, 'MAX(Inputs!B53,0)')
         inventory = market_controls.inventory(self.view, cutover_record.control)
         self.assertEqual((len(inventory['sources']), len(inventory['chunks']), len(inventory['settings'])),
-                         (676, 43, 26))
+                         (785, 50, 26))
         self.assertEqual(self.view.cell(HOME, 'BB3').formula,
-                         '"native-risk-v6|"&' + '&'.join(f'BD{row}' for row in range(5, 48)))
+                         '"native-risk-v6|"&' + '&'.join(f'BD{row}' for row in range(5, 55)))
         first, _ = visits()
         self.assertEqual(order.unresolved(controls, first), set())
         for index in range(len(first)):
@@ -244,7 +245,7 @@ class Built(unittest.TestCase):
             home, data = book[HOME], book['Risk_Data']
             record = home['BB3'].value
             self.assertTrue(isinstance(record, str) and record.startswith('native-risk-v6|'))
-            self.assertEqual((record.count('|'), len(record) < 32767), (677, True))
+            self.assertEqual((record.count('|'), len(record) < 32767), (786, True))
             self.assertEqual([home[address].value for address in READINESS], ['OK'] * 4)
             self.assertEqual((data['Z1'].value, data['Z5'].value, data['AB2'].value), ('none', 'incomplete', 'OK'))
             self.assertIn(data['Z8'].value, (None, ''))

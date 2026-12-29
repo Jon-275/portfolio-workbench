@@ -48,7 +48,8 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     'Summary': ('B4', 'B189:I192'),
     # AL4 is read whole here. The build keeps its middle, with the text about the plan's length, in BF57.
     # tab cleanup: the lists of entries are shorter by the cleared numbers. test_tab_cleanup holds what is left of them.
-    'Engine_State': ('B3', 'AL4', 'F13:G13', 'K212:N970', 'BA360:BC725', 'BB3', 'BD47:BD50'),
+    # market key: the 11 entry rows and 98 law figures of v1.8.0 follow the older rows of the market list. test_engine_context holds the list.
+    'Engine_State': ('B3', 'AL4', 'F13:G13', 'K212:N970', 'BA360:BC789', 'BB3', 'BD47:BD54'),
     # cp6-u1: the units, three notes that say an entry is shared, six that name the guide, two ages and two limits. No entry, link or
     # rule is among them. On five other sheets, texts that name the page and the button a person sees.
     'Plan Inputs': ('C8', 'C11', 'C16:C17', 'C19', 'C22', 'C24', 'C36', 'C48:C49', 'C51:C52', 'C56:C61', 'C65:C67', 'C69:C70', 'C73',

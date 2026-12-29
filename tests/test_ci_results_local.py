@@ -18,7 +18,7 @@ import ci_results_local as results
 from ci_results_local import SKIPS, STEPS, check_results
 
 MATRIX = {
-    'cutover': (1,), 'package': (21, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
+    'cutover': (1,), 'package': (22, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
     'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
     'recovery': (32, 1, 1, 13, 1),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
@@ -428,7 +428,7 @@ class Results(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
         self.assertEqual(sum(len(r['commands']) for r in records), 197)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2909, 2842, 67])
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2910, 2843, 67])
         self.assertEqual(seen, STEPS.keys())
         self.assertEqual(totals, {'structure_and_reports': [110, 1774, 67], 'release_workbook': [41, 786, 0],
                                   'published_workbook_calc': [9, 125, 0]})
@@ -472,7 +472,7 @@ class Results(unittest.TestCase):
             'release_workbook': '25b3a187a41a2ba3c0346aad88120bff351587291b4f0bad13e7fbe517b27ce7',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
             'structure_and_reports': '85001aa61530d7bc73c1906b5987d614572f190101daa18ffba9cc2ee80f913a',
-            'engine_base_calc': '066cdb24a33b19f936b342202a9204f6d804e29c08466bbddcbc2a1372657ed8',
+            'engine_base_calc': '6575ab5d4cd2eca202d110cb85d608f2694f438e73a0d90c5c6a79a16d84f81d',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}
         reviewed = []
