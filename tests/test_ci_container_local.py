@@ -16,7 +16,7 @@ import ci_container_local as local
 import ci_results_local as results
 
 
-IMAGE = 'sha256:7ca22c68f5860a5a396dea07be6f05f1100f9e6a588305c4ae60b69ff1becdd9'
+IMAGE = 'sha256:6d57151893d18468778b643ccb1f9d7ac0e08ab54f756e97e746779b3a26d078'
 KEY = {'glibc': '2.39', 'machine': 'aarch64', 'python': '3.12.3', 'fp': True, 'asimd': True}
 CPU = ['dl_hwcap=0xefb3ffff', 'dl_hwcap2=0x7e13fb26181', 'dl_platform="aarch64"', 'uname.machine="aarch64"']
 ARM = dict(image=IMAGE, host_key=KEY, cpu=CPU, hwcaps=['fp', 'asimd'], os='Ubuntu 24.04.5 LTS',

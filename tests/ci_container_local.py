@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from ci_job_local import Instance
 
-IMAGE = 'sha256:7ca22c68f5860a5a396dea07be6f05f1100f9e6a588305c4ae60b69ff1becdd9'
+IMAGE = 'sha256:6d57151893d18468778b643ccb1f9d7ac0e08ab54f756e97e746779b3a26d078'
 KEY = {'glibc': '2.39', 'machine': 'aarch64', 'python': '3.12.3', 'fp': True, 'asimd': True}
 YAML_VERSION = '6.0.4'
 YAML_DIGEST = '8eaa09ea804566aa7db23ecc93d929f94b2ac1d322821fe5c2fa437ed8cd41fd'
@@ -38,11 +38,11 @@ PACKAGES = {
     'cffi': '2.1.1', 'charset-normalizer': '3.5.3', 'cryptography': '51.0.1', 'et-xmlfile': '2.0.0',
     'lxml': '6.1.1', 'openpyxl': '3.1.5', 'pdfminer-six': '20251230', 'pdfplumber': '0.11.9',
     'pillow': '13.0.0', 'pip': '24.0', 'pyopenvba': '6.6.0', 'pycparser': '3.12',
-    'pypdf': '6.21.4', 'pypdfium2': '5.15.2',
+    'pypdf': '7.2.0', 'pypdfium2': '5.15.2',
 }
 LOCKS = {
     'tools/requirements.txt': 'a0bdca1c6d92e33d9ca3d8e64fc44696ed1975081a09e3b1f05d60fdc087dfd7',
-    'tools/requirements-test.txt': '6cae86a2ded209b54c351fb6eeb3af2bff85cf1b7461e21a9a1ecab1cdd74286',
+    'tools/requirements-test.txt': 'a248ed017525c237e3aab935c1a27115e1731c37c2f954599e2ddcd1c3362ec3',
 }
 SOURCE, WORK, YAML, OUT = map(Path, ('/src', '/work', '/yaml', '/out'))
 SCRIPT = 'ci_container_local.py'
