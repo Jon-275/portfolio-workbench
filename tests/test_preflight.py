@@ -63,11 +63,11 @@ class PreflightTests(TestCase):
         self.assertIn('3.11', preflight.python_finding((3, 10, 14)) or '')
 
     def test_a_missing_or_different_package_is_a_finding(self) -> None:
-        locked = {'openpyxl': '3.1.5', 'lxml': '6.1.1', 'pypdf': '6.21.4'}
+        locked = {'openpyxl': '3.1.5', 'lxml': '6.1.1', 'pypdf': '7.2.0'}
         installed = {'openpyxl': '3.1.5', 'lxml': '6.0.0'}
         findings = preflight.package_findings(locked, installed.get)
         self.assertEqual(findings, ['lxml 6.0.0 is installed; the lock names 6.1.1',
-                                    'pypdf is not installed; the lock names 6.21.4'])
+                                    'pypdf is not installed; the lock names 7.2.0'])
 
     def test_a_marked_package_may_be_absent_only_where_its_condition_is_false(self) -> None:
         text = ("cffi==2.1.1 ; platform_python_implementation != 'PyPy' \\\n    --hash=sha256:aa\n"
@@ -105,6 +105,6 @@ class PreflightTests(TestCase):
         no_calc = preflight.Report((3, 12, 16), [], None, {})
         self.assertEqual(no_calc.exit_code, 0)
         self.assertIn('Calc checks will be skipped', no_calc.text)
-        broken = preflight.Report((3, 12, 16), ['pypdf is not installed; the lock names 6.21.4'], '26.8.3.2', {})
+        broken = preflight.Report((3, 12, 16), ['pypdf is not installed; the lock names 7.2.0'], '26.8.3.2', {})
         self.assertEqual(broken.exit_code, 1)
         self.assertIn('pypdf is not installed', broken.text)

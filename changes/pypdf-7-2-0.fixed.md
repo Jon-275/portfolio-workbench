@@ -1,0 +1,1 @@
+The PDF checks now use pypdf 7.2.0 in place of 6.21.4. The older version could use too much memory on a crafted PDF. The workbook, the example PDF and their figures do not change. The local Linux image is rebuilt with the new package lock.

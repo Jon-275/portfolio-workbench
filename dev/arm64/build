@@ -33,9 +33,9 @@ tar -xOf "$cache/$archive" node-v24.23.0-linux-arm64/bin/node >"$dir/node"
 echo "ebaf02f4cae1bc12b64920702fb2eb6691d96345438f4732505d6c0105c52580  $dir/node" | shasum -a256 -c -
 # Reuse the local qualification layer only if both its image ID and dependency lock match.
 args=(--platform=linux/arm64 --tag financial-model-dev:arm64)
-base=fm18-local-arm64-419f21d0-arm01:latest
-if [[ "$(docker image inspect "$base" --format '{{.Id}}' 2>/dev/null || true)" = sha256:c73414e57c5efb5004eb8e9bc579ce330403feb5d67d929e479063f629dff4e9 &&
-      "$(shasum -a256 "$dir/requirements-test.txt" | cut -d' ' -f1)" = 6cae86a2ded209b54c351fb6eeb3af2bff85cf1b7461e21a9a1ecab1cdd74286 ]]; then
+base=fm18-local-arm64-pypdf72:latest
+if [[ "$(docker image inspect "$base" --format '{{.Id}}' 2>/dev/null || true)" = sha256:6d57151893d18468778b643ccb1f9d7ac0e08ab54f756e97e746779b3a26d078 &&
+      "$(shasum -a256 "$dir/requirements-test.txt" | cut -d' ' -f1)" = a248ed017525c237e3aab935c1a27115e1731c37c2f954599e2ddcd1c3362ec3 ]]; then
     # The qualification layer has Calc but still needs the matching Ubuntu Python bridge.
     args+=(--build-arg "BASE=$base")
 fi
