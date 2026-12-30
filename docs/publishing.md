@@ -76,6 +76,13 @@ it exists. The owner decided that [none is needed](decisions/engine-architecture
 Say so in the release notes. Record the hosted run and tested revision separately
 from the local receipts.
 
+The first build of v1.8.0 had both nightly runs. A second build fixed the market key, which
+had left out some entries. The engines did not change. On December 29, 2026, the owner decided
+to run the same tests only once on that build: the hosted jobs of the pull request to `main`.
+The nightly runs and the qualification run from `main` were not repeated. For the same reason
+that pull request goes straight to `main` and also activates the release, so publish the GitHub
+release right after the merge. This applies to v1.8.0 only.
+
 From v1.8.1, a green hosted nightly or manual parity run on that exact tree
 replaces the Linux container receipt for release. Keep the Mac receipt and all
 other qualification checks. Continue using native ARM64 for local Linux work.
