@@ -19,7 +19,7 @@ from ci_results_local import SKIPS, STEPS, check_results
 
 MATRIX = {
     'cutover': (1,), 'package': (22, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
-    'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
+    'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1, 1),
     'recovery': (32, 1, 1, 13, 1),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
     'grid-0': (1, 1), 'grid-1': (1,), 'grid-2': (1,), 'grid-3': (1,),
@@ -54,8 +54,8 @@ def arm(part: str) -> str:
         alone = 'alone: 3 inputs, 15015 matched by hex.\nalone alone elapsed 30.12s\n'
         fresh = ''.join(f'one-request: 1 inputs, 194 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
-        result = ('K8a isolation 5bf0268100e38f6cfc81c1b27eee12d473f2bfbb3e852f6ad64a62d0228f7a4f probe '
-                  '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (223, 213). '
+        result = ('K8a isolation a77e30283acf995729296a11112b159a6272719a9f875fa91e3bdbd22c2d8315 probe '
+                  '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (223, 215). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
         return summary(3) + alone + fresh + result + summary(1) + live + summary(1)
@@ -228,9 +228,9 @@ class Results(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace(tree, 'c06a7d14c1dcd4f57316262fedca639a0e70a20d'))
         with self.assertRaises(ValueError):
-            self.engine('conversion', raw.replace('223, 213', '239, 212'))
-        for original in ('15015', '194 matched', '26 elapsed', '53 elapsed', '5bf02681', '6c0aeedb',
-                         '223, 213', '56 standalone', '26 live', '31460'):
+            self.engine('conversion', raw.replace('223, 215', '239, 212'))
+        for original in ('15015', '194 matched', '26 elapsed', '53 elapsed', 'a77e3028', '6c0aeedb',
+                         '223, 215', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):
                 self.engine('conversion', raw.replace(original, 'other', 1))
@@ -427,10 +427,10 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
-        self.assertEqual(sum(len(r['commands']) for r in records), 197)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2910, 2843, 67])
+        self.assertEqual(sum(len(r['commands']) for r in records), 199)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2917, 2850, 67])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [110, 1774, 67], 'release_workbook': [41, 786, 0],
+        self.assertEqual(totals, {'structure_and_reports': [111, 1780, 67], 'release_workbook': [41, 786, 0],
                                   'published_workbook_calc': [9, 125, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -467,12 +467,12 @@ class Results(unittest.TestCase):
     def test_every_command_discovers_the_reviewed_ids_in_order(self) -> None:
         """Hash the ordered IDs with their owner and exact command. Never run the suites."""
         # The tab cleanup of v1.8.0 added test_tab_cleanup and test_tab_cleanup_ledger, and gave three tests a new name. The new
-        # product name added test_product_name and changed the file name in two commands.
+        # product name added test_product_name and changed the file name in two commands. Fund width added test_fund_width, in two commands.
         expected = {
             'release_workbook': '25b3a187a41a2ba3c0346aad88120bff351587291b4f0bad13e7fbe517b27ce7',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
-            'structure_and_reports': '85001aa61530d7bc73c1906b5987d614572f190101daa18ffba9cc2ee80f913a',
-            'engine_base_calc': '6575ab5d4cd2eca202d110cb85d608f2694f438e73a0d90c5c6a79a16d84f81d',
+            'structure_and_reports': '70aa86762c2eb1d2b01076e3dfdd686f835d9567f7299c7d29f1a9933c6948bb',
+            'engine_base_calc': '79975c9c5d77199687095a57524d40a4121eee5e210efc17c72926a3d7d6e38f',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}
         reviewed = []

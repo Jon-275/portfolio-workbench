@@ -23,6 +23,8 @@ MAX = sys.float_info.max
 DOWN = 2.0 ** -600
 TOP = 2.0 ** 424
 MIN = math.ulp(0.0)
+# 48 of them are the second stream of the six-asset setting: six words and six normals, in two years of two random codes.
+TOTAL = 694
 
 
 def boundaries() -> list[tuple[float, float]]:
@@ -141,7 +143,7 @@ class PathControls(TestCase):
             else:
                 self.assertIsNone(reason)
                 self.assertIn((n, 1001, 12, export.DRAW_FIELD['word']), ledger)
-        self.assertEqual((total, len(boundaries())), (646, 58))
+        self.assertEqual((total, len(boundaries())), (TOTAL, 58))
 
 
 class PathLimitsInLibreOffice(market_tests.MarketInLibreOffice):
@@ -161,7 +163,7 @@ class PathLimitsInLibreOffice(market_tests.MarketInLibreOffice):
                          {n: f'20810 {message}' for n, message in refusals.items()})
         report = parity.compare(self.folder / 'expected.txt', self.folder / 'actual.txt', DRAWS_FIELDS)
         self.assertTrue(report.exact, report.summary())
-        self.assertEqual(report.compared, 646)
+        self.assertEqual(report.compared, TOTAL)
         self.assertEqual((self.folder / 'limits.txt').read_text().splitlines(),
                          [str(oracle(*pair)) for pair in inputs] + ['recovered'])
 

@@ -525,6 +525,15 @@ Public Function EnginePlan_Mix(ByVal r As Long, ByVal c As Long) As Double
     EnginePlan_Mix = mMix(r, c)
 End Function
 
+' 1 when the return stresses shock an asset, else 0: the first two assets of the five-class workbook.
+' In Python: market.early_loss_flags without flags.
+' Rule: an early loss falls on the flagged assets alone.
+' Source: record:vba-port-rules
+Public Function EnginePlan_EarlyLoss(ByVal c As Long) As Double
+    If Not mLoaded Then NeedLoaded
+    If c <= 2 Then EnginePlan_EarlyLoss = 1
+End Function
+
 ' Port of "inputs.one_offs.get(year, 0)": the one-time expense of a calendar year, or zero.
 ' Rule: a year without a one-time expense has an expense of 0.
 ' Source: record:written-rows-close-the-display-boundary

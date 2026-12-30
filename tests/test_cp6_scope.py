@@ -111,16 +111,16 @@ CODE: dict[str, str] = {
     'EngineTypes': '5d080eb3cbaa6394cfec9a06ea5bea09dcd10f305fa6f04d0a11bcd443052f6b',
     'EngineFactFields': 'a4601e88b3142b561516d9fee2f1d4571cd83d0ebdeb53456e7918ef029cc908',  # tab cleanup: no surcharge sums, no cleared cells
     'EngineInputs': 'b3daf634ccaf2e8b7718b87e365ee7c9892ac6c0c11b37813cc2a5e0a8aca163',
-    'EnginePlan': 'f3d1f67b43ec20f82a04840b096e3647744579afb61faf0e2ae14cd439e9332f',  # cp6-speed: storage read without a call
+    'EnginePlan': '08e88e0a8723abb80bc628bf8c7e966c011eaf1406964cc0d70c85aacff6d029',  # cp6-speed: storage read without a call; fund width: up to ten assets
     'EngineFacts': 'c488bae1a2db4b4fb8266429cc3013f7b1d38ce78383a23d1ac0f8c697281667',  # cp6-speed: storage read without a call
     'EnginePolicy': 'a0448797858aeb34446190af64d63202814d794342206eba51957c22a21bb8a3',  # cp6-speed: storage read without a call; tab cleanup: no surcharge sums, no cleared cells
     'EngineStatePolicy': '10195a3d38b0c2ec14669eac2843383b963008ab98142226adfc063a518b5188',  # cp6-speed: storage read without a call
-    'EngineKernel': 'dc24a353a46179ffa05952df2f6a83a6457c90e15a22e1a4986f7805e2545ec5',  # cp6-speed: storage read without a call
+    'EngineKernel': '3162f28bfdb82c3bffbf49b76f5b5762bc104b63d6ead58250b65175af1fbe8b',  # cp6-speed: storage read without a call; fund width: up to ten assets
     'EngineSchedule': '21e1a4773db383496f15a67672521bb01ce52c7f4ba70f3a2c20834064ce4600',  # cp6-speed: storage read without a call
     'EngineDecimal': '6c16833723064a8de5b30c4273f2c978e2a7bb175367771a4a2c4497ad5bb590',  # cp6-speed: two short exact routes to the percent
     'EngineState': 'ecc4b01fd35bf30b42e844ef8b15b23853c052d6e23133a0846925e474ea04ec',  # cp6-speed: storage read without a call
     'EngineQuote': '45dedbad56735f62a60b625d9ccc53076235cc15a07116dac292d7fd4fc940de',  # cp6-speed: storage read without a call
-    'EngineMath': 'c8396d270a4f3f2c40a50f1eea93e0d0ba90dd0ba7dbcaf6ce764ef660ffd09e',  # cp6-speed: the largest Double is worked out once
+    'EngineMath': '6e76e74e13fdf2dfb8ab4b477b6f2fa7c09b3638daffb3c166d1b4d84ff940a4',  # cp6-speed: the largest Double is worked out once; fund width: up to ten assets
     'EngineLegal': 'e3d231da82bfb32d715ca268e2529fc6568cb5b57785718b6961c992a9716c82',  # cp6-speed: storage read without a call
     'EngineWalk': '5ebfeeb7ffedf5a528ca4ee30fd2322e29b4235250361699a65688e040d13506',  # cp6-speed: storage read without a call
     'EngineFunding': '4baacd26c51b181bc3293aba26b0972a9203caaa644c5b66f2d40b34efdeb81b',  # cp6-speed: storage read without a call
@@ -129,8 +129,8 @@ CODE: dict[str, str] = {
     'EngineLedgerFields': 'dcd5275c96b7520a732cb5edadaec7869fb25f4babd7d9ed65ccabd7e02ea9f7',  # tab cleanup: ten columns of Cash_Flow are gone
     'EngineLedger': 'bfb32b0ea3305b7d825b35cd12203e035f931c04becbce6bf66624f76f75cf46',  # cp6-speed: storage read without a call; tab cleanup: the checks go to Checks alone
     'EngineRandom': 'b20d78e8a0767ace2c895f01a9f6deaaeae2858cad8ebdbe3af407e821754043',
-    'EnginePaths': '20eed2e0f80178f7479fd00bb7cc510178a086bef3df2af6f52bd0ba80fa9f2c',
-    'EngineMarket': '212e6caa10c71ccd1fb551f6d69bc01028079b51ed5a8024b3b06bb10bc1b940',  # cp7-r1: every argument is passed
+    'EnginePaths': 'e9b14443d7ea7a23e3cf5a416fcefdd6362f0a02dd0c835f37aa6694ddc32198',  # fund width: up to ten assets
+    'EngineMarket': 'a90c826f3c07257065c9137a4543243e5f38a901c007e6e596f7323f6c450379',  # cp7-r1: every argument is passed; fund width: up to ten assets
     'EngineConversion': '28b12655849b6593e4a11e527d9ef203fec711f877fbb1e2cb27166ffb3a65f3',
     'EngineSocialSecurity': '3af8f67fc8ff9a4cabee9546939337008346a5e0fc9872569ad0ca7f10ffc63b',
     'EngineMarketRows': '548e90f4f871afdf85374673fdde0e4b82a7b19cb2db835fbc33c50b876575cb',  # tab cleanup: messages name no hidden sheet
@@ -146,7 +146,7 @@ CODE: dict[str, str] = {
     'ParityFacts': '6a83412e5d02a53d3a7231d34e19d75aef7a95ad3d835ad9ca23543be801c13c',
     'ParityQuote': '3d3483137d17510fc55b6b0939fc4eca4692acf7e1fd3d66968c6e5c51978823',
     'ParityFunding': 'cadf71674b673445e9e8875b4381f1ed233e27e1b6a853f07ee3a5740c4339c2',  # tab cleanup: the digest of the ledger fields
-    'ParityMarket': '946bba12e2ccc13ce4047d92ef6352a7bb5095ad8aac3ee0599e05b677a5b5a4',
+    'ParityMarket': '1ab55b00456000fba17800f1084dc48f84bb02ab40553c8c6b0277943d5b2f7c',  # fund width: up to ten assets
     'ParityConversion': 'fd308d6b3fa875a44ff8598b8eee7ac76cfadd33adf14306416f27b8614cb315',
 }
 

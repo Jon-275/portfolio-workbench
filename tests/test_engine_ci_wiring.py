@@ -168,7 +168,7 @@ class EngineCiWiringTests(unittest.TestCase):
                   'market': {'test_engine_market_status', 'test_engine_view_layout', 'test_view_transaction', 'test_market_view',
                              'test_live_market', 'test_live_view'},
                   'market-kernel': {'test_engine_market_parity', 'test_engine_market_mac'},
-                  'market-paths': {'test_market_path_run', 'test_market_rows'},
+                  'market-paths': {'test_market_path_run', 'test_market_rows', 'test_fund_width'},
                   'recovery': {'test_engine_calendar', 'test_engine_denominators', 'test_engine_product_state', 'test_california_schedule_capacity',
                                'test_california_forecast_year'},
                   'reader-*': {'test_product_reader_groups'}}
@@ -195,6 +195,7 @@ class EngineCiWiringTests(unittest.TestCase):
                      'test_engine_market_mac': ('market-kernel', 4, 1),
                      'test_market_path_run': ('market-paths', 3, 16),
                      'test_market_rows': ('market-paths', 3, 1),
+                     'test_fund_width': ('market-paths', 6, 1),
                      'test_market_transaction': ('', 6, 0)}
         jobs_by_name = jobs(text)
         offline = step(jobs_by_name['structure_and_reports'], ENGINE_STEP)
@@ -217,7 +218,7 @@ class EngineCiWiringTests(unittest.TestCase):
                                 for line in lines))
         # Require explicit, unfiltered class selectors. No extra discovery or fallback elsewhere.
         def commands(body: str) -> list[str]:
-            """Keep only executable invocations referring to any of these five modules."""
+            """Keep only executable invocations referring to any of these six modules."""
             return [line.strip() for line in body.replace('\\\n', ' ').splitlines() if named(line) & ownership.keys()]
 
         invocation = 'PYTHONPATH=tools:tests python -m unittest '

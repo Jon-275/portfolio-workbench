@@ -363,6 +363,8 @@ class DrawSetting:
     codes: tuple[int, ...]
     # The plan's base account returns, when the setting gives them itself; otherwise ``assumptions(inputs)``'s.
     base: Any = None
+    # The assets the return stresses shock; None: the first two, as the five-class workbook has them.
+    early_loss: tuple[bool, ...] | None = None
 
 
 def base_of(setting: DrawSetting) -> Any:
@@ -379,9 +381,9 @@ def run_codes(pairs: int) -> tuple[int, ...]:
             *(stress.code for stress in market.FIXED_STRESSES))
 
 
-def setting_vector(inputs: Any, pairs: int, base: Any = None) -> list[float]:
+def setting_vector(inputs: Any, pairs: int, base: Any = None, early_loss: Sequence[bool] | None = None) -> list[float]:
     """The numbers ``EnginePaths_Setup`` reads, in its order (``PS_`` places, then the stress returns, then the
-    allocation and the plan's account returns: ``base``'s when given, else ``assumptions(inputs)``'s). An entered
+    allocation with its early-loss flags and the plan's account returns: ``base``'s when given, else ``assumptions(inputs)``'s). An entered
     value that is not a number is sent as NaN's stand-in and is outside the harness (the plan's loader refuses it
     first)."""
     risk, mix = inputs.risk, inputs.allocation
@@ -395,6 +397,7 @@ def setting_vector(inputs: Any, pairs: int, base: Any = None) -> list[float]:
     vector += [float(x) for x in risk.stress_returns]
     vector.append(float(len(mix.means)))
     vector += [float(x) for x in mix.means] + [float(x) for x in mix.volatilities]
+    vector += [float(x) for x in market.early_loss_flags(len(mix.means), early_loss)]
     vector += [float(x) for row in mix.correlation for x in row]
     vector += [float(x) for account in mix.working for x in account]
     vector += [float(x) for account in mix.retirement for x in account]
@@ -409,6 +412,16 @@ def stream_of(code: int, pairs: int) -> int | None:
     if market.FLEXIBLE_PAIR < code <= market.FLEXIBLE_PAIR + pairs:
         return code - market.FLEXIBLE_PAIR
     return None
+
+
+def second_seed(seed: int) -> int:
+    """The seed that moves a trial's four counters on by 4,000: the second stream, of assets 6 to 10."""
+    return (seed + 4000 * generator.SEED_STEP) % generator.MODULUS
+
+
+def by_year(first: Sequence[Any], second: Sequence[Any]) -> list[Any]:
+    """Six of the first stream, then six of the second, a year."""
+    return [x for at in range(0, len(first), 6) for x in (*first[at:at + 6], *second[at:at + 6])]
 
 
 def stream_words(seed: int, stream: int, years: int) -> list[int]:
@@ -442,12 +455,14 @@ def draws_expected(number: int, setting: DrawSetting) -> tuple[dict[Key, float],
     """Python's ledger of one setting (key trial = the setting's number, policy = the code) and its refusal: field
     status and codes under code 0; then per listed code its years, last age, medical floor and flexible flag (year
     0), its four returns a year (year slot 4 * (year - 1) + account), its inflation (year slot = year), and for a
-    random code its six words and normals a year (year slot 6 * (year - 1) + draw)."""
+    random code its six words and normals a year (year slot 6 * (year - 1) + draw). With more than five assets a year
+    has twelve of each, the second stream's after the first's (year slot 12 * (year - 1) + draw)."""
     rows: dict[Key, float] = {}
     inputs, pairs = setting.inputs, setting.pairs
     base = base_of(setting)
     try:
-        specs = {spec.code: spec for spec in market.path_specs(inputs, base, pairs=pairs)}
+        specs = {spec.code: spec for spec in market.path_specs(inputs, base, pairs=pairs,
+                                                                      early_loss=setting.early_loss)}
     except ValueError as error:
         rows[(number, 0, 0, DRAW_FIELD['status'])] = float(ENGINE_ERROR)
         return rows, str(error)
@@ -467,9 +482,14 @@ def draws_expected(number: int, setting: DrawSetting) -> tuple[dict[Key, float],
         stream = stream_of(code, pairs)
         if stream is not None:
             seed = inputs.risk.seed
-            for slot, word in enumerate(stream_words(seed, stream, years), 1):
-                rows[(number, code, slot, DRAW_FIELD['word'])] = float(word)
+            words = stream_words(seed, stream, years)
             normals = [z for year in generator.normal_draws(seed, stream, years) for z in year]
+            if len(inputs.allocation.means) > 5:
+                other = second_seed(seed)
+                words = by_year(words, stream_words(other, stream, years))
+                normals = by_year(normals, [z for year in generator.normal_draws(other, stream, years) for z in year])
+            for slot, word in enumerate(words, 1):
+                rows[(number, code, slot, DRAW_FIELD['word'])] = float(word)
             for slot, value in enumerate(normals, 1):
                 rows[(number, code, slot, DRAW_FIELD['normal'])] = value
     return rows, None
@@ -494,7 +514,7 @@ def write_draws(out: Path, settings: Sequence[DrawSetting], *, ruled: bool = Fal
     refusals: dict[int, str] = {}
     with ruled_forms() if ruled else nullcontext():
         for number, setting in enumerate(settings, 1):
-            vector = setting_vector(setting.inputs, setting.pairs, setting.base)
+            vector = setting_vector(setting.inputs, setting.pairs, setting.base, setting.early_loss)
             lines.append(f'setting {len(vector)}' + ''.join(f' {encode(x)}' for x in vector))
             lines.append(f'codes {len(setting.codes)}' + ''.join(f' {code}' for code in setting.codes))
             found, refusal = draws_expected(number, setting)
@@ -611,6 +631,10 @@ def constructed_settings(inputs: Any) -> list[tuple[str, Any, int, Any]]:
         ('edge: 125 years', _values(base, row_8=0.0, row_53=125.0), 2),
         ('edge: correlation -1', _mix(base, correlation=negative), 2),
         ('edge: seed 0', _risk(base, seed=0), 2),
+        ('edge: one asset', _mix(
+            base, means=(means[0],), volatilities=(mix.volatilities[0],), correlation=one,
+            ordinary_yields=mix.ordinary_yields[:1], qualified_yields=mix.qualified_yields[:1],
+            working=((1.0,),) * 4, retirement=((1.0,),) * 4), 2),
     ]
     # An account with no equity in retirement and a base return r with (1 + r) - 1 != r: a sequence stress leaves
     # its mix unchanged, so _apply keeps r itself (value = expected). Base returns from a plan's inputs are
@@ -625,10 +649,12 @@ def constructed_settings(inputs: Any) -> list[tuple[str, Any, int, Any]]:
         ('refused: 12 stress returns', _risk(base, stress_returns=risk.stress_returns[:12]), 2),
         ('refused: an asset return of -100%', _mix(base, means=(-1.0, *means[1:])), 2),
         ('refused: a negative volatility', _mix(base, volatilities=(-0.01, *mix.volatilities[1:])), 2),
-        ('refused: one asset (no second equity asset)', _mix(
-            base, means=(means[0],), volatilities=(mix.volatilities[0],), correlation=one,
-            ordinary_yields=mix.ordinary_yields[:1], qualified_yields=mix.qualified_yields[:1],
-            working=((1.0,),) * 4, retirement=((1.0,),) * 4), 2),
+        # Two defects: the asset count is checked before any asset value.
+        ('refused: eleven assets, one with a return of -100%', _mix(
+            base, means=(*means, *means, -1.0), volatilities=(0.1,) * 11, ordinary_yields=(0.0,) * 11,
+            qualified_yields=(0.0,) * 11, correlation=tuple(tuple(float(r == c) for c in range(11)) for r in range(11)),
+            working=(tuple(float(k == 0) for k in range(11)),) * 4,
+            retirement=(tuple(float(k == 0) for k in range(11)),) * 4), 2),
         ('refused: a correlation above 1', _mix(base, correlation=_at(mix.correlation, 0, 1, 1.5)), 2),
         ('refused: an asymmetric correlation', _mix(base, correlation=_at(mix.correlation, 0, 1, 0.3)), 2),
         ('refused: a correlation that is not positive semidefinite', _mix(base, correlation=_at(_at(_at(_at(_at(_at(

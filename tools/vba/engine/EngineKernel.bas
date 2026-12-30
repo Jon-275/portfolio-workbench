@@ -143,6 +143,14 @@ Private Sub RequireMatchingPortfolio(ByRef settings() As Double)
                 End If
             Next asset
         End If
+        If mixIndex = MIX_ROW_VOLATILITIES Then
+            For asset = 1 To n
+                place = place + 1
+                If settings(place) <> EnginePlan_EarlyLoss(asset) Then
+                    Err.Raise ENGINE_ERROR, "EngineKernel", "The market mix does not match the loaded plan."
+                End If
+            Next asset
+        End If
     Next mixIndex
     For j = ASSUME_RETURNS_WORKING_TAXABLE To ASSUME_RETURNS_RETIRED_HSA
         place = place + 1

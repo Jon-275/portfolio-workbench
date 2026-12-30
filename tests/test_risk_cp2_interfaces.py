@@ -57,7 +57,7 @@ SIGNATURES: dict[Callable[..., object], str] = {
     facts.input_rows: '(inputs)',
     facts.law_cells: '(inputs)',
     annual.AnnualModel.from_facts: '(inputs, facts, *, confirmed_payroll=None)',
-    market.path_specs: '(inputs, base, *, pairs)',
+    market.path_specs: '(inputs, base, *, pairs, early_loss=None)',
     market.run_path: '(inputs, spec, planned_openings)',
     ledger_fields.load: '(path=REGISTRY)',
     ledger_fields.problems: '(fields)',

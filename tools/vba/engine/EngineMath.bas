@@ -11,6 +11,9 @@ Option Explicit
 Private Const MATH_FAULT As Long = 20723
 ' The largest finite double, kept after its first building.
 Private mLargest As Double
+' The working array of EngineMath_FSum and its last place. A call reads only the places it has written.
+Private mPartial() As Double
+Private mPartialTop As Long
 
 ' Stop with an internal fault that names the rule broken.
 ' Rule: a value outside a procedure's domain ends the run with a named fault, never a wrong answer.
@@ -131,7 +134,6 @@ End Sub
 ' Source: record:vba-port-rules
 ' Python: math:fsum
 Public Function EngineMath_FSum(ByRef values() As Double, ByVal first As Long, ByVal last As Long) As Double
-    Dim partials() As Double
     Dim n As Long
     Dim i As Long
     Dim j As Long
@@ -145,13 +147,16 @@ Public Function EngineMath_FSum(ByRef values() As Double, ByVal first As Long, B
     Dim halfTop As Double
     EngineMath_FSum = 0
     If last < first Then Exit Function
-    ReDim partials(0 To last - first + 1)
+    If last - first + 1 > mPartialTop Then
+        ReDim mPartial(0 To last - first + 65)
+        mPartialTop = last - first + 65
+    End If
     n = 0
     For k = first To last
         x = values(k)
         i = 0
         For j = 0 To n - 1
-            y = partials(j)
+            y = mPartial(j)
             If Abs(x) < Abs(y) Then
                 t = x
                 x = y
@@ -161,14 +166,14 @@ Public Function EngineMath_FSum(ByRef values() As Double, ByVal first As Long, B
             yr = hi - x
             lo = y - yr
             If lo <> 0 Then
-                partials(i) = lo
+                mPartial(i) = lo
                 i = i + 1
             End If
             x = hi
         Next j
         n = i
         If x <> 0 Then
-            partials(n) = x
+            mPartial(n) = x
             n = n + 1
         End If
     Next k
@@ -176,18 +181,18 @@ Public Function EngineMath_FSum(ByRef values() As Double, ByVal first As Long, B
     lo = 0
     If n > 0 Then
         n = n - 1
-        hi = partials(n)
+        hi = mPartial(n)
         Do While n > 0
             x = hi
             n = n - 1
-            y = partials(n)
+            y = mPartial(n)
             hi = x + y
             yr = hi - x
             lo = y - yr
             If lo <> 0 Then Exit Do
         Loop
         If n > 0 Then
-            If (lo < 0 And partials(n - 1) < 0) Or (lo > 0 And partials(n - 1) > 0) Then
+            If (lo < 0 And mPartial(n - 1) < 0) Or (lo > 0 And mPartial(n - 1) > 0) Then
                 y = lo * 2
                 halfTop = EngineMath_LargestDouble() * 0.5
                 If Abs(hi) <= halfTop Then

@@ -8,10 +8,11 @@ from vba_lint import _clauses, _name, _split_top_level, _statements
 
 # Each private value is listed under its initializer, including scratch bounded by a current count.
 # Arrays in EngineConversion are caller-owned. Decimal's length gates reuse of each register.
+# EngineMath_FSum is outside this tree. It reads only the places of its working array that the same call has written.
 # SetLargest, LargestDouble, Built and CaCount memoize machine constants, independent of the household.
 OWNERS = {
     'EngineConversion': {},
-    'EngineMath': {'EngineMath_LargestDouble': 'mLargest'},
+    'EngineMath': {'EngineMath_LargestDouble': 'mLargest', 'EngineMath_FSum': 'mPartial mPartialTop'},
     'EngineDecimal': {'BWhole': 'mLength mLimb'},
     'EngineFunding': {
         'SetLargest': 'mLargest',
@@ -245,7 +246,7 @@ def check(modules: dict[str, str]) -> tuple[int, int]:
         assigned = set()
         for owner, names in rules.items():
             if (module, owner.lower()) not in seen and owner not in (
-                    'EngineWalk_UseTable', 'EngineWalk_TableFact', 'EngineLegal_SetConstants'):
+                    'EngineWalk_UseTable', 'EngineWalk_TableFact', 'EngineLegal_SetConstants', 'EngineMath_FSum'):
                 raise ValueError(f'Unreached {owner} for {names}')
             for name in names.split():
                 if name.lower() not in writes.get(owner.lower(), ()):

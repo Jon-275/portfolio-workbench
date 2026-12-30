@@ -174,6 +174,7 @@ Private Sub AssertRejected(ByVal which As Long, ByRef values() As Double, ByRef 
     Dim j As Long
     Dim change As Long
     Dim expectedYear As Long
+    Dim message As String
     expectedYear = years
     If EngineSettle_Checks() < 1 Then Refuse "Missing precondition settlement."
     On Error GoTo Rejected
@@ -184,6 +185,11 @@ Private Sub AssertRejected(ByVal which As Long, ByRef values() As Double, ByRef 
             j = PS_STRESS_COUNT + PATH_RETURN_STRESSES + 2
             old = supplied(j)
             supplied(j) = old + 0.0001
+            rc = EngineKernel_Scenario(2206, supplied, 1, 0.25, 0.5)
+        Case 6
+            j = PS_STRESS_COUNT + PATH_RETURN_STRESSES + 2 + 2 * supplied(PS_STRESS_COUNT + PATH_RETURN_STRESSES + 1)
+            old = supplied(j)
+            supplied(j) = 1 - old
             rc = EngineKernel_Scenario(2206, supplied, 1, 0.25, 0.5)
         Case 3
             rc = EngineKernel_Market(years, supplied, True, values, 2, 0.25, 0.5, 0)
@@ -199,9 +205,11 @@ Private Sub AssertRejected(ByVal which As Long, ByRef values() As Double, ByRef 
     Refuse "Invalid scenario accepted " & CStr(which)
 Rejected:
     statusCode = Err.Number
+    message = Err.Description
     On Error GoTo 0
+    If which = 6 And message <> "The market mix does not match the loaded plan." Then Refuse "Wrong flag refusal: " & message
     If statusCode <> ENGINE_ERROR Then Refuse "Wrong scenario error " & CStr(statusCode)
-    If which = 2 Then supplied(j) = old
+    If which = 2 Or which = 6 Then supplied(j) = old
     If change > 0 Then values(change) = old
     If EngineSettle_Checks() <> 0 Then Refuse "Past settlement survived refusal " & CStr(which)
     StaleRead expectedYear, False
@@ -481,6 +489,7 @@ class ScenarioInCalc(market.MarketInLibreOffice):
         ExportTrial folderName, h
         If h = 1 Then AssertRejected 1, otherPlan, vec, years
         If h = 2 Then AssertRejected 2, otherPlan, vec, years
+        If h = 3 Then AssertRejected 6, otherPlan, vec, years
 ''' + end_loop,
             '        ended = EngineKernel_Project(years, supplied, rates)': """
         Dim marketLines() As String

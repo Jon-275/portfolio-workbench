@@ -14,10 +14,10 @@ from typing import Any
 
 ENGINE = 'engine_base_calc'
 DISPATCH = "Check the candidate's context, census and retired-sheet readers"
-ENGINE_SHA = 'b08258729ca483b6b0fab75a92446e99edf363e6b7eacd47c7d073c82c7ed173'
+ENGINE_SHA = '907c5be4e6e28cbe92d3d96e328bcb63334eb378861fbc4088245208242d20b3'
 PART_COUNTS = {
     'cutover': (1,), 'package': (22, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
-    'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
+    'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1, 1),
     'recovery': (32, 1, 1, 13, 1),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
     'grid-0': (1, 1), 'grid-1': (1,), 'grid-2': (1,), 'grid-3': (1,),
@@ -62,10 +62,10 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
         'c55d3f839c0c4999fbbd5a2c3c82cf589e008d40dda5c9974df683009724bf8b',
         (9, 171, 14, 10, 21, 14, 9, 41, 6, 6, 26, 7, 7, 171, 15, 10, 2, 15, 5, 17, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
-        'e016db2b38bbc30701531ded575e444412c949ca93a6d253dbdf42b6401e8a86',
-        (39, 9, 30, 11, 4, 13, 6, 13, 33, 55, 36, 13, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6, 4, 8, 1, 6, 6, 3, 4,
-         2, 4, 10, 15, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5, 35, 14, 18, 10, 1, 14, 11, 9, 4, 6, 44, 6, 11, 7, 7,
-         10, 22, 5, 14, 145), {}),
+        'a420561843b49c39ffe2e8af1faec23f2c87f77032283d44d6e03fc7a841bfa3',
+        (39, 9, 30, 11, 4, 13, 6, 13, 33, 55, 36, 13, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6, 4, 8, 1, 6, 6,
+         3, 4, 2, 4, 10, 15, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5, 6, 35, 14, 18, 10, 1, 14, 11, 9,
+         4, 6, 44, 6, 11, 7, 7, 10, 22, 5, 14, 145), {}),
 }
 
 # One-based discovery positions on the Linux structure runner without Calc.
@@ -224,8 +224,8 @@ def _conversion_witnesses(text: str) -> list[str]:
     for row in (1, 26, 53):
         expected.extend((r'one-request: 1 inputs, 194 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
     expected.extend((
-        re.escape('K8a isolation 5bf0268100e38f6cfc81c1b27eee12d473f2bfbb3e852f6ad64a62d0228f7a4f probe '
-                  '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (223, 213). '
+        re.escape('K8a isolation a77e30283acf995729296a11112b159a6272719a9f875fa91e3bdbd22c2d8315 probe '
+                  '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (223, 215). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
         r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))
     if len(lines) != len(expected) or not all(re.fullmatch(pattern, line)

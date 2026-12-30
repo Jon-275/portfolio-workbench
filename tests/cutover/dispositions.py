@@ -740,6 +740,9 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "structure_and_reports: python -m unittest discover -s tests -p 'test_product_name.py'",
          # The tab cleanup of v1.8.0: the checks of the ledger are on Checks alone.
          "structure_and_reports: python -m unittest discover -s tests -p 'test_tab_cleanup_ledger.py'",
+         # Fund width: one to ten assets in both market engines.
+         "structure_and_reports: PYTHONPATH=tools:tests python -m unittest test_fund_width.FundWidth",
+         "engine_base_calc: PYTHONPATH=tools:tests python -m unittest test_fund_width.FundWidthInLibreOffice",
          # Task cp6-freshness: no old number looks current, walked in Calc.
          "release_workbook: python -m unittest discover -s tests -p 'test_public_freshness.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
@@ -2044,6 +2047,8 @@ TAB_CLEANUP = TaskCount('tab-cleanup', added=19, gone=3, modules=('test_tab_clea
 
 # The market list took the entry rows and law figures of v1.8.0.
 MARKET_KEY = TaskCount('market-key', added=1, tests=('test_engine_context.CandidateContextTest.test_market_key_covers_every_base_entry',))
+# The market engines take one to ten assets.
+FUND_WIDTH = TaskCount('fund-width', added=7, modules=('test_fund_width',))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
@@ -2052,7 +2057,7 @@ LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE, CP6_U3,
                                        CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_LOOK_FIXES,
                                        CP6_SPEED, CP6_STATUS_BAR, CP6_SHOWN_SHEET,
-                                       CP6_GATE, CP7_MAC, CP7_R1, PRODUCT_NAME, TAB_CLEANUP_LEDGER, TAB_CLEANUP, MARKET_KEY)
+                                       CP6_GATE, CP7_MAC, CP7_R1, PRODUCT_NAME, TAB_CLEANUP_LEDGER, TAB_CLEANUP, MARKET_KEY, FUND_WIDTH)
 
 
 def tests_now() -> int:

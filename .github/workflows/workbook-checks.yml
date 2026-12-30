@@ -275,6 +275,7 @@ jobs:
           PYTHONPATH=tools:tests python -m unittest test_engine_market_mac.Verify
           python -m unittest discover -s tests -p 'test_engine_sum_sites.py'
           python -m unittest discover -s tests -p 'test_engine_market_refusals.py'
+          PYTHONPATH=tools:tests python -m unittest test_fund_width.FundWidth
           python -m unittest discover -s tests -p 'test_engine_written_view.py'
           python -m unittest discover -s tests -p 'test_engine_ci_wiring.py'
           python -m unittest discover -s tests -p 'test_engine_context.py' -k ContextGeneratorTest
@@ -610,6 +611,7 @@ jobs:
                   test_market_path_run.PathInCalc test_market_path_run.SpendingInCalc \
                   test_market_path_run.ScenarioInCalc test_market_path_run.RecordInCalc
                 PYTHONPATH=tools:tests python -m unittest test_market_rows.MarketRowsInCalc
+                PYTHONPATH=tools:tests python -m unittest test_fund_width.FundWidthInLibreOffice
                 ;;
               recovery)
                 python -m unittest discover -s tests -p 'test_engine_product_state.py'

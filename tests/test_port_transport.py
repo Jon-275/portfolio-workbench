@@ -68,9 +68,9 @@ class Offline(unittest.TestCase):
             with self.subTest(token=token), self.assertRaisesRegex(VBARuntimeError, '20709.*seed'):
                 seeds.run('WordSeed', [token])
         room = guard('Market', 'DrawLineCount')
-        largest = (2**31 - 3) // 2129
+        largest = (2**31 - 3) // 3629
         for count in (0, 1, 2033, largest):
-            self.assertEqual(room.run('DrawLineCount', [count]), 2 + 2129 * count)
+            self.assertEqual(room.run('DrawLineCount', [count]), 2 + 3629 * count)
         for count in (-1, largest + 1, 2**31 - 1):
             with self.subTest(count=count), self.assertRaisesRegex(VBARuntimeError, '20709.*codes'):
                 room.run('DrawLineCount', [count])

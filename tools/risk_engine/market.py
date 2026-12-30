@@ -115,14 +115,29 @@ def _stress_end(inputs: PlanInputs, stress: FixedStress) -> int:
     return entered if stress.end_age is None else max(entered, stress.end_age)
 
 
-def path_specs(inputs: PlanInputs, base: Assumptions, *, pairs: int) -> Iterator[PathSpec]:
-    """Yield every path of a run in code order, with the v1.7.0 generator, seed and codes."""
+def early_loss_flags(size: int, flags: Sequence[bool] | None = None) -> tuple[bool, ...]:
+    """Return which assets the return stresses shock: the first two when no flags are given."""
+    if flags is None:
+        return tuple(index < 2 for index in range(size))
+    if len(flags) != size or any(type(flag) is not bool for flag in flags):
+        raise ValueError('Early-loss flags must be one True or False for each asset.')
+    return tuple(flags)
+
+
+def path_specs(inputs: PlanInputs, base: Assumptions, *, pairs: int,
+               early_loss: Sequence[bool] | None = None) -> Iterator[PathSpec]:
+    """Yield every path of a run in code order, with the v1.7.0 generator, seed and codes.
+
+    ``early_loss`` marks the assets the return stresses shock (``early_loss_flags``).
+    """
     risk, mix = inputs.risk, inputs.allocation
     if type(pairs) is not int or not 1 <= pairs <= MAX_PAIRS:
         raise ValueError('Paired paths must be a whole number from 1 to 1,000.')
     if len(risk.stress_returns) != RETURN_STRESSES:
         raise ValueError('A run needs 13 stress returns.')
-    model = NativeReturnModel(RiskInputs(mix.means, mix.volatilities, mix.correlation, mix.working, mix.retirement))
+    flags = early_loss_flags(len(mix.means), early_loss)
+    model = NativeReturnModel(RiskInputs(mix.means, mix.volatilities, mix.correlation, mix.working, mix.retirement,
+                                         tuple(index for index, flag in enumerate(flags) if flag)))
     rate = _entered(inputs, INFLATION_ROW)
     retirement = _age(inputs, RETIREMENT_AGE_ROW)
     ages = plan_ages(inputs)
