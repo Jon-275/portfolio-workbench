@@ -19,7 +19,8 @@ States of one shard (``receipt['state']``):
 States of a run: ``green`` (N1), ``red`` (a shard is in any state between ``differ`` and
 ``missing-host`` above), ``incomplete`` (nothing is red, but a shard is absent, a suite is not
 the registry's, or a receipt names another commit, tree, registry or schema version, or a tree
-with uncommitted changes) and ``no-target`` (no integration branch exists).
+with uncommitted changes, or the branch asked for by name does not exist) and ``no-target``
+(no integration branch exists and none was asked for).
 
 Identities, per suite: ``compared + missing`` is the pinned count; ``extra = repeated = 0``;
 ``differing`` is the sum over fields and also the sum over impact classes; ``compared`` is the
@@ -1238,8 +1239,13 @@ def main(arguments: Sequence[str] | None = None) -> int:
         return 0
     if options.resolve_target:
         branch, sha, ignored = resolve_target(sys.stdin.read(), options.branch)
-        reason = '; '.join(filter(None, ('' if branch else NO_TARGET, f'ignored: {", ".join(ignored)}' if ignored else '')))
-        print(f'state={"run" if branch else "no-target"}\nbranch={branch}\nsha={sha}\nreason={reason}')
+        if options.branch and not branch:
+            state, reason = 'incomplete', f'the requested branch {options.branch!r} does not exist, 0 suites run'
+        else:
+            state = 'run' if branch else 'no-target'
+            reason = '; '.join(filter(None, ('' if branch else NO_TARGET,
+                                             f'ignored: {", ".join(ignored)}' if ignored else '')))
+        print(f'state={state}\nbranch={branch}\nsha={sha}\nreason={reason}')
         return 0
     if options.check_runner is not None:
         reason = check_runner(options.check_runner, options.expect_schema)

@@ -115,7 +115,7 @@ python3 tools/check_public_release.py
 python3 tools/check_public_release.py --pages
 ```
 
-If activation needs to be reversed, restore the last verified manifest, matching artifacts, preview images and public guide links through a PR. Keep the original release tag and checksum record intact. Publish corrected files under a new version. Going back from v1.8.0 to v1.7.0 also takes the old file name: revert the file name in the build and check tools, the download links and the workbook's path in the same PR, because v1.7.0 was published under the old name.
+If activation needs to be reversed, restore the last verified manifest, `site/activation.json`, matching artifacts, preview images and public guide links through a PR. The activation file must name the version and source commit of the restored manifest. Otherwise the site builds but does not deploy, and the newer version stays live. Keep the original release tag and checksum record intact. Publish corrected files under a new version. Going back from v1.8.0 to v1.7.0 also takes the old file name: revert the file name in the build and check tools, the download links and the workbook's path in the same PR, because v1.7.0 was published under the old name.
 
 ## Repository details
 

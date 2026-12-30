@@ -281,6 +281,11 @@ class Target(TestCase):
         with patch.object(sys, 'stdin', io.StringIO('')), redirect_stdout(io.StringIO()) as printed:
             self.assertEqual(nightly.main(['--resolve-target']), 0)
         self.assertEqual(printed.getvalue(), f'state=no-target\nbranch=\nsha=\nreason={nightly.NO_TARGET}\n')
+        # A branch asked for by name that does not exist is a failed run, not a night with nothing to test.
+        with patch.object(sys, 'stdin', io.StringIO(listing)), redirect_stdout(io.StringIO()) as printed:
+            self.assertEqual(nightly.main(['--resolve-target', '--branch', 'gone']), 0)
+        self.assertEqual(printed.getvalue(), 'state=incomplete\nbranch=\nsha=\n'
+                         'reason=the requested branch \'gone\' does not exist, 0 suites run\n')
         self.assertEqual(nightly.check_runner(ROOT), '')
         self.assertIn('schema version 1, and the workflow expects 2', nightly.check_runner(ROOT, 2))
         with TemporaryDirectory() as scratch:
