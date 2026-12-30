@@ -3,7 +3,8 @@
 from lxml import etree as ET
 
 from filing_profile import PROFILE_ROW as WORKBOOK_HOUSEHOLD_PROFILE_ROW
-from input_order import SPOUSE_MARKETPLACE_START_ROW
+from input_order import (BENEFITS, BIRTH_MONTH_ROWS, FULL_RETIREMENT_AGE, CLAIM_AGE_ASK, CLAIM_AGE_HELP, CLAIM_AGE_ROW, HSA_CHECKS, OLDEST_CLAIM, SPOUSE_MARKETPLACE_START_ROW, ROWS,
+                         SHEET, STAGED, START_AGE_ROW, YOUNGEST_CLAIM, StagedInput)
 from irmaa_history import HISTORY
 import state_catalog
 import state_tax_table
@@ -37,11 +38,17 @@ def _rows(*rows):
 
 
 _PHASE_ROWS = (12, 36, 37)
+# The ages a person may enter as the start of required withdrawals.
+YOUNGEST_START_AGE, OLDEST_START_AGE = 72, 120
 
 
 _INPUT_RULES = (
     _between('B4', 1, 3, 'Choose scenario 1, 2 or 3.', whole=True),
-    _ages('D8:F10 ' + _rows(45, 50, 53, 67, 87, 88)),
+    _ages('D8:F10 ' + _rows(50, 53, 87, 88)),
+    _between(_rows(CLAIM_AGE_ROW), YOUNGEST_CLAIM, OLDEST_CLAIM, f'{CLAIM_AGE_ASK}. {CLAIM_AGE_HELP}', whole=True),
+    _between(_rows(START_AGE_ROW), YOUNGEST_START_AGE, OLDEST_START_AGE,
+             f'Enter a whole age from {YOUNGEST_START_AGE} to {OLDEST_START_AGE}, or leave blank for the age the law sets.',
+             whole=True, optional=True),
     _between(_rows(11, 28, 48, 97, 121), 1, 2, 'Enter 1 or 2 as shown in the row note.', whole=True),
     _minimum('D13:F13', -1, 'Enter wage growth of at least −100%.'),
     _minimum('D14:F14', -1, 'Enter inflation above −100%.', strict=True),
@@ -105,10 +112,81 @@ RULES = {
         _custom('B34', 'AND(ISNUMBER(B34),B34>=0,B34<1)', 'Enter persistence from 0% to less than 100%.'),
         _minimum('B35:B36', -1, 'Enter inflation above −100%.', strict=True),
     ),
-    'Risk_Trials': (
-        _between('B3', -1, 2207, 'Enter a whole trial number from the list on this sheet.', whole=True),
-    ),
 }
+
+
+def staged_rule(staged: StagedInput, cells: str) -> tuple[str, str, str, int, int, str, bool]:
+    """The entry rule of an input row with its own check, for the cells a person fills. What a blank needs of other rows is in ``staged_check``."""
+    more = staged.more or '.'
+    message = f'{staged.ask}, or leave it blank{more}' if staged.optional else f'{staged.ask}{more}'
+    return _between(cells, staged.low, staged.high, message, whole=staged.whole, optional=staged.optional)
+
+
+def _month_needed(row: int) -> str:
+    """Return the Excel test of whether the earnings test needs the birth month of this row in some year of the plan.
+
+    It does in the year a person with wages reaches full retirement age, if they claimed before it. The other cells are looked at
+    only when each holds a number, so it is FALSE beside an entry that another check refuses. ``scenario`` has the same test.
+    """
+    full, joint = FULL_RETIREMENT_AGE, f'COUNTIF(B{WORKBOOK_HOUSEHOLD_PROFILE_ROW},"Joint")'  # 0 for an error in the cell
+    if row == BIRTH_MONTH_ROWS[0]:
+        # After the spouse's death the wages are all the primary's, and the benefit is the share of both.
+        pair = f'IF(COUNT(B11,B54,B55,B126,B146)=5,IF(B54<{full},B55*(B44+B146)>0,AND(B44>0,OR(B11=1,B126>0))),FALSE)'
+        return (f'IF(COUNT(B8,B10,B12,B13,B44,B45,B53)=7,AND(B8<{full},B45<{full},B10>{full},B53>={full},B12>0,B13>-1,'
+                f'IF({joint},{pair},B44>0)),FALSE)')
+    reached = f'B8+{full}-B9'  # the primary's age in the year the spouse reaches theirs
+    return (f'IF(COUNT(B8,B9,B10,B11,B12,B13,B53,B54,B126,B146,B147)=11,AND(B9<{full},B147<{full},B146>0,B12>0,B13>-1,B11<>1,B126<1,'
+            f'{reached}<B10,{reached}<=B53,{reached}<=B54),FALSE)')
+
+
+def staged_check(staged: StagedInput) -> str:
+    """Say what is wrong with such a row in the selected scenario, or OK. A spouse row is checked in a Joint plan only.
+
+    It repeats the entry rule, which a paste can bypass. Each test looks at a cell's type before its value, so an
+    error in the row or in the household profile gives a text and never an error.
+    """
+    cell, profile = f'B{staged.row}', f'B{WORKBOOK_HOUSEHOLD_PROFILE_ROW}'
+    whole = f',{cell}=INT({cell})' if staged.whole else ''
+    empty = f'{cell}=""'
+    if staged.needed_with:
+        unused = '+'.join(f'COUNTIF(B{row},">0")' for row in staged.needed_with)
+        empty = f'AND({empty},{unused}=0)'
+    if staged.row in BIRTH_MONTH_ROWS:
+        empty = f'IF({empty},NOT({_month_needed(staged.row)}),FALSE)'
+    blank = f'IF(ISTEXT({cell}),{empty},FALSE)' if staged.optional or staged.needed_with else 'FALSE'
+    accepted = f'IF(ISNUMBER({cell}),AND({cell}>={staged.low},{cell}<={staged.high}{whole}),{blank})'
+    message = f'"{staged.refusal}"'
+    for benefit in BENEFITS:
+        if benefit.basis == staged.row:
+            # An amount at full retirement age is no use once the claim age is reached. COUNT and COUNTIF pass over an error.
+            started = (f'IF(COUNT(B{benefit.age},B{benefit.claim_age})=2,'
+                       f'AND({cell}=2,COUNTIF(B{benefit.amount},">0"),B{benefit.age}>=B{benefit.claim_age}),FALSE)')
+            check = f'IF({accepted},IF({started},"{benefit.started}","OK"),{message})'
+            return f'=IF(IF(ISTEXT({profile}),EXACT({profile},"Joint"),FALSE),{check},"OK")' if staged.joint_only else f'={check}'
+    if staged.joint_only:
+        message = f'IF(ISTEXT({profile}),IF(EXACT({profile},"Joint"),{message},"OK"),"OK")'
+    return f'=IF({accepted},"OK",{message})'
+
+
+def staged_status() -> str:
+    """The first of those checks that is not OK, in the order of the rows."""
+    status = '"OK"'
+    for staged in reversed((*HSA_CHECKS, *STAGED)):
+        status = f'IF(I{staged.row}<>"OK",I{staged.row},{status})'
+    return f'={status}'
+
+
+def append_rule(section: ET._Element, rule: tuple[str, str, str | None, object, object, str, bool]) -> None:
+    """Write one entry rule to a sheet's list of them."""
+    cells, kind, operator, first, last, message, optional = rule
+    item = ET.SubElement(section, X + 'dataValidation', sqref=cells, type=kind,
+                         allowBlank='1' if optional else '0', showErrorMessage='1', errorStyle='stop',
+                         errorTitle='Check this input', error=message)
+    if operator:
+        item.set('operator', operator)
+    ET.SubElement(item, X + 'formula1').text = str(first)
+    if last is not None:
+        ET.SubElement(item, X + 'formula2').text = str(last)
 
 
 def apply(name: str, root: ET._Element, *, with_state_policy: bool = False,
@@ -167,15 +245,8 @@ def apply(name: str, root: ET._Element, *, with_state_policy: bool = False,
             root.append(validations)
         else:
             following.addprevious(validations)
-    for cells, kind, operator, first, last, message, optional in rules:
-        item = ET.SubElement(validations, X + 'dataValidation', sqref=cells, type=kind,
-                             allowBlank='1' if optional else '0', showErrorMessage='1', errorStyle='stop',
-                             errorTitle='Check this input', error=message)
-        if operator:
-            item.set('operator', operator)
-        ET.SubElement(item, X + 'formula1').text = str(first)
-        if last is not None:
-            ET.SubElement(item, X + 'formula2').text = str(last)
+    for rule in rules:
+        append_rule(validations, rule)
     validations.set('count', str(len(validations)))
 
 
@@ -190,7 +261,7 @@ def core_input_checks(*, single_profile: str | None = None):
                 for r in range(range_boundaries(area)[1], min(69, range_boundaries(area)[3]) + 1)]
         expressions = []
         for row in rows:
-            # B55 is the survivor benefit in dollars. The selected scenario stores the share.
+            # B55 shows a blank share as 0, so check the entry itself.
             ref = 'INDEX(D55:F55,1,B4)' if row == 55 else f'B{row}'
             if kind == 'custom':
                 expression = first.replace('D54', ref)
@@ -207,6 +278,9 @@ def core_input_checks(*, single_profile: str | None = None):
                 # The selected phase requires pay and spending only in years that use them.
                 # Check the input itself: a reference to an empty scenario cell may display as zero.
                 expression = f'OR(ISBLANK(INDEX(D{row}:F{row},1,B4)),{expression})'
+            if row == START_AGE_ROW:
+                # A blank start age asks for the law's. IF leaves the age test out then: it is an error on an empty text.
+                expression = f'IF(ISBLANK(INDEX(D{row}:F{row},1,B4)),TRUE(),{expression})'
             if single_profile is not None and row in (9, 11, 54, 55, 56, 57):
                 # These inputs belong to the partnered scenario and its survivor branch.
                 expression = f'IF({single_profile},TRUE(),{expression})'
@@ -215,7 +289,12 @@ def core_input_checks(*, single_profile: str | None = None):
             # Each IFERROR isolates bad pasted text or Excel errors to the relevant inputs.
             failing = 'NOT(IFERROR(AND(' + ','.join(expressions) + '),FALSE()))'
             first_row = rows[0]
-            if len(rows) == 1:
+            if rows == [START_AGE_ROW]:
+                issue = (f'Enter a whole age from {YOUNGEST_START_AGE} to {OLDEST_START_AGE} on Inputs row {START_AGE_ROW}, '
+                         'or leave it blank.')
+            elif rows == [CLAIM_AGE_ROW]:
+                issue = f'{CLAIM_AGE_ASK} on Inputs row {CLAIM_AGE_ROW}. {CLAIM_AGE_HELP}'
+            elif len(rows) == 1:
                 issue = f'Check Inputs row {first_row}'
             else:
                 issue = _GROUP_MESSAGES.get(first_row, f'Check Inputs rows {first_row}–{rows[-1]}')
@@ -224,12 +303,12 @@ def core_input_checks(*, single_profile: str | None = None):
 
 
 _GROUP_MESSAGES = {
-    8: 'Check both ages, Social Security, the conversion end age and the plan horizon',
+    8: 'Check both birth years, the conversion end age and the plan horizon',
     11: 'Check the number of earners, Roth account type and withdrawal order on Inputs',
     12: 'Check for text or a negative amount in pay, savings, spending and income on Inputs',
     29: 'Check the first Roth tax year on Inputs',
     54: 'Check the age for survivor or long-term care costs on Inputs',
-    55: 'Check the survivor benefit, tax rate and early withdrawal percentages on Inputs',
+    55: 'Check the survivor’s share of Social Security, tax rate and early withdrawal percentages on Inputs',
 }
 
 

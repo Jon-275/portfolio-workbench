@@ -12,7 +12,9 @@ from openpyxl import load_workbook
 from openpyxl.styles import Protection
 
 import input_order
-from six_state_release_matrix import CASES, case_route, checked_matrix, digest, independent_result, stage, write_json
+from six_state_release_matrix import (
+    CASES, case_route, checked_matrix, digest, independent_result, stage, write_json,
+)
 from test_risk_shared_state_editable_layout import stage as stage_editor
 from xlsx_read import MAIN, q, sheet_parts
 
@@ -37,8 +39,9 @@ def synthetic_candidate(path: Path) -> None:
     plan[input_order.ENTRIES['B131']] = 0
     plan[input_order.ENTRIES['B132']] = .02
     for column in 'DEF':
-        for row, value in ORDINARY_CONTROL_ROWS.items():
-            cell = plan[input_order.ENTRIES[f'{column}{row}']]
+        controls = input_order.fixture_entries({f'{column}{row}': value for row, value in ORDINARY_CONTROL_ROWS.items()})
+        for address, value in controls.items():
+            cell = plan[address]
             cell.value = value
             cell.protection = Protection(locked=False)
     plan[input_order.ENTRIES['C75']].protection = Protection(locked=False)
@@ -97,8 +100,7 @@ def specification(candidate: Path) -> dict:
         cases[name] = {
             'slot': slot,
             'verify': ['comparison', '{saved}'],
-            'overrides': {'Plan Inputs': {input_order.ENTRIES[f'{column}{row}']: value
-                                         for row, value in household.items()}},
+            'overrides': {'Plan Inputs': input_order.fixture_entries({f'{column}{row}': value for row, value in household.items()})},
         }
     return {'fixture_mode': 'shared-state-v1', 'candidate_sha256': digest(candidate), 'seed': 2026, 'cases': cases}
 
@@ -119,7 +121,7 @@ class MatchedMatrixInputsTests(TestCase):
                 run = bundle / name
                 slot = spec['cases'][name]['slot']
                 state, profile = case_route(name)
-                result = {'outcomes': 2033, 'ranked_histories': 3, 'compared_fields': 50000,
+                result = {'outcomes': 2033, 'ranked_histories': 3, 'compared_fields': 595823,
                           'base_years': 43, 'base_compared_fields': 4200, 'return_tape_sha256': 'a' * 64,
                           'inflation_tape_sha256': ('c' if name == 'or-single' else 'b') * 64}
                 for file in ('first.xlsm', 'stale.xlsm', 'reopened.xlsm', 'native.json'):
@@ -205,7 +207,7 @@ class MatchedMatrixInputsTests(TestCase):
 
     def test_shared_evidence_requires_the_independent_full_base(self) -> None:
         """Require the 43 cash years as well as complete saved trial coverage."""
-        result = {'outcomes': 2033, 'ranked_histories': 3, 'compared_fields': 50000}
+        result = {'outcomes': 2033, 'ranked_histories': 3, 'compared_fields': 595823}
         with self.assertRaisesRegex(ValueError, 'all 43 years'):
             independent_result(dumps(result))
         result.update(base_years=43, base_compared_fields=4200)
@@ -213,6 +215,15 @@ class MatchedMatrixInputsTests(TestCase):
             independent_result(dumps(result))
         result.update(return_tape_sha256='a' * 64, inflation_tape_sha256='b' * 64)
         self.assertEqual(independent_result(dumps(result)), result)
+
+    def test_no_receipt_carries_a_walk_count(self) -> None:
+        """Unit K-5g: the matrix, the verifier and the Mac comparison neither write nor require the walk's count."""
+        import six_state_release_matrix as matrix
+        for name in ('WALK_COUNT', 'without_walk_count'):
+            self.assertFalse(hasattr(matrix, name), name)
+        tests = Path(__file__).resolve().parent
+        for name in ('six_state_release_matrix.py', 'shared_state_verify.py', 'multi_state_native_acceptance.py'):
+            self.assertNotIn('known_walk', (tests / name).read_text(), name)
 
     def test_stages_matched_inputs_across_different_slots(self) -> None:
         """Compare the selected scenario and keep legitimate state facts available."""

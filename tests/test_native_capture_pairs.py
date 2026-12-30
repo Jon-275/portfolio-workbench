@@ -145,5 +145,32 @@ class FlexibleDecisionTests(unittest.TestCase):
                     validate_cut_decisions(book,data,positions)
 
 
+class H2CaptureTests(unittest.TestCase):
+    """A captured row comes from the engine with H2, so a row priced by the rule before H2 is not its copy.
+
+    Until cutover unit K9-4 this class also held ``compare_h2_rows``, which compared a worksheet trial with the
+    engine run with H2 undone. The trial sheets are gone and that comparison with them (dispositions.TRIAL_MODEL_TESTS).
+    """
+
+    def setUp(self) -> None:
+        """A five-cell stand-in trial: A and B summarize the path, C to E are years 0 to 2; H2 moves C."""
+        self.live, self.saved = Sheet('Risk_Trials'), Sheet('Risk_Trials')
+        self.h2 = (1, 10, 20.5, 30, None)
+        self.undone = (1, 10, 21.0, 30, None)
+        self.fill(self.saved, 8, self.h2)
+        self.fill(self.live, 7, self.undone)
+
+    @staticmethod
+    def fill(sheet: Sheet, row: int, values: tuple[object, ...]) -> None:
+        """Write one stand-in row from column A."""
+        sheet.rows[row] = {column: Cell(f'{col_letter(column)}{row}', value, 'n')
+                           for column, value in enumerate(values, 1) if value is not None}
+
+    def test_old_direct_comparison_refuses_an_h2_trial(self) -> None:
+        """The CI failure: the direct comparison names the cell H2 moved."""
+        with self.assertRaisesRegex(AssertionError, 'Trial 1, Risk_Trials!C8 differs from its worksheet result'):
+            compare_rows(self.live, self.saved, 7, 8, 5, 1)
+
+
 if __name__ == '__main__':
     unittest.main()

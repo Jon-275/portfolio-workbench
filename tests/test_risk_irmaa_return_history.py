@@ -25,7 +25,9 @@ class IrmaaReturnHistoryTest(unittest.TestCase):
         self.assertEqual(covered_beneficiaries(inputs, 1, end_age=63), (0, 1))
         self.assertEqual(covered_beneficiaries(inputs, 2, end_age=63), (0, 0))
         self.assertEqual(covered_beneficiaries(inputs, 2, end_age=100), (1, 0))
-        self.assertEqual(covered_beneficiaries({**inputs, 101: 0}, 1, end_age=100), (0, 0))
+        # With yearly budgets everyone retired is covered from 65, whatever rows 104 and 105 hold.
+        self.assertEqual(covered_beneficiaries({**inputs, 101: 0, 105: 126}, 1, end_age=100), (0, 1))
+        self.assertEqual(covered_beneficiaries({**inputs, 101: 0}, 3, end_age=100), (1, 0))
         self.assertEqual(covered_beneficiaries({**inputs, 137: 'Single'}, 1, end_age=100), (0, 0))
 
     def test_single_income_needs_one_beneficiary_and_matching_year(self) -> None:

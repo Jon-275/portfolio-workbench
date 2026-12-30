@@ -1,0 +1,2 @@
+**The planner is now called PortfolioWorkbench.** The new name heads Start Here, the message boxes of the buttons, the README and the website. The workbook file is now `portfolioworkbench-model.xlsm`, and the repository and the website have the address `portfolio-workbench`. A saved link to the old download or the old website stops working. Your own saved copy keeps its name and still opens. Nothing in the calculation changes.
+**Start Here is shorter.** It now says in four steps what to open, what to change and which button to select.

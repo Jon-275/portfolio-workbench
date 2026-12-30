@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from check_workbook_commit import audit_candidate_file, audit_sample_workbook, check_sample_workbook
-from release_workbook import APPROVED_WORKBOOKS, ReleaseWorkbookReceipt
+from release_workbook import APPROVED_WORKBOOKS, EngineReleaseReceipt, ReleaseWorkbookReceipt
 from state_filing import BATCH_STATUS_FORMULA
 from xlsx_read import Cell, Sheet, address_parts, col_letter
 
@@ -54,7 +54,7 @@ def fixture() -> AuditWorkbook:
         for address, value in cells.items():
             put(book[name], address, value)
     put(book['Inputs'], 'B7', 'Example plan', 'INDEX(D7:F7,1,B4)')
-    put(book['Inputs'], 'B136', 'CA', 'IFERROR(IF(ISBLANK(INDEX($D$136:$F$136,1,$B$4)),"",INDEX($D$136:$F$136,1,$B$4)),"")')
+    put(book['Inputs'], 'B136', 'CA', 'IF(ISBLANK(INDEX($D$136:$F$136,1,$B$4)),"",INDEX($D$136:$F$136,1,$B$4))')
     put(book['Inputs'], 'B129', 'OK',
         'IF(AND(EXACT($B$136,"CA"),EXACT(INDEX($D$136:$F$136,1,$B$4),"CA")),"OK","Check state tax jurisdiction")')
     put(book['Market_Paths'], 'BB3', RECORD, '"native-risk-v2|"&BD5')
@@ -194,7 +194,7 @@ def audit(book: dict[str, Sheet], *, candidate: bool = True, florida: bool = Fal
 
 class CaliforniaReleaseAuditTests(unittest.TestCase):
     def test_tracked_release_selects_the_audit_from_the_approved_bytes(self) -> None:
-        """Only approved bytes with the catalog runner are admitted, through the empty-results audit (R1)."""
+        """Only approved bytes with the catalog runner are admitted, then held for privacy and protection (K9-3)."""
         with TemporaryDirectory() as folder:
             workbook = Path(folder) / 'release.xlsm'
             for label, california, florida, combined, catalog in (
@@ -210,20 +210,25 @@ class CaliforniaReleaseAuditTests(unittest.TestCase):
                                 california, multi_state_preflight=florida,
                                 state_filing_preflight=combined, state_catalog_preflight=catalog,
                             ),
-                    }, clear=True), patch('check_workbook_commit.audit_sample_workbook') as audit_contents):
+                    }, clear=True), patch('check_workbook_commit.audit_sample_workbook') as audit_contents,
+                          patch('check_workbook_commit.audit_package') as privacy,
+                          patch('check_workbook_commit.check_protection') as protection):
                         if not catalog:
                             # A release with a saved example run is no longer admitted.
                             with self.assertRaisesRegex(ValueError, 'empty market results'):
                                 check_sample_workbook(workbook)
-                            audit_contents.assert_not_called()
+                            privacy.assert_not_called()
                             continue
                         check_sample_workbook(workbook)
-                        audit_contents.assert_called_once_with(workbook, state_catalog_candidate=True)
+                        # The hash pins the published bytes: the formula model's content audit is not run.
+                        privacy.assert_called_once_with(workbook)
+                        protection.assert_called_once_with(workbook)
 
-                        audit_contents.reset_mock()
+                        privacy.reset_mock()
                         workbook.write_bytes(content + b' modified')
                         with self.assertRaisesRegex(ValueError, 'approved synthetic artifact'):
                             check_sample_workbook(workbook)
+                        privacy.assert_not_called()
                         audit_contents.assert_not_called()
 
     def test_receipt_cannot_mix_california_and_v4_runners(self) -> None:
@@ -232,12 +237,14 @@ class CaliforniaReleaseAuditTests(unittest.TestCase):
             ReleaseWorkbookReceipt(True, multi_state_preflight=True)
 
     def test_exact_texas_release_receipt(self) -> None:
-        """Approve only the tracked release workbook, with its catalog runner and no saved market run."""
-        release = sha256((ROOT / 'workbook/retirement-model.xlsm').read_bytes()).hexdigest()
-        self.assertEqual(release, '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495')
-        self.assertEqual(list(APPROVED_WORKBOOKS), [release])
-        receipt = APPROVED_WORKBOOKS[release]
-        self.assertTrue(receipt.state_catalog_preflight)
+        """The engine release adds one receipt and preserves the published v1.7.0 entry."""
+        release = sha256((ROOT / 'workbook/portfolioworkbench-model.xlsm').read_bytes()).hexdigest()
+        historical = '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495'
+        expected: dict[str, ReleaseWorkbookReceipt | EngineReleaseReceipt] = {
+            historical: ReleaseWorkbookReceipt(False, state_catalog_preflight=True)}
+        if release != historical:
+            expected[release] = EngineReleaseReceipt('v1.8.0')
+        self.assertEqual(APPROVED_WORKBOOKS, expected)
         # The earlier Texas workbooks, which shipped a saved run, and the v1.6.0 download are no longer approved.
         for old in ('7ea111a1111afe9533c5158f5706282971feb5187ef0a13a65e07fdc97641311',
                     '8607700f2d45a42551abcd093f69008b7b659dcb5ce807dd8a3ba83ca292740b',
@@ -341,6 +348,9 @@ class CaliforniaReleaseAuditTests(unittest.TestCase):
             ('Inputs', 'F136', 'CA', '="CA"', 'policy markers'),
             ('Inputs', 'H136', 'additional private input', None, 'unexpected state policy data'),
             ('Inputs', 'B136', 'CA', '"CA"', 'state selection'),
+            # The published text, which showed a scenario selector that is not 1, 2 or 3 as a blank state.
+            ('Inputs', 'B136', 'CA', 'IFERROR(IF(ISBLANK(INDEX($D$136:$F$136,1,$B$4)),"",INDEX($D$136:$F$136,1,$B$4)),"")',
+             'state selection'),
             ('Inputs', 'B129', 'OK', '"OK"', 'state selection'),
             ('Inputs', 'B7', 'personal scenario', '"personal scenario"', 'state selection'),
             ('Inputs', 'D8', 93, '93', 'literal whole ages'),
@@ -420,34 +430,34 @@ else:
     with open(os.environ['BUILD_COMMANDS'], 'a') as log:
         flags = ' '.join(argument for argument in arguments if argument.startswith('--'))
         print(script + ' ' + flags, file=log)
-    if script == 'package_macro.py':
-        Path(arguments[-1]).write_bytes(b'candidate')
-    if script == 'check_workbook_commit.py' and os.environ['FAIL_CANDIDATE_AUDIT'] == '1':
-        raise SystemExit(1)
+    if script == 'example_values.py':
+        if os.environ['FAIL_CANDIDATE_AUDIT'] == '1':
+            raise SystemExit(1)
+        Path(arguments[-1]).write_bytes(b'engine')
 """, encoding='utf-8')
             tool.chmod(0o700)
             env = dict(os.environ, PYTHON_BIN=str(tool), BUILD_PYTHON=sys.executable, BUILD_DRIVER=str(driver),
                        BUILD_COMMANDS=str(log))
-            # With no flag the build is the release: the plain six-state engine and its catalog runner.
-            for candidate, reject in ((False, False), (False, True), (True, False), (True, True)):
-                with self.subTest(candidate=candidate, reject=reject):
+            # With no flag the build is the engine workbook: one command that publishes only an audited file.
+            for reject in (False, True):
+                with self.subTest(default=True, reject=reject):
                     env['FAIL_CANDIDATE_AUDIT'] = '1' if reject else '0'
-                    options = ['--california-candidate'] if candidate else []
-                    output = folder / f'{candidate}-{reject}.xlsm'
+                    output = folder / f'engine-{reject}.xlsm'
                     log.write_text('', encoding='utf-8')
-                    result = subprocess.run(
-                        ['bash', str(ROOT / 'tools/build_model.sh'), *options, str(baseline), str(output)],
-                        env=env, check=False, capture_output=True, text=True,
-                    )
+                    result = subprocess.run(['bash', str(ROOT / 'tools/build_model.sh'), str(baseline), str(output)],
+                                            env=env, check=False, capture_output=True, text=True)
                     self.assertEqual(result.returncode, int(reject), result.stderr)
                     self.assertEqual(output.exists(), not reject)
-                    commands = log.read_text(encoding='utf-8').splitlines()
-                    self.assertEqual(commands[0].strip(), 'model_plan.py ' + (
-                        '--test-california-policy' if candidate else '--test-ordered-state-catalog-runtime'))
-                    package = 'package_macro.py ' + ('--state-policy-preflight' if candidate else '--release')
-                    self.assertIn(package, (line.strip() for line in commands))
-                    audit = '--california-candidate' if candidate else '--state-catalog-candidate'
-                    self.assertIn(f'check_workbook_commit.py {audit}', commands)
-                    if not candidate:
-                        self.assertIn('native_bootstrap.py --soffice --test-state-catalog-runtime --empty-market-results',
-                                      commands)
+                    self.assertEqual(log.read_text(encoding='utf-8').split(), ['example_values.py'])
+            # The build takes no option (cutover unit K9-4): each mode of the formula model is refused before
+            # anything runs.
+            for option in ('--formula-candidate', '--california-candidate', '--ordered-inputs-candidate'):
+                with self.subTest(option=option):
+                    output = folder / f'{option}.xlsm'
+                    log.write_text('', encoding='utf-8')
+                    result = subprocess.run(['bash', str(ROOT / 'tools/build_model.sh'), option, str(baseline), str(output)],
+                                            env=env, check=False, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn('BASELINE.xlsx OUTPUT.xlsm', result.stderr)
+                    self.assertFalse(output.exists())
+                    self.assertEqual(log.read_text(encoding='utf-8'), '')

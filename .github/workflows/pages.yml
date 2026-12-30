@@ -18,6 +18,8 @@ jobs:
   build:
     name: Website build
     runs-on: ubuntu-24.04
+    outputs:
+      active: ${{ steps.site.outputs.active }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,12 +30,14 @@ jobs:
       - name: Test release packaging
         run: PYTHONPATH=tools python -m unittest discover -s tests -p 'test_site_release_manifest.py'
       - name: Build and verify links and release artifact hashes
+        id: site
         run: python tools/build_site.py
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: scratch/site
   deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # The site goes live only for the version and source commit in site/activation.json.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build.outputs.active == 'true'
     needs: build
     runs-on: ubuntu-24.04
     permissions:

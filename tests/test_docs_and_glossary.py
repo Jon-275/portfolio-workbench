@@ -1,5 +1,7 @@
 """Automated checks for documentation links, glossary acronym coverage and prose hygiene."""
 
+import ast
+import json
 from pathlib import Path
 import re
 import unittest
@@ -24,7 +26,8 @@ ALL_DOCS = USER_DOCS + (
     'docs/annual-tax-review.md',
     'docs/macro-runner.md',
     'docs/publishing.md',
-) + tuple(path.relative_to(ROOT).as_posix() for path in sorted((ROOT / 'docs/development').glob('*.md')))
+) + tuple(path.relative_to(ROOT).as_posix() for folder in ('docs/development', 'docs/decisions')
+          for path in sorted((ROOT / folder).glob('*.md')))
 # Spreadsheet column letters and hardware size units that are not financial acronyms.
 NON_ACRONYM_TOKENS = {
     'AE', 'AH', 'AI', 'AM', 'AR', 'AW', 'BD', 'CE', 'CF',
@@ -123,7 +126,7 @@ class TestDocsAndGlossary(unittest.TestCase):
         )
 
     def test_current_walkthroughs_use_the_ordered_input_sheet(self) -> None:
-        """Send readers to the editable worksheet used in the current release."""
+        """Show where to edit and how to calculate after each change."""
         for filename, section in (
             ('docs/risk-analysis.md', '# Market risk'),
             ('tests/README.md', '## Verify a changed workbook in Excel'),
@@ -132,6 +135,13 @@ class TestDocsAndGlossary(unittest.TestCase):
                 text = (ROOT / filename).read_text(encoding='utf-8')
                 first_paragraph = text.split(section + '\n\n', 1)[1].split('\n\n', 1)[0]
                 self.assertIn('**Plan Inputs**', first_paragraph)
+
+        for filename in ('README.md', 'site/index.html'):
+            with self.subTest(filename=filename):
+                text = ' '.join(_plain_text(ROOT / filename).split())
+                self.assertIn('enable macros to calculate the plan and run market risk', text.lower())
+                self.assertRegex(text, r'After (?:each|every) change, choose Calculate plan on Summary')
+                self.assertIn('Automatic', text)
 
     def test_guides_name_the_release_example_scenario(self) -> None:
         """The release opens on scenario 1, and every scenario has the state and filing dropdowns."""
@@ -175,6 +185,171 @@ class TestDocsAndGlossary(unittest.TestCase):
                 banned_tools.search(text),
                 f'{rel} contains coding-tool attribution',
             )
+
+
+NUMBER_WORDS = ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten')
+
+
+def _facts_test_counts(module: str) -> tuple[int, int]:
+    """Return a facts test module's counts of tests that need no Calc and tests in Calc.
+
+    The source is read, not imported, so the documentation job needs no installed packages.
+    """
+    tree = ast.parse((ROOT / 'tests' / f'{module}.py').read_text(encoding='utf-8'))
+    no_calc = in_calc = 0
+    for node in tree.body:
+        if not isinstance(node, ast.ClassDef):
+            continue
+        if not any(isinstance(base, ast.Name) and base.id == 'TestCase' for base in node.bases):
+            continue
+        tests = sum(isinstance(item, ast.FunctionDef) and item.name.startswith('test')
+                    for item in node.body)
+        if node.name.endswith('InLibreOffice'):
+            in_calc += tests
+        else:
+            no_calc += tests
+    return no_calc, in_calc
+
+
+class TestFactsTestCounts(unittest.TestCase):
+    """The guide and the workflow note give the facts route test counts the modules hold."""
+
+    def test_guide_rows_give_the_facts_test_counts(self) -> None:
+        guide = (ROOT / 'tests/README.md').read_text(encoding='utf-8')
+        no_calc, in_calc = _facts_test_counts('test_engine_facts_export')
+        row = re.search(r'^\| `test_engine_facts_export` .*$', guide, re.M)
+        assert row is not None
+        self.assertIn(f'({in_calc} tests in Calc; {no_calc} tests that need no Calc)', row.group(0))
+        self.assertIn(f'Calc for {in_calc} |', row.group(0))
+        no_calc, in_calc = _facts_test_counts('test_engine_facts_mac')
+        row = re.search(r'^\| `test_engine_facts_mac` .*$', guide, re.M)
+        assert row is not None
+        self.assertIn(f'({no_calc} tests that need no Calc; {in_calc} in Calc)', row.group(0))
+        self.assertIn(f'Calc for {in_calc} |', row.group(0))
+
+    def test_workflow_note_gives_the_facts_skip_counts(self) -> None:
+        workflow = (ROOT / '.github/workflows/workbook-checks.yml').read_text(encoding='utf-8')
+        note = ' '.join(line.strip().lstrip('#').strip() for line in workflow.splitlines()
+                        if line.strip().startswith('#'))
+        _, export_calc = _facts_test_counts('test_engine_facts_export')
+        _, mac_calc = _facts_test_counts('test_engine_facts_mac')
+        self.assertIn(f'test_engine_facts_export its {NUMBER_WORDS[export_calc]} facts parity tests', note)
+        self.assertIn(f'test_engine_facts_mac skips its {NUMBER_WORDS[mac_calc]} Calc tests', note)
+
+
+RECORD = ROOT / 'docs/decisions/engine-architecture.md'
+
+
+def _rule_21_section() -> str:
+    """Return the text of the record's rule 21 header section, up to the next heading."""
+    text = RECORD.read_text(encoding='utf-8')
+    match = re.search(r'^### Rule 21 headers\n(.*?)(?=^#{2,3} )', text, re.M | re.S)
+    assert match is not None, 'the record has no "Rule 21 headers" section'
+    return match.group(1)
+
+
+def _defines(dotted: str) -> bool:
+    """Say whether a ``package.module:qualname`` name is a function or method of a file under tools/.
+
+    The qualname is a top-level function, or a class and a method of it joined by a dot.
+    """
+    module, _, qualname = dotted.partition(':')
+    path = ROOT / 'tools' / (module.replace('.', '/') + '.py')
+    if not path.exists() or not qualname:
+        return False
+    body: list[ast.stmt] = ast.parse(path.read_text(encoding='utf-8')).body
+    *owners, name = qualname.split('.')
+    for owner in owners:
+        found = [node for node in body if isinstance(node, ast.ClassDef) and node.name == owner]
+        if not found:
+            return False
+        body = found[0].body
+    return any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name for node in body)
+
+
+class TestPortRule21Record(unittest.TestCase):
+    """The record's port rule 21 names the header fields, and its example resolves."""
+
+    def test_the_rule_row_names_the_fields_and_points_to_the_section(self) -> None:
+        text = RECORD.read_text(encoding='utf-8')
+        row = re.search(r'^\| 21 \| .*$', text, re.M)
+        assert row is not None
+        for part in ('`Rule:`', '`Source:`', '`Python:`', '(#rule-21-headers)',
+                     'Raw-text scan for the comment line. `test_vba_declarations` and `test_engine_step_names` '
+                     'for the fields'):
+            self.assertIn(part, row.group(0))
+
+    def test_the_section_names_the_four_source_kinds(self) -> None:
+        section = _rule_21_section()
+        for kind in ('`law:<id>`', '`table:<id>`', '`record:<anchor>`', '`doc:<path>#<anchor>`'):
+            self.assertIn(kind, section)
+
+    def test_vba_record_sources_resolve(self) -> None:
+        """Resolve every record citation in the existing VBA source headers."""
+        anchors = _anchors_in_markdown(RECORD)
+        referenced = set()
+        for path in sorted((ROOT / 'tools/vba').rglob('*.bas')):
+            for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+                if not line.lstrip().startswith("' Source:"):
+                    continue
+                for item in line.split(':', 1)[1].split(','):
+                    kind, _, target = item.strip().partition(':')
+                    if kind == 'record':
+                        referenced.add(target)
+                        with self.subTest(module=path.name, line=number):
+                            self.assertIn(target, anchors)
+        self.assertTrue(referenced, 'No VBA record citations found')
+
+    def test_the_example_header_has_every_field_and_resolves(self) -> None:
+        block = re.search(r'```vba\n(.*?)```', _rule_21_section(), re.S)
+        assert block is not None, 'the section has no vba example'
+        header = [line[2:] for line in block.group(1).splitlines() if line.startswith("' ")]
+        fields = {key: value.strip() for key, _, value in (line.partition(':') for line in header)
+                  if key in ('Rule', 'Source', 'Python')}
+        self.assertEqual(set(fields), {'Rule', 'Source', 'Python'})
+        self.assertNotIn(header[0].partition(':')[0], fields, 'the first line says what the procedure does')
+        law_ids = {item['id'] for item in json.loads(
+            (ROOT / 'tests/reference/law.json').read_text(encoding='utf-8'))['fixtures']}
+        anchors = _anchors_in_markdown(RECORD)
+        for item in (part.strip() for part in fields['Source'].split(',')):
+            kind, _, name = item.partition(':')
+            self.assertIn(kind, ('law', 'record'), f'{item}: the example cites only kinds that resolve today')
+            self.assertIn(name, law_ids if kind == 'law' else anchors, item)
+        self.assertTrue(_defines(fields['Python']), fields['Python'])
+        procedure = re.search(r'^Public (?:Sub|Function) (\w+)', block.group(1), re.M)
+        assert procedure is not None
+        module = procedure.group(1).split('_')[0]
+        source = (ROOT / 'tools/vba/engine' / f'{module}.bas').read_text(encoding='ascii')
+        self.assertIn(procedure.group(0), source, 'the example is a real engine procedure')
+
+    def test_a_python_name_resolves_to_a_function_or_a_method(self) -> None:
+        section = _rule_21_section()
+        method = re.search(r'`(risk_engine\.[\w.]+:\w+\.\w+)`', section)
+        assert method is not None, 'the section gives a method as an example of module:qualname'
+        self.assertIn('as `module:qualname`', section)
+        self.assertTrue(_defines(method.group(1)), method.group(1))
+        self.assertTrue(_defines('risk_engine.facts:plan_facts'))
+        for missing in ('risk_engine.tax:TaxTables.for_years', 'risk_engine.tax:TaxTable.for_year',
+                        'risk_engine.taxes:TaxTables.for_year', 'risk_engine.tax:'):
+            self.assertFalse(_defines(missing), missing)
+
+    def test_the_section_names_every_open_gap(self) -> None:
+        section = ' '.join(_rule_21_section().split())
+        self.assertIn('not a comment-only line with text. A bare `\'` line, code with a comment after it and a '
+                      'blank line each count as no header. It does not read the fields.', section)
+        for gap in ("The lint's list of rules left to review does not name rule 21.",
+                    'All seven source blocks have a rule, so any `table:` id can be cited: `rmd_start_age` and '
+                    '`uniform_lifetime` (task cp5-h7-a), `medicare_surcharge` (task cp5-h5a), '
+                    '`contribution_limits` (task cp5-h4-1), `social_security_claim_factors` (task cp5-h1-3), '
+                    '`earnings_test_exempt` (task cp5-h1-4) and `senior_deduction` (task cp5-m1)',
+                    'A header whose first line is a field or is empty does not pass.',
+                    'the kept Excel receipt holds the text of `ParityCodec`'):
+            self.assertIn(gap, section)
+        record = ' '.join(RECORD.read_text(encoding='utf-8').split())
+        self.assertIn('Two tests check the header fields of rule 21, not the lint '
+                      '(see [rule 21 headers](#rule-21-headers)).', record)
+        guide = ' '.join((ROOT / 'tests/README.md').read_text(encoding='utf-8').split())
+        self.assertIn('**Not in that list: the header fields of rule 21.**', guide)
 
 
 if __name__ == '__main__':

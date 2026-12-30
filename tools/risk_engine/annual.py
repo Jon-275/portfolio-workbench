@@ -1,28 +1,39 @@
 """Roll forward the workbook's cash and accounts under one market path."""
 
-from bisect import bisect_right
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
+from copy import copy
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from itertools import accumulate
-from math import floor, isfinite
+from math import isfinite
+from types import MappingProxyType
+from typing import Any
 
+from cell_numbers import refuse_subnormal
 from filing_profile import PROFILE_ROW
-from irmaa_history import HISTORY, projected_return_status
 from payroll_policy import PayrollReturnQuote
 from state_policy import FLORIDA_POLICY
 from .annual_payroll import AnnualPay
 from .cash_precision import decimal_sum, owned_cash_tape
-from .funding import FundingInputs, solve_funding
+from .facts import (
+    EarningsExempt, OpeningFacts, PlanFacts, SavingLimits, SurchargeTable, YearFacts, input_rows, law_cells, plan_facts,
+    scenario_inputs, senior_law, surcharge_law, surcharge_table,
+)
+from .funding import FundingInputs, FundingRecord, FundingResult, solve_funding_recorded
+from .funding_direct import Counters, WalkNeedsReview
 from .funding_domain import Money
 from .missouri_editable_tax import MISSOURI_OWNER_PREVIEW, MissouriAtParFacts
 from .owned_brokerage import BrokerageOwnership, BrokeragePosting, BrokerageSale
-from .scenario import Scenario, YearSnapshot, is_joint_plan_survivor
-from roth_contributions import annual_limits, reduced_limit
+from .plan_inputs import PlanInputs
+from .quote import pooled_closing
+from .scenario import Scenario, YearSnapshot
+from roth_contributions import reduced_limit
 
 from .shared_state_quote import SharedStateQuote
+from .social_security import primary_share
 from .state_quote import SharedHousehold
+from .state_schedules import check_annual_forecast
 from .tax import TaxInputs, TaxResult, TaxTables, YearTax
 
 SHORTFALL = 0.01
@@ -109,7 +120,14 @@ class Period:
     savings_share: float
     rmd_divisor: float
     sepp_window: bool
-    primary_wages: float = 0.0
+    primary_wages: float
+    dating_rate: float
+    surcharge: SurchargeTable
+    contribution_limits: SavingLimits
+    earnings_test_exempt: EarningsExempt
+    primary_deferral: float
+    primary_hsa: float
+    primary_benefit_share: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,6 +142,18 @@ class YearResult:
     audit: dict | None = None
     brokerage: BrokeragePosting | None = None
     brokerage_cash_by_owner: tuple[Decimal, ...] = ()
+    unfunded: bool = False
+    walk: tuple[Counters, ...] = field(default=(), compare=False, repr=False)
+    ledger: Mapping[str, Any] | None = field(default=None, compare=False, repr=False)
+
+    @property
+    def short(self) -> bool:
+        """Say whether the year counts as a shortfall: a cent or more unpaid, or an Unfunded year with any shortfall.
+
+        An Unfunded year is short even when its shortfall is under a cent (owner decision of
+        2026-12-17, item 4), so the status and the first shortfall age always agree.
+        """
+        return self.nominal_shortfall >= SHORTFALL or (self.unfunded and self.nominal_shortfall > 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,16 +167,29 @@ class PathResult:
 
     @property
     def first_failure_age(self):
-        return next((row.age for row in self.years if row.nominal_shortfall >= SHORTFALL), None)
+        return next((row.age for row in self.years if row.short), None)
 
     @property
     def max_cash_shortfall(self):
         return max((row.real_shortfall for row in self.years), default=0.0)
 
+    @property
+    def walk(self) -> Counters:
+        """Add up the funding walk's counters over every pass of every year of the path."""
+        total = Counters()
+        for row in self.years:
+            for counters in row.walk:
+                total.add(counters)
+        return total
+
 
 @dataclass(frozen=True, slots=True)
 class _CashSettlement:
-    """Separate the draw's tax facts from all current tax due."""
+    """Separate the draw's tax facts from all current tax due.
+
+    ``interest``, ``dividends`` and ``brokerage_basis_removed`` are the chosen quote's own
+    brokerage amounts (``quote.pooled_sale``); the year books them as they are.
+    """
 
     draws: tuple[float, float, float]
     tax: TaxResult
@@ -158,52 +201,170 @@ class _CashSettlement:
     state_income: tuple[Money, Money] | None = None
     brokerage_sales: tuple[BrokerageSale, ...] = ()
     hold_brokerage_cash: bool = False
+    interest: float = 0.0
+    dividends: float = 0.0
+    unfunded: bool = False
+    walk: tuple[Counters, ...] = ()
+    record: FundingRecord | None = None
+
+
+class YearNeedsReview(WalkNeedsReview):
+    """A year the funding walk sent to review: the run stops there, holding the years before it.
+
+    ``written`` holds the computed rows of the years before it, so an output can show them as
+    the owner decided on 2026-12-17 (item 4: earlier years shown, later ones withheld with a
+    message). The workbook's engine shows them; a Python caller that catches this error has them
+    here. No later year is computed.
+    """
+
+    def __init__(self, cause: WalkNeedsReview, year: int, written: tuple[YearResult, ...]) -> None:
+        """Keep the walk's review, its year and the years before it."""
+        super().__init__(cause.rule, cause.piece, cause.convert, cause.detail)
+        self.year, self.written = year, written
+        self.args = (f'{year} needs review: {cause}. The run stops at that year and keeps the '
+                     f'{len(written)} years computed before it. No later year is computed.',)
+
+
+class RequestRuleEnded(ValueError):
+    """A substitute request rule could not finish a year.
+
+    The engine's own solver, the walk, never raises it. A test that runs a plan under the
+    formula workbook's old request rule does, when that rule cannot choose a year's draw.
+    ``reason`` is the rule's own words; ``run`` adds the year and the rows of the years before it.
+    """
+
+    def __init__(self, reason: str) -> None:
+        """Keep the rule's reason; the year and the earlier rows are added where the year is known."""
+        super().__init__(reason)
+        self.reason = reason
+        self.year: int | None = None
+        self.written: tuple[YearResult, ...] = ()
 
 
 class AnnualModel:
-    """Cache scenario inputs that are independent of returns, once per run."""
+    """Cache scenario inputs that are independent of returns, once per run.
+
+    Every fact of the plan comes from ``plan_facts``: the entered inputs and law literals,
+    computed again. No calculated cell of a saved workbook is read to build or run the model.
+    A loaded scenario keeps its saved rows only for ``reconcile`` to compare results with.
+    """
+
+    # The year whose funding question ``asked_in`` keeps, on a copy of the model; None on every
+    # model that produces shown results. Keeping it changes nothing the run computes.
+    _asked_year: int | None = None
+    _asked: list[tuple['Period', TaxInputs, FundingInputs, FundingResult]]
 
     def __init__(
         self, scenario: Scenario, *, confirmed_payroll: Mapping[int, PayrollReturnQuote] | None = None,
+        facts: PlanFacts | None = None,
     ) -> None:
-        """Build the annual ledger and optionally bind dated payroll quotes for its working years."""
-        self.scenario = scenario
-        inputs, tax = scenario.inputs, scenario.tax
-        self.inputs = inputs
-        self.tables = self._tax_tables(scenario)
-        self.owner = int(inputs[97]) - 1
-        self.detailed_health = inputs[101] == 1
-        self.retirement_age = int(inputs[10])
-        self.opening_year = int(scenario.opening_projection['B'])
-        self.opening_age = int(inputs[8])
-        self.sepp_start = max(1, self.retirement_age - self.opening_age)
-        self.sepp_owner_age = int(inputs[8 + self.owner]) + self.sepp_start
-        self.surcharges = tuple(tax[f'E{row}'] for row in range(89, 95))
-        self.irmaa_single = tuple(tax[f'B{row}'] for row in range(182, 188))
-        self.irmaa_joint = tuple(tax[f'B{row}'] for row in range(89, 95))
-        self.rmd_divisors = (27.4, *(tax[f'B{row}'] for row in range(99, 132)),
-                             *(tax[f'H{row}'] for row in range(99, 114)))
-        self.periods = tuple(self._period(row) for row in scenario.years)
+        """Build the annual ledger of a loaded scenario from facts computed from its entered inputs.
+
+        ``facts`` replaces the plan's own facts with those of another price path or a later
+        last age of the same inputs. ``confirmed_payroll`` binds dated payroll quotes to the
+        working years.
+        """
+        inputs = scenario_inputs(scenario)
+        self._set_up(scenario, inputs, plan_facts(inputs) if facts is None else facts, confirmed_payroll)
+
+    def _bind(self, periods: tuple['Period', ...], wages: Mapping[int, tuple[float, float]],
+              confirmed_payroll: Mapping[int, PayrollReturnQuote] | None) -> None:
+        """Keep the plan's periods and bind dated payroll quotes to its working years."""
+        self.periods = periods
         self.confirmed_payroll: dict[int, AnnualPay] = {}
         if confirmed_payroll is not None:
             working_years = {period.sheet.year: period for period in self.periods if period.working}
             if confirmed_payroll.keys() != working_years.keys():
                 raise ValueError('Confirm dated payroll for every working year.')
             self.confirmed_payroll = {
-                year: AnnualPay.from_quote(quote, working_years[year], scenario.state_policy.jurisdiction)
+                year: AnnualPay.from_quote(quote, working_years[year], self.scenario.state_policy.jurisdiction,
+                                           wages[year])
                 for year, quote in confirmed_payroll.items()
             }
         self.ages = tuple(period.age for period in self.periods)
         self.baseline_returns = tuple(period.baseline for period in self.periods)
 
-    def _tax_tables(self, scenario: Scenario) -> TaxTables:
+    @classmethod
+    def from_facts(
+        cls, inputs: PlanInputs, facts: PlanFacts, *,
+        confirmed_payroll: Mapping[int, PayrollReturnQuote] | None = None,
+    ) -> 'AnnualModel':
+        """Build the annual ledger from computed facts; no calculated cell is read.
+
+        The policy step binds each year's tax quote through ``TaxTables.for_year`` and turns
+        the year's facts into a ``Period``. ``run`` and its results are the same as for a
+        model built from a loaded scenario. The tax table and the calculated ``Inputs`` rows
+        are computed from ``inputs`` at full precision; the inflation rate the policy step
+        dates published tax amounts with is each year's ``dating_rate``.
+        """
+        model = cls.__new__(cls)
+        model._set_up(_scenario_of(inputs), inputs, facts, confirmed_payroll)
+        return model
+
+    def _set_up(self, scenario: Scenario, inputs: PlanInputs, facts: PlanFacts,
+                confirmed_payroll: Mapping[int, PayrollReturnQuote] | None) -> None:
+        """Set the model up from the plan's entered inputs and facts.
+
+        The model's ``Inputs`` rows and tax table are the entered values with the calculated
+        ones computed beside them; ``scenario`` supplies only what is not a fact of a year:
+        the policy, the ownership facts and, for ``reconcile``, any saved rows.
+        """
+        values = {**inputs.values, **input_rows(inputs)}
+        values[70] = len(facts.years) + 1
+        values[53] = _whole(values[8]) + len(facts.years)
+        tax = law_cells(inputs)
+        scenario = replace(scenario, inputs=MappingProxyType(values), tax=MappingProxyType(tax))
+        self.scenario = scenario
+        self.inputs: Mapping[int, Any] = scenario.inputs
+        self.tables = self._tax_tables(scenario, tuple(year.year for year in facts.years), facts.opening.year)
+        self.owner = _whole(values[97]) - 1
+        self.detailed_health = values[101] == 1
+        self.retirement_age = _whole(values[10])
+        self.opening_year = facts.opening.year
+        self.opening_age = _whole(values[8])
+        self.sepp_start = max(1, self.retirement_age - self.opening_age)
+        self.sepp_owner_age = _whole(values[8 + self.owner]) + self.sepp_start
+        self.plan_inputs = inputs
+        self.senior_law = senior_law(inputs)
+        self._surcharge_law = surcharge_law(inputs)
+        self._opening = facts.opening
+        self._bind(tuple(self._period_of(year) for year in facts.years),
+                   {year.year: (year.primary_wages, year.spouse_wages) for year in facts.years}, confirmed_payroll)
+
+    @property
+    def opening_facts(self) -> OpeningFacts:
+        """Return the balances and carried amounts the plan opens with."""
+        return self._opening
+
+    def _period_of(self, year: YearFacts) -> 'Period':
+        """Bind one year's tax quote, payroll taxes and Medicare surcharge table to its facts."""
+        year_tax = self.tables.for_year(year.year, year.dating_rate, year.tax_index, year.filing_status,
+                                        year.age, year.spouse_age, senior_law=self.senior_law)
+        payroll, sdi = year_tax.payroll_taxes(year.primary_wages, year.spouse_wages)
+        # The year's wages and long-term care, filed under their v1.7.0 cells; they are computed facts.
+        empty: Mapping[str, Any] = MappingProxyType({})
+        sheet = YearSnapshot(5 + year.step, year.year,
+                             MappingProxyType({'BT': year.primary_wages, 'BU': year.spouse_wages}),
+                             empty, MappingProxyType({'K': year.long_term_care}), empty)
+        return Period(
+            sheet, year_tax, year.age, year.spouse_age, year.owner_age, year.working, year.filing_status,
+            year.survivor, year.has_spouse, year.cpi, year.tax_index, year.baseline, year.wages, year.deferral,
+            year.hsa_contribution, year.match, year.social_security, year.other_income, year.exempt, payroll, sdi,
+            year.cash_income, year.core_spending, year.flexible_base, year.one_off, year.medical,
+            year.qualified_medical, year.medicare_count, year.surcharge_qualifies, year.legacy_irmaa_count,
+            year.irmaa_single, year.aca, year.roth_target, year.savings_capacity, year.roth_phaseout,
+            year.savings_share, year.rmd_divisor, year.sepp_window, year.primary_wages, year.dating_rate,
+            surcharge_table(self._surcharge_law, year.tax_index / (1 + year.dating_rate)), year.contribution_limits,
+            year.earnings_test_exempt, year.deferral_by_owner[0], year.primary_hsa_contribution,
+            primary_share(*year.benefit_by_owner))
+
+    def _tax_tables(self, scenario: Scenario, years: tuple[int, ...], opening_year: int) -> TaxTables:
         """Use the workbook's registered tax policy in the usual annual path."""
         if scenario.state_policy == MISSOURI_OWNER_PREVIEW:
             facts = scenario.missouri_at_par
             if not isinstance(facts, MissouriAtParFacts) or scenario.brokerage_ownership is None:
                 raise ValueError('Supply confirmed Missouri income and brokerage ownership for the preview.')
-            if (tuple(row.year for row in scenario.years) != (facts.year,)
-                    or scenario.opening_projection['B'] != facts.year - 1):
+            if years != (facts.year,) or opening_year != facts.year - 1:
                 raise ValueError('Use one Missouri cash year and its matching opening year.')
             return self._missouri_federal_tables(scenario)
         if scenario.missouri_at_par is not None:
@@ -218,7 +379,10 @@ class AnnualModel:
         return TaxTables.from_cells(scenario.tax, state_policy=FLORIDA_POLICY)
 
     def _fund(self, period: Period, income: TaxInputs, cash: FundingInputs) -> _CashSettlement:
-        """Run the released withdrawal search and retain its current tax liability."""
+        """Choose the year's draw by the funding walk and retain its current tax liability.
+
+        The settlement carries the walk's funding record (``solve_funding_recorded``).
+        """
         facts = self.scenario.missouri_at_par
         if facts is not None:
             ages = (period.age,) if period.filing_status == 'Single' else (period.age, period.spouse_age)
@@ -227,119 +391,69 @@ class AnnualModel:
             if any((period.wages, period.deferral, period.hsa_contribution, period.match)):
                 raise ValueError('The Missouri brokerage preview requires retired, ordinary nonpayroll income.')
             cash = replace(cash, missouri_at_par=facts)
-        funding = solve_funding(period.year_tax, income, cash)
-        if funding.status == 'Check funding convergence':
-            raise ValueError(f'Funding search did not converge for {period.sheet.year}.')
+        check_annual_forecast(period.year_tax)
+        funding, record = solve_funding_recorded(period.year_tax, income, cash)
+        if period.sheet.year == self._asked_year:
+            self._asked.append((period, income, cash, funding))
+        if funding.status not in ('Funded', 'Unfunded'):
+            raise ValueError(f'Funding for {period.sheet.year} ended in {funding.status}.')
         return _CashSettlement(
             (funding.taxable_draw, funding.traditional_draw, funding.roth_draw),
             funding.tax, funding.total_tax, funding.premium_credit, funding.conversion, funding.realized_gain,
+            brokerage_basis_removed=funding.brokerage_basis_sold,
             state_income=funding.state_income, brokerage_sales=funding.brokerage_sales,
+            interest=funding.interest, dividends=funding.dividends, unfunded=funding.status == 'Unfunded',
+            walk=funding.walk, record=record,
         )
+
+    def asked_in(self, year: int, returns: Sequence[Any]) -> tuple[PathResult, Period, TaxInputs, FundingInputs,
+                                                                    FundingResult]:
+        """Run the plan on ``returns`` with its audit rows, on a copy, and return the run with year ``year``'s funding question.
+
+        The question is the period, income and cash facts the run passed to the solver in that
+        year, and the result it posted: the very objects, not rebuilt. The model itself is not
+        changed; the run is the plan's own run of the path (the conversion comparison, P-6).
+        """
+        model = copy(self)
+        model._asked_year, model._asked = year, []
+        run = model.run(returns, audit=True)
+        if len(model._asked) != 1:
+            raise ValueError(f'The plan has no year {year} to compare.')
+        return (run, *model._asked[0])
 
     def _payroll_for_period(self, period: Period) -> AnnualPay | None:
         """Use the confirmed payroll amounts for this year, when present."""
         return self.confirmed_payroll.get(period.sheet.year)
 
-    def _opening_state(self):
-        p, r = self.scenario.opening_projection, self.scenario.opening_roth
-        lookback = ((self.inputs[122], self.inputs[123]) if self.detailed_health
-                    else (p['AK'] + p['AG'],) * 2)
+    def _opening_state(self) -> State:
+        """Start a run from the plan's opening facts."""
         ownership = self.scenario.brokerage_ownership
-        if ownership is not None and any((p['BE'], p['BG'], *(r[c] for c in ('AI', 'AJ', 'AK', 'AL')))):
+        opening = self._opening
+        if ownership is not None and any((opening.traditional, opening.hsa, *opening.roth)):
             raise ValueError('The owned brokerage check requires zero opening retirement and HSA balances.')
         workplace_years = None
         if self.confirmed_payroll:
             first, second = (int(self.inputs[row]) for row in (93, 94))
-            workplace_years = (first or (None if r['AK'] else 0), second or (None if r['AL'] else 0))
-        return State(p['BC'], p['BD'], p['BE'], p['BG'],
-                     tuple(r[c] for c in ('AI', 'AJ', 'AK', 'AL')),
-                     (r['AC'], r['AD']), (r['AE'], r['AF']), (r['AG'], r['AH']),
-                     (int(r['N']), int(r['O'])), p['BW'], p['BY'], lookback,
-                     brokerage_ownership=ownership, first_workplace_roth_year=workplace_years)
+            workplace_years = (first or (None if opening.roth[2] else 0), second or (None if opening.roth[3] else 0))
+        return State(opening.taxable, opening.basis, opening.traditional, opening.hsa, opening.roth,
+                     opening.regular, opening.conversions, opening.seasoned, opening.first_ira_year,
+                     opening.federal_loss, opening.state_loss, opening.irmaa_lookback,
+                     payable=opening.tax_payable or 0, brokerage_ownership=ownership,
+                     first_workplace_roth_year=workplace_years)
 
-    def _period(self, row):
-        i, p, h = self.inputs, row.projection, row.health
-        age, spouse_age = int(p['C']), int(p['D'])
-        owner_age = (age, spouse_age)[self.owner]
-        working, filing_status = p['E'] == 'Working', p['F']
-        year_tax = self.tables.for_year(row.year, i[14], p['H'], filing_status, age, spouse_age)
-        single_filer = filing_status == 'Single'
-        primary_only = i.get(PROFILE_ROW) == 'Single'
-        survivor = not primary_only and is_joint_plan_survivor(int(p['A']), age, i[54])
-        has_spouse = not (primary_only or survivor)
-        baseline = self.scenario.account_returns(retired=not working)
-        fixed = i[38] * (1 if row.year < i[39] else i[40] / 12 if row.year == i[39] else 0)
-        fixed *= i[56] if survivor else 1
-        wages, deferral, hsa_contribution, match = (p[c] for c in ('I', 'J', 'K', 'L'))
-        ss, other, exempt = (p[c] for c in ('N', 'O', 'AG'))
-        payroll, sdi = year_tax.payroll_taxes(p['BT'], p['BU'])
-        cash_income = wages - deferral - hsa_contribution + ss + other * i[86] + exempt * i[89]
-        if self.detailed_health:
-            medicare_count = int(h['W'] + h['X'])
-            return_status = projected_return_status(i, int(p['A'])) if HISTORY[0].status in i else h['Z']
-            irmaa_single = return_status == 'Single'
-            medical = sum(h[c] for c in 'FGHIJK')
-            owner_alive = i[121] == 1 or has_spouse
-            surcharge_qualifies = not working and owner_alive and (age if i[121] == 1 else spouse_age) >= 65
-            qualified = 0
-            if not working and owner_alive:
-                qualified = h['H'] + h['I'] + h['K'] * i[124]
-                qualified += (h['F'] if h['D'] == 'COBRA' else 0)
-                qualified += (h['G'] if h['E'] == 'COBRA' else 0)
-                if surcharge_qualifies:
-                    medical_index = (1 + i.get(132, i[14])) ** p['A']
-                    qualified += (h['W'] * i[108] + h['X'] * i[109]) * medical_index
-            legacy_irmaa_count = 0
-        else:
-            medicare_count = 0
-            irmaa_single = single_filer
-            legacy_irmaa_count = (1 + int(has_spouse and spouse_age >= 65)) if age >= 65 else 0
-            if 130 in i:
-                legacy_irmaa_count = int(not working) * (int(age >= 65) + int(has_spouse and spouse_age >= 65))
-            medical = p['AY'] if working else h['P'] - h['L']
-            qualified, surcharge_qualifies = (medical, True) if not working else (0, False)
-        divisor = (self.rmd_divisors[min(owner_age, 120) - 72]
-                   if owner_age >= max(72, i[67]) else 0)
-        sepp = (i[68] == 1 and not working and self.sepp_owner_age < 60
-                and owner_age < max(60, self.sepp_owner_age + 5))
-        limits = annual_limits(self.scenario.tax, row.year, p['H'], i[14], single_filer)
-        if limits is None:
-            limit, catchup = (self.scenario.tax[c] * p['G'] for c in ('B61', 'B62'))
-            roth_phaseout = None
-        else:
-            limit, catchup, low, high = limits
-            roth_phaseout = (low, high)
-        return Period(
-            row, year_tax, age, spouse_age, owner_age, working, filing_status, survivor, has_spouse,
-            p['G'], p['H'], baseline,
-            wages, deferral, hsa_contribution, match, ss, other, exempt, payroll, sdi, cash_income,
-            p['AW'], max(0, p['AW'] - fixed), p['AX'], medical, qualified, medicare_count,
-            surcharge_qualifies, legacy_irmaa_count, irmaa_single, (h['M'], h['N'], h['O']),
-            i[35] * p['G'] if working else 0,
-            (limit + (catchup if age >= 50 else 0),
-             limit + (catchup if spouse_age >= 50 else 0) if has_spouse else 0), roth_phaseout,
-            i[91] if has_spouse else 1, divisor, sepp, p['BT'],
-        )
+    def _surcharge_tier(self, state: State, period: Period) -> int:
+        """Return the Medicare surcharge tier of the return two years back, or 0 in a year when nobody is covered.
 
-    def _surcharge(self, state, period):
-        magi, index = state.irmaa_magi[0], period.tax_index
-        if not self.detailed_health:
-            limits = self.irmaa_single if period.irmaa_single else self.irmaa_joint
-            tier = max(0, bisect_right(limits, magi / index) - 1)
-            return self.surcharges[tier] * index * period.legacy_irmaa_count
-        if not period.medicare_count or magi < 0:
+        ``irmaa_magi`` holds the incomes of the last two settled years, and ``irmaa_single`` says whether that return is a
+        Single one. In the first two years both are what a person entered.
+        """
+        if not period.medicare_count + period.legacy_irmaa_count:
             return 0
-        joint = 1 if period.irmaa_single else 2
-        top_joint = 1 if period.irmaa_single else 1.5
-        top_index = (1 if period.sheet.year <= 2027
-                     else max(1, index / (1 + self.inputs[14])))
+        return period.surcharge.tier(state.irmaa_magi[0], period.irmaa_single)
 
-        def threshold(value, factor):
-            return floor(value * factor / 1000 + 0.5) * 1000
-
-        tier = sum(magi > threshold(value, index) * joint for value in self.irmaa_single[1:-1])
-        tier += magi >= threshold(self.irmaa_single[-1], top_index) * top_joint
-        return self.surcharges[tier] * index * period.medicare_count
+    def _surcharge(self, state: State, period: Period) -> float:
+        """Return the year's Medicare surcharge: the amount of its tier for each covered person, in either healthcare mode."""
+        return period.surcharge.amounts[self._surcharge_tier(state, period)] * (period.medicare_count + period.legacy_irmaa_count)
 
     def _roth_access(self, state, period, year):
         ages = period.age, period.spouse_age
@@ -391,7 +505,13 @@ class AnnualModel:
                     state.sepp_balance = state.traditional
                 cut = 0 if guardrail is None else guardrail.reduction(
                     not period.working, state.balance, planned_openings[position - 1], period.flexible_base)
-                rows.append(self._advance(state, period, rates, cut, audit))
+                try:
+                    rows.append(self._advance(state, period, rates, cut, audit))
+                except WalkNeedsReview as review:
+                    raise YearNeedsReview(review, period.sheet.year, tuple(rows)) from review
+                except RequestRuleEnded as ended:
+                    ended.year, ended.written = period.sheet.year, tuple(rows)
+                    raise
         return PathResult(tuple(rows), opening_balance)
 
     def _advance(self, state, period, rates, cut, audit):
@@ -408,9 +528,12 @@ class AnnualModel:
             if ownership is not None:
                 return decimal_sum(*(value if isinstance(value, Decimal) else Decimal(str(value))
                                      for value in (first, *others)))
+            total = first
             for value in others:
-                first += value
-            return first
+                if isinstance(total, Decimal) or isinstance(value, Decimal):
+                    raise TypeError('Scalar and exact cash amounts cannot be added without owned accounts.')
+                total += value
+            return total
 
         def reverse(value: Money) -> Money:
             """Subtract an owned amount without applying ambient precision."""
@@ -421,7 +544,7 @@ class AnnualModel:
                 raise ValueError('Use a retired Single or Joint plan with unchanged brokerage ownership.')
             if any(i[row] for row in (63, 64, 65, 66)):
                 raise ValueError('The owned brokerage check requires zero investment yields.')
-        surcharge = self._surcharge(state, p)
+        surcharge, tier, tested = self._surcharge(state, p), self._surcharge_tier(state, p), state.irmaa_magi[0]
         healthcare = p.medical + (surcharge if self.detailed_health or not p.working else 0)
         qualified = min(healthcare, p.qualified_medical + (surcharge if p.surcharge_qualifies else 0))
         hsa_paid = min(state.hsa, qualified)
@@ -430,13 +553,16 @@ class AnnualModel:
         required = cash_sum(current_required, opening_spending)
 
         offset = 0 if p.working else 1
-        interest, dividends = state.taxable * i[65 + offset], state.taxable * i[63 + offset]
+        # The income of a year with no brokerage sale. The quote scales it to what a sale leaves
+        # invested; the year books the chosen quote's amounts, read back below.
+        unsold_interest, unsold_dividends = state.taxable * i[65 + offset], state.taxable * i[63 + offset]
         basis_ratio = state.basis / state.taxable if state.taxable > 0 else 0
         sepp = min(state.traditional, state.sepp_balance * i[69]) if p.sepp_window else 0
         rmd = state.traditional / p.rmd_divisor if p.rmd_divisor else 0
         mandatory = min(state.traditional, max(sepp, rmd))
+        # Bracket room is measured before any sale, a planning proxy (see ``quote``).
         headroom = max(0, i[49] * p.cpi + p.year_tax.federal_deduction
-                       - (mandatory + p.other_income + interest + 0.85 * p.social_security))
+                       - (mandatory + p.other_income + unsold_interest + 0.85 * p.social_security))
         traditional_limit = mandatory if p.working or p.owner_age < 60 or sepp > 0 else state.traditional
         seasoned, access = self._roth_access(state, p, year)
         roth_limit = sum(access)
@@ -456,12 +582,13 @@ class AnnualModel:
             hsa, ca_addback = pay.hsa_deposit, pay.california_addback
             workplace_roth = pay.workplace_roth
         taxes = TaxInputs(
-            ordinary_income=taxable_wages + p.other_income, qualified_dividends=dividends,
-            investment_interest=interest, tax_exempt_interest=p.exempt, social_security=p.social_security,
+            ordinary_income=taxable_wages + p.other_income, qualified_dividends=unsold_dividends,
+            investment_interest=unsold_interest, tax_exempt_interest=p.exempt, social_security=p.social_security,
             hsa_contribution=ca_addback, payroll_tax=payroll, sdi=sdi,
             opening_federal_loss=state.federal_loss, opening_ca_loss=state.ca_loss,
             household=SharedHousehold(
-                wages=p.wages, primary_wages=p.primary_wages, deferral=deferral, hsa_contribution=hsa,
+                primary_benefit_share=p.primary_benefit_share, primary_wages=p.primary_wages,
+                primary_deferral=p.primary_deferral, primary_hsa=p.primary_hsa,
                 other_income=p.other_income, account_owner=self.owner + 1, marketplace=p.aca,
             ) if isinstance(p.year_tax.state, SharedStateQuote) else None,
         )
@@ -471,7 +598,7 @@ class AnnualModel:
             cash_income=pre_tax_cash, required_spending=required, hsa_paid=hsa_paid,
             opening_tax_payable=opening_payable, taxable_available=state.taxable,
             traditional_available=traditional_limit, roth_available=roth_limit,
-            mandatory=mandatory, headroom=headroom, opening_traditional=state.traditional,
+            mandatory=mandatory, headroom=headroom, opening_traditional=state.traditional, roth_access=access,
             basis_ratio=basis_ratio, requested_conversion=i[47] * p.cpi, order=int(i[48]),
             conversion_allowed=not p.working and sepp == 0 and p.owner_age <= i[50],
             aca_actual=p.aca[0], aca_benchmark=p.aca[1], aca_fpl=p.aca[2],
@@ -480,6 +607,7 @@ class AnnualModel:
         ))
         tax = funding.tax
         draws = funding.draws
+        interest, dividends = funding.interest, funding.dividends
         cash_income = cash_sum(pre_tax_cash, funding.premium_credit)
         withdrawn = (decimal_sum(*(sale.proceeds for sale in funding.brokerage_sales))
                      if ownership is not None else sum(draws))
@@ -521,17 +649,13 @@ class AnnualModel:
             state.taxable, state.basis = float(pool.value), float(pool.basis)
             removal, basis_addition = float(decimal_sum(*(sale.basis_removed for sale in brokerage.sales))), deposit
         else:
-            retained = max(0.0, opening_taxable - draws[0])
-            removal = (min(state.basis, draws[0] * basis_ratio)
-                       if funding.brokerage_basis_removed is None else funding.brokerage_basis_removed)
-            reinvested_income = dividends + interest
-            if self.scenario.retained_investment_basis:
-                if not retained:
-                    removal = state.basis
-                reinvested_income *= retained / opening_taxable if opening_taxable else 0.0
-            state.taxable = (retained + deposit) * (1 + rates[0])
-            basis_addition = deposit + reinvested_income if state.taxable > 0 else 0
-            state.basis = max(0, state.basis - removal) + basis_addition if state.taxable > 0 else 0
+            # The pooled transaction of the chosen quote: the basis sold and the taxed income are
+            # the quote's own, so the basis grows by exactly the income that was taxed.
+            if funding.brokerage_basis_removed is None:
+                raise ValueError(f'The pooled brokerage sale of {year} has no quoted basis.')
+            removal = funding.brokerage_basis_removed
+            state.taxable, state.basis, basis_addition = pooled_closing(
+                max(0.0, opening_taxable - draws[0]), state.basis, removal, deposit, interest, dividends, rates[0])
         fixed_employer = pay.fixed_employer_cents_by_owner if pay is not None else ()
         if fixed_employer:
             employer = match + sum(fixed_employer) / 100
@@ -621,29 +745,215 @@ class AnnualModel:
                     for key, value in values.items():
                         if isinstance(value, Decimal):
                             values[key] = float(value)
+            # What only the written view reads (unit K-6a, ``ledger_view``), kept apart from ``audit`` so
+            # that nothing that reads every audited key (reconcile, the price-route digests, the precision
+            # records) sees it: the settled pass's record (None under a substitute
+            # solver), the posted status, the year's tax detail, the seasoned conversion basis the Roth
+            # access was measured from, the year's returns, its Medicare surcharge tier and
+            # the income that the tier tests.
+            ledger = {'funding': funding.record, 'status': 'Unfunded' if funding.unfunded else 'Funded',
+                      'tax': tax, 'seasoned': seasoned, 'rates': tuple(rates),
+                      'surcharge_tier': tier, 'surcharge_income': tested}
         return YearResult(year, p.age, balance / p.cpi, balance, float(shortfall) / p.cpi,
-                          float(shortfall), cut / p.cpi, checks, brokerage, state.brokerage_cash_by_owner)
+                          float(shortfall), cut / p.cpi, checks, brokerage, state.brokerage_cash_by_owner,
+                          funding.unfunded, funding.walk, None if checks is None else MappingProxyType(ledger))
 
 
-def reconcile(model, base, *, tolerance=SHORTFALL):
-    """Compare independently rolled results with the saved annual calculation."""
-    discrepancies = []
-    comparisons = 0
-    max_delta = 0
-    for source, result in zip(model.scenario.years, base.years, strict=True):
+def _whole(value: object) -> int:
+    """Return an entered whole number; a cell that holds no number is refused."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError('The plan needs a number in an entered cell that holds none.')
+    return int(value)
+
+
+def _scenario_of(inputs: PlanInputs) -> Scenario:
+    """Describe a plan loaded as entered inputs in the shape the engine keeps: policy and settings, no saved row."""
+    risk = inputs.risk
+    empty: Mapping[str, Any] = MappingProxyType({})
+    return Scenario(
+        selected=_whole(inputs.values[4]), inputs=inputs.values, tax=inputs.law,
+        allocation=inputs.allocation, sequence=MappingProxyType({5: risk.stress_years, **dict(zip((6, 7, 8), risk.guardrail))}),
+        stress_returns=risk.stress_returns, return_basis=risk.return_basis, opening_projection=empty,
+        opening_cash=empty, opening_health=empty, opening_roth=empty, years=(), digest=inputs.digest,
+        workbook_sha256='', retained_investment_basis=inputs.conventions.retained_basis,
+        state_policy=inputs.state_policy, state_filing=PROFILE_ROW in inputs.values, one_offs=inputs.one_offs,
+        real_wage_growth=inputs.conventions.real_wage_growth, benefit_floor=inputs.conventions.benefit_floor)
+
+
+def first_yielding_sale(projection_rows: Sequence[Mapping[str, Any]], tolerance: float = SHORTFALL) -> int | None:
+    """Return the position of the first year that sells from the brokerage account while it pays a yield.
+
+    The one definition, for the workbook's rows, the engine's audited rows and the movement
+    counter: a year sells when its taxable withdrawal (``Projection!V``) is above
+    ``tolerance``, and it pays a yield when its brokerage interest (``AC``) or qualified
+    dividends (``AF``) are not zero. ``None`` when no year does.
+    """
+    for position, row in enumerate(projection_rows):
+        if row['V'] > tolerance and (row['AC'] != 0 or row['AF'] != 0):
+            return position
+    return None
+
+
+def compared_prefix(workbook_rows: Sequence[Mapping[str, Any]], engine_rows: Sequence[Mapping[str, Any]],
+                    tolerance: float = SHORTFALL, years: Sequence[int] | None = None) -> tuple[int, int | None, int | None]:
+    """Return how many leading years are held to the workbook, and each side's first yielding sale.
+
+    Both sides are read by ``first_yielding_sale``. The years before the earlier of the two
+    are held to the workbook; with no yielding sale on either side, every year is. The two
+    sides may disagree only where H2 can explain it: H2 changes nothing in a year with no
+    sale and every earlier year agreed, so at the earlier year the two taxable withdrawals
+    (``projection.taxable_withdrawal``) must agree within ``tolerance`` (a draw straddling
+    the tolerance, or a sale of the whole account that leaves the engine no income). Any other disagreement,
+    such as an engine that sells years before the workbook, is refused, naming both years.
+    ``years`` names the positions' calendar years in the message.
+    """
+    workbook_first = first_yielding_sale(workbook_rows, tolerance)
+    engine_first = first_yielding_sale(engine_rows, tolerance)
+    found = [position for position in (workbook_first, engine_first) if position is not None]
+    if not found:
+        return len(engine_rows), None, None
+    first = min(found)
+    gap = abs(workbook_rows[first]['V'] - engine_rows[first]['V'])
+    if workbook_first != engine_first and not gap <= tolerance:
+        def named(position: int | None) -> str:
+            """Name a position by its calendar year when known."""
+            if position is None:
+                return 'no year'
+            return str(years[position]) if years is not None else f'plan year {position + 1}'
+        raise ValueError(
+            f'The workbook first sells from the brokerage account with a yield in {named(workbook_first)} and the engine '
+            f'in {named(engine_first)}, and their taxable withdrawals differ by {gap:,.3f} in {named(first)}: H2 '
+            'changes nothing before a sale, so the two sides part for another reason.')
+    return first, workbook_first, engine_first
+
+
+def held_to_workbook(saved_years: Sequence[Any], shown: Sequence[Any], *, tolerance: float = SHORTFALL) -> dict[str, Any]:
+    """Hold the workbook's saved rows to ``shown`` up to the first yielding sale, and count the rest.
+
+    Two sets of rows of one plan on one return path: ``saved_years``, the workbook's saved
+    rows, and ``shown``, the run they are held to, whose figures a user sees.
+
+    Every value of every year before the first brokerage sale with a nonzero yield must agree
+    within ``tolerance``, or the run is refused, naming the cells (owner ruling of 2026-12-16).
+    That year is read from the workbook's own sale column and from ``shown`` by one test
+    (``compared_prefix``). The years from it on are counted as known H2 differences. The
+    receipt also names the first shortfall ages of the workbook's rows (a cent or more unpaid
+    in the cash sheet's shortfall column) and of ``shown``, and counts every value of
+    ``shown`` that differs from the workbook, whichever year it is in.
+
+    No request rule runs here, so the receipt's ``request_rule_ended_year`` and
+    ``request_rule_ended_reason`` are ``None`` and its unmeasured counts are zero. The four
+    keys stay for the receipt's readers.
+    """
+    saved_years, shown = tuple(saved_years), tuple(shown)
+    if len(saved_years) != len(shown):
+        raise ValueError('The run and the workbook do not hold the same plan years.')
+    workbook_rows = [source.projection for source in saved_years]
+    shown_rows = [result.audit['Projection'] for result in shown]
+    calendar = [source.year for source in saved_years]
+    prefix, workbook_first, engine_first = compared_prefix(workbook_rows, shown_rows, tolerance, calendar)
+    first = None if workbook_first is None and engine_first is None else prefix
+    discrepancies: list[str] = []
+    comparisons = later = later_differing = 0
+    max_delta = later_delta = 0.0
+    apart = shortfall_years = 0
+    apart_delta = 0.0
+    workbook_age = shown_age = None
+    for position, (source, result) in enumerate(zip(saved_years, shown, strict=True)):
+        workbook_short = source.cash['V'] >= tolerance
+        shortfall_years += workbook_short != result.short
+        if workbook_short and workbook_age is None:
+            workbook_age = result.age
+        if result.short and shown_age is None:
+            shown_age = result.age
         for sheet, expected in (
             ('Projection', source.projection), ('Cash_Flow', source.cash),
             ('Healthcare', source.health), ('Roth_Access', source.roth),
         ):
             for column, calculated in result.audit[sheet].items():
                 saved = expected[column]
-                comparisons += 1
+                cell = f'{sheet}!{column}{source.row}'
+                refuse_subnormal(f"The workbook's saved {cell}", saved)
+                refuse_subnormal(f'The results shown {cell}', calculated)
                 delta = abs(calculated - saved)
+                apart += delta > tolerance
+                apart_delta = max(apart_delta, delta)
+                if position >= prefix:
+                    later += 1
+                    later_differing += delta > tolerance
+                    later_delta = max(later_delta, delta)
+                    continue
+                comparisons += 1
                 max_delta = max(max_delta, delta)
                 if delta > tolerance:
-                    discrepancies.append(f'{sheet}!{column}{source.row}')
+                    discrepancies.append(cell)
     if discrepancies:
         samples = '\n  '.join(discrepancies[:8])
         raise ValueError(f'No-shock reconciliation failed for {len(discrepancies)} values.\n  {samples}')
-    return {'years': len(base.years), 'values_compared': comparisons, 'max_difference': max_delta,
-            'tolerance_dollars': tolerance}
+
+    def year_of(position: int | None) -> int | None:
+        """Return a position's calendar year, or ``None``."""
+        return None if position is None else saved_years[position].year
+
+    return {'years': len(shown), 'values_compared': comparisons, 'max_difference': max_delta,
+            'tolerance_dollars': tolerance, 'first_yielding_sale_year': year_of(first),
+            'first_yielding_sale_years': {'workbook': year_of(workbook_first), 'engine': year_of(engine_first)},
+            'years_reconciled': prefix, 'known_h2_years': len(shown) - prefix, 'known_h2_values': later,
+            'known_h2_values_differing': later_differing, 'known_h2_max_difference': later_delta,
+            'first_shortfall_ages': {'workbook': workbook_age, 'shown': shown_age},
+            'shortfall_years_differing': shortfall_years,
+            'shown_values_differing_from_workbook': apart, 'shown_max_difference_from_workbook': apart_delta,
+            'request_rule_ended_year': None, 'request_rule_ended_reason': None,
+            'unmeasured_years': 0, 'unmeasured_values': 0}
+
+
+def reconcile(model: Any, base: PathResult, *, tolerance: float = SHORTFALL) -> dict[str, Any]:
+    """Hold the workbook's saved annual calculation to the run shown, up to the first yielding sale.
+
+    This is the one place the engine reads a workbook's saved annual rows: they are what the
+    results are checked against, never what they are computed from.
+
+    The workbook's saved rows are held to ``base``, the run whose figures a user sees, by the
+    first-yielding-sale rule of the owner ruling of 2026-12-16 (``held_to_workbook``). One run
+    is both what is shown and what the workbook is held to.
+
+    ``base`` must be this model's own run of its baseline path: the plan is run again here and
+    any audited value that differs refuses the call, so a run of another plan, path, spending
+    rule or request rule is never taken for the plan's own.
+    """
+    saved_years = tuple(model.scenario.years)
+    if len(saved_years) != len(base.years):
+        raise ValueError('The run and the workbook do not hold the same plan years.')
+    if [row.audit for row in model.run(model.baseline_returns, audit=True).years] != [row.audit for row in base.years]:
+        raise ValueError("The run passed is not this plan's own run of the path it is reconciled on.")
+    return held_to_workbook(saved_years, base.years, tolerance=tolerance)
+
+
+def reconciled_line(receipt: Mapping[str, Any]) -> str:
+    """Write what ``reconcile`` proved and what it reported, for a run's output.
+
+    A plan whose first plan year already sells with a yield compares no year with the workbook,
+    and the line says so rather than that the reconciliation passed. The line names both first
+    shortfall ages when the workbook's rows and the results shown differ in a shortfall year.
+    """
+    if receipt['years_reconciled'] == 0:
+        line = ('No-shock reconciliation compared no year with the workbook: the first plan year sells from the '
+                'brokerage account with a yield')
+    else:
+        line = (f'No-shock reconciliation passed for {receipt["years_reconciled"]} of {receipt["years"]} years '
+                f'and {receipt["values_compared"]:,} values')
+    if receipt['known_h2_years']:
+        line += (f'; from the first brokerage sale with a yield in {receipt["first_yielding_sale_year"]}, '
+                 f'{receipt["known_h2_years"]} years and {receipt["known_h2_values"]:,} values are reported as known '
+                 f'H2 differences, not held to the workbook ({receipt["known_h2_values_differing"]:,} differ by more than '
+                 f'{receipt["tolerance_dollars"]}, the largest by {receipt["known_h2_max_difference"]:.2f})')
+    sides = receipt['first_yielding_sale_years']
+    if sides['workbook'] != sides['engine']:
+        line += (f'; the workbook first sells with a yield in {sides["workbook"] or "no year"} and the engine '
+                 f"in {sides['engine'] or 'no year'}, so the years are compared up to the earlier")
+    ages = receipt['first_shortfall_ages']
+    if ages['workbook'] != ages['shown'] or receipt['shortfall_years_differing']:
+        line += (f"; the workbook's rows first show a shortfall at age {ages['workbook'] or 'none'} and the results "
+                 f"shown at age {ages['shown'] or 'none'} ({receipt['shortfall_years_differing']} years differ in "
+                 'shortfall state)')
+    return line + '.'

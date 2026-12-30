@@ -166,6 +166,11 @@
                 <a:lstStyle xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"/>
                 <a:p xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
                   <a:r>
+                    <a:rPr sz="900">
+                      <a:latin typeface="Arial"/>
+                      <a:ea typeface="Arial"/>
+                      <a:cs typeface="Arial"/>
+                    </a:rPr>
                     <a:t>Age</a:t>
                   </a:r>
                 </a:p>
@@ -268,7 +273,7 @@
     <xdr:from>
       <xdr:col>1</xdr:col>
       <xdr:colOff>0</xdr:colOff>
-      <xdr:row>13</xdr:row>
+      <xdr:row>14</xdr:row>
       <xdr:rowOff>0</xdr:rowOff>
     </xdr:from>
     <xdr:to>

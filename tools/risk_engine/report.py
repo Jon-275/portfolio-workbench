@@ -1,21 +1,26 @@
 """Compare identical market paths under fixed and flexible spending."""
 
+from collections.abc import Callable
 from dataclasses import asdict
 from math import floor, sqrt
 import platform
 from statistics import median
+from typing import Any
 
 import state_filing
 from filing_profile import MARKET_DISABLED_REASON, PROFILE_ROW
 from state_policy import MULTI_STATE_PREVIEW_MARKET_DISABLED
 
 from . import __version__
-from .annual import AnnualModel, SHORTFALL, reconcile
+from .annual import AnnualModel
+from .scenario import Scenario
 from .state_quote import CONTRACT as STATE_QUOTE_CONTRACT
 from .paths import Guardrail, ReturnModel, RiskInputs, TrialOutcome, percentile, summarize
 
 ACCOUNT_NAMES = ('Taxable', 'Traditional', 'Roth', 'HSA')
 MAX_TRIALS = 10_000
+BASE_PLAN_STATEMENT = ("These figures are the Python engine's base plan. "
+                       "The workbook's figures are checked against it by the release checks.")
 
 
 def _outcome(path, trial):
@@ -23,9 +28,9 @@ def _outcome(path, trial):
 
 
 def _first_shortfall(path, periods):
-    """Use the same funding amounts that the no-shock audit reconciles to Excel."""
+    """Read funding amounts from the first shortfall in the displayed path."""
     for row, period in zip(path.years, periods, strict=True):
-        if row.nominal_shortfall < SHORTFALL:
+        if not row.short:
             continue
         cash = row.audit['Cash_Flow']
         projection = row.audit['Projection']
@@ -116,8 +121,9 @@ def _allocations(scenario, returns, multiplier):
     return rows
 
 
-def run_analysis(scenario, *, trials, seed, volatility, source_sha256, workbook_calculation,
-                 progress=None):
+def run_analysis(scenario: Scenario, *, trials: int, seed: int, volatility: float, source_sha256: str,
+                 workbook_calculation: str, progress: Callable[[str], None] | None = None) -> dict[str, Any]:
+    """Price paired paths against the Python base plan and identify its active inputs."""
     if PROFILE_ROW in scenario.inputs and not scenario.state_filing:
         raise ValueError(MARKET_DISABLED_REASON)
     if scenario.state_pilot:
@@ -132,11 +138,9 @@ def run_analysis(scenario, *, trials, seed, volatility, source_sha256, workbook_
     age, retirement = model.ages, model.retirement_age
     baseline = returns.random_path(age, retirement, seed, 0, 0, scenario.return_basis, model.baseline_returns)
     base = model.run(baseline, audit=True)
-    parity = reconcile(model, base)
     planned_openings = model.planned_openings(base)
     if progress:
-        progress(f'No-shock reconciliation passed for {parity["years"]} years '
-                 f'and {parity["values_compared"]:,} values.')
+        progress(BASE_PLAN_STATEMENT)
 
     controls = scenario.sequence
     guardrail = Guardrail(controls[6], controls[7], controls[8])
@@ -209,7 +213,7 @@ def run_analysis(scenario, *, trials, seed, volatility, source_sha256, workbook_
         'controls': {'trigger': controls[6], 'cut': controls[7], 'flexible_share': controls[8],
                      'stress_years_requested': controls[5], 'stress_years_applied': applied_years},
         'baseline': _result(base, model.periods),
-        'reconciliation': parity,
+        'engine_run': {'engine': 'Python', 'inputs_sha256': scenario.digest, 'statement': BASE_PLAN_STATEMENT},
         'fixed': _summarize(fixed),
         'flexible': _summarize(flexible),
         'spending_cuts': {'trials_with_cuts': len(paths_with_cuts),

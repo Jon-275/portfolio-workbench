@@ -1,5 +1,7 @@
 """Presentation for the working tabs; cell addresses and calculations stay fixed."""
 
+from collections.abc import Callable
+
 from lxml import etree as E
 from openpyxl.utils.cell import coordinate_from_string, column_index_from_string, get_column_letter
 
@@ -38,12 +40,23 @@ NAVIGATION = {
         ('California income tax', 'Tax_Tables!A28'),
         ('Payroll and saving limits', 'Tax_Tables!A49'),
         ('Marketplace credits', 'Tax_Tables!A202'),
-        ('Medicare surcharges', 'Tax_Tables!A87'),
+        ('Medicare surcharges', 'Tax_Tables!A438'),
         ('Single-filer tables', 'Tax_Tables!A141'),
         ('Published tax-year updates', 'Tax_Tables!A230'),
         ('Roth IRA limits', 'Tax_Tables!A253'),
     )),
 }
+
+# Rows of Tax_Tables that no rule reads: three poverty guideline amounts, and the 2026 Medicare surcharge table for joint and
+# single filers, which a later table on the sheet replaces. The build leaves them empty and hides them, so no other row moves.
+CLEARED_TAX_ROWS = (*range(67, 70), *range(87, 96), *range(181, 188))
+
+
+def clear_tax_rows(put: Callable[[str, str, str, str], None]) -> None:
+    """Leave the rows of Tax_Tables that nothing reads empty. The lists of entries are made after this, so they leave them out."""
+    for row in CLEARED_TAX_ROWS:
+        for column in 'ABCDEFGH':
+            put('Tax_Tables', f'{column}{row}', '', '')
 
 
 def configure(put):
@@ -76,20 +89,14 @@ def configure(put):
     for row, title in {
         56: 'Contribution limits · 2026', 66: 'Marketplace premium credit · 2026',
         73: 'Net investment income tax', 79: 'Alternative minimum tax · Joint · 2026',
-        87: 'Medicare income surcharges · 2026',
         134: 'Social Security taxable income thresholds · Joint',
         142: 'Federal income tax · Single · 2026',
         152: 'Federal long-term gains · Single · 2026',
         158: 'California income tax · Single · 2025', 170: 'Single-filer deductions and limits',
-        181: 'Medicare income thresholds · Single · 2026',
         202: 'Marketplace premium credit · 2026',
         212: 'Poverty guidelines for Marketplace coverage',
     }.items():
         put('Tax_Tables', f'A{row}', title, 'detail_band')
-    put('Inputs', 'J25', 'How to edit', 'report_section')
-    put('Inputs', 'J26', 'Blue cells: enter your assumptions.', 'report_caption')
-    put('Inputs', 'J27', 'Active value: the scenario used by the plan.', 'report_caption')
-    put('Inputs', 'J28', 'Changing a scenario updates Summary. Rerun market risk to refresh simulations.', 'report_caption')
 
 
 def _content(cell):
@@ -117,6 +124,15 @@ def _add_links(root, destinations):
             link = E.SubElement(links, X + 'hyperlink', ref=address)
         link.attrib.pop('{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id', None)
         link.set('location', target)
+
+
+def _hide_cleared(row: E._Element, merges: list[str]) -> None:
+    """Empty and hide one cleared row of Tax_Tables, with its merged ranges. A value left in it is refused."""
+    if any(_content(cell) for cell in row):
+        raise ValueError(f"Row {row.get('r')} of Tax_Tables is cleared, and a cell of it still holds something.")
+    row[:] = []
+    row.attrib.update({'hidden': '1', 'ht': '0', 'customHeight': '1'})
+    merges[:] = [area for area in merges if coordinate_from_string(area.split(':')[0])[1] != int(row.get('r'))]
 
 
 def _cell(root, address):
@@ -181,9 +197,6 @@ def apply(name, root, styles, numbers, shared_strings=()):
         return
     if name == 'Inputs':
         _cell(root, 'B4').set('s', styles['input_value', '1'])
-        for index, height in ((25, 30), (26, 36), (27, 42), (28, 60)):
-            row = root.find(f"{X}sheetData/{X}row[@r='{index}']")
-            row.set('ht', str(height))
         return
     widths = {
         'Planning Metrics': (56, 24, 76, 4, 29),
@@ -286,6 +299,9 @@ def apply(name, root, styles, numbers, shared_strings=()):
             i = int(row.get('r'))
             if i <= 3:
                 continue
+            if i in CLEARED_TAX_ROWS:
+                _hide_cleared(row, merges)
+                continue
             a = row.find(f"{X}c[@r='A{i}']")
             populated = [cell for cell in row if _content(cell)
                          and column_index_from_string(coordinate_from_string(cell.get('r'))[0]) <= 5]
@@ -293,7 +309,7 @@ def apply(name, root, styles, numbers, shared_strings=()):
                 text = _text(a, shared_strings)
                 heading = a.get('s') in (styles['detail_band'], styles['band']) or (len(text) < 100 and text.isupper())
                 _span(root, 'A', 'E', i, styles['detail_band' if heading else 'report_caption'], merges)
-                row.set('ht', '38' if len(text) > 145 else '30')
+                row.set('ht', '46' if len(text) > 340 else '38' if len(text) > 145 else '30')
             elif any(cell.get('s') in (styles['header'], styles['report_table_head']) for cell in row):
                 row.set('ht', '46')
             elif a is not None:
@@ -306,6 +322,9 @@ def apply(name, root, styles, numbers, shared_strings=()):
                 if not _content(_cell(root, f'E{i}')):
                     _span(root, 'D', 'E', i, styles['report_caption'], merges)
                     row.set('ht', '42' if len(_text(d, shared_strings)) > 100 else '32')
+            # Excel fits a row again unless its height is marked as set, and gives merged text one line.
+            if row.get('ht'):
+                row.set('customHeight', '1')
         _freeze(root, 3)
     elif name == 'Planning Metrics':
         _cell(root, 'A1').set('s', styles['detail_title'])

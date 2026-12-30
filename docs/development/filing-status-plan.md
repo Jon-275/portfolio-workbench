@@ -52,9 +52,11 @@ The bounded 2026 Head of Household and Qualifying Surviving Spouse cases include
 
 ## Single base projection diagnostic
 
+> Cutover unit K9-5 removed the formula model, so this section and the next are a record. `tools/model_plan.py` has one build now, which holds both household profiles, and takes none of the `--test-single-...` options named here. `tests/single_profile_acceptance.py` went with the formulas it recalculated. Each can be read at the `v1.7.0` tag.
+
 `tools/model_plan.py --test-single-filing-profile` creates a disposable one-person or joint workbook. The normal build keeps the current joint-to-survivor behavior. The diagnostic validates the active profile in `Inputs` row 137 and checks annual household identity separately from the filing code. Single uses the entered amounts for that person and requires primary ownership of the modeled traditional account and HSA. Spouse and survivor assumptions stay in the file for Joint scenarios and have no effect on Single calculations or printed assumptions. The diagnostic assumes Single filing in both Medicare lookback years. The guarded v3 candidate checks the applicable prior return facts.
 
-Run `PYTHONPATH=tools python tests/single_profile_acceptance.py` to rebuild and compare the Single and survivor annual ledgers in Calc and Python. The native workbook and ordinary risk entry point reject the diagnostic until the versioned market context and both engine paths are qualified. The workbook, PDF, and public guides stay on the released scope until then.
+`tests/single_profile_acceptance.py` rebuilt and compared the Single and survivor annual ledgers in Calc and Python. The native workbook and ordinary risk entry point reject the diagnostic until the versioned market context and both engine paths are qualified. The workbook, PDF, and public guides stay on the released scope until then.
 
 ## Annual trial verification
 
@@ -62,7 +64,7 @@ The opt-in live trial diagnostic uses the same annual formulas as the base workb
 
 The authoring-only `--test-single-native-identity` diagnostic adds explicit California and dated Medicare return facts to the v3 worksheet record. The live trial checks its selected end age. The separate desktop fixture checks the longest batch horizon before the run starts. An opening-year return needed only by a stress can block the batch while a shorter inspection stays ready.
 
-On November 28, 2026, the first disposable Single v3 run in Excel for Mac 16.115.2 matched the independent comparison on 233 outcomes, 10,825 filled fields, and three ranked funding paths. The fresh workbook SHA-256 was `1656c7108f51ae5e4533fbefa860d844176930ebb344fceed6880d99425c9ef3`. The completed native save SHA-256 was `5c07f0f6c43ed65dd358e9f5f3c7eb513b5066d7397703b58b2e05377c63d41d`. The independent reference SHA-256 was `c98dcd7ed5907d038b9fe8c4ed541ef4173e06ab2c94763539ba394d8f43b544`. [Desktop check instructions](../../tests/README.md#verify-the-single-v3-desktop-candidate)
+On November 28, 2026, the first disposable Single v3 run in Excel for Mac 16.115.2 matched the independent comparison on 233 outcomes, 10,825 filled fields, and three ranked funding paths. The fresh workbook SHA-256 was `1656c7108f51ae5e4533fbefa860d844176930ebb344fceed6880d99425c9ef3`. The completed native save SHA-256 was `5c07f0f6c43ed65dd358e9f5f3c7eb513b5066d7397703b58b2e05377c63d41d`. The independent reference SHA-256 was `c98dcd7ed5907d038b9fe8c4ed541ef4173e06ab2c94763539ba394d8f43b544`. [Single filing check instructions](../../tests/README.md#check-the-single-filing-example)
 
 The native save reopened with the same bytes and complete results. Changing the active filing history made the result stale. Entering the wrong opening-year return date made it invalid and the runner gave a corrective message. After each save, all 595,814 prior trial and funding fields matched the completed batch. The stale and invalid save hashes are `ca65eefb606bf3b1f5c4ef9ea2c77bfee4a1ae7748397b8213a91e2ba9687965` and `c646ad365f47bf2ebf0b2d82c774862ad483d79288de7d403f651ec13406fe16`. Excel for Windows remains unverified.
 

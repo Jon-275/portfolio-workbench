@@ -6,6 +6,7 @@ from lxml import etree as ET
 from openpyxl.utils.cell import get_column_letter, range_boundaries
 
 import input_order
+import law_sources
 from input_validation import WORKBOOK_HOUSEHOLD_PROFILE_ROW
 from irmaa_history import HISTORY_CHECK_ROW, HISTORY_ENTRY_ROWS
 from plan_report import DOLLAR_VIEW_CELL
@@ -17,6 +18,13 @@ from risk_engine.scenario import (
 from state_policy import WORKBOOK_JURISDICTION_ROW
 
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+
+
+def sheet_protection() -> ET._Element:
+    """The protection every worksheet gets: no password; selecting, filtering and resizing rows and columns allowed."""
+    return ET.Element(X + 'sheetProtection', sheet='1', objects='1', scenarios='1',
+                      selectLockedCells='0', selectUnlockedCells='0', autoFilter='0',
+                      formatRows='0', formatColumns='0')
 
 
 def _grid(columns, rows):
@@ -50,13 +58,20 @@ def _entry_cells(name: str, root: ET._Element) -> set[str]:
         return {'B5', 'B21', 'B36'}
     if name == 'Risk_Settings':
         return _grid('B', (*RISK_CONTROL_ROWS, RISK_RETURN_BASIS_ROW, *RISK_STRESS_ROWS, *range(29, 37)))
-    if name == 'Risk_Trials':
+    if name == 'Path_Ledger':
+        # The path code a person enters before choosing View path (engine_view_layout).
         return {'B3'}
     if name == 'Tax_Tables':
-        return {cell.get('r') for row in root.find(X + 'sheetData') if int(row.get('r')) <= TAX_TABLE_LAST_ROW
-                for cell in row if cell.get('t', 'n') == 'n' and cell.find(X + 'v') is not None
+        return {cell.get('r') for row in root.find(X + 'sheetData') for cell in row
+                if (int(row.get('r')) <= TAX_TABLE_LAST_ROW or cell.get('r') in law_sources.FIGURES)
+                and cell.get('t', 'n') == 'n' and cell.find(X + 'v') is not None
                 and cell.find(X + 'f') is None}
     return set()
+
+
+def entry_cells(name: str, root: ET._Element) -> set[str]:
+    """The cells a person may edit on one worksheet of the product build: its unlocked cells."""
+    return _entry_cells(name, root)
 
 
 def require_locked_default_format(styles: ET._Element) -> None:
@@ -146,9 +161,7 @@ class WorksheetProtection:
         previous = root.find(X + 'sheetProtection')
         if previous is not None:
             root.remove(previous)
-        protection = ET.Element(X + 'sheetProtection', sheet='1', objects='1', scenarios='1',
-                                selectLockedCells='0', selectUnlockedCells='0', autoFilter='0',
-                                formatRows='0', formatColumns='0')
+        protection = sheet_protection()
         # sheetCalcPr, when present, precedes sheetProtection in the worksheet schema.
         anchor = root.find(X + 'sheetCalcPr')
         (data if anchor is None else anchor).addnext(protection)

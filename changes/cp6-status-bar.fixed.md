@@ -1,0 +1,1 @@
+**The bar at the bottom of the Excel window no longer shows the word "FALSE" after a run.** When the run ends, the workbook returns control to Excel or restores the custom message that was there before the run.

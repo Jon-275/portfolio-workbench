@@ -2,8 +2,9 @@
 
 Missouri's combined-return worksheet assigns each federal income category to
 the filer who earned or owns it. It assigns taxable Social Security based on
-each filer's share of gross benefits. Account ownership, net federal capital
-amounts and the other income amounts are supplied by the caller for that draw.
+each filer's share of gross benefits. "Gross" here is what each filer received (Form 1040 line 6a),
+after the earnings test and before the taxable part is found. Account ownership, net
+federal capital amounts and the other income amounts are supplied by the caller for that draw.
 
 https://dor.mo.gov/forms/MO-1040%20Instructions_2025.pdf (MO-1040 line 1 worksheet and MO-A Part 3)
 https://revisor.mo.gov/main/OneSection.aspx?section=143.031
@@ -66,7 +67,6 @@ def price_missouri_owner_income(
 def _price_classified_owner_income(
     year: int, filing: str, tables: TaxTables, income: TaxInputs, owners: tuple[MissouriIncomeByOwner, ...],
     *, traditional_draw: float, conversion: float, realized_gain: float, federal_index: float = 1,
-    enhanced_senior_deduction: float = 0,
 ) -> tuple[TaxResult, tuple[MissouriOwner, ...]]:
     """Reconcile owner facts against the federal tables for one authorized nominal year."""
     if filing not in ('Single', 'MFJ'):
@@ -99,9 +99,6 @@ def _price_classified_owner_income(
         if increment < 0 or not isfinite(deduction):
             raise ValueError('Missouri requires a finite nonnegative federal blindness deduction increment.')
         federal_year = replace(federal_year, federal_deduction=deduction)
-    if enhanced_senior_deduction:
-        # Form 6251 lines 1a–2a add this regular-tax deduction back for AMT.
-        federal_year = replace(federal_year, federal_deduction=federal_year.federal_deduction + enhanced_senior_deduction)
     federal = federal_year.evaluate(income, traditional_draw, conversion, realized_gain)
     return federal, _allocate_missouri_owner_income(federal, income, owners)
 

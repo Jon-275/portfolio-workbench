@@ -1,0 +1,1166 @@
+{
+  "build_commit": "421b6aff945e268847080cf1c99439cb682c8b8a",
+  "build_tree": "b34e031e52b62f1a7e309ed597f266803960e9ab",
+  "candidate_sha256": "90dc581e2d9555e710aea30e059aa4d196000fc6e449caa623fd59d9289b6b12",
+  "cases": [
+    {
+      "case": "shipped-base",
+      "comparisons": {
+        "base": [
+          58968,
+          "8dc7cbb0ee7532609ce2e0b55adc0df194b6fced09a54df30779f5db4f5a41aa",
+          "8dc7cbb0ee7532609ce2e0b55adc0df194b6fced09a54df30779f5db4f5a41aa"
+        ],
+        "comparison_blanks": [
+          1210,
+          "05b4526e938689e7be934c35bea6e863ff4054ff449b90c798e44e92362fdd28",
+          "05b4526e938689e7be934c35bea6e863ff4054ff449b90c798e44e92362fdd28"
+        ]
+      },
+      "excel_build": "16.118.26121929",
+      "files": {
+        "base.json": "a9aa1d9dcba37e80a11c1b54aaa32e0893db055ae9790761ebfc53085e4c7532",
+        "initial.json": "6d76843835fe95d2759705e561e64433f532b64a3ddce1b8d4f1412882132cd2",
+        "live-93.json": "6f9ffbc47eb2ecded3d316c513853e71478928e894f1a222fc5cdc545cf892dd",
+        "live-95.json": "6d76843835fe95d2759705e561e64433f532b64a3ddce1b8d4f1412882132cd2",
+        "open.json": "26e89be4392202c3ca81511489aa06ceda168a88e3b956e9b8a424c74bc8ef1e",
+        "plan-93.json": "5d249f5ba30227c6befd48385f8c3f9d2606e78660e07240d23a797c4875c60b",
+        "plan-95.json": "2aad6c86d6aa3f54f958565b75b58a740eabdf091b926b5ef4cdcb8fba1ff06e",
+        "reopened.json": "6d76843835fe95d2759705e561e64433f532b64a3ddce1b8d4f1412882132cd2",
+        "saved.xlsm": "1beb5a76afbfa6b2a143587dca4d31834b5f99a60f01274d55bffdc148768f1d",
+        "session.json": "039824390da6a29d839826082d6cdcbf82597712a8e170e057e40beecf64ee23"
+      },
+      "plan_seconds": [
+        0.8490520839113742,
+        0.849831165978685
+      ],
+      "session_sha256": "039824390da6a29d839826082d6cdcbf82597712a8e170e057e40beecf64ee23"
+    },
+    {
+      "case": "ca-single",
+      "comparisons": {
+        "base": [
+          58968,
+          "2281024553961f89e87631ccb621e3c46545c6b0ae446612a1c5f8c2ad526f58",
+          "2281024553961f89e87631ccb621e3c46545c6b0ae446612a1c5f8c2ad526f58"
+        ],
+        "contexts": [
+          4073,
+          "9212d15901dc8b5ce0830c2e8227999052b50b68764ff909ab05bfb2ab3ad725",
+          "9212d15901dc8b5ce0830c2e8227999052b50b68764ff909ab05bfb2ab3ad725"
+        ],
+        "histories": [
+          3,
+          "3438d78b4f0576e061d9e0bbaf30f790d8e8114a8a59b42f1e216124a4f72d55",
+          "3438d78b4f0576e061d9e0bbaf30f790d8e8114a8a59b42f1e216124a4f72d55"
+        ],
+        "inflation": [
+          2033,
+          "6c1de07b447464c2af02d16eb483169bb4a9c874284c19cc2b6bd6f312e4cab9",
+          "6c1de07b447464c2af02d16eb483169bb4a9c874284c19cc2b6bd6f312e4cab9"
+        ],
+        "outcomes": [
+          2033,
+          "39de2ad708bfa60345bab1b45e3dbacb97d48ab5e128760cc25234a17b70b98a",
+          "39de2ad708bfa60345bab1b45e3dbacb97d48ab5e128760cc25234a17b70b98a"
+        ],
+        "pairs": [
+          1000,
+          "c0f869d5b695ccce6252efeb74576a4be4232f2788a20b2de29740518a759e59",
+          "c0f869d5b695ccce6252efeb74576a4be4232f2788a20b2de29740518a759e59"
+        ],
+        "positions": [
+          595820,
+          "29cb5e17ece71e6a67ed6bb257783ada1ede75ffba500fceca79a0339d54b409",
+          "29cb5e17ece71e6a67ed6bb257783ada1ede75ffba500fceca79a0339d54b409"
+        ],
+        "rank_ids": [
+          3,
+          "88dbb365a7d7e53e4d037ba41d88da080d6593e0767587efc81081465d6c732a",
+          "88dbb365a7d7e53e4d037ba41d88da080d6593e0767587efc81081465d6c732a"
+        ],
+        "returns": [
+          2033,
+          "6b39a789c777de28a73e008a2b23b13e62ec3081d1fcbc681a9271fd72b108ad",
+          "6b39a789c777de28a73e008a2b23b13e62ec3081d1fcbc681a9271fd72b108ad"
+        ],
+        "stresses": [
+          33,
+          "23b7bbb98628ce11542c91af3e6d2fcd05853035d8e6645fd6b19bf817c51037",
+          "23b7bbb98628ce11542c91af3e6d2fcd05853035d8e6645fd6b19bf817c51037"
+        ],
+        "years": [
+          43,
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358",
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358"
+        ]
+      },
+      "excel_build": "16.118.26121929",
+      "files": {
+        "before.txt": "5588455056f6f3a0a65f6732f596eeb5c64fe7ede197f6e3f0978a5972f33419",
+        "evidence.json": "e10407995665933836fda9487be6f784fb93a30a6737ba5abec1412baf74551c",
+        "financial-audit.txt": "684f1346d3e3c1a4a3ceb8723502b80d094daf3a1cda1ad76b614005a5d194e8",
+        "first.xlsm": "26e0ed15e0bd4cc579c18dd57db012f7cfb34f249f01d0071e4a89622ea284bf",
+        "input.xlsm": "7c12d7b31c952f74175a6ce5742af49cfa1308db9615d40a1fe37b961530da80",
+        "native.json": "d205333a67a72622655d19a5b105f4848fdd0cef190a6795ab4b34a3f278ed9f",
+        "reopened.txt": "5588455056f6f3a0a65f6732f596eeb5c64fe7ede197f6e3f0978a5972f33419",
+        "reopened.xlsm": "f1eae201b36e653f7b5ab7708740c151683536c9a242d0cd28e644d247cad450",
+        "stale.xlsm": "1c849bf835574b65443673f128901ee9f197311092e35fa3298eae42ae8301f1"
+      },
+      "ranked_ids": [
+        268,
+        908,
+        131
+      ],
+      "session_sha256": "e10407995665933836fda9487be6f784fb93a30a6737ba5abec1412baf74551c",
+      "summary": "First shortfall at age 90 (2054).\nRisk results are current.",
+      "tapes": {
+        "inflation_tape_sha256": "a868cc731afb0c519f89f63e546cc7bdbfa65bec9fa9b70c1662208c953d35d8",
+        "return_tape_sha256": "1ae38b6f8ccd5e3120a02f67dbc1826f8a93716999d2d7e398eef875e411096e"
+      }
+    },
+    {
+      "case": "ca-joint",
+      "comparisons": {
+        "base": [
+          58968,
+          "7ea818719451b62e89c2a6109035bf782d42b524655069d96aed93a1b259af07",
+          "7ea818719451b62e89c2a6109035bf782d42b524655069d96aed93a1b259af07"
+        ],
+        "contexts": [
+          4073,
+          "6acd0ae00ee07997fd7ebb742b146a50ec7a2bf7d6b7ce6f001aed2768edfe0d",
+          "6acd0ae00ee07997fd7ebb742b146a50ec7a2bf7d6b7ce6f001aed2768edfe0d"
+        ],
+        "histories": [
+          3,
+          "e32d344ff2a16811d9fbe4f1c1915ace2611d6df7d121a908c2b668ffe6fec89",
+          "e32d344ff2a16811d9fbe4f1c1915ace2611d6df7d121a908c2b668ffe6fec89"
+        ],
+        "inflation": [
+          2033,
+          "e0df6c5b6c5fa4d7b2aea0cfccbddbb0747960ba40835776cc1df571002852d9",
+          "e0df6c5b6c5fa4d7b2aea0cfccbddbb0747960ba40835776cc1df571002852d9"
+        ],
+        "outcomes": [
+          2033,
+          "d5589172773897089a032df19ec96f4bf4f4c8e74856f1512ff01a503ac84098",
+          "d5589172773897089a032df19ec96f4bf4f4c8e74856f1512ff01a503ac84098"
+        ],
+        "pairs": [
+          1000,
+          "8f5debeff0c4d50539557951ffb14469779b36c37e491a7578eb3ccc2adfcddf",
+          "8f5debeff0c4d50539557951ffb14469779b36c37e491a7578eb3ccc2adfcddf"
+        ],
+        "positions": [
+          595820,
+          "81b75ab99583c0e8d3bf2dae16ce3eddefe262b7a4115750d2c04425ae08949f",
+          "81b75ab99583c0e8d3bf2dae16ce3eddefe262b7a4115750d2c04425ae08949f"
+        ],
+        "rank_ids": [
+          3,
+          "be82387f3fe64a46345d25246fcb78c8953a52aa6a41baa83fad715e885a1786",
+          "be82387f3fe64a46345d25246fcb78c8953a52aa6a41baa83fad715e885a1786"
+        ],
+        "returns": [
+          2033,
+          "12553c2652d28a2580a3d1dfd41c135f07443c380da48bcde67f458820024312",
+          "12553c2652d28a2580a3d1dfd41c135f07443c380da48bcde67f458820024312"
+        ],
+        "stresses": [
+          33,
+          "044e2ce0feaea939c6ff575fed878f81c1d6c0934386b96507957fc3f1569be8",
+          "044e2ce0feaea939c6ff575fed878f81c1d6c0934386b96507957fc3f1569be8"
+        ],
+        "years": [
+          43,
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358",
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358"
+        ]
+      },
+      "excel_build": "16.118.26121929",
+      "files": {
+        "before.txt": "b0c1178edd485614c8c58daae46f0ecca5d5f22ec4eead315724ee2c0110ee8c",
+        "evidence.json": "bea09096f6e60b42980f2dbc247c69baf4f525c833d6ef1f10986e15207993ac",
+        "financial-audit.txt": "67b7f0294c686c8974630cd986af9877e8c14d8878b62f4d939659e2bc2c6888",
+        "first.xlsm": "f9705ad425fa77b5673a86fe90b61cc267c97c86c2374b5c00df2dca7d20e61b",
+        "input.xlsm": "b0766212946a25c46b9a7072eb3fdc65f1aca180cfb671858326331467a9be48",
+        "native.json": "118a32303a075c3efe20ca7991f3ad9c648bf410fd2f15abcb782abba1a74296",
+        "reopened.txt": "b0c1178edd485614c8c58daae46f0ecca5d5f22ec4eead315724ee2c0110ee8c",
+        "reopened.xlsm": "211fc2131d2d788631e9591c1d0c873247f5b7371447cc11ecdda2db021ffd56",
+        "stale.xlsm": "fdec8d367b1a92dc4b6f0a99287d46f768e08321c4f6339a320273fa2cddaa6a"
+      },
+      "ranked_ids": [
+        980,
+        908,
+        896
+      ],
+      "session_sha256": "bea09096f6e60b42980f2dbc247c69baf4f525c833d6ef1f10986e15207993ac",
+      "summary": "First shortfall at age 90 (2054).\nRisk results are current.",
+      "tapes": {
+        "inflation_tape_sha256": "a868cc731afb0c519f89f63e546cc7bdbfa65bec9fa9b70c1662208c953d35d8",
+        "return_tape_sha256": "1ae38b6f8ccd5e3120a02f67dbc1826f8a93716999d2d7e398eef875e411096e"
+      }
+    },
+    {
+      "case": "fl-single",
+      "comparisons": {
+        "base": [
+          58968,
+          "95c4d797c4f055a3337baaf5c13800aec09928ec0154c2cf644d27b13b45f2a7",
+          "95c4d797c4f055a3337baaf5c13800aec09928ec0154c2cf644d27b13b45f2a7"
+        ],
+        "contexts": [
+          4073,
+          "9553816523b7f9a2e97dc0275431aaacca6634622675ea42f9f8ac5e69fe2d8f",
+          "9553816523b7f9a2e97dc0275431aaacca6634622675ea42f9f8ac5e69fe2d8f"
+        ],
+        "histories": [
+          3,
+          "4fe130182a4642758731a96286179351b2c19ec920ad8ecc599b4ba5a986f78c",
+          "4fe130182a4642758731a96286179351b2c19ec920ad8ecc599b4ba5a986f78c"
+        ],
+        "inflation": [
+          2033,
+          "dc0d387eeb17193b05d1a00778da7b2833ea5011baaa410e20ab4212adfa7a55",
+          "dc0d387eeb17193b05d1a00778da7b2833ea5011baaa410e20ab4212adfa7a55"
+        ],
+        "outcomes": [
+          2033,
+          "945fa33035be195c47102e462e7feacd20d161f0d4e474c8353be56e4e72dfda",
+          "945fa33035be195c47102e462e7feacd20d161f0d4e474c8353be56e4e72dfda"
+        ],
+        "pairs": [
+          1000,
+          "68955a0f1c8055b3cfc40142133a590015d8b8aee6807ea7cc6a401d1de740cb",
+          "68955a0f1c8055b3cfc40142133a590015d8b8aee6807ea7cc6a401d1de740cb"
+        ],
+        "positions": [
+          595820,
+          "53d9b1401d8e9001cb4b54e739bc3f5af3d10448b5a864c4bac032fb431a4710",
+          "53d9b1401d8e9001cb4b54e739bc3f5af3d10448b5a864c4bac032fb431a4710"
+        ],
+        "rank_ids": [
+          3,
+          "82379f909c4badfe77996d69b199f0a35ccba7bd9eb6a1ca9312ea4d3f4471fa",
+          "82379f909c4badfe77996d69b199f0a35ccba7bd9eb6a1ca9312ea4d3f4471fa"
+        ],
+        "returns": [
+          2033,
+          "3405acab020e629b0b476ee7481ed45aec7e6616eaa77bbcce2e10789c31b5b5",
+          "3405acab020e629b0b476ee7481ed45aec7e6616eaa77bbcce2e10789c31b5b5"
+        ],
+        "stresses": [
+          33,
+          "a132c62cb763ddccff6e6910dd0765f4e539be2490a189c678b1a0d95b41b81d",
+          "a132c62cb763ddccff6e6910dd0765f4e539be2490a189c678b1a0d95b41b81d"
+        ],
+        "years": [
+          43,
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358",
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358"
+        ]
+      },
+      "excel_build": "16.118.26121929",
+      "files": {
+        "before.txt": "370da4b5004eccf4ae2d409b83bf8a57ea0c207a034778f9d6450925439a6010",
+        "evidence.json": "c63c44bf07bca317d34fb6157ee07adab8371d8e1389885fd8d38c7a9e0d216f",
+        "financial-audit.txt": "10b69a219311a2739dfa3fd61e328b0448cc4fa8dcf023f7e39a21152d8326b2",
+        "first.xlsm": "dd173100fa8f842961c08c239bf00b67a0ef63ea9d951bc2e49e1bf17f73bfeb",
+        "input.xlsm": "9ec5c431e9f1397644376e23fe8c540513df0b2f99840a3a8efa0feac069c588",
+        "native.json": "d12c6f58513c5b5704b12b16bdde465a089f86bf3a38fb6a7a8effb636f55d42",
+        "reopened.txt": "370da4b5004eccf4ae2d409b83bf8a57ea0c207a034778f9d6450925439a6010",
+        "reopened.xlsm": "0cf435dd0d6a0b0cf7697cd0cee7a3ff83bcd1049aee39996921b75c6a7baeb0",
+        "stale.xlsm": "cfe4c129bf97f7c05a3f27b88cdbbe4425db21c906519ac8138167bf5a60b74c"
+      },
+      "ranked_ids": [
+        271,
+        546,
+        729
+      ],
+      "session_sha256": "c63c44bf07bca317d34fb6157ee07adab8371d8e1389885fd8d38c7a9e0d216f",
+      "summary": "First shortfall at age 92 (2056).\nRisk results are current.",
+      "tapes": {
+        "inflation_tape_sha256": "a868cc731afb0c519f89f63e546cc7bdbfa65bec9fa9b70c1662208c953d35d8",
+        "return_tape_sha256": "1ae38b6f8ccd5e3120a02f67dbc1826f8a93716999d2d7e398eef875e411096e"
+      }
+    },
+    {
+      "case": "fl-joint",
+      "comparisons": {
+        "base": [
+          58968,
+          "6c7c00ee4020fc9fb5b0fc52b30af395289e8dc11dc032ed359a4b0d18d634d2",
+          "6c7c00ee4020fc9fb5b0fc52b30af395289e8dc11dc032ed359a4b0d18d634d2"
+        ],
+        "contexts": [
+          4073,
+          "e3853203002816697e0c636ec7098beb6f56dcd0ab22d82fee2fe83bb7cdc521",
+          "e3853203002816697e0c636ec7098beb6f56dcd0ab22d82fee2fe83bb7cdc521"
+        ],
+        "histories": [
+          3,
+          "773189e775e5ea39ef56af46867cce2ca1103bef1d3efd49fc5543e30e861b01",
+          "773189e775e5ea39ef56af46867cce2ca1103bef1d3efd49fc5543e30e861b01"
+        ],
+        "inflation": [
+          2033,
+          "ada7a3af37798d8b4b6a099dd3e006fe6a2f7babb85237053687a58b78b94946",
+          "ada7a3af37798d8b4b6a099dd3e006fe6a2f7babb85237053687a58b78b94946"
+        ],
+        "outcomes": [
+          2033,
+          "6c631efbbe7e0143df2018e04ca56d4e53328bf8a9176eaa8aff2ab7e9c76bed",
+          "6c631efbbe7e0143df2018e04ca56d4e53328bf8a9176eaa8aff2ab7e9c76bed"
+        ],
+        "pairs": [
+          1000,
+          "49dbdcf416f603a5bc6effccfed6246c500193b23046cbc1852204f00ce0b6f4",
+          "49dbdcf416f603a5bc6effccfed6246c500193b23046cbc1852204f00ce0b6f4"
+        ],
+        "positions": [
+          595820,
+          "2a162687a5a68280393b635cda13781bf5997c3720020f650c4b525030c3f244",
+          "2a162687a5a68280393b635cda13781bf5997c3720020f650c4b525030c3f244"
+        ],
+        "rank_ids": [
+          3,
+          "40e6bd31cae188a0041a0dbd97834980267fa844ce179be1ca710bd1415205b8",
+          "40e6bd31cae188a0041a0dbd97834980267fa844ce179be1ca710bd1415205b8"
+        ],
+        "returns": [
+          2033,
+          "9da8a80bb0be63d43a824be2b399b7a32c9fa820966337a17c474f3dd191da1b",
+          "9da8a80bb0be63d43a824be2b399b7a32c9fa820966337a17c474f3dd191da1b"
+        ],
+        "stresses": [
+          33,
+          "6a0aaadffa523b148c6006eb41145ff4e32d8748a10ac5655eb6abc9e580e6ae",
+          "6a0aaadffa523b148c6006eb41145ff4e32d8748a10ac5655eb6abc9e580e6ae"
+        ],
+        "years": [
+          43,
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358",
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358"
+        ]
+      },
+      "excel_build": "16.118.26121929",
+      "files": {
+        "before.txt": "76748ebabfc6cae4b46e7a5b2ec4866982479fbee1e76257ec62d9a679805efe",
+        "evidence.json": "c0d530006218daf7e4b5b1c7d397ff9075bd1ac174456e32530c792b32de2090",
+        "financial-audit.txt": "efc1887a5f47f68646fb5d794a26841ac88f97530e060c5a9ca74b2c82c680b9",
+        "first.xlsm": "8ce303ff4ff91c7ebccb720780b8b9d6bbcbae7b82082c98a36d721b0720cd16",
+        "input.xlsm": "62c22a3faebb2f319e66660b9b73fa8ac251d36621dda74ddc89e50e3ec5de73",
+        "native.json": "0dab5ee7076066c587317c9b2395477cc32f2ab46c16a2c10040fde0525b8ac1",
+        "reopened.txt": "76748ebabfc6cae4b46e7a5b2ec4866982479fbee1e76257ec62d9a679805efe",
+        "reopened.xlsm": "2e213e82a58095dd404bb5af286e105ef64d3cbaf289cdacc7903738e5e45384",
+        "stale.xlsm": "94c711cbc955fd743172b911946f6babf6b61b5e0391221c917e7602e8ae0ba0"
+      },
+      "ranked_ids": [
+        712,
+        908,
+        903
+      ],
+      "session_sha256": "c0d530006218daf7e4b5b1c7d397ff9075bd1ac174456e32530c792b32de2090",
+      "summary": "First shortfall at age 91 (2055).\nRisk results are current.",
+      "tapes": {
+        "inflation_tape_sha256": "a868cc731afb0c519f89f63e546cc7bdbfa65bec9fa9b70c1662208c953d35d8",
+        "return_tape_sha256": "1ae38b6f8ccd5e3120a02f67dbc1826f8a93716999d2d7e398eef875e411096e"
+      }
+    },
+    {
+      "case": "tx-single",
+      "comparisons": {
+        "base": [
+          58968,
+          "95c4d797c4f055a3337baaf5c13800aec09928ec0154c2cf644d27b13b45f2a7",
+          "95c4d797c4f055a3337baaf5c13800aec09928ec0154c2cf644d27b13b45f2a7"
+        ],
+        "contexts": [
+          4073,
+          "7e65f9bded5682ee4ae30c50d72560113ba3ab84a54a5b27be218debb915ca21",
+          "7e65f9bded5682ee4ae30c50d72560113ba3ab84a54a5b27be218debb915ca21"
+        ],
+        "histories": [
+          3,
+          "cab96bbe44c49ba614fb0fb936e45aceab63793aa9389496683ebfae5fa65b72",
+          "cab96bbe44c49ba614fb0fb936e45aceab63793aa9389496683ebfae5fa65b72"
+        ],
+        "inflation": [
+          2033,
+          "dc0d387eeb17193b05d1a00778da7b2833ea5011baaa410e20ab4212adfa7a55",
+          "dc0d387eeb17193b05d1a00778da7b2833ea5011baaa410e20ab4212adfa7a55"
+        ],
+        "outcomes": [
+          2033,
+          "8565379b464c8b14cdf6df9fcddcb4c1ab9ed953fe6352169f172f1cbff242d1",
+          "8565379b464c8b14cdf6df9fcddcb4c1ab9ed953fe6352169f172f1cbff242d1"
+        ],
+        "pairs": [
+          1000,
+          "086ad71ebbc35cf3328f7c4a6c87a4106dfb20caa1b31b3673131b10010dc0b4",
+          "086ad71ebbc35cf3328f7c4a6c87a4106dfb20caa1b31b3673131b10010dc0b4"
+        ],
+        "positions": [
+          595820,
+          "326577453391543e5ce8db361a3ac7a4e15910c732510b354978c08e994efb4d",
+          "326577453391543e5ce8db361a3ac7a4e15910c732510b354978c08e994efb4d"
+        ],
+        "rank_ids": [
+          3,
+          "82379f909c4badfe77996d69b199f0a35ccba7bd9eb6a1ca9312ea4d3f4471fa",
+          "82379f909c4badfe77996d69b199f0a35ccba7bd9eb6a1ca9312ea4d3f4471fa"
+        ],
+        "returns": [
+          2033,
+          "3405acab020e629b0b476ee7481ed45aec7e6616eaa77bbcce2e10789c31b5b5",
+          "3405acab020e629b0b476ee7481ed45aec7e6616eaa77bbcce2e10789c31b5b5"
+        ],
+        "stresses": [
+          33,
+          "9c4d9c805f7015e782e8a5713c8ee0976adce60bda23436c93725de2c0f8ff95",
+          "9c4d9c805f7015e782e8a5713c8ee0976adce60bda23436c93725de2c0f8ff95"
+        ],
+        "years": [
+          43,
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358",
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358"
+        ]
+      },
+      "excel_build": "16.118.26121929",
+      "files": {
+        "before.txt": "450057bd1053bc1c4a273ca85ec628eda30258d1d963a593c6d22eb8b1a1f4bc",
+        "evidence.json": "cd2cfb2761c6e5f9a2cfaea3ebababadc2a254e59490a3e84e19fde602045222",
+        "financial-audit.txt": "8472ca15c0a5e8a57dd768cf5e392d8906701f29eade456be89b8cee372a1ce9",
+        "first.xlsm": "a730e782400bd20063d1896e0e5fa37658ec352da2b548e92414ed92dd33a96e",
+        "input.xlsm": "30d029d632b049014f839be526563defbde89826ca8653372e9a5d4c392ee569",
+        "native.json": "3c6ced12f899cbc6f7a18412a83974069577de0885e123b9871cd7d2c215dfed",
+        "reopened.txt": "450057bd1053bc1c4a273ca85ec628eda30258d1d963a593c6d22eb8b1a1f4bc",
+        "reopened.xlsm": "2e4de5504768165ed345cda8d3701dc4c22f17982f9ffa7b283ddd4387be00e9",
+        "stale.xlsm": "b58cc3a90f32538fb1f3c6031ea3e33544c4e60a78da535a51d27f7f45703370"
+      },
+      "ranked_ids": [
+        271,
+        546,
+        729
+      ],
+      "session_sha256": "cd2cfb2761c6e5f9a2cfaea3ebababadc2a254e59490a3e84e19fde602045222",
+      "summary": "First shortfall at age 92 (2056).\nRisk results are current.",
+      "tapes": {
+        "inflation_tape_sha256": "a868cc731afb0c519f89f63e546cc7bdbfa65bec9fa9b70c1662208c953d35d8",
+        "return_tape_sha256": "1ae38b6f8ccd5e3120a02f67dbc1826f8a93716999d2d7e398eef875e411096e"
+      }
+    },
+    {
+      "case": "tx-joint",
+      "comparisons": {
+        "base": [
+          58968,
+          "6c7c00ee4020fc9fb5b0fc52b30af395289e8dc11dc032ed359a4b0d18d634d2",
+          "6c7c00ee4020fc9fb5b0fc52b30af395289e8dc11dc032ed359a4b0d18d634d2"
+        ],
+        "contexts": [
+          4073,
+          "2c92b133080c02233fcbddb888b1bdbb7878162dc276d990856a68648a72601a",
+          "2c92b133080c02233fcbddb888b1bdbb7878162dc276d990856a68648a72601a"
+        ],
+        "histories": [
+          3,
+          "1ef1ae5bb286b785fc2744f042348a359b7b5675e1b769fd51a2db834f825795",
+          "1ef1ae5bb286b785fc2744f042348a359b7b5675e1b769fd51a2db834f825795"
+        ],
+        "inflation": [
+          2033,
+          "ada7a3af37798d8b4b6a099dd3e006fe6a2f7babb85237053687a58b78b94946",
+          "ada7a3af37798d8b4b6a099dd3e006fe6a2f7babb85237053687a58b78b94946"
+        ],
+        "outcomes": [
+          2033,
+          "626af625c50bac7e777c3050156800496171d015f8916066c409117f046f16be",
+          "626af625c50bac7e777c3050156800496171d015f8916066c409117f046f16be"
+        ],
+        "pairs": [
+          1000,
+          "fc1859ae00134b1aff6a44a4fea1cc1d0fc52897c5b5907804b5e1213492bbac",
+          "fc1859ae00134b1aff6a44a4fea1cc1d0fc52897c5b5907804b5e1213492bbac"
+        ],
+        "positions": [
+          595820,
+          "8055310763af9c4b1b8c49f4ad70fbdf70497514fcf70209c6a27d0bd556ae5c",
+          "8055310763af9c4b1b8c49f4ad70fbdf70497514fcf70209c6a27d0bd556ae5c"
+        ],
+        "rank_ids": [
+          3,
+          "40e6bd31cae188a0041a0dbd97834980267fa844ce179be1ca710bd1415205b8",
+          "40e6bd31cae188a0041a0dbd97834980267fa844ce179be1ca710bd1415205b8"
+        ],
+        "returns": [
+          2033,
+          "9da8a80bb0be63d43a824be2b399b7a32c9fa820966337a17c474f3dd191da1b",
+          "9da8a80bb0be63d43a824be2b399b7a32c9fa820966337a17c474f3dd191da1b"
+        ],
+        "stresses": [
+          33,
+          "bec9ed080280c7e39e06698c90e6b323b139e943ac276e2a9b2683477d08ff6e",
+          "bec9ed080280c7e39e06698c90e6b323b139e943ac276e2a9b2683477d08ff6e"
+        ],
+        "years": [
+          43,
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358",
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358"
+        ]
+      },
+      "excel_build": "16.118.26121929",
+      "files": {
+        "before.txt": "9c3b6c662821ac911b21867fb51973341d8d951457ac2f4b45189d5c843709bd",
+        "evidence.json": "995e175f2abe21db5a9a59ab3029524eba3540a5f9a8e412394589356c0d47e7",
+        "financial-audit.txt": "4e18da010674569958d755d1b71ec3d6792d14c4ce8490af79ae614ae1a6219e",
+        "first.xlsm": "ae4f3c34ed78f44c7751bf868d75880717f58573ebe98d259d7c36f4a8dac883",
+        "input.xlsm": "0f2a81d8019de5af6a4b24b1a302bfc060d31ddd949184ede15b5f26a15d04b5",
+        "native.json": "69fb4f442828af34f58bd218bd42a229043700a63c2e50a6ea2d7267ee0ef8e9",
+        "reopened.txt": "9c3b6c662821ac911b21867fb51973341d8d951457ac2f4b45189d5c843709bd",
+        "reopened.xlsm": "bf85ab6f700e9d8c9793ea26e715b1cd070253d0e5da5ee603a410cf40cbbd21",
+        "stale.xlsm": "36f8518aed7e60681b121fecb9c33408dd809bfca4bfb41cb31cfb9678ee815a"
+      },
+      "ranked_ids": [
+        712,
+        908,
+        903
+      ],
+      "session_sha256": "995e175f2abe21db5a9a59ab3029524eba3540a5f9a8e412394589356c0d47e7",
+      "summary": "First shortfall at age 91 (2055).\nRisk results are current.",
+      "tapes": {
+        "inflation_tape_sha256": "a868cc731afb0c519f89f63e546cc7bdbfa65bec9fa9b70c1662208c953d35d8",
+        "return_tape_sha256": "1ae38b6f8ccd5e3120a02f67dbc1826f8a93716999d2d7e398eef875e411096e"
+      }
+    },
+    {
+      "case": "ks-single",
+      "comparisons": {
+        "base": [
+          58968,
+          "8fee77d1b9ad12bc29ba5dd82d3dedc89db6b1811d2a9b121c05a1391409d13a",
+          "8fee77d1b9ad12bc29ba5dd82d3dedc89db6b1811d2a9b121c05a1391409d13a"
+        ],
+        "contexts": [
+          4073,
+          "73ca39bcbba81742c869d354bbc9897b1129a190168a3e7546235c31596fe51a",
+          "73ca39bcbba81742c869d354bbc9897b1129a190168a3e7546235c31596fe51a"
+        ],
+        "histories": [
+          3,
+          "edc0a9d1622e72f622861a3b89cbcd07f26f80e8a7ee41c52984e263726319ea",
+          "edc0a9d1622e72f622861a3b89cbcd07f26f80e8a7ee41c52984e263726319ea"
+        ],
+        "inflation": [
+          2033,
+          "59cbab0b6ce10b7c7038a52c571c2fbf949f6edc51ca9ffc22bd69e68a768aed",
+          "59cbab0b6ce10b7c7038a52c571c2fbf949f6edc51ca9ffc22bd69e68a768aed"
+        ],
+        "outcomes": [
+          2033,
+          "0122aa69681587ea672330f09d57cbf1d043af1299f01381fda352da401c896d",
+          "0122aa69681587ea672330f09d57cbf1d043af1299f01381fda352da401c896d"
+        ],
+        "pairs": [
+          1000,
+          "51f9223bd1a008b679ecc891354f5110f117f13d069dcc5975cbaf08b0903844",
+          "51f9223bd1a008b679ecc891354f5110f117f13d069dcc5975cbaf08b0903844"
+        ],
+        "positions": [
+          595820,
+          "d9d870d2a21a8a09daee29a3aae55af9774f2a589453342c3dffa636fad1c52d",
+          "d9d870d2a21a8a09daee29a3aae55af9774f2a589453342c3dffa636fad1c52d"
+        ],
+        "rank_ids": [
+          3,
+          "2903df32f04caf9d9fe922166baa7a403ed74224bc79a64178ea48d2e75cd0e7",
+          "2903df32f04caf9d9fe922166baa7a403ed74224bc79a64178ea48d2e75cd0e7"
+        ],
+        "returns": [
+          2033,
+          "0b46ca0a382f1a1a85f2352a8665ffe13ca1bf039823cb579d4626c880e59e66",
+          "0b46ca0a382f1a1a85f2352a8665ffe13ca1bf039823cb579d4626c880e59e66"
+        ],
+        "stresses": [
+          33,
+          "d06782cedb18bbff085a801c7045aab7716f167c623788649d34d6a184dc309f",
+          "d06782cedb18bbff085a801c7045aab7716f167c623788649d34d6a184dc309f"
+        ],
+        "years": [
+          43,
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358",
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358"
+        ]
+      },
+      "excel_build": "16.118.26121929",
+      "files": {
+        "before.txt": "3231ce3ded7e62dbd91c0216375db46fe915a638962158917b123a860a5cf20e",
+        "evidence.json": "863f485be070149eedef309c679355522ca3106844a1ebc9c52e24573b5d3a37",
+        "financial-audit.txt": "83c77b1eb4defedb4475d6412db3f560a4ff6ba6bec1488ce67c07b345fca9bd",
+        "first.xlsm": "6de5fe69d2b49d8449716cf5f6eeaf225aa7af43d637d7471efd466852ca9cb6",
+        "input.xlsm": "f319d4104901bd7eca231af59bffc62889e54694ee948c876237048a917c769f",
+        "native.json": "1e3e9538f8b857d3f42d4e036555f92a70684a9ebc5e0c1ecf08d24c798de928",
+        "reopened.txt": "3231ce3ded7e62dbd91c0216375db46fe915a638962158917b123a860a5cf20e",
+        "reopened.xlsm": "aa8ae6666143c817251a679b704b8026324ebb5e1981458b2bc177937a94b564",
+        "stale.xlsm": "c709ee528986f6018c00d861587213b4d0f9613b1ef4c00ab62e1df8e0c0179a"
+      },
+      "ranked_ids": [
+        301,
+        48,
+        293
+      ],
+      "session_sha256": "863f485be070149eedef309c679355522ca3106844a1ebc9c52e24573b5d3a37",
+      "summary": "First shortfall at age 90 (2054).\nRisk results are current.",
+      "tapes": {
+        "inflation_tape_sha256": "a868cc731afb0c519f89f63e546cc7bdbfa65bec9fa9b70c1662208c953d35d8",
+        "return_tape_sha256": "1ae38b6f8ccd5e3120a02f67dbc1826f8a93716999d2d7e398eef875e411096e"
+      }
+    },
+    {
+      "case": "ks-joint",
+      "comparisons": {
+        "base": [
+          58968,
+          "637580cb9fce35820ade8b41fbb3eec403d8942b9fc0e66a89ecfc32af1d1dda",
+          "637580cb9fce35820ade8b41fbb3eec403d8942b9fc0e66a89ecfc32af1d1dda"
+        ],
+        "contexts": [
+          4073,
+          "8b134fadb9b0b3afa9afb9e87a49bc1b57e9305d63edff3faaf2d003751f8e12",
+          "8b134fadb9b0b3afa9afb9e87a49bc1b57e9305d63edff3faaf2d003751f8e12"
+        ],
+        "histories": [
+          3,
+          "34106366af5c9d4d34001b4418834fc85593a636c96c8d826ba23494d7b3ec36",
+          "34106366af5c9d4d34001b4418834fc85593a636c96c8d826ba23494d7b3ec36"
+        ],
+        "inflation": [
+          2033,
+          "0d34ba90afac67256b492a78093952df6e2b230b501065e3ae56ce45a9b9a1d4",
+          "0d34ba90afac67256b492a78093952df6e2b230b501065e3ae56ce45a9b9a1d4"
+        ],
+        "outcomes": [
+          2033,
+          "5a5a44fe5e2207644f2fa689be61fa593572229d6887d5ac12b10230dca0141d",
+          "5a5a44fe5e2207644f2fa689be61fa593572229d6887d5ac12b10230dca0141d"
+        ],
+        "pairs": [
+          1000,
+          "12141119ef66ce70ec52a87c83ff48849dd15c1c47fe390236c869d4ce606a0a",
+          "12141119ef66ce70ec52a87c83ff48849dd15c1c47fe390236c869d4ce606a0a"
+        ],
+        "positions": [
+          595820,
+          "b661783715e0ec8b8913beac3e75ddf45edf8a82773a58eff5372ed93fddbd31",
+          "b661783715e0ec8b8913beac3e75ddf45edf8a82773a58eff5372ed93fddbd31"
+        ],
+        "rank_ids": [
+          3,
+          "4ed29725e550d3408ef463c63e767733e3028e92805258671696496144a0e77a",
+          "4ed29725e550d3408ef463c63e767733e3028e92805258671696496144a0e77a"
+        ],
+        "returns": [
+          2033,
+          "deebee818a209c276d54c37845c0bfb766788892575ca472f9283b2c31b1e256",
+          "deebee818a209c276d54c37845c0bfb766788892575ca472f9283b2c31b1e256"
+        ],
+        "stresses": [
+          33,
+          "1ea28e4c39435d1a873dde4ce4c0d5d7bf5d71fd727e883042ab8f408fe9e89e",
+          "1ea28e4c39435d1a873dde4ce4c0d5d7bf5d71fd727e883042ab8f408fe9e89e"
+        ],
+        "years": [
+          43,
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358",
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358"
+        ]
+      },
+      "excel_build": "16.118.26121929",
+      "files": {
+        "before.txt": "423d2df341a12a5167824d0d4b4dc65e4016f6128364b9fc1efc6995e0969858",
+        "evidence.json": "b3abf7f1a8dc863d5b29b881cad992f5469c55b98fa26cd2aa37bf5cd514ba7a",
+        "financial-audit.txt": "4bf929d0597b9d80f19137a53c09b99cbf16a750f22bf4025daa5b521eef18cc",
+        "first.xlsm": "3c5b6ee801d7c3b575868e3b1cbb22a8f2ec00e94841f42f0cfe64c61dd875d7",
+        "input.xlsm": "ded518ea02064c580c16d9cf4c595bbd3495a4b82f5fd7789f6b99cc2fdc7ea1",
+        "native.json": "8a41705bd808d53dc2d243c9858108572272923ef5d545ce5a9588342d319064",
+        "reopened.txt": "423d2df341a12a5167824d0d4b4dc65e4016f6128364b9fc1efc6995e0969858",
+        "reopened.xlsm": "f6b0c449122480d539c09f78d74c32eac0c5caa0c839f47f1c41b8bcd411e9d8",
+        "stale.xlsm": "52e4c036e9de358b37b83480a24794f08209e3f08d70234fc79f4d1ffbbe5efb"
+      },
+      "ranked_ids": [
+        754,
+        580,
+        394
+      ],
+      "session_sha256": "b3abf7f1a8dc863d5b29b881cad992f5469c55b98fa26cd2aa37bf5cd514ba7a",
+      "summary": "First shortfall at age 89 (2053).\nRisk results are current.",
+      "tapes": {
+        "inflation_tape_sha256": "a868cc731afb0c519f89f63e546cc7bdbfa65bec9fa9b70c1662208c953d35d8",
+        "return_tape_sha256": "1ae38b6f8ccd5e3120a02f67dbc1826f8a93716999d2d7e398eef875e411096e"
+      }
+    },
+    {
+      "case": "or-single",
+      "comparisons": {
+        "base": [
+          58968,
+          "fbbf14f5ae8db7c5f047d238fb6bd75f55b47d6be6cdceb2b36762c42a8d9757",
+          "fbbf14f5ae8db7c5f047d238fb6bd75f55b47d6be6cdceb2b36762c42a8d9757"
+        ],
+        "contexts": [
+          4073,
+          "70a15cb5796490d9180393376a46f750f45b333ea15c5c20f0b9b36ab3b80048",
+          "70a15cb5796490d9180393376a46f750f45b333ea15c5c20f0b9b36ab3b80048"
+        ],
+        "histories": [
+          3,
+          "df4c2cff329b65be26db4166bb137c0ac69f5aa0e2d873a7f7997f905681bc39",
+          "df4c2cff329b65be26db4166bb137c0ac69f5aa0e2d873a7f7997f905681bc39"
+        ],
+        "inflation": [
+          2033,
+          "36fb9431ae92efc1b7f02b6db4a8fe6a1a57c80fa6dd3a338e9fe345c0ccb598",
+          "36fb9431ae92efc1b7f02b6db4a8fe6a1a57c80fa6dd3a338e9fe345c0ccb598"
+        ],
+        "outcomes": [
+          2033,
+          "ef680e360fefd96c22565efb08803e51b9770ff59b233c3b01bcdb574ca97d6d",
+          "ef680e360fefd96c22565efb08803e51b9770ff59b233c3b01bcdb574ca97d6d"
+        ],
+        "pairs": [
+          1000,
+          "fdcc3b2036cd47d12d7e1b6d1ed6f6dfe1fc5bb499ebfcc9a798999a71bdc2d7",
+          "fdcc3b2036cd47d12d7e1b6d1ed6f6dfe1fc5bb499ebfcc9a798999a71bdc2d7"
+        ],
+        "positions": [
+          595820,
+          "71f40e9660e4ddae0f4b993539c2653e617fb646eedd3bcd56df74a8fee26313",
+          "71f40e9660e4ddae0f4b993539c2653e617fb646eedd3bcd56df74a8fee26313"
+        ],
+        "rank_ids": [
+          3,
+          "6da54b002a7b714902a9aa4747105b28966b0242d84e6704244cc5b89549d9bb",
+          "6da54b002a7b714902a9aa4747105b28966b0242d84e6704244cc5b89549d9bb"
+        ],
+        "returns": [
+          2033,
+          "b663eeed69476ecfb6debe4f3ab833f3b803d484591a3838e967f18d605151af",
+          "b663eeed69476ecfb6debe4f3ab833f3b803d484591a3838e967f18d605151af"
+        ],
+        "stresses": [
+          33,
+          "7487a5f87cda2d0b26a6610df59964fc7fa944550f8d57d35cf82ce8fa954781",
+          "7487a5f87cda2d0b26a6610df59964fc7fa944550f8d57d35cf82ce8fa954781"
+        ],
+        "years": [
+          43,
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358",
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358"
+        ]
+      },
+      "excel_build": "16.118.26121929",
+      "files": {
+        "before.txt": "5bded2cb6d89090005f0712f17e73c7efd488d91684da1bdd2b9b5b31225aa52",
+        "evidence.json": "4dca59465996acf4f39237792f219bcd1ed4e5d464cc00c2bdf1728b046d41ca",
+        "financial-audit.txt": "3d258646d9b26250207507fa69a9fbdc80dd502e502fbe0b3014856ac1bcae8d",
+        "first.xlsm": "789c1b4fe4effeac1530017fba7df08c70fcc5718022c122abd45bde344ea2ef",
+        "input.xlsm": "9351ec98cfc95827d8a346bab78dd715492a6a0b0039f8efe0e5a9bf20eb905c",
+        "native.json": "e7fa0daf5c6348c0e27613093019d9a8567d96649064dc28e40da80611b1c792",
+        "reopened.txt": "5bded2cb6d89090005f0712f17e73c7efd488d91684da1bdd2b9b5b31225aa52",
+        "reopened.xlsm": "9e0a62d666464ca4d36e317409c693a88b41c41bcf148a92ccc6f0366dbdf87a",
+        "stale.xlsm": "b5e9b22f53cd2c04cdc40684ceda75b05943986440b996a3bd47ac02326da380"
+      },
+      "ranked_ids": [
+        906,
+        650,
+        212
+      ],
+      "session_sha256": "4dca59465996acf4f39237792f219bcd1ed4e5d464cc00c2bdf1728b046d41ca",
+      "summary": "First shortfall at age 88 (2052).\nRisk results are current.",
+      "tapes": {
+        "inflation_tape_sha256": "a868cc731afb0c519f89f63e546cc7bdbfa65bec9fa9b70c1662208c953d35d8",
+        "return_tape_sha256": "1ae38b6f8ccd5e3120a02f67dbc1826f8a93716999d2d7e398eef875e411096e"
+      }
+    },
+    {
+      "case": "or-joint",
+      "comparisons": {
+        "base": [
+          58968,
+          "b00d36e9d404083aac63f1f7fd564e3fcb659a3aa8156090c7cb12bd503c0d6d",
+          "b00d36e9d404083aac63f1f7fd564e3fcb659a3aa8156090c7cb12bd503c0d6d"
+        ],
+        "contexts": [
+          4073,
+          "2ef772737c3f43ebc5e2fd7dd0127e51dfc5532250969d660f88b745eb2177b5",
+          "2ef772737c3f43ebc5e2fd7dd0127e51dfc5532250969d660f88b745eb2177b5"
+        ],
+        "histories": [
+          3,
+          "d9cf12733dcc92ecde69fb03c70327657ff3acc9a912033d9216abe4c221582f",
+          "d9cf12733dcc92ecde69fb03c70327657ff3acc9a912033d9216abe4c221582f"
+        ],
+        "inflation": [
+          2033,
+          "2c06666458629b9dbd59f00cbfc11aa740efb68f414265cb366f625026730eb1",
+          "2c06666458629b9dbd59f00cbfc11aa740efb68f414265cb366f625026730eb1"
+        ],
+        "outcomes": [
+          2033,
+          "7d3c3e965db0bbe248beeab82b3bce7365420e143e9e33bb88a8a36891345494",
+          "7d3c3e965db0bbe248beeab82b3bce7365420e143e9e33bb88a8a36891345494"
+        ],
+        "pairs": [
+          1000,
+          "6f266bd27442e9d021453789cd3c05dfc77b108292a079e55932c3a7b91adfbb",
+          "6f266bd27442e9d021453789cd3c05dfc77b108292a079e55932c3a7b91adfbb"
+        ],
+        "positions": [
+          595820,
+          "6924434aefd643099dc3813918671c3e1b131e8ec53b0d7570ff1ac9d417a145",
+          "6924434aefd643099dc3813918671c3e1b131e8ec53b0d7570ff1ac9d417a145"
+        ],
+        "rank_ids": [
+          3,
+          "3371fcbbbace7e43c2ff3e4f50bf0bd8f8a1e8634616f4d95652c0b4a8f72ead",
+          "3371fcbbbace7e43c2ff3e4f50bf0bd8f8a1e8634616f4d95652c0b4a8f72ead"
+        ],
+        "returns": [
+          2033,
+          "9816ceb05e543e786fd1f8745c8c5509e075a3647dd689e61ec2074442fbc168",
+          "9816ceb05e543e786fd1f8745c8c5509e075a3647dd689e61ec2074442fbc168"
+        ],
+        "stresses": [
+          33,
+          "a2a6143951887efbf0d45fbf3222fae26ede5455e691d1ca3308b42201d533ba",
+          "a2a6143951887efbf0d45fbf3222fae26ede5455e691d1ca3308b42201d533ba"
+        ],
+        "years": [
+          43,
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358",
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358"
+        ]
+      },
+      "excel_build": "16.118.26121929",
+      "files": {
+        "before.txt": "6e8fafdc09d38ba34cfc4eed8a2e6eeee350d12211ee16da2e4ff55048ff7793",
+        "evidence.json": "fe1e1f004e10ce0808d852093baff2885a364ebd59d34379eeecec5084a63a0a",
+        "financial-audit.txt": "2b278b5d5181d56d83f105e8307d6544b04576791af85dcb6ac75d394754f79d",
+        "first.xlsm": "64a9e4c6936e7aa3aabd684c9408cc44bf5b8807a347fe8ea3a7c0c62424ca97",
+        "input.xlsm": "5b93d41d57c5b1bdd5ea2dba29b03f120aa6559ad9ab1f1cfe0ad326d573a301",
+        "native.json": "090de347847fec04ad842d3c1e31aab20c47ae5289af47d03eeb460380c916b1",
+        "reopened.txt": "6e8fafdc09d38ba34cfc4eed8a2e6eeee350d12211ee16da2e4ff55048ff7793",
+        "reopened.xlsm": "b443b8478da056e6290f7a52efcf8cc6dd882279ef54e681091e69e562bf1761",
+        "stale.xlsm": "fe950fde472a7d37e3717fdf4db608b258dd5db94420ae836242cd3a9e8b5557"
+      },
+      "ranked_ids": [
+        906,
+        135,
+        596
+      ],
+      "session_sha256": "fe1e1f004e10ce0808d852093baff2885a364ebd59d34379eeecec5084a63a0a",
+      "summary": "First shortfall at age 88 (2052).\nRisk results are current.",
+      "tapes": {
+        "inflation_tape_sha256": "a868cc731afb0c519f89f63e546cc7bdbfa65bec9fa9b70c1662208c953d35d8",
+        "return_tape_sha256": "1ae38b6f8ccd5e3120a02f67dbc1826f8a93716999d2d7e398eef875e411096e"
+      }
+    },
+    {
+      "case": "mo-single",
+      "comparisons": {
+        "base": [
+          58968,
+          "d5a196a240613ecfc69bca4d4ae0e8191fe0f8cc81cb2c06c698b4d2983c5fce",
+          "d5a196a240613ecfc69bca4d4ae0e8191fe0f8cc81cb2c06c698b4d2983c5fce"
+        ],
+        "contexts": [
+          4073,
+          "140f8b850aafa6a27244c73496f8fdb9d8db234143f94aa92b4037f3913b5a59",
+          "140f8b850aafa6a27244c73496f8fdb9d8db234143f94aa92b4037f3913b5a59"
+        ],
+        "histories": [
+          3,
+          "36b78cca74ad72526534ca5896061d78f225bb32f84368205c35624dd2ab181f",
+          "36b78cca74ad72526534ca5896061d78f225bb32f84368205c35624dd2ab181f"
+        ],
+        "inflation": [
+          2033,
+          "8bb9b525ff2b46b332e04e28f798b8dec7e5ecbc5330248cbc879d895b1354c3",
+          "8bb9b525ff2b46b332e04e28f798b8dec7e5ecbc5330248cbc879d895b1354c3"
+        ],
+        "outcomes": [
+          2033,
+          "c220dc5802d485b4a065cce76c75d245ee8c931e352be0e7dfe78844ae1bfd79",
+          "c220dc5802d485b4a065cce76c75d245ee8c931e352be0e7dfe78844ae1bfd79"
+        ],
+        "pairs": [
+          1000,
+          "17069144e1611d8ac2958d759ab4d302a38aaa8b8d611147f072528c19db6efe",
+          "17069144e1611d8ac2958d759ab4d302a38aaa8b8d611147f072528c19db6efe"
+        ],
+        "positions": [
+          595820,
+          "333928870c0c0f712ac8f27777581c75f526750db7a0baae82212485de1fc13f",
+          "333928870c0c0f712ac8f27777581c75f526750db7a0baae82212485de1fc13f"
+        ],
+        "rank_ids": [
+          3,
+          "b8e34a07a242903d99c28504f4b5e68b2bfbbd8106f4de37be9ec088020cb222",
+          "b8e34a07a242903d99c28504f4b5e68b2bfbbd8106f4de37be9ec088020cb222"
+        ],
+        "returns": [
+          2033,
+          "b74d1bd275b8602e96e07c3977cc123841d7432ca9b378d7b72e9fcedeedeab7",
+          "b74d1bd275b8602e96e07c3977cc123841d7432ca9b378d7b72e9fcedeedeab7"
+        ],
+        "stresses": [
+          33,
+          "d01a380a8998bbc15a878e60f538c4cb44f166f1251a176da84f3f06d20f604e",
+          "d01a380a8998bbc15a878e60f538c4cb44f166f1251a176da84f3f06d20f604e"
+        ],
+        "years": [
+          43,
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358",
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358"
+        ]
+      },
+      "excel_build": "16.118.26121929",
+      "files": {
+        "before.txt": "798e1ee0cf57bf353d9144fb9911359c0bdd3d531bb919822e6dd56723cbc1ed",
+        "evidence.json": "294ec498461ef47a8b4fd9be1e54351060054bca4c76058a2dd7cf2c4e0acf48",
+        "financial-audit.txt": "2fb71c5b6dfa6fda164fa092ba0e23c65d19222b2716a09fd380e053e2f900b4",
+        "first.xlsm": "25aa71305f0b909296b034f2d6d80d36f6efe37d22179798a7fbce7c737fecdc",
+        "input.xlsm": "f1be4aeefd403670145d2df0c62c6f5f5992027d6c65b1d5e85cb155ca4f64b0",
+        "native.json": "4bb3552a3d85c0737ad7a406d11c2b42296175009d9d6f7773107f7bfaffaac6",
+        "reopened.txt": "798e1ee0cf57bf353d9144fb9911359c0bdd3d531bb919822e6dd56723cbc1ed",
+        "reopened.xlsm": "da7b076d10dbe6dc668531d0bdc1e9caae504b3c08093a0bd2fd44a05edacc7a",
+        "stale.xlsm": "ad663e5ae42cb524b638de00105451382319267151123c5c7967efa5a9521bb9"
+      },
+      "ranked_ids": [
+        219,
+        48,
+        903
+      ],
+      "session_sha256": "294ec498461ef47a8b4fd9be1e54351060054bca4c76058a2dd7cf2c4e0acf48",
+      "summary": "First shortfall at age 91 (2055).\nRisk results are current.",
+      "tapes": {
+        "inflation_tape_sha256": "a868cc731afb0c519f89f63e546cc7bdbfa65bec9fa9b70c1662208c953d35d8",
+        "return_tape_sha256": "1ae38b6f8ccd5e3120a02f67dbc1826f8a93716999d2d7e398eef875e411096e"
+      }
+    },
+    {
+      "case": "mo-joint",
+      "comparisons": {
+        "base": [
+          58968,
+          "2e6eb12b84cb9ad1a39969d3b4f70eeeed9719a3a64ff1a804168b07c9b98fc6",
+          "2e6eb12b84cb9ad1a39969d3b4f70eeeed9719a3a64ff1a804168b07c9b98fc6"
+        ],
+        "contexts": [
+          4073,
+          "3929b5e685fba4a7e1e34e530ddecf015e23760ba20f676d9f657411162b23a6",
+          "3929b5e685fba4a7e1e34e530ddecf015e23760ba20f676d9f657411162b23a6"
+        ],
+        "histories": [
+          3,
+          "5cb71d94e6ea77d3406cd2b4aa9dfae0390bb27a2f77d5b6ebb5294236c9d95d",
+          "5cb71d94e6ea77d3406cd2b4aa9dfae0390bb27a2f77d5b6ebb5294236c9d95d"
+        ],
+        "inflation": [
+          2033,
+          "9ab6d440d7e00e8d5f8f1adb1ffb6bb8b34d39da489f5b8dcf11581b7b6e15ad",
+          "9ab6d440d7e00e8d5f8f1adb1ffb6bb8b34d39da489f5b8dcf11581b7b6e15ad"
+        ],
+        "outcomes": [
+          2033,
+          "5c844c30739829a8d606684931c4e6615fff76130385a0aa34e524f39a9fdefb",
+          "5c844c30739829a8d606684931c4e6615fff76130385a0aa34e524f39a9fdefb"
+        ],
+        "pairs": [
+          1000,
+          "adf6d6f6e11964dbecd6301f413fa6f3478ed5a5c21bb32a60b3384f45509716",
+          "adf6d6f6e11964dbecd6301f413fa6f3478ed5a5c21bb32a60b3384f45509716"
+        ],
+        "positions": [
+          595820,
+          "cb01df30d4de4d5f4dd3c89edc9590b0db7dd681db0dc4f090394151297f15ba",
+          "cb01df30d4de4d5f4dd3c89edc9590b0db7dd681db0dc4f090394151297f15ba"
+        ],
+        "rank_ids": [
+          3,
+          "710a25aee2a7bf9d3186062dae115884d9aa157ea50e13ac194d374ba0071031",
+          "710a25aee2a7bf9d3186062dae115884d9aa157ea50e13ac194d374ba0071031"
+        ],
+        "returns": [
+          2033,
+          "2ef1e84dbe119c7a7d3f69e40c7d583aef03e021df673cd8d09e0b0c6b9da419",
+          "2ef1e84dbe119c7a7d3f69e40c7d583aef03e021df673cd8d09e0b0c6b9da419"
+        ],
+        "stresses": [
+          33,
+          "5e6b41272992f1269db5c339ed6f67574edc420c9ae14f9e552015b58475b0d8",
+          "5e6b41272992f1269db5c339ed6f67574edc420c9ae14f9e552015b58475b0d8"
+        ],
+        "years": [
+          43,
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358",
+          "a622a09ca03ece845be425b3f9da6b129245b21465380cb51a612014f4996358"
+        ]
+      },
+      "excel_build": "16.118.26121929",
+      "files": {
+        "before.txt": "4e6bebed168b08db0977d8250b4b7c555bc60e12dc4b821e67eafcd0de684816",
+        "evidence.json": "67dc4f397d3d15299b16f5798178648fb9862d3695c5d4ee448112ee5baeba99",
+        "financial-audit.txt": "311a5d14283928f3f62b6a24126da035ea857cbd5e55b631451ba4b848aa83c1",
+        "first.xlsm": "6096de6bddc2174f98486dcea83f66f66e53c67a62c6c5babcfd139754ab68d2",
+        "input.xlsm": "369cf4c17ebeb63c736a789f98e97117c4809154543e482c87a6923cffb2bd26",
+        "native.json": "9b6db242255935a917ae510046d5504f7ad87e011a2fdbacc0a2721f120bdff7",
+        "reopened.txt": "4e6bebed168b08db0977d8250b4b7c555bc60e12dc4b821e67eafcd0de684816",
+        "reopened.xlsm": "03aa862c281139cbc0d960421eddf27ab05ffca3c196c741ece01b24273c764d",
+        "stale.xlsm": "d7ff701d7692127bc0982ec22b0b028e790a8d2cdeda7c61218d26628901dbe3"
+      },
+      "ranked_ids": [
+        325,
+        396,
+        896
+      ],
+      "session_sha256": "67dc4f397d3d15299b16f5798178648fb9862d3695c5d4ee448112ee5baeba99",
+      "summary": "First shortfall at age 90 (2054).\nRisk results are current.",
+      "tapes": {
+        "inflation_tape_sha256": "a868cc731afb0c519f89f63e546cc7bdbfa65bec9fa9b70c1662208c953d35d8",
+        "return_tape_sha256": "1ae38b6f8ccd5e3120a02f67dbc1826f8a93716999d2d7e398eef875e411096e"
+      }
+    }
+  ],
+  "chip": "Apple M5 Pro",
+  "excel_build": "16.118.26121929",
+  "host": {
+    "build": "26C91",
+    "machine": "arm64",
+    "macos": "27.3.1",
+    "python": "3.12.16"
+  },
+  "host_sha256": "56512f46612b47360b7a3b161a8cd67a549e69e0ba42d662b28971f97aa2721a",
+  "over_30_seconds": [
+    "ca-single",
+    "ca-joint",
+    "ks-single",
+    "ks-joint",
+    "or-single",
+    "or-joint",
+    "mo-single",
+    "mo-joint"
+  ],
+  "portable_spec": "v1.8.0-mac-release-spec.json",
+  "portable_spec_note": "The portable spec is the staged spec with the two local paths in each verify command replaced by $python and $verifier (tests/shared_state_verify.py). spec_sha256 is the staged file the receipts name.",
+  "reconciled_runs": 13,
+  "release": "v1.8.0",
+  "schema": "MacReleaseEvidence/v1",
+  "spec_sha256": "412b434866c3a17265a95dd6c7d4e0906bbe3e7c29586406807daf76b1801090",
+  "tape_note": "Excel saves no market tape, so its returns and inflation are shown only through the balances they lead to: \"returns\" compares each outcome's balance in future dollars year by year, and \"inflation\" its price index at the first shortfall and at the end. tapes are the Python tapes of the audit, which must be the ones priced here. The assumption record and the run time are Excel's own, so \"contexts\" shows only that every stored copy equals the live record.",
+  "times": {
+    "ca-joint": {
+      "cold": 40.56889324996155,
+      "warm": [
+        40.94875691703055,
+        41.64,
+        41.65
+      ]
+    },
+    "ca-single": {
+      "cold": 40.27031125000212,
+      "warm": [
+        40.03225420799572,
+        40.72,
+        40.62
+      ]
+    },
+    "fl-joint": {
+      "cold": 26.828872083104216,
+      "warm": [
+        26.89574020798318,
+        27.35,
+        27.25
+      ]
+    },
+    "fl-single": {
+      "cold": 26.610874459031038,
+      "warm": [
+        26.498333333991468
+      ]
+    },
+    "ks-joint": {
+      "cold": 32.46848283405416,
+      "warm": [
+        32.699412791989744,
+        32.93,
+        32.91
+      ]
+    },
+    "ks-single": {
+      "cold": 32.031191750080325,
+      "warm": [
+        32.13573504204396,
+        32.43,
+        32.43
+      ]
+    },
+    "mo-joint": {
+      "cold": 106.08095591596793,
+      "warm": [
+        104.11445066705346,
+        104.21,
+        104.61
+      ]
+    },
+    "mo-single": {
+      "cold": 47.30375720898155,
+      "warm": [
+        46.35617591603659,
+        45.8,
+        45.91
+      ]
+    },
+    "or-joint": {
+      "cold": 41.05073970800731,
+      "warm": [
+        41.41767387499567,
+        41.17,
+        41.04
+      ]
+    },
+    "or-single": {
+      "cold": 40.43645566701889,
+      "warm": [
+        41.03973862505518,
+        40.79,
+        40.77
+      ]
+    },
+    "texas-example": {
+      "cold": 29.11,
+      "warm": [
+        29.21,
+        29.16,
+        29.25
+      ]
+    },
+    "tx-joint": {
+      "cold": 26.87913341599051,
+      "warm": [
+        26.979637415963225,
+        27.28,
+        27.36
+      ]
+    },
+    "tx-single": {
+      "cold": 26.54536350001581,
+      "warm": [
+        26.44515416608192
+      ]
+    }
+  },
+  "times_note": "Seconds of the whole button press. The first cold and warm run of the twelve cases were measured by the capture script (tests/shared_state_mac.py). The times of the Texas Example and every further warm run were entered by hand.",
+  "total_runs": 13
+}

@@ -1,0 +1,9 @@
+{
+  "unit": "cp5-h5a",
+  "base": "v1.7.0",
+  "reviewer": "council review of the L06 pull request",
+  "reason": "The Medicare surcharge follows the published 2027 table. Audit case control/medicare is a single person whose 2025 income of 140,500 is above floor 1 of 2027, 112,000, and not above floor 2, 141,000, so tier 1: (83.70 + 15.40) x 12 = 1,189.20. Every other figure the unit moves is in golden/policy_moves/cp5-h5a.json.gz.",
+  "moves": [],
+  "counts": {},
+  "audit_checks": ["control/medicare:Projection!AZ6"]
+}

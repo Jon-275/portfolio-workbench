@@ -6,7 +6,7 @@ from zipfile import ZipFile
 
 from start_here import CONTENT as START_HERE_CONTENT, STATE_FILING_COMPARISON
 import input_order
-from example_inputs import example_asset_cells, example_cells, example_risk_cells
+from example_inputs import example_asset_cells, example_cells, example_risk_cells, older_example_cells
 
 
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
@@ -94,15 +94,19 @@ def audit_start_here(sheet, expected=_CURRENT_START_HERE):
 
 def audit_fixture(workbook, *, state_filing_candidate=False):
     """Require synthetic inputs and allocations in every published source."""
-    expected_inputs = example_cells()
-    ordered = input_order.SHEET in workbook.parts
+    layout = input_order.layout_of(workbook)
+    ordered = layout['ordered']
+    expected_inputs = example_cells() if ordered and layout['version'] == input_order.NATIVE_VERSION else older_example_cells()
     if ordered:
-        if (not state_filing_candidate or workbook['Inputs'][input_order.MARKER].value != input_order.NATIVE_VERSION):
+        if not state_filing_candidate:
             raise ValueError('The ordered workbook needs the approved native layout.')
         expected_inputs['D11'] = 1
+        expected_inputs.update({address: value for address, value in input_order.EXAMPLE_STAGED.items()
+                                if address in input_order.LAYOUTS[layout['version']]})
+        expected_inputs = input_order.entered(expected_inputs, layout['version'])
     groups = {}
     for address, value in expected_inputs.items():
-        sheet, cell = input_order.literal_location(address, ordered=ordered)
+        sheet, cell = input_order.literal_location(address, **layout)
         groups.setdefault(sheet, {})[cell] = value
     fixtures = [*groups.items(), ('Asset_Allocation', example_asset_cells())]
     if 'Start Here' in workbook.parts:

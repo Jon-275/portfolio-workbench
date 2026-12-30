@@ -1,0 +1,355 @@
+"""Check the typed input loader and the three live kernel checks in LibreOffice.
+
+The loader mode is green: every input block sent in the exact transport is read into
+the typed store of ``EngineInputs`` and written back unchanged.
+
+The real base and audit modes run in the loader profile through ParityFunding.
+The five paths run through the written ledger. The full market run is
+checked separately through ParityMarket and the nightly full suite.
+
+- ``base``   ``actual_base.txt``, the base plan's ledger in the ledger transport. It must
+             equal ``expected_base.txt`` bit for bit, and the values compared must be the
+             years of the plan times the fields of ``parity_fields.FIELDS``.
+- ``audit``  invariant 5, in ``audit.txt`` as ``name count`` lines: ``years``,
+             ``transactions`` (one per year), ``balances_checked`` (at least one per
+             year) and ``balances_open`` (none).
+- ``paths``  a two-year plan and five return tapes sent without the expected review.
+             The third path must stop in its second year with StepBudget. Its first
+             posting and all four other paths must match the independent Python run.
+
+Without ``soffice`` the class is skipped and each skip names the reason; with
+``ENGINE_PARITY_REQUIRE_CALC=1`` a missing ``soffice`` is a failure.
+"""
+
+from collections.abc import Callable
+from dataclasses import replace
+import os
+from pathlib import Path
+from shutil import copyfile
+import sys
+from tempfile import TemporaryDirectory
+from unittest import TestCase, TestResult, main
+from unittest.mock import patch
+
+from fresh_risk_fixture import published_workbook
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+
+import engine_parity as parity
+import kernel_review
+import review_seam
+import saved_ledger
+from engine_fixture import Manifest, bits, export_fixture, read_blocks, read_ledger, write_ledger, write_manifest
+from parity_fields import FIELDS, fields_digest
+
+BLOCKS = {
+    'Mixed': [[62.0, 'Fictional example', None, True, False],
+              [0.1, '', 'a b%c/"\'~&<>', -0.0, 5e-324]],
+    'One': [[1.5]],
+}
+
+
+def counts_in(path: Path) -> dict[str, int]:
+    """A file of ``name count`` lines; a name written twice is refused."""
+    rows = [row.split(' ') for row in path.read_text(encoding='ascii').splitlines()]
+    if any(len(row) != 2 for row in rows) or len({row[0] for row in rows}) != len(rows):
+        raise ValueError(f'{path.name} is not one "name count" line per name.')
+    return {name: int(count) for name, count in rows}
+
+
+class KernelInLibreOffice(TestCase):
+    """The kernel modules beside the harness in headless LibreOffice, one process at a time."""
+
+    created: parity.Outcome
+    profile: Path
+    folder: Path
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        scratch = TemporaryDirectory(prefix='engine-kernel-')
+        cls.addClassCleanup(scratch.cleanup)
+        cls.profile = Path(scratch.name).resolve() / 'profile'
+        cls.folder = Path(scratch.name).resolve() / 'fixture'
+        cls.created = parity.create_profile(cls.profile)
+        if cls.created.status == 'done':
+            sources = parity.loader_sources()
+            review_seam.assert_unarmed(sources)
+            parity.install_profile(cls.profile, sources)
+
+    def setUp(self) -> None:
+        self.settled(self.created)
+
+    def settled(self, outcome: parity.Outcome) -> None:
+        """Apply the fail-not-skip rule to an outcome that should have been ``done``."""
+        verdict, reason = parity.settle(outcome, required=parity.calc_required())
+        if verdict == 'fail':
+            self.fail(reason)
+        if verdict == 'skip':
+            self.skipTest(reason)
+
+    def run_mode(self, mode: str, counts: dict[str, int] | None = None, *, limit: float = 60.0) -> parity.Outcome:
+        """Write the manifest for one parity mode and run it on the fixture folder."""
+        write_manifest(self.folder, Manifest(mode, fields_digest(FIELDS), counts or {}))
+        entry = parity.ENTRY
+        if mode in ('base', 'audit'):
+            from engine_year_opening import run_household, write_opening
+            import python_baseline_model
+            from tempfile import TemporaryDirectory
+            from shutil import copytree
+            # The expected ledger is of the published workbook, whose HSA paid all healthcare: VBA gets the same shares.
+            entered = python_baseline_model.entered()
+            plan = run_household('texas-example', replace(entered, values=saved_ledger.as_v170(entered.values)))
+            with TemporaryDirectory() as scratch:
+                inputs = Path(scratch)
+                write_opening(inputs, (plan,), continuous=True)
+                for file in ('state_law.txt', 'constants.txt', 'households.txt', 'annual_schema.txt'):
+                    copyfile(inputs / file, self.folder / file)
+                copytree(inputs / plan.name, self.folder / plan.name, dirs_exist_ok=True)
+            entry = 'Standard.ParityFunding.ParityFunding_Run'
+        return parity.run_macro(self.profile, entry, {parity.FOLDER_VARIABLE: str(self.folder)},
+                                done=self.folder / 'done.txt', limit=limit, started=self.folder / 'started.txt')
+
+    def built(self, mode: str, counts: dict[str, int]) -> None:
+        """Refuse stale answers, incomplete runs and host errors."""
+        for name in ('actual_base.txt', 'audit.txt'):
+            (self.folder / name).unlink(missing_ok=True)
+        outcome = self.run_mode(mode, counts, limit=300.)
+        self.settled(outcome)
+        self.assertEqual(outcome.detail, '')
+
+    def base_fixture(self) -> dict[str, int]:
+        """Export the base-plan fixture of the published workbook and return its counts."""
+        manifest = export_fixture(published_workbook(), self.folder, trials=())
+        counts = dict(manifest.counts)
+        counts['households'] = 1
+        self.assertEqual((counts['years'], counts['expected_base']), (60, 5880))
+        self.assertEqual(counts['expected_base'], counts['years'] * len(FIELDS))
+        self.assertGreater(counts['years'], 0)
+        return counts
+
+    def test_the_kernel_modules_are_the_ones_that_touch_no_sheet(self) -> None:
+        self.assertEqual(list(parity.kernel_sources()), ['EngineTypes', 'EngineFactFields', 'EngineInputs', 'EnginePlan',
+                                                         'EngineFacts', 'EnginePolicy', 'EngineStatePolicy', 'EngineKernel',
+                                                         'EngineSchedule', 'EngineDecimal', 'EngineState', 'EngineQuote',
+                                                         'EngineMath', 'EngineLegal', 'EngineWalk', 'EngineFunding',
+                                                         'EngineYear', 'EngineSettle', 'EngineLedgerFields', 'EngineLedger', 'EngineRandom', 'EnginePaths', 'EngineMarket', 'EngineConversion', 'EngineSocialSecurity'])
+
+    def test_every_block_passes_the_typed_store_unchanged(self) -> None:
+        values = parity.sample_values(2001)
+        blocks = {**BLOCKS, 'Samples': [[value] for value in values]}
+        outcome, changed = parity.run_loader(self.profile, self.folder, blocks)
+        self.settled(outcome)
+        self.assertEqual(changed, 0)
+        back = read_blocks(self.folder / 'inputs_echo.txt')
+        self.assertEqual(list(back), list(blocks))
+        self.assertEqual(back['Mixed'][0], blocks['Mixed'][0])
+        self.assertEqual([type(cell) for cell in back['Mixed'][0]], [float, str, type(None), bool, bool])
+        self.assertEqual([bits(row[0]) for row in back['Samples']], [bits(value) for value in values])
+        print(f'\nloader: {sum(len(row) for rows in blocks.values() for row in rows)} cells in {len(blocks)} blocks '
+              f'through EngineInputs in {outcome.seconds:.2f} s, {changed} changed')
+
+    def test_the_loader_entry_runs_the_loader_mode_only(self) -> None:
+        for mode, digest, detail in (
+                ('base', fields_digest(FIELDS), 'Error 20704: ParityLoader_Run runs the mode loader only, not base.'),
+                ('loader', fields_digest(parity.STUB_FIELDS), 'Error 20703: manifest.txt was written for another field '
+                 'list: its digest is not the one this harness holds for mode loader.')):
+            with self.subTest(mode=mode):
+                write_manifest(self.folder, Manifest(mode, digest, {}))
+                (self.folder / 'inputs_echo.txt').unlink(missing_ok=True)
+                outcome = parity.run_macro(self.profile, parity.LOADER_ENTRY, {parity.FOLDER_VARIABLE: str(self.folder)},
+                                           done=self.folder / 'done.txt', limit=60.0,
+                                           started=self.folder / 'started.txt')
+                if outcome.status in ('timeout', 'missing'):
+                    self.settled(outcome)
+                self.assertEqual((outcome.status, outcome.detail), ('failed', detail))
+                self.assertFalse((self.folder / 'inputs_echo.txt').exists())
+
+    def test_a_cell_read_as_another_type_is_an_error_not_a_zero(self) -> None:
+        stub = ('Option Explicit\n\' Read a text cell as a number.\nPublic Sub Wrong_Run()\n'
+                '    Dim folderName As String\n    Dim f As Integer\n    Dim x As Double\n    Dim k As Long\n'
+                '    folderName = Environ("ENGINE_PARITY_DIR")\n    On Error GoTo Failed\n'
+                '    EngineInputs_Clear\n    k = EngineInputs_AddBlock("One", 1, 1)\n'
+                '    EngineInputs_PutText k, 1, 1, "12"\n    x = EngineInputs_Number(k, 1, 1)\n'
+                '    f = FreeFile\n    Open folderName & "/done.txt" For Output As #f\n    Print #f, "done"\n'
+                '    Close #f\n    Exit Sub\nFailed:\n    f = FreeFile\n'
+                '    Open folderName & "/error.txt" For Output As #f\n    Print #f, Err.Description\n    Close #f\n'
+                '    f = FreeFile\n    Open folderName & "/done.txt" For Output As #f\n    Print #f, "failed"\n'
+                '    Close #f\nEnd Sub\n')
+        parity.install_profile(self.profile, {**parity.loader_sources(), 'Wrong': stub})
+        self.addCleanup(parity.install_profile, self.profile, parity.loader_sources())
+        self.folder.mkdir(exist_ok=True)
+        outcome = parity.run_macro(self.profile, 'Standard.Wrong.Wrong_Run', {parity.FOLDER_VARIABLE: str(self.folder)},
+                                   done=self.folder / 'done.txt', limit=60.0)
+        if outcome.status in ('timeout', 'missing'):
+            self.settled(outcome)
+        self.assertEqual((outcome.status, outcome.detail), ('failed', 'An input that must be a number is not one.'))
+
+    def test_legacy_paths_hint_is_never_a_successful_review(self) -> None:
+        outcome = self.run_mode('paths', {'paths': 5, 'cannot_post': 3})
+        if outcome.status in ('timeout', 'missing'):
+            self.settled(outcome)
+        self.assertEqual(outcome.status, 'failed')
+        self.assertEqual(outcome.detail, 'Error 20702: Parity mode paths is not built yet.')
+
+    def checked_base(self, mode: str) -> dict[str, int]:
+        """Each invocation must supply its own complete ledger, even when counters agree."""
+        counts = self.base_fixture()
+        self.built(mode, counts)
+        self.assertTrue((self.folder / 'actual_base.txt').is_file(), 'No ledger from this run.')
+        report = parity.compare(self.folder / 'expected_base.txt', self.folder / 'actual_base.txt', FIELDS)
+        self.assertTrue(report.exact, report.summary() + str(report.first))
+        self.assertEqual((report.compared, report.differing), (counts['years'] * len(FIELDS), 0))
+        return counts
+
+    def test_the_kernel_base_plan_equals_python(self) -> None:
+        self.checked_base('base')
+
+    def test_the_kernel_every_year_posts_one_transaction_and_balances_close(self) -> None:
+        counts = self.checked_base('audit')
+        found = counts_in(self.folder / 'audit.txt')
+        self.assertEqual(set(found), {'years', 'transactions', 'balances_checked', 'balances_open'})
+        self.assertEqual((found['years'], found['transactions'], found['balances_open']),
+                         (counts['years'], counts['years'], 0))
+        self.assertGreaterEqual(found['balances_checked'], counts['years'])
+
+    def test_the_kernel_a_path_that_cannot_post_returns_needs_review(self) -> None:
+        try:
+            compared = kernel_review.run(self.profile)
+        except kernel_review.HostFailure as stop:
+            self.settled(stop.outcome)
+            raise
+        self.assertEqual(compared, 5365)
+
+
+class RedTests(TestCase):
+    """Ensure that hollow, failed and incomplete host answers cannot pass."""
+
+    exported: Path
+    manifest: Manifest
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        scratch = TemporaryDirectory(prefix='engine-red-export-')
+        cls.addClassCleanup(scratch.cleanup)
+        cls.exported = Path(scratch.name).resolve() / 'fixture'
+        cls.manifest = export_fixture(published_workbook(), cls.exported, trials=())
+
+    def export_again(self, workbook: Path, out: Path, *, trials: tuple[int, ...]) -> Manifest:
+        """The base-plan fixture exported once for this class, copied where a red test asks for it."""
+        self.assertEqual((workbook, trials), (published_workbook(), ()))
+        out.mkdir(parents=True, exist_ok=True)
+        for name in ('manifest.txt', 'expected_base.txt'):
+            copyfile(self.exported / name, out / name)
+        return self.manifest
+
+    def result_of(self, test: str, answer: Callable[[Path, str], parity.Outcome], *, required: bool) -> TestResult:
+        """Run one red test with ``run_mode`` replaced, and return what the runner recorded."""
+        scratch = TemporaryDirectory(prefix='engine-red-')
+        self.addCleanup(scratch.cleanup)
+        folder = Path(scratch.name).resolve() / 'fixture'
+
+        class StandIn(KernelInLibreOffice):
+            """The red tests with no LibreOffice behind them."""
+
+            profile = folder
+            created = parity.Outcome('done', 0.0)
+
+            def run_mode(self, mode: str, counts: dict[str, int] | None = None, *,
+                         limit: float = 60.0) -> parity.Outcome:
+                """Answer as the stand-in host does."""
+                self.folder.mkdir(parents=True, exist_ok=True)
+                return answer(self.folder, mode)
+
+        StandIn.folder = folder
+        result = TestResult()
+        module = sys.modules[__name__]
+        with patch.dict(os.environ, {parity.REQUIRE_CALC: '1' if required else '0'}), \
+                patch.object(module, 'export_fixture', self.export_again):
+            with patch.object(kernel_review, 'prepare', return_value={}), patch.object(
+                    parity, 'run_macro', side_effect=lambda *a, **kw: answer(folder, 'ledger')):
+                StandIn(test).run(result)
+        self.assertEqual(result.testsRun, 1)
+        return result
+
+    def tally(self, result: TestResult) -> tuple[int, int, int, int, int]:
+        """Failures, errors, skips, expected failures and unexpected successes."""
+        return (len(result.failures), len(result.errors), len(result.skipped), len(result.expectedFailures),
+                len(result.unexpectedSuccesses))
+
+    def test_a_run_that_does_not_finish_is_never_credited(self) -> None:
+        for status in ('timeout', 'missing'):
+            def unfinished(folder: Path, mode: str, status: str = status) -> parity.Outcome:
+                return parity.Outcome(status, 60.0, 'no done-file')
+
+            for test in ('test_the_kernel_a_path_that_cannot_post_returns_needs_review',
+                         'test_the_kernel_base_plan_equals_python',
+                         'test_the_kernel_every_year_posts_one_transaction_and_balances_close'):
+                with self.subTest(status=status, test=test):
+                    self.assertEqual(self.tally(self.result_of(test, unfinished, required=True)), (1, 0, 0, 0, 0))
+                    self.assertEqual(self.tally(self.result_of(test, unfinished, required=False)), (0, 0, 1, 0, 0))
+
+    def test_the_stub_and_a_harness_that_only_answers_done_are_both_red(self) -> None:
+        def stub(folder: Path, mode: str) -> parity.Outcome:
+            return parity.Outcome('failed', 1.0, f'Parity mode {mode} is not built yet.')
+
+        def hollow(folder: Path, mode: str) -> parity.Outcome:
+            return parity.Outcome('done', 1.0)
+
+        test = 'test_the_kernel_a_path_that_cannot_post_returns_needs_review'
+        for answer in (stub, hollow):
+            with self.subTest(answer=answer.__name__):
+                result = self.result_of(test, answer, required=True)
+                self.assertEqual(self.tally(result), (1, 0, 0, 0, 0) if answer is stub else (0, 1, 0, 0, 0))
+                if answer is hollow:
+                    self.assertIn('answered.txt', result.errors[0][1])
+
+    def test_the_base_assertions_pass_only_for_the_exact_ledger(self) -> None:
+        test = 'test_the_kernel_base_plan_equals_python'
+
+        def exact(folder: Path, mode: str) -> parity.Outcome:
+            copyfile(folder / 'expected_base.txt', folder / 'actual_base.txt')
+            return parity.Outcome('done', 1.0)
+
+        def one_bit(folder: Path, mode: str) -> parity.Outcome:
+            rows, _ = read_ledger(folder / 'expected_base.txt', FIELDS)
+            first = next(key for key, value in rows.items() if value != 0.0)
+            write_ledger(folder / 'actual_base.txt', {**rows, first: float.fromhex(rows[first].hex()) * (1 + 2 ** -52)})
+            return parity.Outcome('done', 1.0)
+
+        def one_year_short(folder: Path, mode: str) -> parity.Outcome:
+            rows, _ = read_ledger(folder / 'expected_base.txt', FIELDS)
+            last = max(key[2] for key in rows)
+            write_ledger(folder / 'actual_base.txt', {key: value for key, value in rows.items() if key[2] != last})
+            return parity.Outcome('done', 1.0)
+
+        self.assertEqual(self.tally(self.result_of(test, exact, required=True)), (0, 0, 0, 0, 0))
+        for answer in (one_bit, one_year_short):
+            with self.subTest(answer.__name__):
+                self.assertEqual(self.tally(self.result_of(test, answer, required=True)), (1, 0, 0, 0, 0))
+
+    def test_the_audit_assertions_pass_only_for_one_transaction_a_year_and_closed_balances(self) -> None:
+        test = 'test_the_kernel_every_year_posts_one_transaction_and_balances_close'
+
+        def audit(transactions: int, checked: int, left_open: int, *, emit: bool = True
+                  ) -> Callable[[Path, str], parity.Outcome]:
+            def answer(folder: Path, mode: str) -> parity.Outcome:
+                years = len({key[2] for key in read_ledger(folder / 'expected_base.txt', FIELDS)[0]})
+                if emit:
+                    copyfile(folder / 'expected_base.txt', folder / 'actual_base.txt')
+                (folder / 'audit.txt').write_text(
+                    f'years {years}\ntransactions {years + transactions}\nbalances_checked {years * checked}\n'
+                    f'balances_open {left_open}\n', encoding='ascii')
+                return parity.Outcome('done', 1.0)
+            return answer
+
+        self.assertEqual(self.tally(self.result_of(test, audit(0, 4, 0), required=True)), (0, 0, 0, 0, 0))
+        for label, answer in (('counts only', audit(0, 4, 0, emit=False)),
+                              ('a year posts twice', audit(1, 4, 0)), ('a year posts nothing', audit(-1, 4, 0)),
+                              ('no balance checked', audit(0, 0, 0)), ('a balance left open', audit(0, 4, 1))):
+            with self.subTest(label):
+                self.assertEqual(self.tally(self.result_of(test, answer, required=True)), (1, 0, 0, 0, 0))
+
+
+if __name__ == '__main__':
+    main()

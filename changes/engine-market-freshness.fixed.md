@@ -1,0 +1,1 @@
+Market results now require a current base plan, valid numeric settings and a complete set of ranked paths. Editing a plan or replacing a market assumption with a formula hides affected results until the inputs and calculations are current again.

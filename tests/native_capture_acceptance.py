@@ -1,12 +1,16 @@
-"""Compare populated release examples with the visible worksheet trial formulas."""
+"""Check the saved paths of a completed market run: each pair that never cut and each recorded cut decision.
+
+``--codes pairs`` is the one mode. Until cutover unit K9-4 the script could also enter a trial number and hold
+the worksheet trial formulas to the Python engine with H2 undone; the trial sheets and the selector are gone,
+and that mode went with them. ``same``, ``compare_rows``, ``check_refresh_date`` and ``prepare_trial_copy`` stay
+for the checks that import them.
+"""
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from math import isclose, isfinite
 from pathlib import Path
 import sys
-from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from lxml import etree
@@ -14,9 +18,8 @@ from lxml import etree
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import native_capture as trial
 import native_funding_paths as paths
-from workbook_recalc import clear_formula_results, recalculate
 from xlsx_read import Sheet, Workbook, col_letter
-from xlsx_values import X, sheet_parts, write_values
+from xlsx_values import X, sheet_parts
 
 
 def same(actual, expected):
@@ -173,7 +176,8 @@ def prepare_trial_copy(workbook, destination):
             output.writestr(part, payload)
 
 
-def validate(workbook, requested, office, jobs=1):
+def validate(workbook: Path) -> None:
+    """Check the saved rows of a completed run: every code present, unused capacity empty, pairs and cut decisions."""
     with Workbook(workbook) as book:
         if book['Risk_Data']['Z1'].value != 'current':
             raise AssertionError('The workbook requires a completed run.')
@@ -190,54 +194,11 @@ def validate(workbook, requested, office, jobs=1):
                 raise AssertionError('Unused trial capacity contains results.')
         validate_uncut_pairs(data, positions)
         validate_cut_decisions(book, data, positions)
-        if requested == 'pairs':
-            return
-        funding = book[paths.DATA_SHEET]
-        representatives = {r: int(funding[f'A{r}'].value) for r in range(paths.FIRST_ROW, paths.LAST_ROW + 1)}
-    checked = tuple(codes if requested == 'all' else map(int, requested.split(',')))
-    if any(code not in positions for code in checked):
-        raise ValueError('A requested code does not belong to this completed batch.')
-    with TemporaryDirectory() as temp:
-        root = Path(temp)
-        cleared = root / 'empty-trials.xlsx'
-        clean = root / 'clean.xlsx'
-        prepare_trial_copy(workbook, cleared)
-        clear_formula_results(cleared, clean)
-        def verify(code):
-            with TemporaryDirectory(dir=root) as run:
-                folder = Path(run)
-                source = folder / 'trial.xlsx'
-                write_values(clean, source, {trial.SHEET: {'B3': code}, 'Risk_Data': {'Z6': 'running'}})
-                out = folder / 'out'
-                out.mkdir()
-                calculated = recalculate(source, out, folder / 'profile', office, 600)
-                with Workbook(calculated) as book:
-                    if book['Market_Paths']['J3'].value != 'OK' or book[trial.SHEET]['C7'].value != 1:
-                        raise AssertionError(f'Trial {code} failed a worksheet check.')
-                    total = compare_rows(book[trial.SHEET], data, 7, positions[code], trial.SIGNATURE_COLUMN,
-                                         code, refresh_date=True)
-                    for row, representative in representatives.items():
-                        if code == representative:
-                            total += compare_rows(book[paths.DATA_SHEET], funding, paths.CURRENT_ROW, row,
-                                                  paths.SIGNATURE_COLUMN, code, first=2)
-                return code, total
-        comparisons = 0
-        pool = ThreadPoolExecutor(max_workers=jobs)
-        try:
-            for result in as_completed([pool.submit(verify, code) for code in checked]):
-                code, count = result.result()
-                print(f'PASS worksheet trial {code}: {count:,} captured cells', flush=True)
-                comparisons += count
-        finally:
-            pool.shutdown(wait=True, cancel_futures=True)
-        print(f'PASS {len(checked)} direct worksheet trials, {comparisons:,} captured cells.')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('workbook', type=Path)
-    parser.add_argument('--codes', default='all', help='Comma-separated trial codes, pairs for saved no-cut paths, or all.')
-    parser.add_argument('--soffice', default='soffice')
-    parser.add_argument('--jobs', type=int, default=1)
+    parser.add_argument('--codes', default='pairs', choices=('pairs',), help='The saved no-cut pairs and cut decisions.')
     options = parser.parse_args()
-    validate(options.workbook, options.codes, options.soffice, options.jobs)
+    validate(options.workbook)

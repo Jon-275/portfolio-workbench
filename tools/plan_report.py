@@ -4,9 +4,11 @@ from collections.abc import Callable
 
 from openpyxl.utils.cell import absolute_coordinate
 
+import plan_notices
 import risk_presentation as risk
 import state_tax_table
 from filing_profile import PROFILE_ROW
+from input_order import SPOUSE_BENEFIT_ROW, SPOUSE_CLAIM_AGE_ROW
 from state_policy import CALIFORNIA_POLICY, WORKBOOK_CA_POLICY_VERSION_CELL, WORKBOOK_JURISDICTION_ROW
 from targeting import DETAIL as CONVERSION_DETAIL
 
@@ -27,8 +29,15 @@ DOLLAR_VIEW_CELL = 'K18'
 TODAY_DOLLARS = 'Today’s dollars'
 FUTURE_DOLLARS = 'Future dollars'
 FUTURE_VIEW = f'{SUMMARY}!$K$18="{FUTURE_DOLLARS}"'
-DECISION_TABS = (METRICS, 'Asset_Allocation', 'Income_Targeting', 'Risk_Settings', 'Tax_Tables')
+# The sheets Appendix links to, in the order of the tabs. Every sheet a person can see after Appendix has one row.
 DETAIL_GROUPS = (
+    ('Results and settings', (
+        (METRICS, 'Planning metrics', 'Savings benchmarks, retirement balances, taxes and healthcare.'),
+        ('Asset_Allocation', 'Investment mix', 'Expected returns, their variation and the mix of each account.'),
+        ('Income_Targeting', 'Roth conversion comparison', 'Compare one year’s taxes, healthcare and withdrawals with a conversion.'),
+        ('Risk_Settings', 'Risk settings', 'Spending cuts, early-loss tests and the number of market paths.'),
+        ('Tax_Tables', 'Tax rates and limits', 'Federal and state rates, limits and credits, with their sources.'),
+    )),
     ('Report detail', (
         (APPENDIX, 'Annual detail', 'Income, spending, withdrawals, taxes and unpaid costs for every year.'),
         (risk.SHEET, 'Market risk detail', 'Compare funding by path, early market losses and balances by age.'),
@@ -39,31 +48,20 @@ DETAIL_GROUPS = (
         ('Roth_Access', 'Roth account access', 'Balances and available withdrawals by owner.'),
         ('Healthcare', 'Healthcare', 'Coverage, premiums and credits by person.'),
     )),
-    ('Calculation checks', (
+    ('Checks and comparisons', (
         ('Checks', 'Model checks', 'Reconcile cash, taxes, accounts and healthcare.'),
-    )),
-    ('Supporting data and calculations', (
         (CONVERSION_DETAIL, 'Conversion detail', 'Tax, healthcare costs and withdrawals for each tested conversion.'),
-        ('Report_Data', 'Report data', 'Source values for the plan and its chart.'),
-        ('Funding_Calc', 'Withdrawal calculation', 'The funding trials for each projected year.'),
-        ('Targeting_Calc', 'Conversion calculation', 'The funding trials for the conversion comparison.'),
-        (risk.DATA_SHEET, 'Market risk data', 'Saved simulation results and their input comparison.'),
     )),
-    ('Market trial calculations', (
-        ('Funding_Paths', 'Funding paths', 'Annual income, withdrawals and unpaid costs for the low, median and high paths.'),
-        ('Funding_Path_Data', 'Funding path source data', 'Saved annual values for the three paths. Money is in each year’s dollars.'),
-        ('Risk_Trials','Market trials','Native Excel results for paired market paths and stresses.'),
-        ('Market_Paths','Market path and prices','Returns, inflation and spending cuts for a selected trial.'),
-        ('Random_Numbers','Random number method','Visible trial seeds, state transitions and uniform draws.'),
-        ('Trial_Inputs','Trial assumptions','Linked plan inputs and the selected stress overrides.'),
-        ('Trial_Cash_Flow','Trial cash flow','Income, draws, taxes, spending and unpaid costs.'),
-        ('Trial_Projection','Trial projection','Balances and account activity for the selected path.'),
-        ('Trial_Roth_Access','Trial Roth access','Owner-specific availability and Roth balance changes.'),
-        ('Trial_Healthcare','Trial healthcare','Coverage costs, credits and additional medical reserves.'),
-        ('Trial_Checks','Trial checks','Annual reconciliation for the selected path.'),
-        ('Trial_Funding_Calc','Trial withdrawal calculation','The same annual withdrawal and tax solver used by the main plan.'),
+    ('Calculation detail', (
+        ('Year_Policy', 'Rules by year', 'Tax brackets, limits and rates used in each year.'),
+        ('Funding_Detail', 'Withdrawal detail', 'How each year’s withdrawal was found, and any year that needs review.'),
+        ('Path_Ledger', 'One market path', 'Yearly balances of one path, for the code you enter on that sheet.'),
     )),
 )
+# The sheets that hold what the pages and the engine read. Nobody has to look at them, so they are hidden.
+DATA_SHEETS = ('Report_Data', risk.DATA_SHEET, 'Funding_Path_Data', 'Risk_Trials', 'Engine_State')
+# What each tab color stands for (report_layout.TAB_COLORS).
+TAB_KEY = 'Blue: your entries. Navy: results. Brown: tax rules. Slate: year by year. Gray: supporting data.'
 FIRST_TRANSITION_ROW = 41
 LAST_TRANSITION_ROW = 53
 FIRST_APPENDIX_ROW = 6
@@ -75,6 +73,14 @@ INDEX_LINK_ROW = 8 + sum(len(items)+2 for _,items in DETAIL_GROUPS)
 CASH_HEADERS = ('Year', 'Age', 'Income used', 'Savings used', 'Other spending',
                 'Healthcare', 'Tax due', 'Unpaid')
 SINGLE_FILING = 'EXACT(Inputs!$B$137,"Single")'
+
+_AGES = 'Projection!$C$5:$C$130'
+# Report_Data holds two ages of the primary: the first year that pays anyone a benefit (0 when none does), and the year after the
+# last one without a benefit. The second is past the end age when the last year pays none. The two differ when wages withhold all
+# of the benefit in a later year, or when benefits stop after a first death. The next two cells count the years that wages
+# withhold in full, before the first paid year too, and the later years after a death.
+FIRST_BENEFIT_AGE, LASTING_BENEFIT_AGE = 'Report_Data!$Q$7', 'Report_Data!$Q$8'
+WITHHELD_YEARS, YEARS_AFTER_A_DEATH = 'Report_Data!$Q$9', 'Report_Data!$Q$10'
 SINGLE_FILING_SUFFIX = f'&IF({SINGLE_FILING},"   •   Single filer (diagnostic)","")'
 
 
@@ -118,7 +124,7 @@ def move_metrics(template, updates, styles, put):
                 style = 'report_percent'
         put(METRICS, address, value, style)
     put(METRICS, 'A1', 'Planning metrics', 'report_title')
-    put(METRICS, 'A2', '=IF(Inputs!$B$70=0,"Check Inputs","Scenario "&Inputs!$B$7&"   •   Retire at age "&Inputs!$B$10&"   •   Plan through age "&Inputs!$B$53)', 'report_caption')
+    put(METRICS, 'A2', '=IF(Inputs!$B$70=0,"Check Plan Inputs","Scenario "&Inputs!$B$7&"   •   Retire at age "&Inputs!$B$10&"   •   Plan through age "&Inputs!$B$53)', 'report_caption')
     put(METRICS, 'A3', 'Does the plan cover its costs?', 'report_section')
     for row, label in {
         6: 'Workplace Roth unavailable at end (today’s dollars)',
@@ -176,7 +182,7 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
     end_age = 'Inputs!$B$53'
     retirement = 'Report_Data!$Q$5'
     gap = 'Report_Data!$Q$6'
-    first_age = f'INDEX(Projection!$C$5:$C$130,{gap})'
+    first_age = f'INDEX({_AGES},{gap})'
     unpaid_tax = f'INDEX(Cash_Flow!$O$5:$O$130,{gap})'
     unpaid_spending = f'INDEX(Cash_Flow!$Q$5:$Q$130,{gap})'
     cpi = price_index_at(gap)
@@ -190,6 +196,7 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
 
     summary('B2', '1 / Retirement outlook', 'report_kicker')
     summary('B3', 'Your retirement plan', 'report_title')
+    summary('B4', '', 'report_caption')
     summary('B5', context, 'report_caption')
     summary('B6', f'=IF({ok},"Retire at age "&Inputs!$B$10&"   •   Plan through age "&{end_age}&" • US federal and California taxes • Prepared "&TEXT(TODAY(),"mmm d, yyyy"),"Review the item below, then return to Inputs.")', 'report_caption')
     summary('B8', f'=IF({ok},IF({gap}=0,"Base plan covers spending and taxes through age "&{end_age}&".","First shortfall at age "&{first_age}&" ("&{METRICS_REF}$B$26&")."),"Review the plan inputs or calculation")', 'report_result')
@@ -205,6 +212,7 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
     ), 'report_caption')
     restricted = display_dollars(f'{METRICS_REF}$B$6', end_cpi)
     summary('B13', f'=IF(N({METRICS_REF}$B$6)>0,TEXT({restricted},{dollars})&" in unavailable workplace Roth","")', 'report_caption')
+    summary('B14', f'={plan_notices.on_report()}', 'report_caption')
     summary('B29', f'=IF({FUTURE_VIEW},"Future dollars use each year’s prices.","Today’s dollars use opening-year prices.")&" Balances are before estimated tax on traditional savings."', 'report_caption')
     summary('B30', risk.display(
         '"The band shows the middle 80% at each age. Its edges can come from different paths."'
@@ -216,7 +224,15 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
 
     summary('B33', f'="2 / Retirement cash flow   •   "&{scenario}', 'report_kicker')
     summary('B34', 'How you’ll pay for retirement', 'report_title')
-    summary('B36', f'=IF(AND({ok},SUM(Projection!$N$6:$N$130)>0),"Social Security is included from age "&MAX(Inputs!$B$45,Inputs!$B$8+1)&" in this projection.","")', 'report_caption')
+    # Wages can withhold the first years, later ones or every one. The words hold for each, and when the plan ends in those years.
+    summary('B36', f'=IF(AND({ok},{FIRST_BENEFIT_AGE}>0),"Social Security is included from age "&{FIRST_BENEFIT_AGE}'
+            f'&IF({WITHHELD_YEARS}>0,". "&IF({YEARS_AFTER_A_DEATH}>0,"A death and wages leave ","Wages withhold all of it in ")'
+            f'&IF({LASTING_BENEFIT_AGE}>Inputs!$B$53,"some other years",IF({LASTING_BENEFIT_AGE}={FIRST_BENEFIT_AGE},"earlier years",'
+            f'"years before age "&{LASTING_BENEFIT_AGE}))&IF({YEARS_AFTER_A_DEATH}>0," without it.","."),'
+            f'IF({LASTING_BENEFIT_AGE}={FIRST_BENEFIT_AGE}," in this projection.",IF({LASTING_BENEFIT_AGE}>Inputs!$B$53,'
+            '", stops after the first death and is not paid again.",'
+            f'", stops after the first death and starts again at age "&{LASTING_BENEFIT_AGE}&"."))),'
+            f'IF(AND({ok},{WITHHELD_YEARS}>0),"Wages withhold all Social Security in this projection.",""))', 'report_caption')
     summary('B38', f'=IF(Report_Data!$Q$4>0,"Income and savings used to pay bills around retirement.",IF({ok},"This projection ends before the first modeled retirement year.","Cash flow is available after you resolve the item on page 1."))')
     summary('B39', f'=IF({FUTURE_VIEW},"Future dollars show what you expect to pay or receive in each year.","Today’s dollars show opening-year purchasing power. The forecast includes inflation.")', 'report_caption')
     for column, label in zip('BCDEFGHI', CASH_HEADERS):
@@ -238,11 +254,23 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
     no_benefit = '"No Social Security benefit is entered for the couple."'
     if with_single_filing_profile or with_state_filing:
         no_benefit = f'IF({SINGLE_FILING},"No Social Security benefit is entered.",{no_benefit})'
-    summary('B58', f'=IF({ok},IF(Inputs!$B$44=0,{no_benefit},'
-            'IF(Inputs!$B$45>Inputs!$B$53,"Social Security starts after the selected end age.",'
+    # Nobody has wages in a year of retirement, so a gap in those years follows a first death.
+    # A Single plan shows no spouse. The active cell of the spouse's benefit is read for a couple only, and the spouse's
+    # claim age is named only when the spouse lives to it.
+    spouse_benefit = f'IF({SINGLE_FILING},0,Inputs!$B${SPOUSE_BENEFIT_ROW})'
+    claims = (f'IF({spouse_benefit}=0,"",IF(Inputs!$B${SPOUSE_CLAIM_AGE_ROW}-Inputs!$B$9>Inputs!$B$54-Inputs!$B$8,"",IF(Inputs!$B$44=0," Your spouse claims at "," You claim at "&Inputs!$B$45&" and your spouse at ")'
+              f'&Inputs!$B${SPOUSE_CLAIM_AGE_ROW}&"."))')
+    summary('B58', f'=IF({ok},IF(AND(Inputs!$B$44=0,{spouse_benefit}=0),{no_benefit},'
+            f'IF(AND(Inputs!$B$53>Inputs!$B$8,{FIRST_BENEFIT_AGE}=0),"No Social Security benefit is paid by the selected end age.",'
             'IF(Report_Data!$Q$4=0,"The plan ends before a full retirement year.",'
-            'IF(Inputs!$B$45<=MAX(Inputs!$B$10,Inputs!$B$8+1),"Social Security is included from the first projected retirement year.",'
-            '"Cash income and accessible savings must cover retirement costs until Social Security starts at age "&Inputs!$B$45&".")))),"")')
+            f'IF({LASTING_BENEFIT_AGE}<=MAX(Inputs!$B$10,Inputs!$B$8+1),"Social Security is included from the first projected retirement year.",'
+            f'IF({LASTING_BENEFIT_AGE}={FIRST_BENEFIT_AGE},'
+            f'"Cash income and accessible savings must cover retirement costs until Social Security starts at age "&{FIRST_BENEFIT_AGE}&".",'
+            f'IF({LASTING_BENEFIT_AGE}>Inputs!$B$53,"Social Security stops after the first death and is not paid again in this plan. '
+            'Cash income and accessible savings must cover costs.",'
+            '"Social Security stops after the first death. Cash income and accessible savings must cover costs until it starts again at age "'
+            f'&{LASTING_BENEFIT_AGE}&".")))))'
+            f'&{claims}),"")')
     first_single = 'MAX(Inputs!$B$8+1,Inputs!$B$54+1)'
     survivor_note = (f'IF(AND({ok},{first_single}<=Inputs!$B$53),"From age "&{first_single}'
                      '&", the plan uses single-filer tax rules and "&TEXT(Inputs!$B$56,"0%")&" of the couple’s living costs.","")')
@@ -439,11 +467,12 @@ def configure_policy_scope(put: Callable[[str, str, str, str], None], *,
             '"Choose a scenario on Inputs")', 'report_caption')
         put(SUMMARY, 'B7', scope_formula, 'report_caption')
         put(APPENDIX, 'B3', f'=IFERROR(IF({ready},"Scenario: "&{name}&" • "&{short_scope},'
-            f'{SUMMARY}!$B$7),"Review tax and filing on Inputs.")', 'report_caption')
+            f'{SUMMARY}!$B$7),"Review tax and filing on Plan Inputs.")', 'report_caption')
         table = (f'IF({baseline},"{state_tax_table.BASELINE_CAPTION}",'
                  f'{state_tax_table.selected("Report tax tables, Annual Detail")})')
         put(APPENDIX, 'B4', f'=IF({FUTURE_VIEW},"Future dollars","Today’s dollars")'
-            f'&IF({ready}," • "&{table},"")&". Opening balances first. Tax due includes carryover."', 'report_caption')
+            f'&IF({ready}," • "&{table},"")&". Opening balances first. Tax due includes carryover. '
+            f'Required withdrawals pay spending first; only the rest is saved."&{plan_notices.appended()}', 'report_caption')
         risk_scope = f'"Opening year "&TEXT(Inputs!$B$130,"0")&" • "&{short_scope}'
         put(risk.SHEET, 'B9', risk.display(risk_scope), 'report_caption')
         return
@@ -508,8 +537,8 @@ def index_rows():
 
 def configure_index(put):
     put(INDEX, 'B3', 'Appendix', 'report_title')
-    put(INDEX, 'B5', 'Inspect the schedules, source data and calculations behind your plan.', 'report_body')
-    put(INDEX, 'B6', 'Print Summary for the six-page report. Print Annual Detail separately for the full timeline.', 'report_caption')
+    put(INDEX, 'B5', 'Open any sheet listed here. Tab colors show what each sheet is for.', 'report_body')
+    put(INDEX, 'B6', f'{TAB_KEY} Print Summary for the six-page report. Print Annual Detail separately for the full timeline.', 'report_caption')
     for row, title, schedules in index_rows():
         put(INDEX, f'B{row}', title, 'report_section')
         for offset, (_, label, description) in enumerate(schedules, 1):

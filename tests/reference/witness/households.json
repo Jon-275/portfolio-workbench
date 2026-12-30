@@ -1,0 +1,140 @@
+{
+  "age/base": {
+    "role": "control",
+    "years": 60,
+    "before_sale": 24,
+    "active_first_gap": null
+  },
+  "age/45": {
+    "role": "control",
+    "years": 60,
+    "before_sale": 9,
+    "active_first_gap": 48
+  },
+  "age/65": {
+    "role": "control",
+    "years": 60,
+    "before_sale": 29,
+    "active_first_gap": null
+  },
+  "age/67": {
+    "role": "control",
+    "years": 60,
+    "before_sale": 31,
+    "active_first_gap": null
+  },
+  "age/all": {
+    "role": "control",
+    "years": 60,
+    "before_sale": 0,
+    "active_first_gap": 36
+  },
+  "age/excess": {
+    "role": "witness",
+    "years": 60,
+    "before_sale": 0,
+    "active_first_gap": null
+  },
+  "age/rmd": {
+    "role": "witness",
+    "years": 60,
+    "before_sale": 24,
+    "active_first_gap": null
+  },
+  "age/early": {
+    "role": "control",
+    "years": 60,
+    "before_sale": 9,
+    "active_first_gap": 49
+  },
+  "age/cpi": {
+    "role": "control",
+    "years": 60,
+    "before_sale": 15,
+    "active_first_gap": 66
+  },
+  "edge/oregon": {
+    "role": "witness",
+    "years": 5,
+    "before_sale": 5,
+    "active_first_gap": null
+  },
+  "edge/pay": {
+    "role": "witness",
+    "years": 60,
+    "before_sale": 0,
+    "active_first_gap": null
+  },
+  "edge/senior": {
+    "role": "witness",
+    "years": 5,
+    "before_sale": 5,
+    "active_first_gap": null
+  },
+  "edge/liquidate": {
+    "role": "witness",
+    "years": 60,
+    "before_sale": 0,
+    "active_first_gap": 36
+  },
+  "other/oregon": {
+    "role": "witness",
+    "years": 5,
+    "before_sale": 5,
+    "active_first_gap": null
+  },
+  "other/large": {
+    "role": "witness",
+    "years": 60,
+    "before_sale": 0,
+    "active_first_gap": 37
+  },
+  "other/health": {
+    "role": "witness",
+    "years": 60,
+    "before_sale": 24,
+    "active_first_gap": null
+  },
+  "claim/claim45": {
+    "role": "witness",
+    "years": 60,
+    "before_sale": 9,
+    "active_first_gap": 92
+  },
+  "claim/employed62": {
+    "role": "witness",
+    "years": 34,
+    "before_sale": 5,
+    "active_first_gap": null
+  },
+  "cohort/default75": {
+    "role": "witness",
+    "years": 8,
+    "before_sale": 8,
+    "active_first_gap": null
+  },
+  "cohort/cohort73": {
+    "role": "paired",
+    "years": 8,
+    "before_sale": 8,
+    "active_first_gap": null
+  },
+  "control/smaller": {
+    "role": "paired",
+    "years": 5,
+    "before_sale": 5,
+    "active_first_gap": null
+  },
+  "control/nonqualified": {
+    "role": "witness",
+    "years": 60,
+    "before_sale": 60,
+    "active_first_gap": 36
+  },
+  "control/medicare": {
+    "role": "witness",
+    "years": 5,
+    "before_sale": 5,
+    "active_first_gap": null
+  }
+}

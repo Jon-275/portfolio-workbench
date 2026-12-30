@@ -5,9 +5,12 @@ from math import sqrt
 from types import SimpleNamespace
 import unittest
 
-from fresh_risk_fixture import fresh_risk_workbook
+from fresh_risk_fixture import fresh_formula_workbook
+import saved_ledger
 from risk_engine.annual import AnnualModel, PathResult, YearResult, reconcile
-from risk_engine.native_annual import NativeAnnualModel, price_path
+from risk_engine.facts import plan_facts, scenario_inputs
+from risk_engine.market import PathSpec, path_model
+from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.paths import Guardrail, ReturnModel, RiskInputs, TrialOutcome
 from risk_engine.report import _allocations, _representative_trials, _result, run_analysis
 from risk_engine.scenario import HSA_RETURN_ROWS, load_scenario
@@ -17,7 +20,7 @@ from risk_engine.tax import TaxInputs, TaxTables
 class AnnualRiskTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.scenario = load_scenario(fresh_risk_workbook())
+        cls.scenario = saved_ledger.with_law_figures(load_scenario(fresh_formula_workbook()))
         cls.model = AnnualModel(cls.scenario)
 
     def test_baseline_reconciles_and_guardrail_does_not_cut_it(self):
@@ -25,7 +28,11 @@ class AnnualRiskTests(unittest.TestCase):
         base = model.run(model.baseline_returns, audit=True)
         parity = reconcile(model, base)
         self.assertEqual(parity['years'], len(self.scenario.years))
-        self.assertGreater(parity['values_compared'], 50 * parity['years'])
+        # The years from the first brokerage sale with a yield are counted, not compared (H2).
+        self.assertEqual(parity['years_reconciled'] + parity['known_h2_years'], parity['years'])
+        # The fresh example first sells with a yield in 2051: 24 years of 96 values each are compared.
+        self.assertEqual((parity['first_yielding_sale_year'], parity['years_reconciled'], parity['values_compared'],
+                          parity['known_h2_values']), (2051, 24, 96 * 24, 96 * (parity['years'] - 24)))
         guarded = model.run(model.baseline_returns, guardrail=Guardrail(1, 1, 1),
                             planned_openings=model.planned_openings(base))
         self.assertEqual(tuple(row.nominal_balance for row in base.years),
@@ -45,6 +52,7 @@ class AnnualRiskTests(unittest.TestCase):
         self.assertEqual(first['provenance']['state_policy_version'], self.scenario.state_policy.version)
         self.assertEqual(first['provenance']['state_quote'], 'state-quote-v1')
         self.assertEqual(first['provenance']['inputs_sha256'], self.scenario.digest)
+        self.assertEqual(first['engine_run']['inputs_sha256'], self.scenario.digest)
         self.assertEqual(first['annual'][-1]['age'], self.scenario.inputs[53])
         self.assertAlmostEqual(first['baseline']['opening_balance_real'],
                                self.scenario.opening_projection['BH'], places=2)
@@ -88,14 +96,17 @@ class AnnualRiskTests(unittest.TestCase):
             self.assertEqual(row['flexible'], result['baseline'])
 
     def test_native_no_shock_retains_state_policy_and_reconciles(self) -> None:
-        """Repricing a native path must preserve the effective state policy."""
-        # Native repricing requires the published planning-input layout.
-        scenario = load_scenario(fresh_risk_workbook())
+        """Pricing a native path at the entered rate must preserve the effective state policy."""
+        # Native pricing requires the published planning-input layout.
+        scenario = saved_ledger.with_law_figures(load_scenario(fresh_formula_workbook()))
         calendar = NativeAnnualModel(scenario)
-        path = price_path(calendar, (scenario.inputs[14],) * len(calendar.periods))
-        self.assertIs(path.tables.state_policy, scenario.state_policy)
+        path = path_model(calendar.plan_inputs, PathSpec(0, (), (scenario.inputs[14],) * len(calendar.periods),
+                                                         calendar.ages[-1], 0.0, False))
+        self.assertEqual(path.tables.state_policy, scenario.state_policy)
+        # One fact source: the path at the entered rate is the plan, so its run reconciles with the saved rows.
+        self.assertEqual(path.periods, calendar.periods)
         result = path.run(path.baseline_returns, audit=True)
-        self.assertEqual(reconcile(path, result)['years'], len(scenario.years))
+        self.assertEqual(reconcile(calendar, result)['years'], len(scenario.years))
 
     def test_filing_status_selects_the_published_tax_schedule(self) -> None:
         """Reconcile ordinary federal and California tax for the same 2026 wages."""
@@ -113,10 +124,11 @@ class AnnualRiskTests(unittest.TestCase):
         """A separate return or malformed status has no supported pricing regime."""
         for status in ('MFS', 'HOH', 'QSS', 'single', '', True, None):
             with self.subTest(status=status):
-                first, *rest = self.scenario.years
-                scenario = replace(self.scenario, years=(replace(first, projection={**first.projection, 'F': status}), *rest))
+                # A plan's own facts always hold Single or MFJ, so the status is put in the first year's facts.
+                plan = plan_facts(scenario_inputs(self.scenario))
+                first, *rest = plan.years
                 with self.assertRaisesRegex(ValueError, 'Filing status'):
-                    AnnualModel(scenario)
+                    AnnualModel(self.scenario, facts=replace(plan, years=(replace(first, filing_status=status), *rest)))
 
     def test_hsa_export_uses_the_simulated_rate_in_both_stages(self):
         working_rate, retirement_rate = HSA_RETURN_ROWS

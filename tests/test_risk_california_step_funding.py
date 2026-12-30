@@ -7,8 +7,10 @@ from unittest.mock import patch
 from openpyxl import load_workbook
 
 from risk_engine.california_exemption import CaliforniaExemptionPolicy
-from risk_engine.funding import FundingInputs, _FundingSearch, solve_funding
-from risk_engine.funding_domain import CashQuote, select_funding_cent
+from funding_s3 import _FundingSearch, select_funding_cent, solve_funding
+import workbook_cent_requests
+from risk_engine.funding import FundingInputs
+from risk_engine.funding_domain import CashQuote
 from risk_engine.state_quote import NoStateIncomeTax
 from risk_engine.tax import TaxInputs, TaxResult, TaxTables, YearTax
 from state_policy import FLORIDA_POLICY
@@ -131,7 +133,7 @@ class CaliforniaStepFundingTests(unittest.TestCase):
         neutral = replace(self.year, state=NoStateIncomeTax(FLORIDA_POLICY))
         cash = replace(self.cash, cash_income=0, required_spending=3.141)
         self.assertLess(solve_funding(neutral, TaxInputs(0), cash).requested_draw, 3.15)
-        with patch.object(type(neutral), 'funding_requirements', return_value=()):
+        with patch.object(workbook_cent_requests, 'funding_requirements', return_value=()):
             result = solve_funding(neutral, TaxInputs(0), cash)
         self.assertEqual((result.requested_draw, result.lower_draw, result.status), (3.15, 3.14, 'Funded'))
 
@@ -141,9 +143,10 @@ class CaliforniaStepFundingTests(unittest.TestCase):
 
         def altered_tax(
             year: YearTax, income: TaxInputs, traditional: float, conversion: float, realized: float,
+            **kept: float,
         ) -> TaxResult:
-            """Change only the detailed quote after the compact probes."""
-            return replace(evaluate(year, income, traditional, conversion, realized),
+            """Change only the detailed quote after the compact probes; ``kept`` is the brokerage income kept."""
+            return replace(evaluate(year, income, traditional, conversion, realized, **kept),
                            total_tax=1_000_000)
 
         with patch.object(type(self.year), 'evaluate', altered_tax):
@@ -165,7 +168,7 @@ class CaliforniaStepFundingTests(unittest.TestCase):
             with self.subTest(provisional=provisional):
                 income = TaxInputs(provisional - 2500, tax_exempt_interest=500, social_security=4000)
                 priced = self.year.evaluate(income, 0, 0, 0)
-                recovered = self.year.marketplace_magi_at_agi(priced.agi, income)
+                recovered = workbook_cent_requests.marketplace_magi_at_agi(self.year, priced.agi, income)
                 self.assertAlmostEqual(recovered, priced.aca_magi, places=9)
 
     def test_refuses_a_conflicting_year_or_nonmonotone_marketplace_rates(self) -> None:

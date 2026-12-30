@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import argparse
-from hashlib import file_digest, sha256
+from hashlib import sha256
 from io import BytesIO
-import json
 from pathlib import Path
 import re
 from shutil import copyfile
@@ -13,6 +12,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from typing import Any
+
+from workbook_evidence import digest, read_json, write_json
 from zipfile import BadZipFile, ZipFile
 
 from xlsx_read import Workbook
@@ -26,6 +27,7 @@ from filing_profile import PROFILE_ROW
 from state_filing import NATIVE_SCHEMA as STATE_FILING_NATIVE_SCHEMA
 from state_policy import (CALIFORNIA_POLICY, FLORIDA_POLICY, MULTI_STATE_NATIVE_SCHEMA, WORKBOOK_JURISDICTION_ROW,
                           WORKBOOK_STATE_POLICY_NATIVE_SCHEMA)
+from xlsx_acceptance import route_edits
 from xlsx_values import write_values
 
 
@@ -38,7 +40,7 @@ PAIR_COUNTS = (100, 1000)
 SEED = 2026
 STRESS_COUNT = 33
 FIXTURE_SCHEMA = 'DesktopFixture/v1'
-SOURCE = 'workbook/retirement-model.xlsm'
+SOURCE = 'workbook/portfolioworkbench-model.xlsm'
 INPUT = 'desktop-input.xlsm'
 STATE_INPUT = f'D{WORKBOOK_JURISDICTION_ROW}'
 PROFILE_INPUT = f'D{PROFILE_ROW}'
@@ -46,29 +48,9 @@ PROFILE_SCHEMAS = (STATE_FILING_NATIVE_SCHEMA, state_catalog.NATIVE_SCHEMA)
 STATE_SCHEMAS = (MULTI_STATE_NATIVE_SCHEMA, *PROFILE_SCHEMAS)
 
 
-def digest(path: Path) -> str:
-    """Hash exact artifact bytes."""
-    with path.open('rb') as stream:
-        return file_digest(stream, 'sha256').hexdigest()
-
-
 def git(*args: str) -> bytes:
     """Read repository objects without changing the checkout."""
     return subprocess.check_output(['git', *args], cwd=ROOT)
-
-
-def read_json(path: Path) -> dict[str, Any]:
-    """Read a manifest object."""
-    value = json.loads(path.read_text(encoding='utf-8'))
-    if not isinstance(value, dict):
-        raise ValueError(f'{path.name} must contain a JSON object.')
-    return value
-
-
-def write_json(path: Path, value: dict[str, Any]) -> None:
-    """Write a new manifest without overwriting an existing record."""
-    with path.open('x', encoding='utf-8') as stream:
-        stream.write(json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + '\n')
 
 
 def overrides(case: str, pairs: int) -> dict[str, dict[str, int]]:
@@ -90,7 +72,7 @@ def check_source(commit: str, expected: str) -> bytes:
 
 def state_jurisdiction(book: Workbook) -> str:
     """Read the literal selected by the catalog's first scenario."""
-    sheet, address = input_order.literal_location(STATE_INPUT, ordered=input_order.SHEET in book.parts)
+    sheet, address = input_order.literal_location(STATE_INPUT, **input_order.layout_of(book))
     cell = book[sheet][address]
     policies = (state_catalog.POLICIES if book['Risk_Data']['Z2'].value == state_catalog.NATIVE_SCHEMA
                 else (CALIFORNIA_POLICY, FLORIDA_POLICY))
@@ -102,7 +84,7 @@ def state_jurisdiction(book: Workbook) -> str:
 
 def household_profile(book: Workbook) -> str:
     """Read the literal profile of the catalog's first scenario."""
-    sheet, address = input_order.literal_location(PROFILE_INPUT, ordered=input_order.SHEET in book.parts)
+    sheet, address = input_order.literal_location(PROFILE_INPUT, **input_order.layout_of(book))
     cell = book[sheet][address]
     if cell.formula is not None or cell.value not in ('Joint', 'Single'):
         raise ValueError(f'{sheet}!{address} must contain a supported literal household profile.')
@@ -118,8 +100,8 @@ def check_workbook(path: Path, fixture: dict[str, Any], *, pairs: int) -> None:
         'Risk_Data': {'Z2': fixture['risk_schema'], 'Z4': fixture['risk_engine']},
     }
     with Workbook(path) as book:
-        ordered = input_order.SHEET in book.parts
-        for sheet, fields in input_order.route_entries(required, ordered=ordered).items():
+        layout = input_order.layout_of(book)
+        for sheet, fields in route_edits(book, required).items():
             for address, expected in fields.items():
                 if book[sheet][address].value != expected:
                     raise ValueError(f'{path.name} does not match the fixture at {sheet}!{address}.')
@@ -127,12 +109,12 @@ def check_workbook(path: Path, fixture: dict[str, Any], *, pairs: int) -> None:
             state = fixture.get('state_jurisdiction')
             active = f'B{WORKBOOK_JURISDICTION_ROW}'
             if state_jurisdiction(book) != state or book['Inputs'][active].value != state:
-                sheet, address = input_order.literal_location(STATE_INPUT, ordered=ordered)
+                sheet, address = input_order.literal_location(STATE_INPUT, **layout)
                 raise ValueError(f'{path.name} does not match the fixture state at {sheet}!{address}.')
         if fixture['risk_schema'] in PROFILE_SCHEMAS:
             profile = fixture.get('household_filing_profile')
             if household_profile(book) != profile or book['Inputs'][f'B{PROFILE_ROW}'].value != profile:
-                sheet, address = input_order.literal_location(PROFILE_INPUT, ordered=ordered)
+                sheet, address = input_order.literal_location(PROFILE_INPUT, **layout)
                 raise ValueError(f'{path.name} does not match the fixture profile at {sheet}!{address}.')
 
 
@@ -151,7 +133,7 @@ def load_fixture(directory: Path) -> dict[str, Any]:
         raise ValueError('The fixture manifest does not match the desktop catalog.')
     source = check_source(fixture['commit'], fixture['source_sha256'])
     with Workbook(BytesIO(source)) as pinned_workbook:
-        pinned_ordered = input_order.SHEET in pinned_workbook.parts
+        pinned_layout = input_order.layout_of(pinned_workbook)
         metadata = pinned_workbook['Risk_Data']
         if (metadata['Z2'].value, metadata['Z4'].value) != (fixture['risk_schema'], fixture['risk_engine']):
             raise ValueError('The fixture risk format differs from the pinned source workbook.')
@@ -170,7 +152,7 @@ def load_fixture(directory: Path) -> dict[str, Any]:
         if pinned.read('xl/vbaProject.bin') != prepared.read('xl/vbaProject.bin'):
             raise ValueError('The desktop input VBA project differs from the pinned source.')
     with Workbook(input_path) as prepared:
-        if (input_order.SHEET in prepared.parts) != pinned_ordered:
+        if input_order.layout_of(prepared) != pinned_layout:
             raise ValueError('The desktop input layout differs from the pinned source.')
     check_workbook(input_path, fixture, pairs=pairs)
     return fixture
@@ -188,7 +170,7 @@ def prepare(source: Path, revision: str, expected: str, directory: Path, case: s
         reference_authoring_options(schema)
         state = state_jurisdiction(book) if schema in STATE_SCHEMAS else None
         profile = household_profile(book) if schema in PROFILE_SCHEMAS else None
-        routed = input_order.route_entries(edits, ordered=input_order.SHEET in book.parts)
+        routed = route_edits(book, edits)
         changes = {sheet: {address: value for address, value in cells.items()
                            if book[sheet][address].value != value} for sheet, cells in routed.items()}
     changes = {sheet: cells for sheet, cells in changes.items() if cells}
@@ -262,7 +244,9 @@ def make_reference(directory: Path, soffice: str) -> None:
             ('package_model.py', (template, plan, authored, draft)),
         ):
             subprocess.run([sys.executable, str(tools / script), *map(str, arguments)], check=True)
-        write_values(draft, edited, input_order.route_entries(edits, ordered=ordered))
+        write_values(draft, edited, edits)
+        # The archive is the pinned commit's own tree, so this route works only for a fixture pinned before
+        # cutover unit K9-4 deleted tools/native_bootstrap.py and the formula build.
         subprocess.run([sys.executable, str(tools / 'native_bootstrap.py'), str(edited),
                         str(reference), '--soffice', soffice, *bootstrap_options], check=True)
     check_workbook(reference, fixture, pairs=fixture['pairs'])

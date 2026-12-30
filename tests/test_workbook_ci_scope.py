@@ -3,16 +3,20 @@
 from collections.abc import Mapping
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 from shutil import which
+import sys
 from subprocess import CalledProcessError, run
 from tempfile import TemporaryDirectory
+from textwrap import dedent
 from unittest import TestCase, skipUnless
 from unittest.mock import patch
 
 from test_docs_and_glossary import ALL_DOCS
-from workbook_ci_scope import full_jobs, markdown_blob_ids, release_candidate, route, verify_migration
+from workbook_ci_scope import (GUIDES, LAW_CITED_NOTES, NOTE_FOLDERS, full_jobs, markdown_blob_ids,
+                               release_candidate, route, verify_migration)
 
 
 BASE, HEAD, MERGE = '1' * 40, '2' * 40, '3' * 40
@@ -24,6 +28,20 @@ CLASSIFIER = 'tools/workbook_ci_scope.py'
 APPROVAL = 'docs/development/workbook-ci-matrix-tools-design.md'
 MATRIX_FILES = {'tests/six_state_release_matrix.py': 'M', 'tests/test_risk_shared_state_matrix_inputs.py': 'M'}
 MIGRATION_FILES = {WORKFLOW: 'M', CLASSIFIER: 'M', 'tests/test_workbook_ci_scope.py': 'M'}
+# The three files PR #469 changed on integration/1.8.0, with their Git status.
+RECORD_PR_FILES = {'changes/engine-architecture-record.added.md': 'A', 'docs/README.md': 'M',
+                   'docs/decisions/engine-architecture.md': 'A'}
+LAW_FIXTURES = 'tests/reference/law.json'
+_CITED_PLACE = re.compile(r'([A-Za-z0-9._/-]+\.md):[0-9]')
+
+
+def cited_markdown(value: object) -> set[str]:
+    """Collect every Markdown file that a law fixture cites by line number."""
+    if isinstance(value, str):
+        return set(_CITED_PLACE.findall(value))
+    if isinstance(value, Mapping):
+        value = list(value.values())
+    return set().union(*map(cited_markdown, value)) if isinstance(value, list) else set()
 
 
 def record(path: bytes, status: bytes = b'M', modes: bytes = b'100644 100644') -> bytes:
@@ -87,7 +105,9 @@ class WorkbookCiScopeTests(TestCase):
         """Keep the allowlist tied to the existing documentation checks."""
         for path in ALL_DOCS:
             with self.subTest(path=path):
-                self.assertTrue(markdown_blob_ids(record(path.encode())))
+                self.assertEqual(bool(markdown_blob_ids(record(path.encode()))),
+                                 path.encode() not in LAW_CITED_NOTES)
+        self.assertEqual(GUIDES - {path.encode() for path in ALL_DOCS}, set())
         self.assertEqual(self.classify(record(b'README.md') + record(
             b'docs/development/ci-evidence.md', b'A', b'000000 100644')), 'docs')
 
@@ -99,8 +119,18 @@ class WorkbookCiScopeTests(TestCase):
             record(b'tests/test_docs_and_glossary.py'),
             record(b'.github/workflows/workbook-checks.yml'),
             record(b'site/release.json'),
-            record(b'changes/example.changed.md'),
+            record(b'changes/nested/example.changed.md'),
+            record(b'changes/example.changed.txt'),
+            record(b'changes/example.changed.md', b'D', b'100644 000000'),
+            record(b'CHANGELOG.md'),
             record(b'docs/releases/v1.6.0.md'),
+            record(b'docs/decisions/nested/record.md'),
+            record(b'docs/decisions/record.json'),
+            record(b'docs/decisions/record.md', b'D', b'100644 000000'),
+            record(b'docs/examples/retirement-plan-example.pdf'),
+            record(b'docs/examples/notes.md'),
+            record(b'docs/images/summary.png'),
+            record(b'docs/development/six-state-mac-release-spec.json'),
             record(b'docs/development/folder/readme.md'),
             record(b'docs/development/ci-evidence.json'),
             record(b'AGENTS.md'),
@@ -117,6 +147,61 @@ class WorkbookCiScopeTests(TestCase):
         for invalid in (b'', b'\0', docs[:-1], docs + b'extra\0', docs.replace(b'a' * 40, b'0' * 40)):
             with self.subTest(invalid=invalid):
                 self.assertEqual(self.classify(invalid), 'full')
+
+    def test_markdown_outside_the_listed_guides_and_folders_requires_full_coverage(self) -> None:
+        """The docs route is a closed list: no other folder, root page or letter case is admitted."""
+        for path in (
+            'docs/new-guide.md', 'docs/notes.md',
+            'site/notes.md', 'tests/oregon-retirement-income-credit-contract.md', 'tools/notes.md',
+            'contracts/notes.md', 'workbook/notes.md',
+            'notes.md', 'contributing.md', 'readme.md',
+            'docs/development/NOTES.md', 'docs/development/Notes.md', 'docs/development/ci-Evidence.md',
+            'docs/decisions/Record.md', 'docs/decisions/record.MD', 'changes/Example.changed.md',
+            'DOCS/development/notes.md', 'docs/Development/notes.md', 'Changes/example.changed.md',
+            'docs/README.MD', 'docs/Glossary.md', 'CONTRIBUTING.md',
+        ):
+            for status, modes in ((b'M', b'100644 100644'), (b'A', b'000000 100644')):
+                with self.subTest(path=path, status=status):
+                    change = record(path.encode(), status, modes)
+                    self.assertIsNone(markdown_blob_ids(change))
+                    self.assertEqual(self.classify(change), 'full')
+
+    def test_every_admitted_docs_folder_is_read_by_the_documentation_tests(self) -> None:
+        """A folder on the docs route has every page checked, so the route never skips an unread page."""
+        folders = [folder.decode() for folder in NOTE_FOLDERS]
+        self.assertEqual(sorted(folders), ['changes', 'docs/decisions', 'docs/development'])
+        for folder in folders:
+            with self.subTest(folder=folder):
+                self.assertTrue(markdown_blob_ids(record(f'{folder}/example.changed.md'.encode())))
+        # Changelog fragments are the one exception: `devloop changelog check` validates them.
+        for folder in sorted(set(folders) - {'changes'}):
+            pages = sorted(path.relative_to(ROOT).as_posix() for path in (ROOT / folder).glob('*.md'))
+            with self.subTest(folder=folder):
+                self.assertTrue(pages)
+                self.assertEqual(set(pages) - set(ALL_DOCS), set())
+
+    def test_notes_cited_by_law_fixtures_require_full_coverage(self) -> None:
+        """A note that a law fixture cites by line number is checked by test_reference_tables."""
+        cited = cited_markdown(json.loads((ROOT / LAW_FIXTURES).read_text(encoding='utf-8')))
+        self.assertTrue(cited)
+        for path in sorted(cited):
+            with self.subTest(path=path):
+                self.assertTrue((ROOT / path).is_file())
+        self.assertEqual({path.encode() for path in cited}, LAW_CITED_NOTES)
+        for path in sorted(LAW_CITED_NOTES):
+            for change in (record(path), record(path, b'A', b'000000 100644'),
+                           record(b'README.md') + record(path)):
+                with self.subTest(path=path, change=change):
+                    self.assertIsNone(markdown_blob_ids(change))
+                    self.assertEqual(self.classify(change), 'full')
+
+    def test_decision_records_and_changelog_fragments_use_the_light_route(self) -> None:
+        """A record with its guide link and fragment, or fragments alone, change no workbook."""
+        self.assertEqual(self.classify(reviewed_delta(RECORD_PR_FILES)), 'docs')
+        self.assertEqual(self.classify(record(b'changes/example.changed.md', b'A', b'000000 100644')), 'docs')
+        self.assertEqual(self.classify(record(b'changes/example.changed.md')), 'docs')
+        self.assertEqual(self.classify(record(b'docs/decisions/record.md')), 'docs')
+        self.assertEqual(self.classify(reviewed_delta(RECORD_PR_FILES), contents={'b' * 40: b'\0'}), 'full')
 
     def test_matrix_route_requires_the_exact_protected_approval(self) -> None:
         """Reject partial, widened, unapproved, or altered qualification tooling."""
@@ -238,18 +323,18 @@ class WorkbookCiMigrationTests(TestCase):
         self.assertIsNotNone(match)
         program = match[1]
         for route_name, focus, job_status, event, count, passed in (
-            ('docs', '', 'skipped', 'pull_request', 6, True),
-            ('gate-migration', 'gate-migration', 'skipped', 'pull_request', 6, True),
-            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 6, True),
-            ('matrix-tools', '', 'skipped', 'pull_request', 6, False),
-            ('matrix-tools', 'gate-migration', 'skipped', 'pull_request', 6, False),
-            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 5, False),
-            ('gate-migration', 'gate-migration', 'failure', 'pull_request', 6, False),
-            ('gate-migration', 'gate-migration', 'skipped', 'workflow_dispatch', 6, False),
-            ('full', '', 'success', 'workflow_dispatch', 6, True),
-            ('full', '', 'success', 'pull_request', 6, True),
-            ('full', '', 'failure', 'pull_request', 6, False),
-            ('full', '', 'skipped', 'workflow_dispatch', 6, False),
+            ('docs', '', 'skipped', 'pull_request', 10, True),
+            ('gate-migration', 'gate-migration', 'skipped', 'pull_request', 10, True),
+            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 10, True),
+            ('matrix-tools', '', 'skipped', 'pull_request', 10, False),
+            ('matrix-tools', 'gate-migration', 'skipped', 'pull_request', 10, False),
+            ('matrix-tools', 'matrix-tools', 'skipped', 'pull_request', 9, False),
+            ('gate-migration', 'gate-migration', 'failure', 'pull_request', 10, False),
+            ('gate-migration', 'gate-migration', 'skipped', 'workflow_dispatch', 10, False),
+            ('full', '', 'success', 'workflow_dispatch', 10, True),
+            ('full', '', 'success', 'pull_request', 10, True),
+            ('full', '', 'failure', 'pull_request', 10, False),
+            ('full', '', 'skipped', 'workflow_dispatch', 10, False),
         ):
             with self.subTest(route=route_name, focus=focus, result=job_status, event=event, count=count):
                 needs = {str(index): {'result': job_status} for index in range(count)}
@@ -263,16 +348,19 @@ class WorkbookCiMigrationTests(TestCase):
 
     @skipUnless(which('jq'), 'jq is required to verify the hosted aggregate')
     def test_integration_route_requires_exactly_the_core_jobs(self) -> None:
-        """Integration PRs pass only when the four core jobs pass and the rest skip."""
+        """Integration PRs pass only when the six core jobs pass and the rest skip."""
         workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
         match = re.search(r'if ! jq -e --arg event "\$GITHUB_EVENT_NAME" \'\n(.*?)\n *\' <<<', workflow, re.S)
         self.assertIsNotNone(match)
         program = match[1]
         aggregate = workflow.partition('\n  workbook:\n')[2].partition('    if:')[0]
         jobs = [name for name in re.findall(r'^      - (\w+)$', aggregate, re.M) if name != 'scope']
-        core = {'fresh_workbooks', 'structure_and_reports', 'published_workbook_calc', 'release_workbook'}
-        self.assertEqual(len(jobs), 6)
+        core = {'fresh_workbooks', 'structure_and_reports', 'risk_tests', 'published_workbook_calc',
+                'engine_facts_calc', 'release_workbook'}
+        self.assertEqual(len(jobs), 10)
         self.assertLessEqual(core, set(jobs))
+        self.assertIn('engine_funding', set(jobs) - core)
+        self.assertIn('engine_base_calc', set(jobs) - core)
 
         def passes(results: Mapping[str, str], *, event: str = 'pull_request', focus: str = '',
                    route_name: str = 'integration') -> bool:
@@ -304,6 +392,148 @@ class WorkbookCiMigrationTests(TestCase):
         with self.subTest(case='core jobs alone do not pass the full route'):
             self.assertFalse(passes(expected, route_name='full'))
 
+    def test_the_facts_parity_runs_in_its_own_calc_job(self) -> None:
+        """The VBA facts in Calc run in their own job, separate from published_workbook_calc.
+
+        The hosted published_workbook_calc took 79.4 minutes (run 49994636277) before the facts
+        step, which takes about 21 minutes in Calc on a Mac; together they do not fit its limit.
+        """
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+
+        def job(name: str) -> str:
+            """Return one job's text, up to the next job."""
+            body = workflow.partition(f'\n  {name}:\n')[2]
+            self.assertTrue(body, name)
+            return re.split(r'\n  \w+:\n', body, maxsplit=1)[0]
+
+        facts = job('engine_facts_calc')
+        for line in ("timeout-minutes: 120", "run: bash .github/scripts/install-calc.sh",
+                     "ENGINE_PARITY_REQUIRE_CALC: '1'",
+                     "python -m unittest discover -s tests -p 'test_engine_facts_export.py' -k FactsInLibreOffice",
+                     "python -m unittest discover -s tests -p 'test_engine_payroll_facts.py' -k PayrollInLibreOffice",
+                     "python -m unittest discover -s tests -p 'test_engine_facts_mac.py' "
+                     "-k test_a_household_that_stops",
+                     "- name: Compare the VBA quote and state policy with Python in Calc",
+                     "python -m unittest discover -s tests -p 'test_engine_quote_parity.py'",
+                     "python -m unittest discover -s tests -p 'test_engine_state_policy.py'"):
+            with self.subTest(line=line):
+                self.assertIn(line, facts)
+        self.assertNotIn('test_engine_funding', facts)
+        # Run 52573515056 stopped at 150 minutes with 8 of 39 modules, the baseline and the PDF left.
+        self.assertIn('timeout-minutes: 300\n', job('release_workbook'))
+        published = job('published_workbook_calc')
+        for module in ('test_engine_facts_export', 'test_engine_payroll_facts', 'test_engine_facts_mac',
+                       'test_engine_quote_parity', 'test_engine_state_policy', 'test_engine_funding_parity'):
+            with self.subTest(module=module):
+                self.assertNotIn(module, published)
+        aggregate = workflow.partition('\n  workbook:\n')[2].partition('    if:')[0]
+        self.assertIn('      - engine_facts_calc\n', aggregate)
+
+    def test_the_household_witness_runs_once_with_structure(self) -> None:
+        """The new audit module needs explicit discovery in the same job as the legacy audit."""
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+        structure = workflow.partition('\n  structure_and_reports:\n')[2]
+        body = re.split(r'\n  \w+:\n', structure, maxsplit=1)[0]
+        command = "          python -m unittest discover -s tests -p 'test_audit_witness.py'"
+        self.assertIn(command, body.splitlines())
+        self.assertEqual(workflow.count(command), 1)
+        bridge = "          PYTHONPATH=tools:tests python -m unittest test_boundary_bridge"
+        self.assertIn(bridge, body.splitlines())
+        self.assertEqual(workflow.count(bridge), 1)
+
+    def test_the_funding_parity_runs_in_its_own_job_outside_the_core(self) -> None:
+        """The VBA funding walk and year run in ``engine_funding`` (unit K-5d), a matrix of seven parts, on the full
+        route only: not a core integration job (lead ruling 2026-12-19); the integration-to-main PR, the nightly run and
+        the local run before every merge run it."""
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+        body = workflow.partition('\n  engine_funding:\n')[2]
+        self.assertTrue(body)
+        funding = re.split(r'\n  \w+:\n', body, maxsplit=1)[0]
+        for line in ("    needs: scope\n    if: ${{ needs.scope.outputs.route == 'full' }}",
+                     'part: [walks, years, paths, seeds-1, seeds-2, seeds-3, seeds-4]', 'fail-fast: false',
+                     "ENGINE_PARITY_REQUIRE_CALC: '1'", 'run: bash .github/scripts/install-calc.sh',
+                     "python -m unittest discover -s tests -p 'test_engine_funding_parity.py'",
+                     "PYTHONPATH=tools:tests python -m unittest test_engine_opening",
+                     '-k test_the_vba_years_on_every_recorded_and_constructed_year_and_stress_code',
+                     '-k test_the_vba_years_on_every_price_path',
+                     'ENGINE_FUNDING_SEED_SHARD="${PART#seeds-}/4"'):
+            with self.subTest(line=line):
+                self.assertIn(line, funding)
+        years = funding.partition('            years)\n')[2].partition('            paths)\n')[0]
+        modules = ('test_continuous_years', 'test_port_state', 'test_port_paths', 'test_port_transport')
+        self.assertIn('              PYTHONPATH=tools:tests python -m unittest ' + ' '.join(modules) + ' ;;',
+                      years.splitlines())
+        for module in modules:
+            self.assertEqual(workflow.count(module), 1, module)
+        command = '              PYTHONPATH=tools:tests python -m unittest test_reachable_seeds'
+        self.assertIn(command, funding.splitlines())
+        self.assertEqual(workflow.count(command), 1)
+        aggregate = workflow.partition('\n  workbook:\n')[2].partition('    if:')[0]
+        self.assertIn('      - engine_funding\n', aggregate)
+
+    def test_the_engine_candidate_is_built_and_checked_on_the_full_route_only(self) -> None:
+        """``fresh_workbooks`` builds the engine candidate and keeps it as an artifact on the full route only, and
+        ``engine_base_calc`` (unit K-6c) reads it there: not a core integration job (lead ruling 3 of 2026-12-19)."""
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+        fresh = re.split(r'\n  \w+:\n', workflow.partition('\n  fresh_workbooks:\n')[2], maxsplit=1)[0]
+        build = fresh.partition('- name: Build the engine candidate\n')[2]
+        self.assertTrue(build.startswith("        if: ${{ needs.scope.outputs.route == 'full' }}\n"
+                                         '        run: PYTHON_BIN=python python tests/engine_candidate_workbook.py --build'))
+        keep = fresh.partition('- name: Keep the engine candidate for engine_base_calc\n')[2]
+        self.assertTrue(keep.startswith("        if: ${{ needs.scope.outputs.route == 'full' }}\n"))
+        for line in ('name: engine-candidate', 'path: scratch/engine-candidate', 'if-no-files-found: error'):
+            self.assertIn(line, keep.split('\n\n')[0])
+        job = re.split(r'\n  \w+:\n', workflow.partition('\n  engine_base_calc:\n')[2], maxsplit=1)[0]
+        for line in ("    needs: [scope, fresh_workbooks]\n    if: ${{ needs.scope.outputs.route == 'full' }}",
+                     'name: engine-candidate', 'path: scratch/engine-candidate', "ENGINE_PARITY_REQUIRE_CALC: '1'",
+                     'run: bash .github/scripts/install-calc.sh',
+                     "python -m unittest discover -s tests -p 'test_engine_context.py' -k CandidateContextTest",
+                     "python -m unittest discover -s tests -p 'test_retired_sheet_readers.py' -k CandidateWorkbookTest"):
+            with self.subTest(line=line):
+                self.assertIn(line, job)
+        aggregate = workflow.partition('\n  workbook:\n')[2].partition('    if:')[0]
+        self.assertIn('      - engine_base_calc\n', aggregate)
+
+    def test_the_market_risk_tests_run_once_in_their_own_job(self) -> None:
+        """The risk tests run in ``risk_tests`` on the current builds, and nowhere else."""
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+        line = "python -m unittest discover -s tests -p 'test_risk_*.py'"
+        self.assertEqual(workflow.count(line), 1)
+        job = workflow.partition('\n  risk_tests:\n')[2].partition('\n\n  ')[0]
+        self.assertIn(line, job)
+        self.assertIn('      - *download_fresh_workbooks\n      - *use_fresh_workbooks\n', job)
+        self.assertIn('    name: Market risk tests\n', job)
+
+    def test_the_market_risk_tests_have_time_for_every_precision_stage(self) -> None:
+        """Release qualification's all-stages risk run fits its limit with margin; pull requests keep 90."""
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+        all_stages = "RISK_ALL_STAGES: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}\n"
+        self.assertIn(all_stages, workflow)
+        job = workflow.partition('\n  risk_tests:\n')[2].partition('\n\n  ')[0]
+        limit = re.search(r"\n    timeout-minutes: \$\{\{ github\.event_name == 'workflow_dispatch' "
+                          r"&& (\d+) \|\| (\d+) \}\}\n", job)
+        self.assertIsNotNone(limit, job)
+        assert limit is not None
+        dispatch, pull_request = int(limit[1]), int(limit[2])
+        self.assertEqual(pull_request, 90)
+        # Measured: 48.2 Mac minutes with RISK_ALL_STAGES=1; hosted PR mode ran 1.68x the Mac's estimated 24.2.
+        hosted_estimate = 48.2 * 1.68
+        self.assertGreaterEqual(dispatch - hosted_estimate, 30, (dispatch, hosted_estimate))
+
+    def test_the_excel_digits_record_is_checked_once_in_a_job_without_calc(self) -> None:
+        """The Excel for Mac digits record runs once, in the privacy step of structure_and_reports.
+
+        It needs neither Excel nor Calc, and that job installs no Calc. Its kept-receipt checks skip
+        by name on a runner, which has no ``private/`` folder.
+        """
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+        line = "python -m unittest discover -s tests -p 'test_excel_digits_record.py'"
+        self.assertEqual(workflow.count(line), 1)
+        job = workflow.partition('\n  structure_and_reports:\n')[2].partition('\n\n  ')[0]
+        step = job.partition('      - name: Test workbook content privacy\n')[2].partition('\n      - ')[0]
+        self.assertIn(line, step)
+        self.assertNotIn('install-calc', job)
+
     def test_integration_route_is_selected_by_the_base_branch(self) -> None:
         """Integration PRs take their own route and check name, so a retargeted PR never passes main."""
         workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
@@ -314,10 +544,162 @@ class WorkbookCiMigrationTests(TestCase):
         self.assertIn("|| (startsWith(github.base_ref, 'integration/') && 'Integration workbook checks' "
                       "|| 'Workbook checks') }}", workflow)
         for job, needs in (('fresh_workbooks', 'scope'), ('structure_and_reports', '[scope, fresh_workbooks]'),
-                           ('published_workbook_calc', '[scope, fresh_workbooks]'), ('release_workbook', 'scope')):
+                           ('risk_tests', '[scope, fresh_workbooks]'),
+                           ('published_workbook_calc', '[scope, fresh_workbooks]'), ('engine_facts_calc', 'scope'),
+                           ('release_workbook', '[scope, fresh_workbooks]')):
             with self.subTest(job=job):
                 self.assertIn(f"  {job}:\n    needs: {needs}\n    if: ${{{{ contains(fromJSON('[\"full\", "
                               f"\"integration\"]'), needs.scope.outputs.route) }}}}", workflow)
+
+
+@skipUnless(which('git') and which('bash'), 'git and bash are required to run the classify step')
+class WorkbookCiClassifyStepTests(TestCase):
+    """Run the workflow's own classify step on real Git merges, as a hosted PR run does."""
+
+    GUIDE = 'docs/model-guide.md'
+    FRAGMENT = 'changes/example.changed.md'
+    FAILING = 'tools/failing_scope.py'
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Commit a small base tree that holds this checkout's classifier."""
+        workflow = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+        step = re.search(r'\n        id: classify\n.*?\n        run: \|\n(.*?)\n      - name:', workflow, re.S)
+        assert step is not None
+        cls.script = dedent(step[1])
+        cls.directory = TemporaryDirectory()
+        cls.addClassCleanup(cls.directory.cleanup)
+        cls.repository = Path(cls.directory.name) / 'repository'
+        cls.runner_temp = Path(cls.directory.name) / 'runner'
+        cls.repository.mkdir()
+        cls.runner_temp.mkdir()
+        cls.environment = {
+            'PATH': os.pathsep.join((str(Path(sys.executable).parent), os.environ['PATH'])),
+            'HOME': cls.directory.name, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1',
+            'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.com',
+            'GIT_COMMITTER_NAME': 'Test', 'GIT_COMMITTER_EMAIL': 'test@example.com',
+        }
+        cls.git('init', '--quiet', '--initial-branch=base')
+        cls.write({
+            CLASSIFIER: (ROOT / CLASSIFIER).read_bytes(), WORKFLOW: b'name: Fictional workflow\n',
+            'README.md': b'A fictional guide.\n', cls.GUIDE: b'A fictional guide.\n',
+            cls.FAILING: b"print('route=docs')\nraise SystemExit(1)\n",
+            **{path.decode(): b'A fictional note.\n' for path in LAW_CITED_NOTES},
+            'docs/examples/retirement-plan-example.pdf': b'%PDF fictional\n',
+            'tools/build_model.py': b'VALUE = 1\n', 'tests/test_model.py': b'VALUE = 1\n',
+        })
+        cls.git('add', '--all')
+        cls.git('commit', '--quiet', '--message', 'Base')
+        cls.base = cls.git('rev-parse', 'HEAD')
+
+    @classmethod
+    def git(cls, *args: str) -> str:
+        """Run Git in the fictional repository without the caller's configuration."""
+        return run(('git', *args), cwd=cls.repository, env=cls.environment, check=True,
+                   capture_output=True, text=True).stdout.strip()
+
+    @classmethod
+    def write(cls, files: Mapping[str, bytes]) -> None:
+        """Write regular files into the fictional repository."""
+        for name, content in files.items():
+            path = cls.repository / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+
+    def selected(self, files: Mapping[str, bytes] | None = None, *, removed: tuple[str, ...] = (),
+                 moved: Mapping[str, str] | None = None, base_ref: str = 'integration/1.8.0',
+                 base_classifier: str = CLASSIFIER) -> str:
+        """Merge a PR head into the base, run the classify step, and return its route."""
+        self.git('checkout', '--quiet', '--force', '-B', 'head', self.base)
+        self.write(files or {})
+        for name in removed:
+            self.git('rm', '--quiet', name)
+        for source, target in (moved or {}).items():
+            self.git('mv', source, target)
+        self.git('add', '--all')
+        self.git('commit', '--quiet', '--message', 'Head')
+        head = self.git('rev-parse', 'HEAD')
+        self.git('checkout', '--quiet', '--detach', self.base)
+        self.git('merge', '--quiet', '--no-ff', '--message', 'Merge', head)
+        merge = self.git('rev-parse', 'HEAD')
+        event = self.runner_temp / 'event.json'
+        event.write_text(json.dumps({'number': 77, 'pull_request': {
+            'base': {'sha': self.base}, 'head': {'sha': head}}}), encoding='utf-8')
+        output = self.runner_temp / 'output'
+        output.write_bytes(b'')
+        script = self.script.replace(f'$PR_BASE_SHA:{CLASSIFIER}', f'$PR_BASE_SHA:{base_classifier}')
+        result = run(('bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c', script),
+                     cwd=self.repository, capture_output=True, text=True, env={
+                         **self.environment, 'GITHUB_EVENT_NAME': 'pull_request', 'GITHUB_BASE_REF': base_ref,
+                         'GITHUB_REF': 'refs/pull/77/merge', 'GITHUB_SHA': merge, 'GITHUB_EVENT_PATH': str(event),
+                         'GITHUB_OUTPUT': str(output), 'RUNNER_TEMP': str(self.runner_temp),
+                         'PR_BASE_SHA': self.base})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        routes = re.findall(r'^route=(.*)$', output.read_text(encoding='utf-8'), re.M)
+        self.assertEqual(len(routes), 1, routes)
+        return routes[0]
+
+    def assert_workbook_jobs_run(self, files: Mapping[str, bytes] | None = None, *, removed: tuple[str, ...] = (),
+                                 moved: Mapping[str, str] | None = None) -> None:
+        """Require the workbook jobs once the change is added to a fragment that alone takes the docs route."""
+        fragment = {self.FRAGMENT: b'A fictional note.\n'}
+        for base_ref, workbook_route in (('integration/1.8.0', 'integration'), ('main', 'full')):
+            with self.subTest(base_ref=base_ref):
+                self.assertEqual(self.selected(fragment, base_ref=base_ref), 'docs')
+                self.assertEqual(self.selected({**fragment, **(files or {})}, removed=removed, moved=moved,
+                                               base_ref=base_ref), workbook_route)
+
+    def test_decision_record_pr_takes_the_docs_route_on_an_integration_base(self) -> None:
+        """PR #469's three files skip the workbook jobs on any base branch."""
+        files = {name: b'A fictional record.\n' for name in RECORD_PR_FILES}
+        for base_ref in ('integration/1.8.0', 'integration/2.0.0', 'main'):
+            with self.subTest(base_ref=base_ref):
+                self.assertEqual(self.selected(files, base_ref=base_ref), 'docs')
+
+    def test_changelog_fragments_alone_take_the_docs_route(self) -> None:
+        """A PR that only adds changelog fragments skips the workbook jobs."""
+        files = {self.FRAGMENT: b'A fictional note.\n', 'changes/second.fixed.md': b'A fictional note.\n'}
+        self.assertEqual(self.selected(files), 'docs')
+        self.assertEqual(self.selected(files, base_ref='main'), 'docs')
+
+    def test_documentation_mixed_with_code_runs_the_workbook_jobs(self) -> None:
+        """A tool or test changed alongside documentation keeps the workbook jobs."""
+        self.assert_workbook_jobs_run({'tools/build_model.py': b'VALUE = 2\n'})
+        self.assert_workbook_jobs_run({'tests/test_model.py': b'VALUE = 2\n'})
+
+    def test_published_example_runs_the_workbook_jobs(self) -> None:
+        """The example PDF is checked against the workbook, so it is not documentation here."""
+        self.assert_workbook_jobs_run({'docs/examples/retirement-plan-example.pdf': b'%PDF changed\n'})
+        self.assert_workbook_jobs_run({'docs/examples/notes.md': b'A fictional note.\n'})
+
+    def test_workflow_or_classifier_change_runs_the_workbook_jobs(self) -> None:
+        """A PR is judged by its base's classifier, so it cannot widen its own route."""
+        self.assert_workbook_jobs_run({WORKFLOW: b'name: Changed workflow\n'})
+        self.assert_workbook_jobs_run({CLASSIFIER: b"print('route=docs')\n"})
+
+    def test_deleted_or_renamed_guide_runs_the_workbook_jobs(self) -> None:
+        """Only additions and edits are documentation changes; other guides may link to a removed page."""
+        self.assert_workbook_jobs_run(removed=(self.GUIDE,))
+        self.assert_workbook_jobs_run(moved={self.GUIDE: 'docs/model-guide-renamed.md'})
+
+    def test_unreadable_base_classifier_keeps_the_core_jobs(self) -> None:
+        """An integration base whose classifier is missing or fails still runs the six core jobs."""
+        fragment = {self.FRAGMENT: b'A fictional note.\n'}
+        self.assertEqual(self.selected(fragment), 'docs')
+        self.assertEqual(self.selected(fragment, base_classifier='tools/missing.py'), 'integration')
+        self.assertEqual(self.selected(fragment, base_classifier='README.md'), 'integration')
+
+    def test_base_classifier_that_answers_docs_and_fails_keeps_the_core_jobs(self) -> None:
+        """A docs answer counts only when the base classifier also exits successfully."""
+        fragment = {self.FRAGMENT: b'A fictional note.\n'}
+        self.assertEqual(self.selected(fragment), 'docs')
+        self.assertEqual(self.selected(fragment, base_classifier=self.FAILING), 'integration')
+
+    def test_note_cited_by_a_law_fixture_runs_the_workbook_jobs(self) -> None:
+        """Editing a note that law fixtures cite by line keeps the jobs that run test_reference_tables."""
+        for path in sorted(LAW_CITED_NOTES):
+            with self.subTest(path=path):
+                self.assert_workbook_jobs_run({path.decode(): b'A fictional note.\nA new line.\n'})
 
 
 class WorkbookCiCandidateTests(TestCase):

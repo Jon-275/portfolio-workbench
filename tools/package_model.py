@@ -3,6 +3,7 @@ import re, sys, zipfile
 from copy import deepcopy
 from pathlib import Path
 from lxml import etree as E
+from cell_numbers import CellNumbers
 from dashboard import SHEET as REPORT_DATA
 from dashboard_package import install_dashboard
 import risk_cleanup
@@ -19,7 +20,6 @@ import ordered_input_layout
 from irmaa_history import HISTORY_CHECK_ROW
 from workbook_protection import WorksheetProtection
 from workbook_plan import read_plan
-import native_risk
 import native_layout
 import decision_layout
 import native_package
@@ -50,6 +50,17 @@ def shared_strings(archive):
     return [''.join(item.itertext()) for item in read(archive, part)] if part in archive.namelist() else []
 
 
+def numeric_text(numbers: CellNumbers, where: str, text: str) -> str:
+    """The ``<v>`` text to write for the authored number ``text`` in the cell ``where``.
+
+    The authored text is kept, except that -0 is written as 0 (named in ``numbers``) and a
+    subnormal value is refused, naming the cell (``cell_numbers``).
+    """
+    number = float(text)
+    written = numbers.cell(where, number)
+    return text if written is number else repr(written)
+
+
 def paths(z):
     ws=read(z,'xl/workbook.xml'); rel=read(z,'xl/_rels/workbook.xml.rels'); by_id={r.get('Id'):r.get('Target') for r in rel}
     return {s.get('name'):(lambda p:p[1:] if p.startswith('/') else 'xl/'+p)(by_id[s.get(q(R,'id'))]) for s in ws.find(x('sheets'))}
@@ -76,7 +87,8 @@ def main() -> None:
         styles={'title':('Summary','A1'),'band':('Inputs','A73'),'header':('Inputs','A74'),'note':('Inputs','G53'),
                 'label':('Inputs','A53'),'money':('Projection','AW6'),'whole':('Projection','C6'),
                 'percent_active':('Inputs','B14'),'percent_input':('Inputs','D14'),
-                'input_active':('Inputs','B53'),'input':('Inputs','D53'),'summary_money':('Summary','B27')}
+                'input_active':('Inputs','B53'),'input':('Inputs','D53'),
+                'money_active':('Inputs','B44'),'money_input':('Inputs','D44'),'summary_money':('Summary','B27')}
         style_ids={k:orig[n][a].get('s') for k,(n,a) in styles.items()}
         style_root=read(src,'xl/styles.xml'); xfs=style_root.find(x('cellXfs'))
         numfmts=style_root.find(x('numFmts'))
@@ -97,6 +109,7 @@ def main() -> None:
         active_fill, number_formats = report_layout.install_styles(style_root, style_ids)
         protection = WorksheetProtection(style_root)
         overlay = {}
+        numbers = CellNumbers()
         revised_sst = []
         if len(sys.argv)>5:
             with zipfile.ZipFile(sys.argv[5]) as revised:
@@ -124,17 +137,15 @@ def main() -> None:
                 E.SubElement(ct,q(CT,'Override'),PartName='/'+part,ContentType='application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml')
                 root=E.Element(x('worksheet'),nsmap={None:X,'r':R}); E.SubElement(root,x('dimension'),ref='A1')
                 views=E.SubElement(root,x('sheetViews')); view=E.SubElement(views,x('sheetView'),workbookViewId='0',showGridLines='0',zoomScale='90')
-                fr='1' if n in {'Funding_Calc','Targeting_Calc',REPORT_DATA} else '5' if n == APPENDIX else '4'
+                fr='1' if n == REPORT_DATA else '5' if n == APPENDIX else '4'
                 E.SubElement(view,x('pane'),ySplit=fr,topLeftCell='A'+str(int(fr)+1),activePane='bottomLeft',state='frozen')
                 E.SubElement(view,x('selection'),pane='bottomLeft',activeCell='A'+str(int(fr)+1),sqref='A'+str(int(fr)+1))
                 E.SubElement(root,x('sheetFormatPr'),defaultRowHeight='16')
                 cols=E.SubElement(root,x('cols'))
                 for col in range(1,max(column_index_from_string(coordinate_from_string(a)[0]) for a in edits)+1):
-                    w=10 if col<=2 and n not in {'Funding_Calc','Targeting_Calc'} else (27 if n=='Checks' and col==9 or n=='Cash_Flow' and col==12 or n=='Healthcare' and col==20 else 19)
+                    w=10 if col<=2 else (27 if n=='Checks' and col==9 or n=='Cash_Flow' and col==12 or n=='Healthcare' and col==20 else 19)
                     if n == 'Risk_Settings' and col <= 3: w = (35, 16, 67)[col - 1]
                     E.SubElement(cols,x('col'),min=str(col),max=str(col),width=str(w),customWidth='1')
-                    if n == 'Cash_Flow' and 30 <= col <= 39:
-                        cols[-1].set('hidden', '1')
                 E.SubElement(root,x('sheetData'))
             else: part=sp[n]; root=read(src,part)
             if n == 'Summary':
@@ -155,7 +166,7 @@ def main() -> None:
                 if r not in rows:
                     rows[r]=E.SubElement(data,x('row'),r=str(r))
                     if (new and r in (1,2,4)) or (n=='Inputs' and r in (85,98)):
-                        rows[r].set('ht','32' if r in (4,98) or n=='Funding_Calc' else '22'); rows[r].set('customHeight','1')
+                        rows[r].set('ht','32' if r in (4,98) else '22'); rows[r].set('customHeight','1')
                 cell=E.SubElement(rows[r],x('c'),r=a); old[a]=cell; return cell
             for a,val in edits.items():
                 dst=obtain(a); sc=staged.get(a); col,r=coordinate_from_string(a)
@@ -194,11 +205,12 @@ def main() -> None:
                     dst.set('t','inlineStr'); E.SubElement(E.SubElement(dst,x('is')),x('t')).text=actual
                 else:
                     value=sc.findtext(x('v')); assert float(value)==val,(n,a,value,val)
-                    E.SubElement(dst,x('v')).text=value
+                    written=numeric_text(numbers,f'{n}!{a}',value)
+                    E.SubElement(dst,x('v')).text=written
             for r,row in rows.items():
                 row[:]=sorted(row,key=lambda c:column_index_from_string(coordinate_from_string(c.get('r'))[0])); row.attrib.pop('spans',None)
             data[:]=[rows[r] for r in sorted(rows)]
-            if new and n not in {'Funding_Calc','Targeting_Calc',REPORT_DATA,APPENDIX,INDEX,CONVERSION_DETAIL,risk_workbook.SHEET,risk_presentation.SHEET}:
+            if new and n not in {REPORT_DATA,APPENDIX,INDEX,CONVERSION_DETAIL,risk_workbook.SHEET,risk_presentation.SHEET}:
                 merged=E.SubElement(root,x('mergeCells'),count='1')
                 E.SubElement(merged,x('mergeCell'),ref='A2:C2' if n == 'Risk_Settings' else 'A2:I2')
             if n=='Projection':
@@ -207,9 +219,8 @@ def main() -> None:
                     E.SubElement(cols,x('col'),min='72',max='84',width='19',customWidth='1')
             max_col=max((coordinate_from_string(a)[0] for a in old),key=column_index_from_string)
             root.find(x('dimension')).set('ref',f'A1:{max_col}{max(rows)}')
-            layout_name = native_risk.BASE_LAYOUT.get(n, n)
-            workbook_layout.apply_sheet_layout(layout_name, root)
-            report_layout.apply(layout_name, root, style_ids, number_formats, active_fill,
+            workbook_layout.apply_sheet_layout(n, root)
+            report_layout.apply(n, root, style_ids, number_formats, active_fill,
                                 with_state_policy=with_state_policy, with_multi_state_policy=with_multi_state_policy,
                                 with_state_filing=with_state_filing)
             native_layout.apply(n, root, style_ids, number_formats, active_fill)
@@ -233,7 +244,8 @@ def main() -> None:
         workbook_layout.apply_tab_order(wb, app)
         report_layout.install_print_names(wb)
         install_dashboard(src, authored, wb, changes, sp['Summary'], ap['Summary'])
-        native_package.install(wb, changes, plan.get('native_names', {}))
+        if plan.get('native_names'):
+            native_package.install_names(wb, plan['native_names'])
         # Keep the native conversion charts below the comparison controls.
         part = 'xl/drawings/drawing2.xml'
         drawing = read(src, part)
@@ -265,6 +277,7 @@ def main() -> None:
             for p in src.namelist():
                 if p not in skip: out.writestr(p,changes.pop(p) if p in changes else src.read(p))
             for p,content in changes.items(): out.writestr(p,content)
+    print(numbers.report(),flush=True)
     print(target)
 
 if __name__=='__main__': main()

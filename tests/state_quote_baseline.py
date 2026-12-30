@@ -24,6 +24,7 @@ from risk_engine.tax import KansasTaxInputs, TaxInputs, TaxTables, YearTax
 from state_policy import (
     CALIFORNIA_POLICY_V1, FLORIDA_POLICY, KANSAS_CANDIDATE_POLICY, KANSAS_PLANNING_POLICY, TEXAS_POLICY, StatePolicy,
 )
+from workbook_cent_requests import funding_requirements
 from xlsx_read import Workbook
 from fresh_risk_fixture import fresh_risk_workbook
 
@@ -52,10 +53,18 @@ class Setting:
 
 
 def tax_cells() -> dict[str, object]:
-    """Read the numeric Tax_Tables cells of a fresh build, with published tables on."""
+    """Read the numeric Tax_Tables cells of a fresh build at 15 digits, with published tables on.
+
+    The record was priced from a workbook that saved each table number at 15 significant digits,
+    so a rate step such as B7-B6 was 0.02. The engine workbook saves the same step as the double
+    the subtraction gives (0.01999999999999999), which is what Excel holds too. Reading at 15
+    digits gives the record the inputs it was made with; pricing from the saved doubles is held
+    by the engine parity tests.
+    """
     with Workbook(fresh_risk_workbook()) as book:
-        cells: dict[str, object] = {cell.coordinate: cell.value for row in book['Tax_Tables'].iter_rows()
-                                    for cell in row if type(cell.value) in (int, float)}
+        cells: dict[str, object] = {
+            cell.coordinate: cell.value if type(cell.value) is int else float(f'{cell.value:.15g}')
+            for row in book['Tax_Tables'].iter_rows() for cell in row if type(cell.value) in (int, float)}
     cells['B219'] = 1
     return cells
 
@@ -164,7 +173,7 @@ def price_all() -> dict[str, list[object]]:
             })
         if setting.dated_exemption:
             income = TaxInputs(50_000.0, social_security=30_000.0)
-            rows.append({'cutoffs': _plain(tax.funding_requirements(income, marketplace=True))})
+            rows.append({'cutoffs': _plain(funding_requirements(tax, income, marketplace=True))})
         record[setting.key] = rows
     return record
 

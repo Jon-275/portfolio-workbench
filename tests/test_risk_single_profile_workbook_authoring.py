@@ -1,4 +1,4 @@
-"""Check the opt-in Single workbook schema without recalculating the risk grid."""
+"""Check the household profile input of the draft: its cells, its checks, its validation and protection."""
 
 import json
 from pathlib import Path
@@ -12,70 +12,42 @@ from lxml import etree
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
+import filing_profile
+import input_order
 import input_validation
+import model_plan
 import workbook_protection
 
 
 class SingleProfileWorkbookAuthoring(unittest.TestCase):
     @classmethod
-    def compile_plan(cls, *, diagnostic):
+    def setUpClass(cls) -> None:
+        """Compile the one draft the build starts from."""
         with TemporaryDirectory() as folder:
             output = Path(folder) / 'plan.json'
-            command = [
-                sys.executable, str(ROOT / 'tools/model_plan.py'),
-                str(ROOT / 'workbook/build-template.xlsx'), str(output),
-            ]
-            if diagnostic:
-                command.append('--test-single-filing-profile')
-            result = subprocess.run(command, capture_output=True, text=True)
+            result = subprocess.run([sys.executable, str(ROOT / 'tools/model_plan.py'), model_plan.OPTION,
+                                     str(ROOT / 'workbook/build-template.xlsx'), str(output)],
+                                    capture_output=True, text=True)
             if result.returncode:
                 raise AssertionError(result.stderr)
-            return json.loads(output.read_text())['cells']
+            cls.plan = json.loads(output.read_text())['cells']
 
-    @classmethod
-    def setUpClass(cls):
-        cls.legacy = cls.compile_plan(diagnostic=False)
-        cls.diagnostic = cls.compile_plan(diagnostic=True)
+    def test_household_and_tax_filing_use_separate_annual_cells(self) -> None:
+        """The household profile is its own input with its own checks, and its own column on Projection.
 
-    def test_single_diagnostic_is_absent_from_default_build(self):
-        self.assertNotIn('B137', self.legacy['Inputs'])
-        self.assertNotIn('CH5', self.legacy['Projection'])
-        self.assertIn('Review risk assumptions', self.legacy['Market_Paths']['AL3'])
-
-    def test_household_and_tax_filing_use_separate_annual_cells(self):
-        inputs = self.diagnostic['Inputs']
-        self.assertEqual([inputs[f'{column}137'] for column in 'DEF'], ['Joint'] * 3)
+        The engine writes the column; the draft holds its header over blank rows.
+        """
+        inputs = self.plan['Inputs']
+        self.assertEqual([inputs[f'{column}137'] for column in 'DEF'], [input_order.relay(f'{column}137') for column in 'DEF'])
         self.assertEqual(inputs['B137'], '=INDEX($D$137:$F$137,1,$B$4)')
         self.assertIn('EXACT(B137,"Joint")', inputs['B71'])
         self.assertIn('EXACT(B137,"Single")', inputs['B71'])
-        self.assertIn('ISFORMULA(D137)', inputs['B71'])
+        self.assertIn("ISFORMULA('Plan Inputs'!$D$10)", inputs['B71'])
         self.assertIn('B97<>1', inputs['B71'])
         self.assertIn('B121<>1', inputs['B71'])
-        annual = self.diagnostic['Projection']
-        self.assertIn('"Single","Joint"', annual['CH5'])
-        self.assertIn('"Survivor","Joint"', annual['CH6'])
-        self.assertIn('IF(CH5="Joint","MFJ","Single")', annual['F5'])
-        self.assertIn('IF(CH6="Single",0,D5+1)', annual['D6'])
-        self.assertIn('CH6="Survivor",Inputs!$B$55,Inputs!$B$44', annual['N6'])
-        self.assertIn('CH6="Survivor",Inputs!$B$56,1', annual['AW6'])
-
-    def test_solo_account_and_healthcare_behavior(self):
-        roth = self.diagnostic['Roth_Access']
-        self.assertIn('IF(Projection!$CH$5="Single",1,Inputs!$B$90)', roth['D5'])
-        self.assertIn('IF(Projection!$CH$5="Single",0,Inputs!$B$92)', roth['O5'])
-        self.assertIn('IF(Projection!$CH$6<>"Joint",1,Inputs!$B$91)', roth['Y6'])
-        health = self.diagnostic['Healthcare']
-        self.assertIn('Projection!$CH$6<>"Joint","Not covered"', health['E6'])
-        self.assertIn('Projection!$CH$6="Survivor"', health['P6'])
-        self.assertIn('Projection!$CH$6<>"Joint",Tax_Tables!$B$214', health['O6'])
-        self.assertIn('Projection!$CH$6="Single","Single"', health['Z6'])
-        self.assertIn('Projection!$F$6', health['Z8'])
-
-    def test_diagnostic_cannot_run_the_legacy_native_trial(self):
-        self.assertIn('disabled', self.diagnostic['Market_Paths']['AL3'])
-        self.assertEqual(self.diagnostic['Trial_Inputs']['B70'], '=0')
-        self.assertEqual(self.diagnostic['Trial_Projection']['CH4'], 'Living costs before temporary cuts')
-        self.assertEqual(self.diagnostic['Trial_Projection']['CH6'], self.legacy['Trial_Projection']['CH6'])
+        annual = self.plan['Projection']
+        self.assertEqual(annual['CH4'], filing_profile.HOUSEHOLD_LABEL)
+        self.assertEqual([annual[address] for address in ('CH5', 'CH6', 'F5', 'D6', 'N6', 'AW6')], [''] * 6)
 
     def test_input_profile_validation_and_protection_are_opt_in(self):
         namespace = workbook_protection.X

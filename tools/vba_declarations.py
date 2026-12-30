@@ -1,5 +1,6 @@
-"""Check procedure names and Dim declarations without interpreting the module's code."""
+"""Check procedure, parameter and Dim names, and procedure headers, without interpreting the module's code."""
 
+from collections.abc import Callable, Mapping
 from itertools import groupby
 import re
 import warnings
@@ -7,6 +8,8 @@ import warnings
 from pyopenvba.exceptions import VBACompileError
 from pyopenvba.interpreter import tokenize
 from pyopenvba.interpreter._preprocess import strip_directives
+
+from vba_lint import PROCEDURE_LINE, _lines
 
 
 # MS-VBAL 3.3.5.2 defines the words excluded from an ordinary IDENTIFIER.
@@ -76,17 +79,20 @@ def declaration_sources(source):
         return (plain_source,)
 
 
-def check_dim(tokens):
+def check_names(tokens, *, parameters: bool = False) -> None:
+    """Reject bare keywords where VBA expects an identifier, including parameter lists."""
+    modifiers = ('optional', 'byref', 'byval', 'paramarray') if parameters else ('withevents',)
+    kind = 'parameter' if parameters else 'variable'
     # The first token and those following top-level commas are declaration names.
     depth = 0
     want_name = True
     for token in tokens:
         if want_name:
-            if token.kind == 'ident' and token.lower == 'withevents':
+            if token.kind == 'ident' and token.lower in modifiers:
                 continue
             name = token.lower.rstrip('%&^!#@$')
             if token.kind == 'ident' and name in RESERVED:
-                raise ValueError(f'Line {token.line}: reserved VBA variable name {token.text!r}.')
+                raise ValueError(f'Line {token.line}: reserved VBA {kind} name {token.text!r}.')
             want_name = False
         if token.kind == 'op':
             if token.text == '(':
@@ -98,7 +104,7 @@ def check_dim(tokens):
 
 
 def audit_vba_declarations(source):
-    """Catch duplicate procedures and bare reserved Dim names in each selected compilation branch."""
+    """Catch duplicate procedures and reserved parameter and Dim names in each selected compilation branch."""
     for active in declaration_sources(source):
         procedures = {}
         member_block = None
@@ -125,7 +131,7 @@ def audit_vba_declarations(source):
                 first = index + 1
                 if words[first:first + 1] == ['shared']:
                     first += 1
-                check_dim(statement[first:])
+                check_names(statement[first:])
                 continue
             if declaration in ('sub', 'function'):
                 kind = 'procedure'
@@ -144,3 +150,82 @@ def audit_vba_declarations(source):
                 first = min(previous.values())
                 raise ValueError(f'Line {token.line}: duplicate VBA procedure {name!r} (first at line {first}).')
             previous[kind] = token.line
+            # External declarations can include Lib and Alias strings before the list.
+            for start in range(index + 1, len(statement)):
+                if statement[start].text == '(':
+                    check_names(statement[start + 1:], parameters=True)
+                    break
+
+
+# A `Python:` value in the form `module:qualname`.
+QUALNAME = re.compile(r'[A-Za-z_][\w.]*:[A-Za-z_][\w.]*')
+HEADER_FIELDS = ('Rule', 'Source', 'Python')
+
+
+def procedure_headers(source: str) -> list[tuple[str, list[str]]]:
+    """Return each procedure of one module with the text of the comment lines directly above it, top first.
+
+    A comment line is one the lint reads as a comment with no code: an apostrophe or `Rem`
+    line, with or without text. The walk stops at the first line with code or no comment.
+    """
+    lines = _lines(source)
+    headers: list[tuple[str, list[str]]] = []
+    for index, line in enumerate(lines):
+        match = PROCEDURE_LINE.match(line.code)
+        if not match:
+            continue
+        header: list[str] = []
+        above = index - 1
+        while above >= 0 and lines[above].comment is not None and not lines[above].code.strip():
+            header.insert(0, (lines[above].comment or '').strip())
+            above -= 1
+        # The pattern ends on the first letter of the name.
+        name = re.split(r'\W', line.code[match.end() - 1:], maxsplit=1)[0]
+        headers.append((name, header))
+    return headers
+
+
+def header_fields(header: list[str]) -> dict[str, list[str]]:
+    """Return the values of the `Rule:`, `Source:` and `Python:` lines of one header."""
+    return {field: [text.partition(':')[2].strip() for text in header if text.startswith(f'{field}:')]
+            for field in HEADER_FIELDS}
+
+
+def hides_next_line(comment: str) -> bool:
+    """Say whether VBA reads the line after this comment as more comment, by the lint's own line reader."""
+    return _lines(f"'{comment}\nx")[1].comment is not None
+
+
+def header_findings(modules: Mapping[str, str], steps: Mapping[str, str],
+                    resolves: Callable[[str], bool]) -> dict[str, list[str]]:
+    """Return what breaks port rule 21 in each procedure, named `Module.Procedure`.
+
+    `modules` holds each module's text, `steps` the step register, and `resolves` says whether
+    one source exists. A comment that hides its next line can hide a whole procedure, so it is
+    named by its module. No build calls this: a missing comment must not stop one.
+    """
+    findings: dict[str, list[str]] = {}
+    found: set[str] = set()
+    for module, source in modules.items():
+        hidden = [line.number for line in _lines(source) if line.comment and hides_next_line(line.comment)]
+        if hidden:
+            findings[module] = [f'The comment of line {number} ends in " _" and hides the next line.' for number in hidden]
+        for procedure, header in procedure_headers(source):
+            name = f'{module}.{procedure}'
+            found.add(name)
+            fields = header_fields(header)
+            # The comment of a procedure starts with what it does. One with no comment lacks its fields too.
+            said = ['Its first line does not say what it does.'] if header and (
+                not header[0] or header[0].partition(':')[0] in HEADER_FIELDS) else []
+            said += [f'It needs one `{field}:` line with text.' for field in ('Rule', 'Source')
+                    if len(fields[field]) != 1 or not fields[field][0]]
+            said += [f'The source {item.strip()!r} does not resolve.' for value in fields['Source']
+                     for item in value.split(',') if not resolves(item.strip())]
+            if fields['Python'] != ([steps[name]] if name in steps else []):
+                said.append(f'Its `Python:` lines are {fields["Python"]}, and the step register has {steps.get(name)!r}.')
+            if said:
+                findings.setdefault(name, []).extend(said)
+    for name in steps:
+        if name not in found:
+            findings[name] = ['The step register names a procedure that does not exist.']
+    return findings

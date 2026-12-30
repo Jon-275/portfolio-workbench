@@ -63,6 +63,11 @@ function paragraph(page, address, text, height = 28) {
   row.format.verticalAlignment = "center";
 }
 
+// A:E fits about 95 characters per line at this size. Allow 18 px per line and 14 px of padding.
+function statementHeight(text) {
+  return Math.max(64, 14 + 18 * Math.ceil(text.length / 95));
+}
+
 function grid(page, start, end, last, headings, rows) {
   const header = page.getRange(`A${start}:${last}${start}`);
   header.values = [headings];
@@ -95,7 +100,11 @@ const stress = sheet("Early Losses", { A: 125, B: 135, C: 135, D: 150, E: 150, F
 const assumptions = sheet("Assumptions", {
   A: 185, B: 125, C: 90, D: 104, E: 104, F: 112, G: 112, H: 112, I: 112, J: 112,
 });
-const { provenance: run, timeline, baseline: base, fixed, flexible, controls, reconciliation: check } = data;
+const { provenance: run, timeline, baseline: base, fixed, flexible, controls, engine_run: engine } = data;
+if (engine?.engine !== "Python" || typeof engine.inputs_sha256 !== "string" ||
+    engine.inputs_sha256 !== run.inputs_sha256 || typeof engine.statement !== "string" || !engine.statement.trim()) {
+  throw new Error("The base plan must identify the Python run for the active assumptions.");
+}
 const ageLabel = (age) => age ?? "None";
 const intervals = (s) => s.success_interval_95.map((x) => `${(x * 100).toFixed(1)}%`).join(" to ");
 
@@ -125,15 +134,15 @@ band(overview, "A16:E16", "How to read this report");
 paragraph(overview, "A17:E17", "A path has a shortfall when it leaves at least one cent of required spending or tax unpaid in any year. A later recovery still counts as a shortfall.", 36);
 paragraph(overview, "A18:E18", "The two spending policies use the same market paths. The flexible policy can cut part of the recurring retirement budget. Mortgage payments, healthcare, taxes and one-time expenses stay outside the cut.", 38);
 paragraph(overview, "A19:E19", "The simulation interval reflects sampling variation under the chosen return assumptions. Different market assumptions can change the result.", 36);
-band(overview, "A21:E21", "Reconciliation");
-paragraph(overview, "A22:E22", `With no market shocks, all ${check.values_compared.toLocaleString("en-US")} cash, tax and account values matched the workbook to within one cent across ${check.years} years.`);
+band(overview, "A21:E21", "How the base plan was calculated");
+paragraph(overview, "A22:E22", engine.statement, statementHeight(engine.statement));
 paragraph(overview, "A23:E23", "This report is a snapshot. Rerun the risk analysis after changing workbook inputs.");
 
 title(paths, "I", "Market paths by age",
   `Portfolio balances in ${timeline.opening_year} dollars, before any estimated tax on remaining balances. P10 means 10% of simulated balances are at or below the value.`);
 const marketRows = data.annual.map((year) => [year.year, year.age, year.base, ...year.fixed_p10_p50_p90, ...year.flexible_p10_p50_p90]);
 grid(paths, 4, marketRows.length + 4, "I",
-  ["Year", "Age", "Workbook baseline", "Fixed P10", "Fixed P50", "Fixed P90", "Flexible P10", "Flexible P50", "Flexible P90"],
+  ["Year", "Age", "Python base plan", "Fixed P10", "Fixed P50", "Fixed P90", "Flexible P10", "Flexible P50", "Flexible P90"],
   marketRows);
 numeric(paths, `C5:I${marketRows.length + 4}`, money);
 paths.freezePanes.freezeRows(4);
@@ -197,7 +206,7 @@ grid(assumptions, 4, 4 + allocationRows.length, allocationLast,
 numeric(assumptions, `D5:${allocationLast}${4 + allocationRows.length}`, percent);
 band(assumptions, "A14:J14", "Spending and return settings");
 const runSettings = [
-  ["Spending cut trigger", controls.trigger, "The opening portfolio falls below this share of the workbook baseline."],
+  ["Spending cut trigger", controls.trigger, "The opening portfolio falls below this share of the Python base plan balance."],
   ["Flexible spending share", controls.flexible_share, "The eligible share of recurring retirement spending after mortgage payments."],
   ["Cut to flexible spending", controls.cut, "The cut applies only in years the trigger is met."],
   ["Volatility multiplier", run.volatility_multiplier, "Scales the asset-level volatility assumptions."],

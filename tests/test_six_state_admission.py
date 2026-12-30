@@ -9,31 +9,22 @@ first priced year is refused by name, never priced as 0.
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import TestCase, skipUnless
+from unittest import TestCase
 
 from lxml import etree as ET
 
-import input_order
 import input_validation
 import ordered_input_layout
 import state_tax_table as table
-from r1_one_model import Case
-from shared_state_baseline import SOFFICE, build_source, worker_count
 from state_policy import WORKBOOK_JURISDICTION_ROW
-from workbook_recalc import recalculate
-from xlsx_acceptance import prepare_xlsx
-from xlsx_read import Workbook
 
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAIN = '--test-ordered-state-catalog-runtime'
-RECALCULATE = os.environ.get('R1_RECALCULATE') == '1'
 STATE = f'$B${WORKBOOK_JURISDICTION_ROW}'
 
 
@@ -119,77 +110,3 @@ class AdmissionFromTheTableTests(TestCase):
         """Moving the rule to the ordered editor leaves a reference to another sheet unchanged."""
         origin = f'D{WORKBOOK_JURISDICTION_ROW}'
         self.assertEqual(ordered_input_layout._formula(table.state_codes(), origin, origin), table.state_codes())
-
-
-@skipUnless(SOFFICE and RECALCULATE, 'Set R1_RECALCULATE=1 with LibreOffice installed to recalculate the cases')
-class PlainEngineAdmissionCalcTests(TestCase):
-    """Recalculate the plain engine for each state, an unknown code and an early opening year."""
-
-    results: dict[str, dict[str, object]]
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        """Build the plain engine once and recalculate every case."""
-        cases = {code: (code, 2026) for code in table.STATES}
-        cases |= {'NY': ('NY', 2026), 'lower-ca': ('ca', 2026), 'MO-2025': ('MO', 2025), 'KS-2025': ('KS', 2025)}
-        with TemporaryDirectory(prefix='six-state-admission-') as folder:
-            directory = Path(folder)
-            source = build_source(directory / 'source', PLAIN)
-
-            def run(name: str) -> tuple[str, dict[str, object]]:
-                """Recalculate one case and read its gates and state tax."""
-                state, opening = cases[name]
-                overrides = Case(state, 'Single', 62).overrides()
-                overrides['Plan Inputs'].update({'B4': 3, **input_order.fixture_entries({'B130': opening})})
-                work = directory / name
-                (work / 'saved').mkdir(parents=True)
-                fixture = work / 'input.xlsx'
-                prepare_xlsx(source, fixture, overrides, compact=True)
-                with Workbook(recalculate(fixture, work / 'saved', work / 'profile', SOFFICE, 900)) as book:
-                    projection = book['Projection']
-                    taxes = [projection[f'AT{row}'].value for row in range(6, 130)
-                             if isinstance(projection[f'C{row}'].value, (int, float))]
-                    summary = book['Summary']
-                    return name, {'gate': book['Inputs']['B129'].value, 'years': book['Inputs']['B70'].value,
-                                  'trial': book['Market_Paths']['AL4'].value, 'taxes': taxes,
-                                  'last_age': projection[f'C{5 + len(taxes)}'].value,
-                                  'record': [summary[address].value for address in ('B132', 'B164')],
-                                  'opening': summary['B6'].value}
-
-            with ThreadPoolExecutor(worker_count()) as pool:
-                cls.results = dict(pool.map(run, cases))
-
-    def test_every_table_state_is_admitted_through_105(self) -> None:
-        """Each state passes the input and trial gates and prices state tax as a number in every year to 105."""
-        for code in table.STATES:
-            result = self.results[code]
-            with self.subTest(state=code):
-                self.assertEqual(result['gate'], 'OK')
-                self.assertEqual(result['trial'], 'OK')
-                self.assertEqual(result['years'], 105 - 62 + 1)
-                self.assertEqual(result['last_age'], 105)
-                self.assertTrue(all(isinstance(tax, (int, float)) for tax in result['taxes']), result['taxes'])
-                name = table.STATE_NAMES[code]
-                for record in result['record']:
-                    self.assertTrue(str(record).endswith(f' • {name}'), record)
-                self.assertTrue(str(result['opening']).startswith('Retire at age '), result['opening'])
-                if code in ('FL', 'TX'):
-                    self.assertEqual(set(result['taxes']), {0})
-                else:
-                    self.assertGreater(sum(result['taxes']), 0)
-
-    def test_a_state_outside_the_table_is_refused(self) -> None:
-        """An unknown or lower-case code fails the gate and the plan has no years."""
-        for code in ('NY', 'lower-ca'):
-            with self.subTest(state=code):
-                self.assertEqual(self.results[code]['gate'], 'Check state tax jurisdiction')
-                self.assertEqual(self.results[code]['trial'], 'Check state tax jurisdiction')
-                self.assertEqual(self.results[code]['years'], 0)
-
-    def test_a_plan_before_the_first_priced_year_is_refused(self) -> None:
-        """Missouri prices from 2027: opening in 2025 is refused by name; Kansas, from 2026, is admitted."""
-        self.assertEqual(self.results['MO-2025']['gate'],
-                         'State tax rules for MO start in 2027. Choose an opening year of 2026 or later.')
-        self.assertEqual(self.results['MO-2025']['trial'], self.results['MO-2025']['gate'])
-        self.assertEqual(self.results['MO-2025']['years'], 0)
-        self.assertEqual(self.results['KS-2025']['gate'], 'OK')

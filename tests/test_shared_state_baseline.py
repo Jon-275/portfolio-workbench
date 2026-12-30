@@ -5,17 +5,11 @@ from __future__ import annotations
 import gzip
 import json
 import math
-import os
-from collections.abc import Callable, Iterable, Iterator
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import TestCase, skipUnless
+from unittest import TestCase
 from unittest.mock import patch
 
-from risk_engine.annual import reconcile
-from risk_engine.native_annual import NativeAnnualModel
-from risk_engine.scenario import load_state_runtime_scenario
 import shared_state_baseline as baseline
 
 
@@ -126,72 +120,3 @@ class WorkerCountTests(TestCase):
         self.assertEqual(baseline.worker_count({baseline.WORKERS_VARIABLE: '4'}), 4)
         with self.assertRaisesRegex(ValueError, 'at least 1'):
             baseline.worker_count({baseline.WORKERS_VARIABLE: '0'})
-
-    def test_capture_all_uses_the_default_worker_count(self) -> None:
-        """Recalculating every case without a count starts a pool of one Calc process."""
-        pools: list[int] = []
-
-        class Pool:
-            """Record the pool size and run each case in turn."""
-
-            def __init__(self, max_workers: int) -> None:
-                """Record the requested size."""
-                pools.append(max_workers)
-
-            def __enter__(self) -> 'Pool':
-                """Enter the pool."""
-                return self
-
-            def __exit__(self, *exc: object) -> None:
-                """Leave the pool."""
-
-            def map(self, function: Callable[[baseline.Case], object], items: Iterable[baseline.Case]) -> Iterator[object]:
-                """Run serially."""
-                return map(function, items)
-
-        with patch.dict(os.environ), \
-                patch.object(baseline, 'build_source', return_value=Path('source.xlsm')), \
-                patch.object(baseline, 'capture', return_value={}), \
-                patch.object(baseline, 'ThreadPoolExecutor', Pool):
-            os.environ.pop(baseline.WORKERS_VARIABLE, None)
-            baseline.capture_all(baseline.CASES)
-        self.assertEqual(pools, [1])
-
-
-@skipUnless(baseline.SOFFICE, 'LibreOffice Calc is required to recalculate the release source')
-class RecalculatedBaselineTests(TestCase):
-    """Rebuild the release source from this checkout and compare every recorded figure."""
-
-    def test_this_checkout_reproduces_every_recorded_figure(self) -> None:
-        """Every annual figure of the six states matches the recorded baseline."""
-        captured = baseline.capture_all(baseline.CASES)
-        for case in baseline.CASES:
-            with self.subTest(case=case.name):
-                found = baseline.differences(baseline.read(case), captured[case.name])
-                self.assertEqual(found[:20], [], f'{len(found)} figures moved')
-
-
-@skipUnless(baseline.SOFFICE, 'LibreOffice Calc is required to recalculate the release source')
-class PythonEngineTests(TestCase):
-    """The Python annual model prices Kansas, Oregon and Missouri as the recorded release does."""
-
-    def test_python_reconciles_every_recorded_kansas_oregon_and_missouri_year(self) -> None:
-        """Each recalculated case shows the recorded figures, and the Python model matches every field."""
-        cases = tuple(case for case in baseline.CASES if case.state in ('KS', 'OR', 'MO'))
-        with TemporaryDirectory(prefix='shared-state-engine-') as temporary:
-            directory = Path(temporary)
-            source = baseline.build_source(directory / 'build')
-            with ThreadPoolExecutor(max_workers=baseline.worker_count()) as pool:
-                calculated = dict(zip(cases, pool.map(
-                    lambda case: baseline.recalculate_case(source, case, directory), cases), strict=True))
-            for case, path in calculated.items():
-                with self.subTest(case=case.name):
-                    found = baseline.differences(baseline.read(case), baseline.read_sheets(path))
-                    self.assertEqual(found[:20], [], f'{len(found)} figures moved')
-                    scenario = load_state_runtime_scenario(path)
-                    self.assertEqual(scenario.state_policy.jurisdiction, case.state)
-                    model = NativeAnnualModel(scenario)
-                    receipt = reconcile(model, model.run(model.baseline_returns, audit=True))
-                    self.assertEqual(receipt['years'], len(scenario.years))
-                    # Every audited field of every year, including state AGI, taxable income, tax and credit.
-                    self.assertEqual(receipt['values_compared'], 100 * len(scenario.years))

@@ -10,17 +10,22 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from native_capture_acceptance import compare_rows, same
-from xlsx_read import Workbook, col_letter
+from xlsx_read import Sheet, Workbook, col_letter
 
-from funding_search import ROWS as FUNDING_ROWS_PER_YEAR
 import native_capture as trials
 import native_funding_paths as funding
-from native_bootstrap import _funding_row
-from risk_engine.native_annual import NativeAnnualModel, price_path
+import saved_ledger
+from risk_engine.market_batch import _funding_row
+from risk_engine.market import PathSpec, path_model
+from risk_engine.native_annual import NativeAnnualModel
 from risk_engine.native_paths import NativeReturnModel
 from risk_engine.paths import RiskInputs, TrialOutcome
 from risk_engine.report import _representative_trials
 from risk_engine.scenario import load_scenario
+
+# Rows per year of the v1.7.0 funding search tables: 72 probes, a summary row, 49 refinements and a result
+# row. Only the published v1.7.0 workbook still holds Trial_Funding_Calc.
+FUNDING_ROWS_PER_YEAR = 123
 
 
 def value(sheet, row, column):
@@ -28,8 +33,14 @@ def value(sheet, row, column):
     return cell.value if cell else None
 
 
-def assumptions(book):
-    market = book['Market_Paths']
+def identity(book: Workbook) -> Sheet:
+    """The sheet that holds the market identity: Engine_State, or Market_Paths in a v1.7.0 workbook."""
+    return book['Engine_State' if 'Engine_State' in book.parts else 'Market_Paths']
+
+
+def assumptions(book: Workbook) -> dict[object, object]:
+    """Read the labelled entries of the market identity block, but for the pair count."""
+    market = identity(book)
     return {value(market, row, 53): value(market, row, 54) for row in market.rows
             if row >= 5 and value(market, row, 53) not in (None, 'Risk input 29')}
 
@@ -77,7 +88,13 @@ def same_saved_value(before, after):
     return type(before) is type(after) and before == after
 
 
-def restored_controls(reference, saved):
+def has_trial_model(book: Workbook) -> bool:
+    """Whether a workbook holds the v1.7.0 trial sheets. No engine build does since cutover unit K9-4."""
+    return 'Trial_Inputs' in book.parts
+
+
+def restored_controls(reference: Workbook, saved: Workbook) -> tuple[object, int]:
+    """Hold the run controls to the reference; with the trial sheets, the trial selector and its horizon too."""
     status = saved['Risk_Data']['Z6'].value
     interrupted = status in ('cancelled', 'failed')
     if interrupted:
@@ -86,11 +103,12 @@ def restored_controls(reference, saved):
                 or not message.strip() or message == reference['Risk_Data']['Z9'].value):
             raise AssertionError('The interrupted run has no matching report status and explanation.')
     controls = {
-        trials.SHEET: ('B3',),
-        'Trial_Inputs': ('B70',),
         'Risk_Settings': ('B6', 'B29', 'B30'),
         'Risk_Data': ('Z6', 'Z7', 'Z8', 'Z9', 'Z10', 'Z11', 'AB3'),
     }
+    inspected = has_trial_model(saved)
+    if inspected:
+        controls = {trials.SHEET: ('B3',), 'Trial_Inputs': ('B70',), **controls}
     for sheet, addresses in controls.items():
         for address in addresses:
             # Excel replaces the status and explanation when an interruption retains the prior batch.
@@ -98,6 +116,8 @@ def restored_controls(reference, saved):
                 continue
             if not same_saved_value(reference[sheet][address].value, saved[sheet][address].value):
                 raise AssertionError(f'{sheet}!{address} was not restored.')
+    if not inspected:
+        return None, 0
     selector = saved[trials.SHEET]['B3'].value
     years = saved['Trial_Inputs']['B70'].value
     if type(years) not in (int, float) or not 0 <= years <= trials.ANNUAL_CAPACITY or years != int(years):
@@ -141,7 +161,7 @@ def check_saved_funding_detail(before_rows, after_rows, years):
                     raise AssertionError(f'Inactive funding cell Trial_Funding_Calc!{cell.coordinate} still displays a value.')
 
 
-def compare_restoration(reference, desktop, pass_cell=None):
+def compare_restoration(reference: Path | str, desktop: Path | str, pass_cell: str | None = None) -> bool:
     """Check that the prior financial batch and inspection survived a recovery exercise."""
     if Path(reference).samefile(desktop):
         raise AssertionError('Use separate workbooks saved before and after the recovery exercise.')
@@ -152,6 +172,9 @@ def compare_restoration(reference, desktop, pass_cell=None):
                 raise AssertionError('Specify the saved exercise verdict as Sheet!A1.')
             if after[sheet][address].value != 'PASS':
                 raise AssertionError(f'The saved Excel exercise did not pass at {pass_cell}.')
+        inspected = has_trial_model(before)
+        if inspected != has_trial_model(after):
+            raise AssertionError('Only one of the two workbooks has the trial sheets.')
         selector, years = restored_controls(before, after)
         stored_rows = positions(before)
         if after['Risk_Data']['Z6'].value not in ('cancelled', 'failed'):
@@ -176,9 +199,11 @@ def compare_restoration(reference, desktop, pass_cell=None):
                 raise AssertionError('The reference has no valid result for the selected trial.')
             compare_rows(saved, original, current, stored_rows[selector], trials.SIGNATURE_COLUMN,
                          selector, refresh_date=True)
-        check_saved_funding_detail(before.iter_sheet_rows('Trial_Funding_Calc'),
-                                   after.iter_sheet_rows('Trial_Funding_Calc'), years)
-    print(f'PASS restored inspection, inactive funding detail and {count:,} stored result fields.')
+        if inspected:
+            check_saved_funding_detail(before.iter_sheet_rows('Trial_Funding_Calc'),
+                                       after.iter_sheet_rows('Trial_Funding_Calc'), years)
+    print(f'PASS restored {"inspection, inactive funding detail" if inspected else "run controls"} '
+          f'and {count:,} stored result fields.')
     return True
 
 
@@ -192,11 +217,11 @@ def reduced_funding_rows(reference, expected, ref_rows, count):
         outcomes.append(TrialOutcome(trial=code, first_failure_age=None if age == '' else age,
                                      ending_balance_real=value(table, row, 7),
                                      max_cash_shortfall=value(table, row, 6)))
-    calendar = NativeAnnualModel(load_scenario(reference))
+    calendar = NativeAnnualModel(saved_ledger.with_law_figures(load_scenario(reference)))
     scenario = calendar.scenario
     end_age = int(scenario.inputs[53])
     inflation = scenario.inputs[14]
-    baseline = price_path(calendar, (inflation,) * (end_age - calendar.opening_age), end_age=end_age)
+    baseline = path_model(calendar.plan_inputs, PathSpec(0, (), (inflation,) * (end_age - calendar.opening_age), end_age, 0.0, False))
     assets = scenario.allocation
     returns = NativeReturnModel(RiskInputs(assets.means, assets.volatilities, assets.correlation,
                                            assets.working, assets.retirement))
@@ -211,7 +236,8 @@ def reduced_funding_rows(reference, expected, ref_rows, count):
                                          scenario.return_basis, baseline.baseline_returns, inflation=inflation,
                                          vary_inflation=bool(vary), inflation_sd=sd, persistence=persistence,
                                          lower=lower, upper=upper)
-            annual = price_path(calendar, market.inflation, end_age=end_age) if vary else baseline
+            annual = (path_model(calendar.plan_inputs, PathSpec(0, (), tuple(market.inflation), end_age, 0.0, False))
+                      if vary else baseline)
             ledgers[code] = _funding_row(code, annual, annual.run(market.returns, audit=True), None)
         rows.append(ledgers[code])
     return rows
@@ -225,6 +251,50 @@ class Compared:
     fields: Counter[str]
 
 
+def engine_fields(reference: Workbook, saved: Workbook, outcomes: int) -> Compared | None:
+    """Compare the saved engine rows. Each run supplies its own clock and trial date.
+
+    This uses the Excel save precision rule. Qualification also requires a
+    separate comparison of the unrounded live and pre-write observations.
+    """
+    from risk_engine.market_layout import funding_paths, trial
+
+    counts: Counter[str] = Counter()
+    metadata = (reference['Risk_Data'], saved['Risk_Data'])
+    for book, data in zip((reference, saved), metadata, strict=True):
+        stamp = data['Z7'].value
+        if (type(stamp) not in (int, float) or not 1 <= stamp < 2958466
+                or book['Risk_Settings']['A44'].value != data['Z9'].value):
+            return None
+    for row in range(6, 15):
+        left, right = (sheet[f'Z{row}'] for sheet in metadata)
+        if (left.formula is not None or right.formula is not None
+                or row != 7 and not same_saved_value(left.value, right.value)):
+            return None
+        counts['rank' if row >= 12 else 'metadata'] += 1
+    for name, first, height, width in (
+        (trial.SHEET, trial.FIRST, outcomes, trial.SIGNATURE_COLUMN),
+        (funding_paths.DATA_SHEET, funding_paths.FIRST_ROW, 3, funding_paths.SIGNATURE_COLUMN),
+    ):
+        source, target = reference[name], saved[name]
+        for row in range(first, first + height):
+            original, result = source.rows.get(row, {}), target.rows.get(row, {})
+            for column in range(1, width + 1):
+                left, right = original.get(column), result.get(column)
+                if any(cell is not None and (cell.formula is not None or cell.data_type == 'e')
+                       for cell in (left, right)):
+                    return None
+                a, b = left.value if left else None, right.value if right else None
+                if name == trial.SHEET and column == 28:
+                    if any(type(day) not in (int, float) or day != int(data['Z7'].value)
+                           for day, data in zip((a, b), metadata, strict=True)):
+                        return None
+                elif not same_saved_value(a, b):
+                    return None
+                counts[name] += 1
+    return Compared(outcomes, counts)
+
+
 def compare(reference, desktop, expected_reused=None):
     """Return whether every saved trial and ranked funding field matches the reference."""
     return compared_fields(reference, desktop, expected_reused) is not None
@@ -234,7 +304,10 @@ def compared_fields(reference: Path, desktop: Path, expected_reused: int | None 
     """Count the trial and ranked funding fields compared, or return None when any differ."""
     with Workbook(reference) as expected, Workbook(desktop) as actual:
         ref_rows, test_rows = positions(expected), positions(actual)
-        if expected_reused is not None or actual['Market_Paths']['AH7'].formula:
+        engine = 'Engine_State' in actual.parts
+        if engine != ('Engine_State' in expected.parts):
+            raise AssertionError('Both market runs must use the same workbook layout.')
+        if expected_reused is not None or (not engine and actual['Market_Paths']['AH7'].formula):
             table = actual[trials.SHEET]
             no_cuts = sum(table[f'I{row}'].value == 0 for code, row in test_rows.items()
                           if 1001 <= code <= 2000 or 2101 <= code <= 2113)
@@ -256,6 +329,11 @@ def compared_fields(reference: Path, desktop: Path, expected_reused: int | None 
                 matches = left == right
             if not matches:
                 raise AssertionError(f'The assumption "{name}" differs.')
+
+        if engine:
+            if ref_rows != test_rows:
+                raise AssertionError('The engine comparison needs exactly the same outcome IDs and rows.')
+            return engine_fields(expected, actual, len(test_rows))
 
         differences, compared = Counter(), Counter()
         samples = []

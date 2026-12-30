@@ -9,10 +9,13 @@ from risk_engine.missouri_editable_tax import quote_missouri_plan_tax
 from risk_engine.missouri_owner_handoff import MissouriIncomeByOwner, price_missouri_owner_income
 from risk_engine.missouri_tax import estimate_missouri_tax
 from risk_engine.missouri_tax_forecast import estimate_missouri_2027_tax
-from risk_engine.tax import TaxInputs, TaxTables, YearTax
+from risk_engine.tax import SeniorDeductionLaw, TaxInputs, TaxTables, YearTax
 from state_policy import FLORIDA_POLICY
 from xlsx_read import Workbook
 from fresh_risk_fixture import fresh_risk_workbook
+
+# 26 U.S.C. 151(d)(5)(C): 6,000 a person, less 6 percent of income above 75,000, or 150,000 on a joint return, 2025 to 2028.
+SENIOR_LAW = SeniorDeductionLaw(6_000., 0.06, 75_000., 150_000., 2025, 2028)
 
 
 def owner(age: int, ordinary: float, *, dividends: float = 0, capital: float = 0, social: float = 0,
@@ -85,21 +88,16 @@ class MissouriPlanTaxTests(unittest.TestCase):
         expected = MISSOURI_PLAN_CHART.tax_for_owner
         self.assertAlmostEqual(future.state.total_tax, float(expected(Decimal(str(future.state.owner_taxable_income[0])))))
 
-    def test_enhanced_senior_deduction_is_temporary_and_per_eligible_owner(self) -> None:
-        """Use the federal deduction through 2028, separate from Missouri's standard deduction."""
-        income = TaxInputs(160_000)
-        facts = (owner(68, 90_000), owner(65, 70_000))
-        year = self.year(2028, 'MFJ', 68, 65)
-        one = quote_missouri_plan_tax(year, income, facts, enhanced_senior_owners=(1,))
-        both = quote_missouri_plan_tax(year, income, facts, enhanced_senior_owners=(1, 2))
-        after_end = quote_missouri_plan_tax(self.year(2029, 'MFJ', 69, 66), income,
-                                            (replace(facts[0], age=69), replace(facts[1], age=66)),
-                                            enhanced_senior_owners=(1, 2))
-        self.assertEqual(one.enhanced_senior_deduction, 5400)
-        self.assertEqual(both.enhanced_senior_deduction, 10_800)
-        self.assertEqual(after_end.enhanced_senior_deduction, 0)
-        self.assertEqual(both.federal.ordinary_taxable, income.ordinary_income - year.federal_deduction - 10_800)
-        self.assertEqual(both.state.standard_deduction, year.federal_deduction)
+    def test_the_senior_deduction_comes_from_the_year_once(self) -> None:
+        """The federal return takes the year's own deduction once, and Missouri's standard deduction does not grow by it."""
+        income, facts = TaxInputs(160_000), (owner(68, 90_000), owner(65, 70_000))
+        plain = self.year(2028, 'MFJ', 68, 65)
+        year = replace(plain, senior=SENIOR_LAW.of_return(2028, False, 2))
+        found, without = (quote_missouri_plan_tax(own, income, facts) for own in (year, plain))
+        self.assertEqual(found.federal.ordinary_taxable, income.ordinary_income - year.federal_deduction - 10_800)
+        self.assertEqual(found.federal, year.evaluate(income, 0, 0, 0))
+        self.assertEqual(found.state.standard_deduction, year.federal_deduction)
+        self.assertLess(found.eligible_federal_tax, without.eligible_federal_tax)
 
     def test_missouri_federal_deduction_uses_net_premium_tax_credit(self) -> None:
         """Do not deduct federal tax that the projected Marketplace credit pays."""
@@ -130,8 +128,6 @@ class MissouriPlanTaxTests(unittest.TestCase):
         facts = (owner(55, 40_000),)
         with self.assertRaisesRegex(ValueError, 'ordinary income'):
             quote_missouri_plan_tax(year, income, facts, traditional_draw=1000)
-        with self.assertRaisesRegex(ValueError, 'senior'):
-            quote_missouri_plan_tax(year, income, facts, enhanced_senior_owners=(1,))
         with self.assertRaisesRegex(ValueError, 'ages'):
             quote_missouri_plan_tax(year, income, (owner(65, 40_000),))
         with self.assertRaisesRegex(ValueError, 'premium'):

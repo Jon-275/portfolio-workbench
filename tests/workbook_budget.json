@@ -1,0 +1,33 @@
+{
+  "tracked": {
+    "file_bytes": 11554505,
+    "sheet_xml_bytes": 153736237,
+    "formula_cells": 1648394,
+    "longest_formula": 6393,
+    "long_formulas": 11637,
+    "formula_characters": 47535164,
+    "array_formulas": 0,
+    "volatile_formulas": 2,
+    "sheets": 34
+  },
+  "build": {
+    "sheet_xml_bytes": 5842633,
+    "formula_cells": 12410,
+    "longest_formula": 799,
+    "long_formulas": 1054,
+    "formula_characters": 2196983,
+    "array_formulas": 0,
+    "volatile_formulas": 1,
+    "sheets": 26
+  },
+  "engine_candidate": {
+    "sheet_xml_bytes": 4928304,
+    "formula_cells": 12415,
+    "longest_formula": 799,
+    "long_formulas": 1054,
+    "formula_characters": 2196374,
+    "array_formulas": 0,
+    "volatile_formulas": 1,
+    "sheets": 26
+  }
+}

@@ -1,5 +1,7 @@
 # Verify the market inputs used by Mac Excel
 
+> Cutover unit K9-4 removed the formula trial model, its runner and the checks that measured them. This page still describes that work as a record. These files it names are gone from the current tree and can be read at the `v1.7.0` tag: `RunMarketRisk.bas`.
+
 Use this design for S2 and S7. Compare the balances and outcomes in the saved workbook with the returns and price indices collected as Excel calculates each leg. [Shared calculation plan](shared-state-calculation-design.md)
 
 ## Run one workbook and collect the inputs it used
@@ -10,7 +12,7 @@ Keep the existing no-argument runner for the button. The harness calls a workboo
 
 Read cash year, annual inflation rate, cumulative price index and the four account returns after the runner accepts each calculation. Read the values used by the annual settlement, in taxable, Traditional, Roth and HSA order as defined by the shared market path. Start at the first cash year and use the accepted trial horizon, including the longer named stresses. Check the active trial ID and horizon while reading the numeric cells. If the runner accepts a retry, record that attempt once. The three ranked history checks use the saved primary trial IDs. Reconcile the medical, tax and benefit indices through the annual ledger.
 
-In the current compiler, take the year from column A, annual inflation from F, the price index from G and the returns from AA:AD on `Market_Paths`. Row 7 is the first cash year. Derive the number of cash rows from the accepted horizon using `Trial_Inputs!B70 - 1`. Verify these references against the installed candidate before recording a result. [Market worksheet authoring](../../tools/native_risk.py) · [Accepted capture](../../tools/vba/RunMarketRisk.bas)
+In the current compiler, take the year from column A, annual inflation from F, the price index from G and the returns from AA:AD on `Market_Paths`. Row 7 is the first cash year. Derive the number of cash rows from the accepted horizon using `Trial_Inputs!B70 - 1`. Verify these references against the installed candidate before recording a result. [Market worksheet authoring](../../tools/native_risk.py) · Accepted capture
 
 Record the saved position, trial ID and year count for each leg. A reused flexible leg may refer to a fixed leg after checking the paired seed or stress identity, partner ID, no-cut condition and freshness. The evidence identifies each reuse explicitly. The verifier resolves the reference to the accepted fixed leg and checks the years and horizons. A newly calculated flexible leg supplies its own values.
 

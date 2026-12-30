@@ -1,0 +1,9 @@
+{
+  "unit": "cp5-h7-a",
+  "base": "v1.7.0",
+  "reviewer": "council review of the L06 pull request",
+  "reason": "Required withdrawals start at the age the law sets for the owner's birth year. The owner of audit case cohort/default75 was born in 1954, so withdrawals start at 73 in 2027 and not at 75 in 2029. No recorded state household or Texas example figure moves: their owners were born in 1960 or later. Every other figure the case moves is in golden/policy_moves/cp5-h7-a.json.gz.",
+  "moves": [],
+  "counts": {},
+  "audit_checks": ["cohort/default75:Projection!S6", "cohort/default75:Projection!S7", "cohort/default75:Projection!S8"]
+}

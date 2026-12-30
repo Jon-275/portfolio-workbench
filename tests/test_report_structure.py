@@ -13,11 +13,10 @@ from zipfile import ZipFile
 from lxml import etree
 from openpyxl import Workbook, load_workbook
 from openpyxl.formula.tokenizer import Tokenizer
-from openpyxl.utils.cell import column_index_from_string, get_column_letter, range_boundaries
+from openpyxl.utils.cell import get_column_letter, range_boundaries
 from openpyxl.utils.datetime import CALENDAR_MAC_1904, CALENDAR_WINDOWS_1900
 
 from fresh_risk_fixture import fresh_risk_workbook
-import funding_search
 import input_record
 import model_plan
 import native_package
@@ -29,7 +28,6 @@ import risk_presentation
 import start_here
 import state_tax_table
 import targeting
-import tax_policy
 import workbook_guide
 from xlsx_values import X, sheet_parts
 
@@ -54,7 +52,7 @@ class ReportStructureTests(unittest.TestCase):
         self.assertEqual(summary['B130'],'Input decisions')
         self.assertEqual(summary['B162'],'Spending and account decisions')
         self.assertEqual(plan_report.REPORT_PAGE_BREAKS,(32,64,96,128,160))
-        self.assertEqual(input_record.LAST_ROW,189)
+        self.assertEqual(input_record.LAST_ROW,192)
         self.assertIn('D10:F10',summary['E139'])
         self.assertIn('D36:F36',summary['E169'])
         self.assertIn('Access unconfirmed',summary['E156'])
@@ -63,23 +61,17 @@ class ReportStructureTests(unittest.TestCase):
     def test_first_use_opens_the_fictional_comparison_before_market_risk(self) -> None:
         """Keep the shortest route available through ordinary sheet links."""
         self.assertEqual(start_here.CONTENT['B7'][0], 'Try the example')
-        self.assertIn('Example plan', start_here.CONTENT['B8'][0])
-        self.assertIn('choose 2 (Retire at 65) in Inputs B4', start_here.CONTENT['B11'][0])
+        self.assertIn('open the Summary tab and review the results for retirement at age 60', start_here.CONTENT['B8'][0])
+        self.assertIn('Macros', start_here.CONTENT['B8'][0])
+        self.assertIn('change the retirement age to 65', start_here.CONTENT['B11'][0])
+        self.assertIn('Select the Calculate plan button', start_here.CONTENT['B11'][0])
         self.assertIn('100 paired paths', start_here.CONTENT['B15'][0])
-        self.assertIn('macro policy', start_here.CONTENT['B15'][0])
-        self.assertIn('Print the base plan', start_here.CONTENT['B15'][0])
+        self.assertIn('enable macros', start_here.CONTENT['B15'][0])
+        self.assertIn('Print the Summary after updating', start_here.CONTENT['B15'][0])
         self.assertIn('.xlsm', start_here.CONTENT['B19'][0])
         self.assertIn('sheet tabs', start_here.CONTENT['B19'][0])
         self.assertEqual(start_here.LINKS['B12'], 'Inputs!A1')
         self.assertEqual(start_here.LINKS['B16'], 'Summary!B3')
-        with patch.object(model_plan, 'put') as put, patch.object(model_plan, 'styles', defaultdict(dict)):
-            model_plan.guidance(Workbook().active)
-        inputs = {call.args[1]: call.args[2] for call in put.call_args_list if call.args[0] == 'Inputs'}
-        self.assertIn('Example plan', inputs['A2'])
-        self.assertIn('B71<>"OK",B71', inputs['A3'])
-        self.assertIn("'Planning Metrics'!$B$25", inputs['A3'])
-        self.assertIn('choose 2 in B4', inputs['A3'])
-        self.assertEqual(inputs['G4'], 'Open Summary')
 
     def test_summary_prints_the_risk_status_and_uses_completed_counts(self) -> None:
         """Author a count-first result and also explain when there is no current batch."""
@@ -151,9 +143,8 @@ class ReportStructureTests(unittest.TestCase):
         self.assertIn(state_tax_table.admitted('Inputs!$B$136'), self.cells['Summary']['B6'])
 
     def test_conversion_detail_names_the_state_tax_column(self) -> None:
-        """Column P is the selected state's income tax in multi-state builds and California's otherwise."""
-        self.assertEqual(targeting.detail_headers()[15], 'California income tax')
-        self.assertEqual(targeting.detail_headers(with_multi_state_policy=True)[15], 'State income tax')
+        """Column P is the selected state's income tax: the one build offers every state of the table."""
+        self.assertEqual(targeting.detail_headers()[15], 'State income tax')
 
     def test_policy_version_is_the_table_version(self) -> None:
         """Every multi-state build shows the selected state's version from the shared table."""
@@ -178,23 +169,6 @@ class ReportStructureTests(unittest.TestCase):
         workbook_guide.configure(put, with_state_filing=True)
         self.assertIn('Keep Example plan selected', self.cells['README']['B11'])
         self.assertIn('65 in D10', self.cells['README']['B11'])
-        self.assertIn('136–137', self.cells['Inputs']['A2'])
-        self.assertIn('B71<>"OK",B71', self.cells['Inputs']['A3'])
-        self.assertIn('change only D10', self.cells['Inputs']['A3'])
-        self.assertEqual(self.cells['Inputs']['J13'], 'Tax and shared settings')
-
-    def test_solver_guides_sit_past_every_candidate_column(self) -> None:
-        """The solver guides' five columns start after every candidate, scratch and source column."""
-        logical = [*funding_search.columns(tax_policy).values(),
-                   *funding_search.columns(tax_policy, table=True).values(),
-                   get_column_letter(27 + len(tax_policy.EXTRA_HEADERS) + 3)]  # the conversion request
-        last = max(column_index_from_string(funding_search.detail_column(column)) for column in logical)
-        sources = column_index_from_string('BE')  # The linked source values; the year amounts start at CB.
-        for sheet in ('Funding_Calc', 'Targeting_Calc'):
-            first = column_index_from_string(workbook_guide.TABLE_GUIDES[sheet][0])
-            with self.subTest(sheet=sheet):
-                self.assertGreater(first, max(last, sources))
-                self.assertLess(first + 4, column_index_from_string('CB'))
 
     def test_combined_input_rows_leave_room_for_wrapped_notes(self) -> None:
         """Increase height for combined choices and dated-return guidance only."""
@@ -341,39 +315,53 @@ class ReportStructureTests(unittest.TestCase):
             for address in addresses:
                 self.assertEqual(table[address], style, address)
 
-    def test_live_and_saved_trial_columns_share_display_units(self):
+    def test_saved_trial_columns_keep_their_display_units(self) -> None:
+        """Saved columns keep their number formats and show each assumption record on one line."""
         with ZipFile(fresh_risk_workbook()) as archive:
             parts = sheet_parts(archive)
-            formats = etree.fromstring(archive.read('xl/styles.xml')).find(X+'cellXfs')
-            def format_id(style):
-                return int(formats[int(style)].get('numFmtId','0'))
+            styles = etree.fromstring(archive.read('xl/styles.xml'))
+            formats = styles.find(X+'cellXfs')
+            custom = {int(node.get('numFmtId')): node.get('formatCode') for node in styles.find(X+'numFmts')}
+
+            def shown(style: str) -> int | str:
+                """A style's number format: its code when the workbook defines it, else the built-in ID."""
+                number = int(formats[int(style)].get('numFmtId', '0'))
+                return custom.get(number, number)
+
             def column_styles(definitions):
                 return {
                     get_column_letter(col): node.get('style', '0')
                     for node in definitions
                     for col in range(int(node.get('min')), int(node.get('max')) + 1)
                 }
-            # Only read the column definitions and current row from the large trial ledger.
+            # Only read the column definitions of the large trial ledger. Until cutover unit K9-4 row 7 held the
+            # live trial, and each of these columns was held to that row's cell. The row has no cell now, so the
+            # formats those cells had are written here: General, whole numbers (1), whole dollars, ten decimal
+            # places and a date (14).
             with archive.open(parts['Risk_Trials']) as sheet:
-                columns = {}
-                for _, node in etree.iterparse(sheet, events=('end',), tag=(X+'cols', X+'row')):
-                    if node.tag == X+'cols':
-                        columns = column_styles(node)
-                    elif node.get('r') == '7':
-                        for col in ('B','C','D','E','F','I','K','L','AB','AE','AG'):
-                            current = node.find(f"{X}c[@r='{col}7']")
-                            self.assertEqual(format_id(current.get('s')), format_id(columns[col]), col)
-                        self.assertEqual(format_id(columns['AB']), 14)
-                        break
+                for _, node in etree.iterparse(sheet, events=('end',), tag=X+'cols'):
+                    columns = column_styles(node)
+                    break
                 else:
-                    self.fail('Missing current trial row')
+                    self.fail('Missing trial ledger column formats')
+            self.assertEqual({column: shown(columns[column]) for column in ('B','C','D','E','F','I','K','L','AB','AE','AG')},
+                             {'B': 0, 'C': 1, 'D': 1, 'E': 1, 'F': '"$"#,##0', 'I': 1, 'K': 1, 'L': '0.0000000000',
+                              'AB': 14, 'AE': '0.0000000000', 'AG': 1})
             with archive.open(parts[native_funding_paths.DATA_SHEET]) as sheet:
                 for _, cols in etree.iterparse(sheet, events=('end',), tag=X+'cols'):
                     source = column_styles(cols)
-                    self.assertEqual(source['B'], source[get_column_letter(native_funding_paths.SIGNATURE_COLUMN)])
                     break
                 else:
                     self.fail('Missing funding path column formats')
+
+            # Excel clips a wrapped assumption record vertically in a fixed-height row.
+            for sheet, saved, last in (('Risk_Trials', columns, 'JZ'), ('Funding_Path_Data', source, 'GBH')):
+                with self.subTest(sheet=sheet):
+                    self.assertEqual(saved['B'], saved[last])
+                    self.assertEqual(shown(saved['B']), 0)
+                    alignment = formats[int(saved['B'])].find(X+'alignment')
+                    self.assertEqual(alignment.get('vertical'), 'center')
+                    self.assertIn(alignment.get('wrapText', '0'), ('0', 'false'))
 
     def test_date_formula_cache_uses_destination_workbook_epoch(self):
         expected = datetime(2026, 11, 17, 9, 30)
@@ -417,43 +405,13 @@ class ReportStructureTests(unittest.TestCase):
                              ['sheets','externalReferences','definedNames',*trailing])
             self.assertEqual([el.text for el in book.find(x+'definedNames')], ["'Risk_Trials'!$B$7"])
 
-    def test_run_and_cancel_remain_distinct_accessible_nonprinting_controls(self):
-        d = native_package.D
-        drawing = etree.Element(d + 'wsDr')
-        native_package.install_buttons(drawing)
-        native_package.install_buttons(drawing)
-        self.assertEqual(len(drawing), 2)
-        right_edge = 0
-        ids = set()
-        for anchor, name, procedure in zip(drawing, ('Run market risk', 'Cancel'),
-                                           ('RunMarketRisk', 'CancelMarketRisk'), strict=True):
-            shape = anchor.find(d + 'sp')
-            body = shape.find(d + 'txBody').find(native_package.A + 'bodyPr')
-            self.assertEqual(body.get('wrap'), 'none')
-            self.assertEqual((body.get('lIns'), body.get('rIns')), ('12700', '12700'))
-            self.assertEqual(shape.find('.//' + native_package.A + 'rPr').get('sz'), '1000')
-            self.assertEqual(shape.get('macro'), '[0]!' + procedure)
-            properties = shape.find('.//' + d + 'cNvPr')
-            self.assertEqual(properties.get('name'), name)
-            self.assertTrue(properties.get('descr'))
-            ids.add(properties.get('id'))
-            self.assertEqual(anchor.findtext(d + 'from/' + d + 'col'), '10')
-            self.assertEqual(anchor.findtext(d + 'from/' + d + 'row'), '19')
-            left = int(anchor.findtext(d + 'from/' + d + 'colOff'))
-            self.assertGreaterEqual(left, right_edge)
-            right_edge = left + int(anchor.find(d + 'ext').get('cx'))
-            self.assertEqual(anchor.find(d + 'clientData').get('fPrintsWithSheet'), '0')
-        self.assertEqual(len(ids), 2)
-
-    def test_appendix_links_each_funding_path_view_once(self):
-        items = [
-            (target, self.cells['Appendix'][f'B{row + offset}'])
-            for row, _, schedules in plan_report.index_rows()
-            for offset, (target, _, _) in enumerate(schedules, 1)
-        ]
-        self.assertEqual(len(items), len({target for target, _ in items}))
-        self.assertIn(('Funding_Paths', 'Funding paths'), items)
-        self.assertIn(('Funding_Path_Data', 'Funding path source data'), items)
+    def test_appendix_has_one_row_for_each_sheet_and_none_for_a_data_sheet(self) -> None:
+        """The hidden sheets have no row, so a link cannot lead to one."""
+        rows = {target: self.cells['Appendix'][f'B{row + offset}'] for row, _, schedules in plan_report.index_rows()
+                for offset, (target, _, _) in enumerate(schedules, 1)}
+        self.assertEqual(len(rows), sum(len(schedules) for _, schedules in plan_report.DETAIL_GROUPS))
+        self.assertEqual(rows['Path_Ledger'], 'One market path')
+        self.assertEqual(set(rows) & {'Inputs', *plan_report.DATA_SHEETS}, set())
 
 
 if __name__=='__main__':unittest.main()

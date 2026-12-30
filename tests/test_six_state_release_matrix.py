@@ -1,31 +1,35 @@
 """Check that partial or mismatched runs cannot qualify the six-state release."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from json import dumps
 from pathlib import Path
-from shutil import copyfile
 from sys import executable
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 from zipfile import ZipFile
 
 from openpyxl import Workbook as DraftWorkbook
 
+from package_macro import package_engine_candidate
 from prepare_report_print import report_tax_scope
+import six_state_release_matrix as matrix
 from six_state_release_matrix import (
-    CASES, EDITOR_SHEETS, SHARED_FIXTURE_MODE, _ordinary_controls, case_route, checked_matrix, digest, equal_package,
-    independent_result, observations, ordinary_spec, run_comparison, validate_spec, verify_batch,
+    CASES, CHART_SOURCES, EDITOR_SHEETS, SHARED_FIXTURE_MODE, _ordinary_controls, case_route, chart_gaps, checked_matrix,
+    digest, equal_package, independent_result, observations, ordinary_spec, run_comparison, validate_spec, verify_batch,
     verify_workbook_contents, worksheet_formulas, write_json,
 )
-from xlsx_read import MAIN
+from xlsx_read import MAIN, Cell, scan_errors
 from xlsx_values import write_values
 from fresh_risk_fixture import fresh_risk_run
 
 
-RELEASE = Path(__file__).resolve().parents[1] / 'workbook' / 'retirement-model.xlsm'
+RELEASE = Path(__file__).resolve().parents[1] / 'workbook' / 'portfolioworkbench-model.xlsm'
 
 
-REPORT = dumps({'outcomes': 2033, 'ranked_histories': 3, 'compared_fields': 50000, 'base_years': 43,
+REPORT = dumps({'outcomes': 2033, 'ranked_histories': 3, 'compared_fields': 595823, 'base_years': 43,
                 'base_compared_fields': 5000, 'return_tape_sha256': 'a' * 64, 'inflation_tape_sha256': 'b' * 64},
                separators=(',', ':'))
 
@@ -35,6 +39,95 @@ def specification() -> dict:
     return {'candidate_sha256': 'a' * 64, 'seed': 2026, 'fixture_mode': SHARED_FIXTURE_MODE,
             'cases': {name: {'slot': 1, 'verify': ['verified-comparator.py', '{saved}']}
                       for name in CASES}}
+
+
+class FictionalBook:
+    """Give sheets by name and, in a loop, one by one, as the workbook reader does."""
+
+    def __init__(self, cells: dict[tuple[str, str], Cell]) -> None:
+        """Sort the cells by sheet."""
+        self.sheets: dict[str, dict[str, Cell]] = {}
+        for (sheet, address), cell in cells.items():
+            self.sheets.setdefault(sheet, {})[address] = cell
+
+    def __getitem__(self, name: str) -> dict[str, Cell]:
+        """Return the cells of one sheet by address."""
+        return self.sheets[name]
+
+    def __iter__(self) -> Iterator[SimpleNamespace]:
+        """Loop over the sheets."""
+        for name, cells in self.sheets.items():
+            yield SimpleNamespace(title=name, iter_rows=lambda cells=cells: [list(cells.values())])
+
+
+class WithheldChartTests(TestCase):
+    """A save made while the plan is out of date holds #N/A in each chart source, and no other error."""
+
+    def setUp(self) -> None:
+        """Make a fictional stale save: every chart source withheld, and one ordinary cell on another sheet."""
+        formula = 'IF(Engine_BaseStatus="current",IF(1<=$Q$2,Report_Data!P5,""),NA())'
+        self.cells = {('Report_Data', address): Cell(address, '#N/A', 'e', formula) for address in CHART_SOURCES}
+        self.cells['Summary', 'B4'] = Cell('B4', 'Out of date', 'str', 'Engine_Banner')
+        self.cells['Engine_State', 'B2'] = Cell('B2', 'stale', 'str', 'status')
+        self.cells['Engine_State', 'B3'] = Cell('B3', 1, 'n', 'count')
+        state = matrix.engine_context
+        self.cells['Engine_State', state.CELLS['Engine_ChunkCount']] = Cell('', 1, 'n', 'count')
+        self.cells['Engine_State', f'B{state.LIVE_ROW}'] = Cell('', 'edited', 'str', 'live')
+        self.cells['Engine_State', f'B{state.STORED_ROW}'] = Cell('', 'before', 's', None)
+
+    def check(self) -> None:
+        """Scan the save as the stale transition does."""
+        book = FictionalBook(self.cells)
+        scan_errors(book, chart_gaps(book))
+
+    def test_exactly_the_withheld_chart_sources_are_accepted(self) -> None:
+        """Five columns of 126 rows. The strict scan of every other save refuses them."""
+        self.assertEqual((len(CHART_SOURCES), CHART_SOURCES[0], CHART_SOURCES[-1]), (630, 'A2', 'AH127'))
+        self.check()
+        with self.assertRaisesRegex(AssertionError, 'Found 630'):
+            scan_errors(FictionalBook(self.cells))
+
+    def test_every_other_error_is_refused(self) -> None:
+        """#N/A in another place, another error or a figure in a chart source, another formula there, a current plan."""
+        gate = self.cells['Report_Data', 'AF9'].formula
+        for sheet, address, cell, message in (
+                ('Report_Data', 'B9', Cell('B9', '#N/A', 'e', gate), 'Found 1 .*Report_Data!B9'),
+                ('Report_Data', 'A128', Cell('A128', '#N/A', 'e', gate), 'Found 1 .*Report_Data!A128'),
+                ('Summary', 'A2', Cell('A2', '#N/A', 'e', gate), 'Found 1 .*Summary!A2'),
+                ('Report_Data', 'AF9', Cell('AF9', '#REF!', 'e', gate), 'AF9 does not withhold'),
+                ('Report_Data', 'AF9', Cell('AF9', '#N/A', 'str', gate), 'AF9 does not withhold'),
+                ('Report_Data', 'AF9', Cell('AF9', 41_000.5, 'n', gate), 'AF9 does not withhold'),
+                ('Report_Data', 'AF9', Cell('AF9', '#N/A', 'e', 'Report_Data!P5'), 'AF9 does not withhold'),
+                ('Report_Data', 'AF9', Cell('AF9', '#N/A', 'e', None), 'AF9 does not withhold'),
+                ('Engine_State', 'B2', Cell('B2', 'current', 'str', 'status'), 'Expected stale')):
+            with self.subTest(sheet=sheet, cell=cell), patch.dict(self.cells, {(sheet, address): cell}):
+                with self.assertRaisesRegex((AssertionError, ValueError), message):
+                    self.check()
+
+    def test_only_the_stale_save_may_hold_them(self) -> None:
+        """The edited save before it is scanned as strictly as every other."""
+        self.cells['Risk_Data', 'Z2'] = Cell('Z2', 'schema', 's', None)
+        cells = FictionalBook(self.cells)
+
+        @contextmanager
+        def opened(path: Path) -> Iterator[FictionalBook]:
+            """Give each of the four saves the same fictional cells."""
+            yield cells
+
+        quiet = ('_completed_batch', 'check_transition', 'check_hidden_risk_results', 'compare_retained', 'write_values',
+                 'verify_workbook_contents')
+        scanned = []
+
+        def scan(book: FictionalBook, allowed: frozenset[str] = frozenset()) -> None:
+            """Record what each scan is told to accept."""
+            scanned.append(len(allowed))
+
+        for name in quiet:
+            self.enterContext(patch.object(matrix, name))
+        with (patch.object(matrix, 'Workbook', opened), patch.object(matrix, 'vba_identity', return_value='same'),
+              patch.object(matrix, 'stale_edit', return_value=('F32', 54_000)), patch.object(matrix, 'scan_errors', scan)):
+            matrix.verify_stale_transition(Path('input'), 3, Path('first'), Path('stale'), Path('saved'))
+        self.assertEqual(scanned, [0, 630])
 
 
 class SixStateMatrixEvidenceTests(TestCase):
@@ -65,7 +158,8 @@ class SixStateMatrixEvidenceTests(TestCase):
         """The check after each Excel save reads only sheets the release has (a run of its Texas Single example)."""
         with TemporaryDirectory() as temporary:
             # Excel saves each Mac case as an .xlsm, which the runner's identity check reads.
-            release = Path(copyfile(fresh_risk_run(), Path(temporary) / 'release-run.xlsm'))
+            release = Path(temporary) / 'release-run.xlsm'
+            package_engine_candidate(fresh_risk_run(), release)
             source = Path(temporary) / 'input.xlsm'
             write_values(release, source, {'Risk_Data': {'Z7': 1.0}})
             self.assertEqual(len(verify_batch(source, release, 'TX', 'Single', 1, 2026)), 3)
@@ -155,10 +249,11 @@ class SixStateMatrixEvidenceTests(TestCase):
                          'US federal and California taxes')
 
     def test_financial_comparison_must_cover_the_complete_batch(self) -> None:
-        """Require the verifier to report actual compared paths and positive field counts."""
+        """Require all trial positions, all ranked history positions, metadata and three rank IDs."""
         full = REPORT
-        self.assertEqual(independent_result(full)['compared_fields'], 50000)
-        for incomplete in (full.replace('2033', '2032'), full.replace(':3,', ':2,'), full.replace(':43,', ':42,'),
+        self.assertEqual(independent_result(full)['compared_fields'], 595823)
+        for incomplete in (full.replace('595823', '595820'), full.replace('595823', '595824'),
+                           full.replace('2033', '2032'), full.replace(':3,', ':2,'), full.replace(':43,', ':42,'),
                            full.replace('"' + 'b' * 64, '"' + 'b' * 63), 'Passed'):
             with self.assertRaisesRegex(ValueError, 'Independent'):
                 independent_result(incomplete)
@@ -190,5 +285,5 @@ class SixStateMatrixEvidenceTests(TestCase):
             self.assertFalse(log.exists())
             self.assertEqual(len(tuple(directory.glob('financial-attempt-*.txt'))), 1)
             recipe = [executable, '-c', f'print({REPORT!r})']
-            self.assertEqual(run_comparison(directory, directory, recipe, log)['compared_fields'], 50000)
+            self.assertEqual(run_comparison(directory, directory, recipe, log)['compared_fields'], 595823)
             self.assertEqual(log.read_text().strip(), REPORT)

@@ -1,14 +1,11 @@
 """Verify the separate combined workbook authoring and trial gates."""
 
-from contextlib import redirect_stderr
-from io import StringIO
 import unittest
 
 from lxml import etree
 
 import input_validation
 import irmaa_history
-import model_plan
 import native_risk
 import state_filing
 import tax_policy
@@ -16,33 +13,22 @@ from test_native_filing_risk_worksheet import WorksheetPlan
 
 
 class StateFilingAuthoringTests(unittest.TestCase):
-    def test_both_combined_modes_are_explicit_and_exclude_legacy_modes(self) -> None:
-        """Select at most one native schema and one set of calculation guards."""
-        preview, runtime = '--test-state-filing-preview', '--test-state-filing-runtime'
-        arguments = ['baseline.xlsx', 'plan.json']
-        options = model_plan._arguments(arguments)
-        self.assertFalse(options.test_state_filing_preview or options.test_state_filing_runtime)
-        self.assertTrue(model_plan._arguments([*arguments, preview]).test_state_filing_preview)
-        self.assertTrue(model_plan._arguments([*arguments, runtime]).test_state_filing_runtime)
-        for flags in ((preview, runtime), (preview, '--test-florida-policy'),
-                      (runtime, '--test-single-native-candidate')):
-            with self.subTest(flags=flags), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
-                model_plan._arguments([*arguments, *flags])
 
-    def test_combined_preview_keeps_live_trials_but_blocks_saved_market_results(self) -> None:
+    def test_combined_preview_blocks_saved_market_results(self) -> None:
         """Use a separate state and household gate and the correct history horizon."""
         for preview in (True, False):
             with self.subTest(preview=preview):
                 plan = WorksheetPlan()
-                native_risk._calendar_and_returns(plan, with_state_policy=True, with_single_native_profile=True,
-                                                  with_irmaa_history=True, with_state_filing_preview=preview,
-                                                  with_state_filing_runtime=not preview)
+                native_risk._readiness(plan, with_state_policy=True, with_single_native_profile=True,
+                                       with_irmaa_history=True, with_state_filing_preview=preview,
+                                       with_state_filing_runtime=not preview)
                 market = plan.cells['Market_Paths']
                 self.assertEqual(market['AL3'], state_filing.PREVIEW_MARKET_DISABLED if preview
                                  else state_filing.BATCH_STATUS_FORMULA)
-                self.assertIn('AL4', market['J3'])
-                for value in ('Inputs!$B$137', 'Trial_Inputs!$B$137', 'Inputs!$B$136', 'Trial_Inputs!$B$136', 'AL5'):
+                self.assertNotIn('J3', market)
+                for value in ('Inputs!$B$137', 'Inputs!$B$136', 'AL5'):
                     self.assertIn(value, market['AL4'])
+                self.assertNotIn('Trial_Inputs', market['AL4'])
                 self.assertEqual(market['AL5'], irmaa_history.workbook_status_formula(end_age='$F$3', prefix='Inputs!'))
                 self.assertEqual(market['AL6'], irmaa_history.workbook_status_formula(
                     end_age='MAX(Inputs!$B$53,105)', prefix='Inputs!'))
