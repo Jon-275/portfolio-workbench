@@ -88,7 +88,7 @@ class ProtectionTests(unittest.TestCase):
                 checked = Counter(cell for refs, *_ in rules for ref in refs.split() for cell in addresses(ref))
                 self.assertEqual({r for r,v in checked.items() if v != 1}, set())
                 text_fields = {'Inputs': addresses('D7:F7') | addresses('A75:A82'), fund_layout.ASSET_SHEET: set(fund_layout.MIX_NAME_CELLS),
-                               fund_layout.FUND_SHEET: {f'{column}{row}' for row in fund_layout.OWN_ROWS for column in 'AB'}}.get(name, set())
+                               fund_layout.FUND_SHEET: {f'B{row}' for row in fund_layout.OWN_ROWS}}.get(name, set())
                 self.assertEqual(set(checked), _entry_cells(name, root) - text_fields)
 
     def test_trial_sheets_and_output_cells_cannot_be_edited(self) -> None:

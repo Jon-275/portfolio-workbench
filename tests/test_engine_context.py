@@ -277,7 +277,7 @@ class CandidateContextTest(unittest.TestCase):
         # an identity cell for each of the 330 fund and mix entries and the 37 watched texts, in the context and in the market list.
         self.assertEqual(Counter(s for s, _ in set(graph) - helpers), {
             'Inputs': 478, 'Fund_List': 608, 'Asset_Allocation': 553, 'Tax_Tables': 46 - 6, 'Engine_State': 4736})
-        self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 92, 'Inputs': 63, 'Asset_Allocation': 45})
+        self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 92, 'Inputs': 63, 'Asset_Allocation': 38})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Asset_Allocation', 'A16'), ('Inputs', 'B71')],
             [('Inputs', 'B136'), ('Tax_Tables', 'B281'), ('Tax_Tables', 'H284'), ('Inputs', 'B129')],
@@ -329,7 +329,7 @@ class CandidateContextTest(unittest.TestCase):
         self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10 + 3 - 2 + 1 + 6 + 1 + 4
                          - 78 - 93 - 6 - 386 - 1 + 3 + 225 + 2641)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
-                         {'Engine_State': 92, 'Inputs': 71, 'Summary': 5 + 8, 'Asset_Allocation': 45})
+                         {'Engine_State': 92, 'Inputs': 71, 'Summary': 5 + 8, 'Asset_Allocation': 38})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
             'Risk_Data': {'Summary': 65, 'Risk Results': 768 + 4, 'Report_Data': 378, 'Risk_Settings': 2}})
         self.assertEqual({s: sorted(set(items) & helpers) for s, items in readers.items()}, {
@@ -340,7 +340,7 @@ class CandidateContextTest(unittest.TestCase):
         self.assertEqual(Counter(s for s, _ in set(controls) - helpers), {
             # The check of a birth month reads the survivor's share of the benefit, Inputs!B55 (cp5-h1-4).
             'Engine_State': 2396, 'Inputs': 477 + 1, 'Fund_List': 608, 'Asset_Allocation': 553, 'Tax_Tables': 46 - 6})
-        self.assertEqual(Counter(s for s, _ in set(controls) & helpers), {'Engine_State': 36, 'Inputs': 63, 'Asset_Allocation': 45})
+        self.assertEqual(Counter(s for s, _ in set(controls) & helpers), {'Engine_State': 36, 'Inputs': 63, 'Asset_Allocation': 38})
         self.assertFalse(order.unresolved(controls, first))
         for i in range(len(first)):
             with self.subTest(omit=i):

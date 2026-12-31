@@ -55,9 +55,9 @@ RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() f
 GONE_SHEETS = ('Funding_Calc', 'Targeting_Calc')
 # The listed differences of the build from its draft, by kind, with the number of cells of each. The tab cleanup took 386 withheld cells
 # off Report_Data and the title of Inputs, and added the three path codes: 4,422 became 4,038. The funds added three withheld
-# notes, and 39 helper cells for the checks of the funds.
+# notes, and 32 helper cells for the checks of the funds.
 LISTED = {'Summary action guidance': 13, 'banner': 9, 'base verdict and gap': 3, 'comparison banner': 2,
-          'comparison summary': 22, 'header of an added column': 30, 'helper cell of a long formula': 135,
+          'comparison summary': 22, 'header of an added column': 30, 'helper cell of a long formula': 128,
           're-pointed': 1, 'text that reads the engine': 3, 'verified candidate repair': 99, 'withheld': 4041}
 # The cells whose text the build inherits and re-points to the market identity's home on Engine_State (K9-3m).
 MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'))
