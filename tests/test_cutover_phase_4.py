@@ -409,13 +409,11 @@ class CompletedRun(unittest.TestCase):
     def test_run_is_current_and_figures_hold(self) -> None:
         """The run is current with the counts and paths of before, and every stored copy of the record is the live one.
 
-        The three selected paths are those of the Python reference for this plan, 1,000 pairs and seed 2026
-        (``market_thousand.RANKS``, which ``test_market_thousand`` holds to the Python engine). The report's own
+        The three selected paths are those of the Python run of the example. The recorded plan of v1.7.0 has others
+        (``market_thousand.RANKS``). The report's own
         figures for this run are held by the ``release_workbook`` step "Verify the public PDF matches the release
         plan and a run of the release" (``tests/example_pdf_acceptance.py``), which reads this same run.
         """
-        import market_thousand
-
         with Workbook(self.completed) as book:
             self.assertEqual(tuple(sheet for sheet in SHEETS if sheet not in book.parts), ())
             self.assertEqual([sheet for sheet in REMOVED if sheet in book.parts], [])
@@ -433,7 +431,7 @@ class CompletedRun(unittest.TestCase):
             self.assertEqual((rows, sum(value not in (None, '') for value in ids)), (2033, 2033))
             path_ids = [paths[f'A{row}'].value for row in range(funding_paths.FIRST_ROW, funding_paths.LAST_ROW + 1)]
             self.assertEqual(path_ids, [data[f'Z{row}'].value for row in (12, 13, 14)])
-            self.assertEqual((path_ids, market_thousand.RANKS), ([675, 171, 299], (675, 171, 299)))
+            self.assertEqual(tuple(path_ids), fresh_risk_fixture.EXAMPLE_RANKS)
             self.assertEqual(len(set(path_ids) & set(ids)), 3)
             copies = [trials[f'{column}{row}'].value for column in ('B', trial.SIGNATURE)
                       for row in range(trial.FIRST, trial.FIRST + rows)]

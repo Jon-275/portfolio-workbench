@@ -337,9 +337,7 @@ class CompletedRun(unittest.TestCase):
         cls.completed = fresh_risk_fixture.fresh_risk_run()
 
     def test_run_is_current(self) -> None:
-        """The run is current with the counts and the three paths of before, on the 27 sheets."""
-        import market_thousand
-
+        """The run is current with the counts and the three paths of the example, on the 27 sheets."""
         with Workbook(self.completed) as book:
             self.assertEqual(tuple(sheet for sheet in SHEETS if sheet not in book.parts), ())
             self.assertEqual([sheet for sheet in REMOVED if sheet in book.parts], [])
@@ -353,7 +351,7 @@ class CompletedRun(unittest.TestCase):
             ids = [trials[f'A{row}'].value for row in range(trial.FIRST, trial.LAST + 1)]
             self.assertEqual(sum(value not in (None, '') for value in ids), 2033)
             path_ids = [paths[f'A{row}'].value for row in range(funding_paths.FIRST_ROW, funding_paths.LAST_ROW + 1)]
-            self.assertEqual((path_ids, market_thousand.RANKS), ([675, 171, 299], (675, 171, 299)))
+            self.assertEqual(tuple(path_ids), fresh_risk_fixture.EXAMPLE_RANKS)
             status = book['Risk_Settings']['A44'].value
             self.assertEqual((status, data['Z9'].value), ('Updated 1,000 paired paths and 33 stress cases.',) * 2)
 
