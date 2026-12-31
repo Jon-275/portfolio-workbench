@@ -189,7 +189,7 @@ Private Sub LoadFund(ByRef funds As Variant, ByVal r As Long, ByVal fund As Stri
             End If
         End If
     Next k
-    If listed + own = 0 Then Refuse fund & " is not in Fund_List."
+    If listed + own = 0 Then Refuse fund & " is not in Fund_List. Check its spelling and capital letters."
     If listed > 0 And own > 0 Then Refuse fund & " is in the list. Use Your figure instead."
     If own > 1 Then Refuse fund & " is entered twice in Your own funds. Rename one."
     If listed > 1 Then Refuse fund & " is twice in the listed funds. Use an original copy of the workbook."
@@ -293,10 +293,12 @@ Private Sub LoadMyMix(ByVal mixNumber As Long, ByRef mixes As Variant, ByVal las
     Dim r As Long
     Dim first As Long
     Dim total As Double
+    Dim largest As Double
     Dim x As Double
     Dim place As String
     first = MIX_STRIDE * (mixNumber - 1)
     For account = 1 To ACCOUNTS
+        largest = 0
         For r = 1 To PLAN_FUNDS
             x = 0
             If Not IsBlank(mixes(first + r, account)) Then
@@ -306,16 +308,19 @@ Private Sub LoadMyMix(ByVal mixNumber As Long, ByRef mixes As Variant, ByVal las
                 End If
                 If x < 0 Then Refuse MixName(mixNumber) & " has a " & AccountName(account) & " share below 0%" & place & "."
                 If x > 0 And Not mUsed(r) Then
-                    Refuse "Row " & CStr(PLAN_ROW + r - 1) & " has " & PercentText(x) & _
-                        " but no fund. Choose a fund or enter 0%."
+                    Refuse MixName(mixNumber) & " has " & PercentText(x) & place & ", but row " & CStr(PLAN_ROW + r - 1) & _
+                        " has no fund. Choose a fund or enter 0%."
                 End If
             End If
             weights(r) = x
+            If x > largest Then largest = x
             If r <= last Then held(top + account, r) = x
         Next r
-        total = EngineMath_FSum(weights, 1, PLAN_FUNDS)
+        ' Shares too large to add give the same refusal as any other share above 1,000,000%.
+        total = largest
+        If largest < 10000 Then total = EngineMath_FSum(weights, 1, PLAN_FUNDS)
         If Abs(total - 1) > Tolerance() Then
-            Refuse AccountName(account) & " adds to " & PercentText(total) & ". Make it 100%."
+            Refuse AccountName(account) & " adds to " & PercentText(total) & " in " & MixName(mixNumber) & ". Make it 100%."
         End If
     Next account
 End Sub

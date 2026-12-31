@@ -2242,10 +2242,10 @@ One thing is held less closely since then. Each stage of the precision change (S
 | Figures in the blocks | 98 | `tools/law_sources.py` |
 | Figures that could not be confirmed | 0 | |
 | VBA modules that differ from CP3 | 6 | `MODULES` |
-| Formula cells | 15,091 | the authored workbook |
-| Formula cells allowed in `build` | 15,091 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `build` | 6,592,044 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `engine_candidate` | 5,618,464 | `tests/workbook_budget.json` |
+| Formula cells | 15,084 | the authored workbook |
+| Formula cells allowed in `build` | 15,084 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `build` | 6,604,471 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `engine_candidate` | 5,630,500 | `tests/workbook_budget.json` |
 
 Why the budget rose from CP3, measured on one Mac. In `build` the sheet XML grew by 241,602 bytes: 14,942 for the new input rows, 6,758 for their status and checks, 90,709 for the blank formatted cells of the 64 staged columns, 33,299 for the source blocks, and 95,894 for the live context, which gained a segment for each new input cell and each law figure, with their error checks. `engine_candidate` grew by the same amounts but for the input rows, 14,855 bytes, and the live context, 82,249. The input rows and their checks added 67 formula cells to each, and the live context 240: 44 for the input rows and 196 for the law figures.
 

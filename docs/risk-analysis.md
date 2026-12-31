@@ -85,7 +85,7 @@ A test to a later age can reach the year someone with wages turns 67 when the pl
 
 Medical tests use the entered survivor share. Long-term care is outside the medical minimum. The extra reserve cannot be paid from the HSA in the model.
 
-Early-loss tests apply the listed stock return for the selected years from retirement. Other assets and later years keep the plan's assumptions. These tests do not assign probabilities to inflation, medical costs or lifespan. The end age is a planning horizon.
+Early-loss tests apply each listed return to stock and property funds, and to your own funds marked **Y**, for the selected years from retirement. Other funds and later years keep the plan's assumptions. These tests do not assign probabilities to inflation, medical costs or lifespan. The end age is a planning horizon.
 
 ## Risk Results
 

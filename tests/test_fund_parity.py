@@ -78,8 +78,9 @@ class InCalc(unittest.TestCase):
 
     def test_every_case_and_the_sample(self) -> None:
         """No refusal and no figure differs."""
-        cases = [*CASES, *fund_parity.sampled(RANDOM_CASES, SEED)]
-        different = fund_parity.run(self.profile, self.folder / 'cases', cases, parity.loader_sources())
+        broken = fund_parity.errors()
+        cases = [*CASES, *fund_parity.sampled(RANDOM_CASES, SEED), *broken]
+        different = fund_parity.run(self.profile, self.folder / 'cases', cases, parity.loader_sources(), len(broken))
         self.assertEqual({cases[number - 1].name: answers for number, answers in different.items()}, {})
 
     def test_the_cases_notice_each_planted_error(self) -> None:

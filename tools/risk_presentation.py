@@ -227,8 +227,8 @@ def configure(put, display_dollars, price_index_at, future_view):
     cell('B36', 'Early retirement stock tests', 'report_section')
     stress_years = result('AF17')
     cell('B37', display(
-        f'IF({stress_years}>0,"The stock return applies for "&{stress_years}&IF({stress_years}=1," year"," years")'
-        '&" from retirement. Other assets use the plan’s assumed returns.",'
+        f'IF({stress_years}>0,"The return below applies to stock and property funds, and to own funds marked Y, for "&{stress_years}&IF({stress_years}=1," year"," years")'
+        '&" from retirement. Other funds keep the plan’s returns.",'
         '"There are no early retirement stress years in this result.")'
     ), 'report_caption')
     cell('B38', no_loss_note(), 'report_caption')

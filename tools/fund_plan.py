@@ -15,7 +15,7 @@ from openpyxl.utils import get_column_letter
 
 import fund_layout as layout
 from example_inputs import fund_example_cells
-from fund_list import CAPPED, HEAD_ROW
+from fund_list import CAPPED, HEAD_ROW, all_ordinary
 from fund_risk import FUNDS
 from risk_engine.funds import FIGURE_NAMES, INCOME_TOLERANCE
 
@@ -45,6 +45,11 @@ def _listed(column: str, last: int = LAST, *, sheet: bool = True) -> str:
 def _plan(column: str) -> str:
     """One column of the ten plan rows."""
     return f'${column}${PLAN_FIRST}:${column}${PLAN_LAST}'
+
+
+def _own_match(cell: str, own: str) -> str:
+    """How many of a person's own funds have the ticker of a cell. ``EXACT`` alone would take a stored number for its text."""
+    return f'SUMPRODUCT(EXACT({cell},{own})*ISTEXT({own}))'
 
 
 def _percent(value: str) -> str:
@@ -121,23 +126,26 @@ def _fund_note(put: Put, row: int, above: str, *, listed: bool) -> None:
             f'IF(${own}{row}="","","Your {label} (listed: "&TEXT(${source}{row},"0.00%")&"). ")'
             for own, source, label in zip(layout.YOUR_COLUMNS, 'DFGH', ('return', 'volatility', 'ordinary income yield', 'dividend yield')))
         lent = f'IF($S{row}="None","","Borrowed history: "&$S{row}&". ")'
-        assumed = '&"Its return is that of T-bills, probably low. "' if FUNDS_BY_ROW[row] == 'VGSH' else ''
+        assumed = f'&IF(${layout.YOUR_COLUMNS[0]}{row}="","Its return is that of T-bills, probably low. ","")' if FUNDS_BY_ROW[row] == 'VGSH' else ''
+        if all_ordinary(FUNDS_BY_ROW[row]):
+            assumed += f'&IF(${layout.YOUR_COLUMNS[3]}{row}="","Its dividends all count as ordinary income, which overstates tax. ","")'
         put(LIST, f'{USED["note"]}{row}', f'=IFERROR({changed}&{lent}{assumed}&{warning},"{BROKEN_LIST}")', 'report_caption')
         figures = '&"|"&'.join(f'TEXT(${column}{row},"{NUMBER_TEXT}")' for column in 'DEFGH')
         put(LIST, f'{USED["watch"]}{row}', f'=$A{row}&"|"&$C{row}&"|"&{figures}&"|"&$M{row}', 'report_caption')
         put(LIST, f'Q{row}', f'=IF({problem}<>"",{problem},{note})', 'report_caption')
         entered = '&'.join(f'${column}{row}' for column in layout.YOUR_COLUMNS)
         tags = [f'IF(LEN({entered})>0,", your figures","")', f'IF($S{row}="None","",", borrowed history")']
-        tags += ['", return of T-bills"'] if FUNDS_BY_ROW[row] == 'VGSH' else []
+        tags += [f'IF(${layout.YOUR_COLUMNS[0]}{row}="",", return of T-bills","")'] if FUNDS_BY_ROW[row] == 'VGSH' else []
         put(LIST, f'{USED["tag"]}{row}', f'=IFERROR({"&".join(tags)},", not usable")', 'report_caption')
         return
     put(LIST, f'{USED["tag"]}{row}', ', your own fund', 'report_caption')
     put(LIST, f'{USED["note"]}{row}', f'=IFERROR("Your own fund. Moves like "&$N{row}&" at "&$O{row}&". "&{warning},"{BROKEN_LIST}")', 'report_caption')
     put(LIST, f'Q{row}',
-        f'=IFERROR(IF($A{row}="","",IF(SUMPRODUCT(--EXACT($A{row},{_listed("A", LISTED_LAST, sheet=False)}))>0,'
+        f'=IFERROR(IF($A{row}="","",IF(NOT(ISTEXT($A{row})),"Type the ticker as text. Put an apostrophe before a number.",'
+        f'IF(SUMPRODUCT(--EXACT($A{row},{_listed("A", LISTED_LAST, sheet=False)}))>0,'
         f'$A{row}&" is in the list. Use Your figure instead.",'
-        f'IF(SUMPRODUCT(--EXACT($A{row},$A${LISTED_LAST + 1}:$A${LAST}))>1,$A{row}&" is entered twice in Your own funds. Rename one.",'
-        f'IF({problem}<>"",{problem},"Ready to use. "&{warning})))),"{BROKEN_LIST}")', 'report_caption')
+        f'IF({_own_match(f"$A{row}", f"$A${LISTED_LAST + 1}:$A${LAST}")}>1,$A{row}&" is entered twice in Your own funds. Rename one.",'
+        f'IF({problem}<>"",{problem},"Ready to use. "&{warning}))))),"{BROKEN_LIST}")', 'report_caption')
 
 
 FUNDS_BY_ROW = dict(zip(layout.LISTED_ROWS, FUNDS, strict=True))
@@ -150,6 +158,9 @@ def configure_list(put: Put) -> None:
         'M': 'Loses value in early-loss tests (Y or N)', 'N': 'Moves most like', 'O': 'How closely (0 to 0.99)', 'Q': 'Status',
     }.items():
         put(LIST, f'{column}{HEAD_ROW}', text, 'header')
+    put(LIST, f'A{HEAD_ROW - 1}', f'Rows {FIRST} to {LISTED_LAST} are the listed funds. Rows {LISTED_LAST + 1} to {LAST} are for Your own funds.', 'note')
+    put(LIST, f'{layout.YOUR_COLUMNS[0]}{HEAD_ROW - 1}', 'Your figure, for a listed fund', 'band')
+    put(LIST, f'M{HEAD_ROW - 1}', 'Your own funds', 'band')
     for row in layout.LISTED_ROWS:
         for column in layout.YOUR_COLUMNS:
             put(LIST, f'{column}{row}', '', 'percent_input')
@@ -164,9 +175,9 @@ def configure_list(put: Put) -> None:
 def _figures(put: Put, row: int) -> None:
     """The place in ``Fund_List`` of the ticker in column A of a row, and the figures the plan uses of it."""
     place = f'${layout.PLACE}{row}'
-    match = f'EXACT($A{row},{_listed("A")})'
+    match = f'EXACT($A{row},{_listed("A")})*ISTEXT({_listed("A")})'
     put(ASSETS, f'{layout.PLACE}{row}',
-        f'=IF(ISTEXT($A{row}),IF($A{row}="",0,IF(SUMPRODUCT(--{match})=1,SUMPRODUCT({match}*(ROW({_listed("A")})-{FIRST - 1})),0)),0)',
+        f'=IF(ISTEXT($A{row}),IF($A{row}="",0,IF(SUMPRODUCT({match})=1,SUMPRODUCT({match}*(ROW({_listed("A")})-{FIRST - 1})),0)),0)',
         'whole')
     for key, column in PLAN.items():
         value = f'INDEX({_listed(USED[key])},{place})'
@@ -179,9 +190,9 @@ def _fund_problem(row: int) -> str:
     """The first problem of the plan's funds up to one row."""
     cell, kind = f'$A{row}', f'"Row {row} needs a fund from the list."'
     tickers, own = _listed('A', LISTED_LAST), f'{LIST}!$A${LISTED_LAST + 1}:$A${LAST}'
-    listed, mine = f'SUMPRODUCT(--EXACT({cell},{tickers}))', f'SUMPRODUCT(--EXACT({cell},{own}))'
+    listed, mine = f'SUMPRODUCT(--EXACT({cell},{tickers}))', _own_match(cell, own)
     twice = f'IF(SUMPRODUCT(--EXACT({cell},$A${PLAN_FIRST}:$A{row - 1}))>0,{cell}&" is listed twice. Keep one.",' if row > PLAN_FIRST else 'IF(FALSE(),"",'
-    body = (f'{twice}IF({listed}+{mine}=0,{cell}&" is not in Fund_List.",'
+    body = (f'{twice}IF({listed}+{mine}=0,{cell}&" is not in Fund_List. Check its spelling and capital letters.",'
             f'IF(AND({listed}>0,{mine}>0),{cell}&" is in the list. Use Your figure instead.",'
             f'IF({mine}>1,{cell}&" is entered twice in Your own funds. Rename one.",'
             f'IF({listed}>1,{cell}&" is twice in the listed funds. Use an original copy of the workbook.",'
@@ -249,6 +260,7 @@ def _pairs(put: Put) -> None:
 def _my_mix(put: Put, number: int, start: int) -> None:
     """One mix a person types: its shares, its totals and its first problem."""
     name, end = layout.MY_MIXES[number], start + layout.PLAN_FUNDS - 1
+    put(ASSETS, f'B{start - 2}', f'This is {name}. You can change the name on the left.', 'report_caption')
     for column, text in zip('ABCDE', (layout.MARKER_TEXT, *layout.ACCOUNTS)):
         put(ASSETS, f'{column}{start - 1}', text, 'report_table_head')
     for row, label in enumerate(('Total (must be 100%)', 'Return after fund fees', 'Ordinary income yield', 'Qualified dividend yield'), end + 1):
@@ -264,13 +276,13 @@ def _my_mix(put: Put, number: int, start: int) -> None:
             put(ASSETS, f'{chain}{row}',
                 f'={before}IF(ISERROR({cell}),{kind},IF({cell}="","",IF(NOT({_number(cell)}),{kind},'
                 f'IF({cell}<0,"{name} has a {label} share below 0% in row {row}.",'
-                f'IF({cell}>0,IF(LEN($A${plan_row})=0,"Row {plan_row} has "&{_percent(cell)}&" but no fund. Choose a fund or enter 0%.",""),""))))))',
+                f'IF({cell}>0,IF(LEN($A${plan_row})=0,"{name} has "&{_percent(cell)}&" in row {row}, but row {plan_row} has no fund. Choose a fund or enter 0%.",""),""))))))',
                 'report_caption')
             earlier = f'${chain}{row}'
         shares = f'${column}${start}:${column}${end}'
-        total = f'SUM({shares})'
+        total = f'IF(MAX({shares})>=10000,MAX({shares}),SUM({shares}))'  # some shares are too large to add
         put(ASSETS, f'{chain}{end + 1}',
-            f'=IF({earlier}<>"",{earlier},IF(ABS({total}-1)>0.000000001,"{label} adds to "&{_percent(total)}&". Make it 100%.",""))', 'report_caption')
+            f'=IF({earlier}<>"",{earlier},IF(ABS({total}-1)>0.000000001,"{label} adds to "&{_percent(total)}&" in {name}. Make it 100%.",""))', 'report_caption')
         earlier = f'${chain}{end + 1}'
         put(ASSETS, f'{column}{end + 1}', f'=IF(ABS({total}-1)<=0.000000001,{total},"CHECK")', 'percent_active')
         for row, key in enumerate(('net', 'ordinary', 'qualified'), end + 2):
@@ -282,7 +294,7 @@ def _starters(put: Put) -> None:
     first, last = layout.STARTER_ROW, STARTER_LAST
     put(ASSETS, f'A{first - 3}', 'Starter mixes', 'detail_band')
     put(ASSETS, f'A{first - 2}', 'Examples, not recommendations. Each gives every account the same shares. '
-        'All five of its funds with a share must be in Funds in this plan.', 'report_caption')
+        'Each fund with a share in the mix must be in Funds in this plan.', 'report_caption')
     for column, text in zip(f'A{layout.STARTER_COLUMNS}', (layout.MARKER_TEXT, *layout.STARTER_MIXES)):
         put(ASSETS, f'{column}{first - 1}', text, 'report_table_head')
     for row, (ticker, shares) in enumerate(layout.STARTERS, first):
@@ -385,7 +397,7 @@ def configure(put: Put, template: Iterable[str]) -> None:
         put(ASSETS, address, '')
     put(ASSETS, 'A1', 'Investment mix', 'detail_title')
     put(ASSETS, 'A2', 'Choose up to ten funds, then set the shares of each account. Choose the mixes to use on Plan Inputs.', 'report_caption')
-    put(ASSETS, 'A3', 'Blue cells are yours to fill. Your own figures and funds go on Fund_List.', 'report_caption')
+    put(ASSETS, 'A3', 'Blue cells are yours to fill. Your own figures and funds go on Fund_List. A share belongs to its row: after you move or remove a fund, check its shares in every mix.', 'report_caption')
     _plan_table(put)
     put(ASSETS, f'A{layout.MIX_ROW - 3}', 'Your mixes by account', 'detail_band')
     for number, start in enumerate(layout.MIX_ROWS):

@@ -267,13 +267,15 @@ def apply(name, root, styles, numbers, shared_strings=()):
         for row in (problem, note, 18, 76, 127):
             _span(root, 'A', 'F', row, styles['report_active' if row == problem else 'report_caption'], merges)
         last_row = fund_layout.PORTFOLIO_ROW + fund_layout.PLAN_FUNDS + 5
-        _rows(root, last_row, 25, {1: 38, 2: 28, 3: 28, 5: 44, problem: 34, note: 120, 18: 44, 76: 34, 77: 34, 98: 38, 106: 36, 107: 36,
+        _rows(root, last_row, 25, {1: 38, 2: 28, 3: 34, 5: 44, problem: 34, note: 75, 18: 44, 76: 34, 77: 34, 98: 38, 106: 36, 107: 36,
                                    **dict.fromkeys((row - 1 for row in fund_layout.MIX_ROWS), 34),
                                    **dict.fromkeys((94, 95, 96), 44), 111: 34, 127: 34,
                                    **dict.fromkeys((19, 20, 38, 39, 56, 57, 74, 87, 88, 89, 90, 91, 92, 108), 9)})
+        for row in fund_layout.MIX_ROWS:
+            _span(root, 'B', 'E', row - 2, styles['report_caption'], merges)
         for row in (94, 95, 96):
             _span(root, 'B', 'F', row, styles['report_active'], merges)
-        _hide(root, fund_layout.PLACE, fund_layout.STARTER_WATCH)
+        _hide(root, fund_layout.PLACE, fund_layout.PRINTED)
         _freeze(root, 3)
     elif name == 'Income_Targeting':
         for row in (*range(5, 22), *range(24, 41)):

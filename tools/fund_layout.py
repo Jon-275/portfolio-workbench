@@ -6,7 +6,7 @@ few row numbers its messages name; a test compares them.
 
 from __future__ import annotations
 
-from ledger_fields import ref
+import candidate_layout
 
 
 def get_column_letter(index: int) -> str:
@@ -111,13 +111,9 @@ def no_loss_held(age: str) -> str:
     The base plan's balances are read from the year before, so the opening balance of the first year counts. With no
     such fund held, each test is the base plan again.
     """
-    def years(field: str) -> str:
-        """The range of one field of the yearly table, for every year it can hold."""
-        first, last = (ref(f'projection.{field}', row) for row in (5, 130))
-        return f'{first}:{last.split("!")[1]}'
-
+    ages = candidate_layout.column_range('projection.primary_age')
     accounts = zip(RETIREMENT_COLUMNS, ('taxable_balance', 'traditional_balance', 'roth_balance', 'hsa_balance'), (25, 26, 27, 31))
-    parts = (f'{ASSET_SHEET}!${column}${LOSS_ROW}*(SUMIF({years("primary_age")},">="&{age}-1,{years(balance)})'
+    parts = (f'{ASSET_SHEET}!${column}${LOSS_ROW}*(SUMIF({ages},">="&{age}-1,{candidate_layout.column_range(f"projection.{balance}")})'
              f'+IF({age}<=Inputs!$B$8,Inputs!$B${opening},0)>0)' for column, balance, opening in accounts)
     return f'{"+".join(parts)}=0'
 

@@ -28,7 +28,7 @@ def configure(model, baseline):
     put('B4', 'Value', 'header')
     put('C4', 'What it changes', 'header')
     settings = (
-        ('Early retirement stress years', 'Apply each stock return below for this many years from retirement.', 'input'),
+        ('Early retirement stress years', 'Apply each return below to stock and property funds, and own funds marked Y, for this many years from retirement.', 'input'),
         ('Balance that triggers cuts', 'Compare the year’s opening balance with this share of the planned balance.', 'percent_input'),
         ('Cut to the flexible budget', 'Apply this cut only to the share entered in the next row.', 'percent_input'),
         ('Flexible share of living costs', 'Estimate the part you could reduce, such as travel and dining out.', 'percent_input'),

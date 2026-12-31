@@ -24,7 +24,7 @@ A shortfall records spending or taxes the plan could not pay when due. A plan ca
 
 ## One year, step by step
 
-This section works through one year of the example plan. You need a calculator and no tax knowledge. The household is fictional: one person in Texas who is 35 in 2026 and retires at 60. The year is **2051**, the first year of retirement. To see it in the workbook, keep the example inputs, choose **Calculate plan** and find 2051 on **Projection**.
+This section works through one year of the example plan. You need a calculator and no tax knowledge. The household is fictional: one person in Texas who is 35 in 2026 and retires at 60. The year is **2051**, the first year of retirement. The figures are those of the v1.8.0 example, which had asset classes in place of funds and a yearly fee of 0.25%. The example now holds funds, so **Projection** shows other dollar amounts for 2051. The steps are the same.
 
 All amounts are in dollars of 2051. Most are rounded to a cent here. The plan keeps more digits, so your own answer can differ by a cent.
 
@@ -351,9 +351,9 @@ The simulation uses fixed return, volatility and correlation assumptions rather 
 <details>
 <summary>Random-number and return formulas</summary>
 
-The run uses the `xoshiro128**` generator, with each trial's starting state derived from the seed and trial number. Each projected year uses six independent normal draws, generated from uniform draws by the Box–Muller method. Five feed asset returns; the sixth feeds optional inflation variation.
+The run uses the `xoshiro128**` generator, with each trial's starting state derived from the seed and trial number. Each projected year uses six independent normal draws, generated from uniform draws by the Box–Muller method. Five feed the funds in rows 6 to 10 of **Asset_Allocation**; the sixth feeds optional inflation variation. A plan with funds in rows 11 to 15 takes five more from a second stream.
 
-The run applies a Cholesky factor of the correlation matrix to the five asset draws. It then calculates each asset return as:
+The run applies a Cholesky factor of the correlation matrix to the draws of the funds. It then calculates each asset return as:
 
 ```text
 return = (1 + entered return) × exp(log shift + log scale × correlated draw) − 1

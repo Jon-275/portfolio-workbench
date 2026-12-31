@@ -50,7 +50,7 @@ FUND_SHEETS = ('Asset_Allocation', 'Fund_List')
 DISPLAY: dict[str, tuple[str, ...]] = {
     # cp6-u2: the result line, how to read the results, the print area that takes them in, and two texts of state.
     # fund plan: the names of the mixes and of the fee, the funds of the plan with their figures, and the note that a test changes nothing.
-    'Summary': ('B4', 'B189:I192', 'B83', 'B150', 'B158:B160', 'F145:F147'),
+    'Summary': ('B4', 'B189:I192', 'B82:B83', 'B150', 'B158:B160', 'F145:F147'),
     # AL4 is read whole here. The build keeps its middle, with the text about the plan's length, in BF57.
     # tab cleanup: the lists of entries are shorter by the cleared numbers. test_tab_cleanup holds what is left of them.
     # market key: the 11 entry rows and 98 law figures of v1.8.0 follow the older rows of the market list. test_engine_context holds the list.
@@ -78,9 +78,9 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     # cp6-freshness: what the market pages say when the plan or the last run is out of date.
     # cp6-look-fixes: three links stand one column to the left, where they have room.
     # tab cleanup: row 31 has the code of each path (test_tab_cleanup).
-    # fund plan: both say so when the early-loss tests lower no fund the plan holds.
-    'Risk Results': ('B3', 'J2:J4', 'K2:K4', 'B31:J31', 'B38'),
-    'Risk_Settings': ('A27', 'A43:A44'),
+    # fund plan: both say so when the early-loss tests lower no fund the plan holds, and which funds they lower.
+    'Risk Results': ('B3', 'J2:J4', 'K2:K4', 'B31:J31', 'B37:B38'),
+    'Risk_Settings': ('C5', 'A27', 'A43:A44'),
     'Risk_Trials': ('A3',),
     'Funding_Path_Data': ('A2:A3',),  # tab cleanup: A2 no longer names the sheet that went.
     # tab cleanup: A467 no longer names the table that went. A25 and D25 said that the plan has no deduction from age 65, and A47 named a README.
@@ -150,7 +150,7 @@ CODE: dict[str, str] = {
     'EngineSocialSecurity': '3af8f67fc8ff9a4cabee9546939337008346a5e0fc9872569ad0ca7f10ffc63b',
     'EngineMarketRows': '548e90f4f871afdf85374673fdde0e4b82a7b19cb2db835fbc33c50b876575cb',  # tab cleanup: messages name no hidden sheet
     'EngineMarketNotice': '1612f326624c18894f2725e5a2646dfcaa01d2b986419ac867ed6f38f099b2d4',
-    'EngineFunds': 'd989540e18323b899b501eafbb3a9a59b007366a8f7190c517521f02b189090c',  # new: the plan of funds
+    'EngineFunds': '5c8bda68d4938af263a7b048201d486700671eb9602d156919cc6cfda98f467e',  # new: the plan of funds
     'EngineSheetRead': '0fdf14036dfbdf6c63292daafa9e32a9fc369232cb548d230ea239c1e3b83e0f',  # fund plan: the mix from the entries; cp6-u2: message text; cp6-speed: two sheets are calculated once more; tab cleanup: no surcharge sums, no cleared cells; tab cleanup: one visit less; tab cleanup: messages name no hidden sheet
     'EngineCompare': '0a2c0e6a1f1a28380657bdd5732697fbcc5c2479b6c72aeb2f34617418cf6ebc',  # fund plan: a context of eight parts
     'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
@@ -163,7 +163,7 @@ CODE: dict[str, str] = {
     'ParityQuote': '3d3483137d17510fc55b6b0939fc4eca4692acf7e1fd3d66968c6e5c51978823',
     'ParityFunding': 'cadf71674b673445e9e8875b4381f1ed233e27e1b6a853f07ee3a5740c4339c2',  # tab cleanup: the digest of the ledger fields
     'ParityMarket': '1ab55b00456000fba17800f1084dc48f84bb02ab40553c8c6b0277943d5b2f7c',  # fund width: up to ten assets
-    'ParityFunds': '0b220a05e8d94f8e81f1643f3ae689f003a3147301f38acaf29fa0c74bc93837',  # new: the plan of funds
+    'ParityFunds': '3d22b4adcf373f14a61e3ba65d33996c1bc2ca9bd1598c8cef00018eb5b931c9',  # new: the plan of funds
     'ParityConversion': 'fd308d6b3fa875a44ff8598b8eee7ac76cfadd33adf14306416f27b8614cb315',
 }
 

@@ -351,7 +351,7 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
     stress_rate, years = risk.result('AF28'), risk.result('AF17')
     fixed_age, flex_age = risk.result('AG28'), risk.result('AI28')
     summary('B82', risk.display(
-        f'IF(AND({years}>0,ISNUMBER({stress_rate}),{stress_rate}<0),"Lowest tested stock return: "&'
+        f'IF(AND({years}>0,ISNUMBER({stress_rate}),{stress_rate}<0),"Lowest tested return of stock and property funds: "&'
         f'TEXT({stress_rate},{risk.PERCENT})&" a year for the first "&{years}&IF({years}=1," retirement year"," retirement years")'
         f'&". First shortfall: "&'
         f'IF(ISNUMBER({fixed_age}),"age "&{fixed_age},"none")&" with fixed spending and "&'

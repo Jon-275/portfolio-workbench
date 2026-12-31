@@ -224,7 +224,7 @@ LABELS = {
 }
 # The unit of each row. A row with a text entry has none. A new row needs a unit here before the page can be written.
 UNITS: Mapping[int, str] = {
-    **dict.fromkeys((7, 136, 137, 138, 139), ''),
+    **dict.fromkeys((7, 15, 16, 136, 137, 138, 139), ''),
     **dict.fromkeys((25, 26, 27, 30, 31, 51, 122, 123, 127, 128, 152, 153), '$'),
     **dict.fromkeys((12, 32, 33, 34, 35, 36, 37, 42, 43, 44, 46, 47, 49, 52, 59, 62, *range(106, 116), 118, 119, 120, 146), "today's $"),
     38: '$ per year',    # the one yearly amount that does not grow with prices
@@ -236,7 +236,7 @@ UNITS: Mapping[int, str] = {
     40: 'months',
     **dict.fromkeys((11, 28, 48, 97, 121, 143, 148, 149), '1 or 2'),
     **dict.fromkeys((68, 98, 101, 116, 117), '0 or 1'),
-    **dict.fromkeys((15, 16, 102, 103), 'code'),
+    **dict.fromkeys((102, 103), 'code'),
 }
 _SHARED_NOTE = 'Shared by all scenarios.'
 MEDICARE_YEARS = ('Needed only when someone has Medicare in the first two plan years. '

@@ -6,6 +6,7 @@ import random
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from openpyxl.utils import get_column_letter
 from openpyxl.utils.cell import range_boundaries
 
 import engine_parity as parity
@@ -27,8 +28,6 @@ RANGES = (
 
 def _places() -> dict[tuple[str, str], tuple[int, int, int]]:
     """Each cell's range, row and column in the arrays."""
-    from openpyxl.utils import get_column_letter
-
     found = {}
     for number, (sheet, area) in enumerate(RANGES, 1):
         left, top, right, bottom = range_boundaries(area)
@@ -41,8 +40,8 @@ def _places() -> dict[tuple[str, str], tuple[int, int, int]]:
 PLACES = _places()
 
 
-def fixture(cases: Sequence[Case]) -> str:
-    """The cells file: the base ranges, then each case as its edits."""
+def fixture(cases: Sequence[Case], broken: int) -> str:
+    """The cells file: the base ranges, then each case as its edits. In the last ``broken`` cases an error stands for each ``True``."""
     lines = []
     ordered: dict[int, list[tuple[str, str]]] = {}
     for cell, (number, _, _) in PLACES.items():
@@ -54,7 +53,7 @@ def fixture(cases: Sequence[Case]) -> str:
     for index, case in enumerate(cases, 1):
         lines += [f'case {index} {len(case.edits)}', encode_cell(float(case.working or 0)), encode_cell(float(case.retirement or 0))]
         for cell, value in case.edits.items():
-            lines += [' '.join(map(str, PLACES[cell])), encode_cell(value)]
+            lines += [' '.join(map(str, PLACES[cell])), 'e' if value is True and index > len(cases) - broken else encode_cell(value)]
     return ''.join(f'{line}\n' for line in lines)
 
 
@@ -88,11 +87,14 @@ def grouped(lines: Sequence[str]) -> dict[int, list[str]]:
     return found
 
 
-def run(profile: Path, folder: Path, cases: Sequence[Case], sources: Mapping[str, str]) -> dict[int, tuple[list[str], list[str]]]:
-    """Answer the cases in LibreOffice; return each case whose answer is not Python's, bit for bit, with both answers."""
+def run(profile: Path, folder: Path, cases: Sequence[Case], sources: Mapping[str, str], broken: int = 0) -> dict[int, tuple[list[str], list[str]]]:
+    """Answer the cases in LibreOffice; return each case whose answer is not Python's, bit for bit, with both answers.
+
+    The Python reader gives an error as ``True``, so the last ``broken`` cases compare that with an error in the macro.
+    """
     folder.mkdir(parents=True, exist_ok=True)
     parity.install_profile(profile, sources)
-    (folder / 'cells.txt').write_text(fixture(cases), encoding='ascii')
+    (folder / 'cells.txt').write_text(fixture(cases, broken), encoding='ascii')
     outcome = parity.run_macro(profile, ENTRY, {parity.FOLDER_VARIABLE: str(folder)}, done=folder / 'done.txt', limit=120,
                                started=folder / 'started.txt')
     if outcome.status != 'done':
@@ -101,6 +103,15 @@ def run(profile: Path, folder: Path, cases: Sequence[Case], sources: Mapping[str
     if wanted.keys() != found.keys():
         raise AssertionError('The macro answered other cases than it was sent.')
     return {number: (wanted[number], found[number]) for number in wanted if wanted[number] != found[number]}
+
+
+def errors() -> list[Case]:
+    """An error in each cell of the five ranges that a plan with an own fund reads, one at a time."""
+    plan = {(ASSETS, 'A11'): 'OWNX', **own()}
+    cells = [(ASSETS, 'A7'), (ASSETS, 'A15'), (ASSETS, 'C25'), (ASSETS, 'B31'), (ASSETS, f'A{layout.STARTER_ROW}'), (ASSETS, f'D{layout.STARTER_ROW}'),
+             *((LIST, f'{column}{layout.FUND_ROW}') for column in 'ACDEFGHIJKLM'), *((LIST, f'{column}{OWN_ROW}') for column in 'ACDEFGHMNO'),
+             *((LIST, f'{get_column_letter(layout.CORRELATION_COLUMN + column)}{layout.CORRELATION_HEAD_ROW + row}') for column, row in ((1, 0), (0, 1), (2, 1)))]
+    return [Case(f'error in {sheet} {cell}', {**plan, (sheet, cell): True}, '', working, 2) for sheet, cell in cells for working in (1, 6)]
 
 
 def sampled(count: int, seed: int) -> list[Case]:

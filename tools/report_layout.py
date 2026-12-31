@@ -13,6 +13,7 @@ from plan_report import APPENDIX, CONVERSION_DETAIL, DATA_SHEETS, DETAIL_GROUPS,
 import fund_layout
 import fund_list
 import risk_presentation as risk
+from workbook_layout import _freeze
 
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 INK = '182C42'
@@ -27,7 +28,7 @@ TAB_COLORS = {
     **dict.fromkeys((*DATA_SHEETS, *(name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules)), 'B8C2CC'),
     **dict.fromkeys(('Cash_Flow', 'Projection', 'Roth_Access', 'Healthcare', 'Checks', 'Year_Policy', 'Funding_Detail'), '48617A'),
     **dict.fromkeys(('Summary', METRICS, APPENDIX, risk.SHEET), INK),
-    **dict.fromkeys((INPUT_SHEET, 'Inputs', 'Asset_Allocation', 'Income_Targeting', 'Risk_Settings'), BLUE),
+    **dict.fromkeys((INPUT_SHEET, 'Inputs', 'Asset_Allocation', fund_list.SHEET, 'Income_Targeting', 'Risk_Settings'), BLUE),
     'README': ACCENT, INDEX: '718090', 'Tax_Tables': '7A5C1E',
 }
 DETAIL_SHEETS = {*DATA_SHEETS, *(name for _, schedules in DETAIL_GROUPS for name, _, _ in schedules)}
@@ -621,11 +622,15 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
             _columns(root, fund_list.WIDTHS)
             hidden = fund_layout.USED
             E.SubElement(root.find(X + 'cols'), X + 'col', min=str(column_index_from_string(hidden['entered'])),
-                         max=str(column_index_from_string(hidden['note'])), width='12', customWidth='1', hidden='1')
+                         max=str(column_index_from_string(hidden['tag'])), width='12', customWidth='1', hidden='1')
             for address in fund_layout.entry_cells()[fund_list.SHEET]:
-                cell = data.find(f".//{X}c[@r='{address}']")
-                cell.set('s', style_ids['input_value', numbers[int(cell.get('s', '0'))]])
+                # A fee of 0.03% and a closeness of 0.95 need two decimals.
+                code = '10' if address[0] in 'DEFGHIJKL' else '2' if address[0] == 'O' else '0'
+                data.find(f".//{X}c[@r='{address}']").set('s', style_ids['input_value', code])
+            _freeze(view, 1, fund_list.HEAD_ROW)
             _merges(root, [f'A{row}:H{row}' for row in fund_list.TEXT_ROWS])
+            # Two lines a fund. Without a height, the wrapped texts of the hidden cells would set it.
+            _rows(root, fund_layout.LAST_FUND_ROW, 30, {}, first=fund_layout.FUND_ROW)
         if name in {'Asset_Allocation', 'Income_Targeting', 'Risk_Settings'}:
             for cell in data.iter(X + 'c'):
                 style = style_ids.get(('advanced_input', cell.get('s', '0')))

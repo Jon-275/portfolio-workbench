@@ -30,7 +30,7 @@ PARTS = ('package', 'base', 'ledgers', 'conversion', 'market', 'market-kernel', 
          'reader-0', 'reader-1', 'reader-2', 'reader-3', 'grid-0', 'grid-1', 'grid-2', 'grid-3', 'cutover')
 # Pin the reviewed shell dispatcher including selectors and failure handling.
 # A case label and a unittest substring alone do not prove that its tests run.
-ENGINE_DISPATCH = '907c5be4e6e28cbe92d3d96e328bcb63334eb378861fbc4088245208242d20b3'
+ENGINE_DISPATCH = '1659f737dc6d2c79a7ffe1de54665d479be677df0dc678c2400198ca80a81b34'
 FRESH = 'fresh_workbooks'
 ENGINE = 'engine_base_calc'
 JOBS = {FRESH: (), 'release_workbook': (FRESH,), 'published_workbook_calc': (FRESH,),
@@ -56,12 +56,12 @@ JOB_PINS = {
     FRESH: '10b83fc678af117a35ad4589bc2954d1a1306211e030dfd6adc1cf77370e23df',
     'release_workbook': '5bd1f3f04361ffc81d8703695b45e14852bb3834dc8f286e8fa1f1911c5a7fa9',
     'published_workbook_calc': '7d1bdcdc82e569c9d75c04fd9d5a6d5043914e648e77bcb831a61f6aee49801a',
-    'structure_and_reports': 'c245fb55e170fb7a79933e3d581a786b510812d2f1354712136bdf845d8de60d',
-    ENGINE: '2c34b1f2cf16e4c586a8969deeef94d16fc502caa35d17c5bf0608e78fa532b4',
+    'structure_and_reports': 'b1a8146dafe533530c38d478d77a615dd74c81591f31a0cc093ff1ee4a49cb51',
+    ENGINE: '492f6f80c961a607742ec8545c09b0ad14b5a415f73fcf656bcc205751dbd966',
 }
 # Digest of the two reviewed --step plans after removing exactly one identical
 # producer. Bind setup, shell bodies, selected matrix arm, flags and exclusions.
-PAIR_PIN = '50aa2540ea1361b7b158baf34aadd540b1d7bfdf01c027a1ac9159046fffe9ed'
+PAIR_PIN = '3976a0c106c80d43fa65c1e24fb2260910ffb84f8b4a690f87240b90a9174c18'
 CALC_INSTALL = 'bash .github/scripts/install-calc.sh'
 CALC_SCRIPT = '05e5087910bb22b769e132d9277d00240fe08623e35541124443be1768132e90'
 

@@ -15,6 +15,7 @@ import csv
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 from openpyxl.utils import get_column_letter
@@ -27,6 +28,7 @@ FACTS, RISK, CORRELATIONS, YEARLY = 'facts.csv', 'risk.csv', 'correlations.csv',
 HEAD_ROW, FIRST_ROW = FUND_ROW - 1, FUND_ROW
 NOTES_ROW, HISTORY_ROW = 46, 66
 NOT_AVAILABLE = 'Not available'
+NO_QUALIFIED_SHARE = 'The report gives no qualified share, so all of it counts as ordinary income. That overstates tax.'
 # The starting return of each type of fund, a year, before fees.
 RETURNS = {
     'US stocks': 0.075, 'Developed-market stocks': 0.075, 'International stocks': 0.075, 'Emerging-market stocks': 0.075,
@@ -36,7 +38,7 @@ RETURNS = {
 # The types whose funds lose value in the early-loss tests: stocks and property.
 EARLY_LOSS = frozenset(kind for kind in RETURNS if kind.endswith(' stocks')) | {'US property (REITs)'}
 # The rows of plain text, each laid across the first eight columns.
-TEXT_ROWS = (2, *range(NOTES_ROW, NOTES_ROW + 15), HISTORY_ROW, HISTORY_ROW + 4, HISTORY_ROW + 5)
+TEXT_ROWS = (2, 3, *range(NOTES_ROW, NOTES_ROW + 15), HISTORY_ROW, HISTORY_ROW + 4, HISTORY_ROW + 5)
 # A fund of these types cannot pay more interest than it earns, year after year.
 CAPPED = ('T-bills', 'Short-term Treasuries')
 HEADS = {
@@ -46,7 +48,7 @@ HEADS = {
     'X': 'Benchmark, 10 years a year', 'Y': 'Benchmark since fund start, a year', 'Z': 'Benchmark period', 'AA': 'Yield note',
     'AB': 'Annual report', 'AC': 'Prospectus',
 }
-WIDTHS = (11, 58, 25, 14, 10, 12, 14, 14, 14, 14, 14, 14, 14, 14, 14, 3, 52, 12, 34, 16, 50, 13, 13, 13, 15, 38, 62, 60, 60, 3,
+WIDTHS = (11, 58, 25, 14, 10, 12, 14, 14, 14, 14, 14, 14, 14, 14, 14, 3, 110, 12, 34, 16, 50, 13, 13, 13, 15, 38, 62, 60, 60, 3,
           14, *[11] * 32)
 Put = Callable[..., None]
 Row = Mapping[str, str]
@@ -112,7 +114,7 @@ def yields(row: Row) -> Yields:
         share = number(row, 'qualified_share') / 100
     else:
         share = 0.0
-        note = 'The report gives no qualified share, so all of it counts as ordinary income. That overstates tax.'
+        note = NO_QUALIFIED_SHARE
     if not 0 <= share <= 1:
         raise FundDataError(f'{row["ticker"]} has a qualified share outside 0 to 100%.')
     qualified = round(total * share, 4)
@@ -123,6 +125,12 @@ def yields(row: Row) -> Yields:
             ordinary = most
             note = f'Limited to the expected return after the fund fee. The fund paid {reported:.2%} a year.'
     return Yields(ordinary, qualified, reported, note)
+
+
+def all_ordinary(ticker: str) -> bool:
+    """Whether a stock or property fund's report gives no qualified share, so that its dividends all count as ordinary income."""
+    row = facts()[ticker]
+    return row['type'] in EARLY_LOSS and yields(row).note == NO_QUALIFIED_SHARE
 
 
 def facts(folder: Path = FOLDER) -> dict[str, dict[str, str]]:
@@ -165,7 +173,7 @@ def notes(risk: Mapping[str, Row]) -> tuple[str, ...]:
         'They leave out capital-gain distributions and returned capital. A first year shorter than that is scaled to a full one.',
         'Volatility and correlations come from monthly returns in SEC filings, October 2019 to July 2026, after fund fees.',
         f'Some funds are newer: {borrowed}.',
-        f'SGOV’s figures start in {FIRST_FULL["SGOV"]}, and VBIL borrows from it, so both miss the fall of March 2020.',
+        f'SGOV’s figures start in {date.fromisoformat(FIRST_FULL["SGOV"] + "-01"):%B %Y}, and VBIL borrows from it, so both miss the fall of March 2020.',
         'The period holds no crisis as long as that of 2008. A worse market than any in these months is possible.',
         'Funds that hold nearly the same investments add little diversification. Their correlation is close to 1.',
     )

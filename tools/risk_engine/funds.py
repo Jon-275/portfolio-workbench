@@ -151,7 +151,7 @@ def _fund(cells: FundCells, name: str) -> _Fund:
     """The figures of one fund the plan names."""
     listed, own, place = _match(cells, name)
     if listed + own == 0:
-        raise FundError(f'{name} is not in Fund_List.')
+        raise FundError(f'{name} is not in Fund_List. Check its spelling and capital letters.')
     if listed and own:
         raise FundError(f'{name} is in the list. Use Your figure instead.')
     if own > 1:
@@ -215,11 +215,13 @@ def _my_mix(number: int, rows: Cells, funds: Sequence[_Fund | None]) -> tuple[tu
             if weight < 0:
                 raise FundError(f'{MIX_NAMES[number - 1]} has a {label} share below 0% in row {MIX_ROWS[number - 1] + index}.')
             if weight > 0 and (index >= len(funds) or funds[index] is None):
-                raise FundError(f'Row {PLAN_ROW + index} has {percent_text(weight)} but no fund. Choose a fund or enter 0%.')
+                raise FundError(f'{MIX_NAMES[number - 1]} has {percent_text(weight)} in row {MIX_ROWS[number - 1] + index}, '
+                                f'but row {PLAN_ROW + index} has no fund. Choose a fund or enter 0%.')
             weights.append(weight)
-        total = math.fsum(weights)
+        # Shares too large to add give the same refusal as any other share above 1,000,000%.
+        total = max(weights) if max(weights) >= 10000 else math.fsum(weights)
         if abs(total - 1) > 1e-9:
-            raise FundError(f'{label} adds to {percent_text(total)}. Make it 100%.')
+            raise FundError(f'{label} adds to {percent_text(total)} in {MIX_NAMES[number - 1]}. Make it 100%.')
         accounts.append(tuple(weights[:len(funds)]))
     return tuple(accounts)
 

@@ -39,10 +39,10 @@ UNITS: dict[str, tuple[int, ...]] = {
     'months': (72,),
     '1 or 2': (19, 25, 26, 36, 37, 75, 79, 88),
     '0 or 1': (87, 93, 99, 114, 115),
-    'code': (56, 57, 100, 101),
+    'code': (100, 101),
 }
-# State, filing profile, scenario name and the filing status of two returns: a person types a text there.
-TEXT_ROWS = (9, 10, 11, 47, 50)
+# State, filing profile, scenario name, the filing status of two returns and the two mixes: a person enters a text there.
+TEXT_ROWS = (9, 10, 11, 47, 50, 56, 57)
 SHARED_ROWS = (8, 60, 61)
 LIMIT_CELLS = ('H32', 'H34')
 AGE_CELLS = ('H12', 'H14')

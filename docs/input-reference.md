@@ -187,7 +187,7 @@ These entries are new or different since v1.7.0:
 | **Health plan coverage for HSA savings** | Enter **1** for self-only or **2** for family. |
 | Past tax returns | Enter them if someone is retired and 65 or over in the first two plan years. |
 
-Copy the settings you changed on **Asset_Allocation**, **Income_Targeting** and **Risk_Settings** too. Do not copy **Tax_Tables**, because the new workbook has its own figures. Then run market risk again if you use it.
+Copy the settings you changed on **Asset_Allocation**, **Fund_List**, **Income_Targeting** and **Risk_Settings** too. Do not copy **Tax_Tables**, because the new workbook has its own figures. Then run market risk again if you use it.
 
 The results can differ from the earlier ones, because the plan now applies more rules. Keep the old workbook and its report.
 

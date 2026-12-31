@@ -21,11 +21,11 @@ The color of a tab says what the sheet is for. **Appendix** repeats this list an
 
 | Tab color | What the sheet is for | Sheets |
 | --- | --- | --- |
-| Blue | Your entries | **Plan Inputs**, **Asset_Allocation**, **Income_Targeting**, **Risk_Settings** |
+| Blue | Your entries | **Plan Inputs**, **Asset_Allocation**, **Fund_List**, **Income_Targeting**, **Risk_Settings** |
 | Navy | Results | **Summary**, **Planning Metrics**, **Annual Detail**, **Risk Results** |
 | Brown | Tax rules | **Tax_Tables** |
 | Slate | Year by year | **Cash_Flow**, **Projection**, **Roth_Access**, **Healthcare**, **Checks**, **Year_Policy**, **Funding_Detail** |
-| Gray | Supporting data | **Fund_List**, **Conversion Detail**, **Path_Ledger** |
+| Gray | Supporting data | **Conversion Detail**, **Path_Ledger** |
 
 **Start Here** and **Appendix** have colors of their own. Six sheets hold only data for these pages and are [hidden](workbook-schedules.md#hidden-sheets).
 
@@ -161,7 +161,7 @@ On **Asset_Allocation**, under **Funds in this plan**, choose up to ten funds fr
 
 On **Fund_List**, each fund has a return, fund fee, volatility, two yields and its correlations with the other funds. To use another figure, enter it under **Your figure**. To add a fund that is not in the list, use **Your own funds**: enter its figures, the listed fund it moves most like, and how closely it follows that fund.
 
-Use **On this sheet** to jump between returns, account mixes, profile checks and the returns used by the plan. The same index on the other working tabs links to their main sections and back to Summary.
+Use **On this sheet** to jump between the parts of the sheet. The same index on the other working tabs links to their main sections and back to Summary.
 
 Check the expected returns, fees, volatility and correlations. Each fund's fee comes off its return. Enter an adviser or account fee on **Plan Inputs**; do not enter fund fees there. Volatility sets how much returns vary; correlations set how closely assets move together. The table at the bottom shows expected returns after fees and before inflation.
 

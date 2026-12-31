@@ -36,6 +36,7 @@ class EmptyOutputs(TestCase):
             owner, addresses = ref.split('!')
             self.names[key] = owner + '!' + absolute_coordinate(addresses)
             self.sheets[owner.strip("'")] = ''
+        self.sheets['Fund_List'] = ''
         self.sheets['Risk_Trials'] = '<row r="7"><c r="JZ7"><f>1</f></c></row>'
         self.sheets['Projection'] = '<row r="5"><c r="A5" s="0"/></row>'
         self.sheets['Path_Ledger'] = ('<row r="3"><c r="B3" s="1"><v>1</v></c>'
@@ -66,7 +67,7 @@ class EmptyOutputs(TestCase):
         """Implicit blanks count toward full rectangles without absorbing the adjacent signatures."""
         record = self.inspect()
         self.assertEqual(json.loads(json.dumps(record)), record)
-        self.assertEqual((record['output_positions'], record['context_positions']), (657000, 18))
+        self.assertEqual((record['output_positions'], record['context_positions']), (657000, 22))
         self.assertEqual((len(record['outputs']), len(record['contexts'])), (15, 4))
         self.assertEqual((len(record['output_sheets']), len(record['protected_sheets'])), (12, 13))
         got = record['outputs'] | record['contexts']

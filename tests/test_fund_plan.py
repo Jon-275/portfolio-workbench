@@ -16,6 +16,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from lxml import etree
+from openpyxl import Workbook
+from openpyxl.utils.cell import column_index_from_string
+
 import cp4_gate
 import engine_market_export as export
 import engine_parity as parity
@@ -29,11 +33,11 @@ import saved_ledger
 from fund_cases import ASSETS, BASE, CASES, LIST, Case, listed_row, own
 from fund_risk import FUNDS
 from fund_sheet import ERROR, enter, hold, read
-from risk_engine import funds
+from risk_engine import funds, scenario
 from risk_engine.funds import Cell
 from risk_engine.paths import _correlation_factor
 from test_fund_width import specs, texas
-from workbook_formulas import FormulaView
+from workbook_formulas import FormulaView, X
 
 Edits = Mapping[tuple[str, str], Cell]
 FEE = .0025
@@ -201,6 +205,22 @@ class InPython(unittest.TestCase):
         self.assertNotEqual(losses(second, (True, True, *(False,) * 5)), found)
 
 
+class Reader(unittest.TestCase):
+    """The Python reader of the two sheets."""
+
+    def test_the_name_of_an_own_fund_may_be_a_formula(self) -> None:
+        """S1: the macro never reads the name, so Python refuses no workbook for it. A formula in a figure is refused."""
+        raw = Workbook()
+        raw.create_sheet(ASSETS), raw.create_sheet(LIST)
+        for (sheet, address), value in {**BASE, **own(B='="My fund"')}.items():
+            raw[sheet][address] = value
+        self.assertEqual(scenario.fund_cells(raw), replace(
+            fund_cases.raw(own()), funds=tuple((row[0], None, *row[2:]) for row in fund_cases.raw(own()).funds)))
+        raw[LIST][f'D{layout.OWN_ROWS[0]}'] = '=1/20'
+        with self.assertRaisesRegex(scenario.ScenarioError, f'{LIST}!D{layout.OWN_ROWS[0]}'):
+            scenario.fund_cells(raw)
+
+
 class Authored(unittest.TestCase):
     """The formulas as written, with no calculation."""
 
@@ -234,6 +254,27 @@ class Authored(unittest.TestCase):
                     empty |= {f'{sheet}!{address}': end for end in ends if end not in allowed}
         self.assertEqual(empty, {})
         self.assertGreater(read_cells, 500)
+
+    def test_the_sheets_show_the_entries_and_hide_the_workings(self) -> None:
+        """Each calculation column is hidden, an entry shows its decimals, and the ticker stays in view beside its figures."""
+        formats = [form.get('numFmtId') for form in etree.fromstring(self.view.archive.read('xl/styles.xml')).find(X + 'cellXfs')]
+        roots = {name: etree.fromstring(self.view.archive.read(self.view.parts[name])) for name in (ASSETS, LIST)}
+        hidden = {name: {column for item in root.iter(X + 'col') if item.get('hidden') == '1'
+                         for column in range(int(item.get('min')), int(item.get('max')) + 1)} for name, root in roots.items()}
+        workings = {ASSETS: (layout.PLACE, layout.PRINTED), LIST: (layout.USED['entered'], layout.USED['tag'])}
+        for name, (first, last) in workings.items():
+            with self.subTest(name):
+                self.assertEqual(set(range(column_index_from_string(first), column_index_from_string(last) + 1)) - hidden[name], set())
+        cells = {cell.get('r'): formats[int(cell.get('s', '0'))] for cell in roots[LIST].iter(X + 'c')}
+        row, own_row = layout.LISTED_ROWS[0], layout.OWN_ROWS[0]
+        self.assertEqual({column: cells[f'{column}{row}'] for column in layout.YOUR_COLUMNS}, dict.fromkeys(layout.YOUR_COLUMNS, '10'))
+        self.assertEqual({column: cells[f'{column}{own_row}'] for column in 'DEFGHO'}, {**dict.fromkeys('DEFGH', '10'), 'O': '2'})
+        pane, = roots[LIST].iter(X + 'pane')
+        self.assertEqual((pane.get('xSplit'), pane.get('topLeftCell')), ('1', f'B{layout.FUND_ROW}'))
+        for name, row in zip(layout.MY_MIXES, layout.MIX_ROWS):
+            self.assertIn(name, str(self.view.cell(ASSETS, f'B{row - 2}').value))
+        for text, cell in (('Your figure', f'I{fund_list.HEAD_ROW - 1}'), ('Your own funds', f'M{fund_list.HEAD_ROW - 1}')):
+            self.assertIn(text, str(self.view.cell(LIST, cell).value))
 
     def test_no_cell_is_written_twice(self) -> None:
         """R4: one table never stands on another."""
@@ -309,6 +350,9 @@ class OnTheSheet(unittest.TestCase):
                  (LIST, f'I{listed_row("VTI")}'): .05, **own()}
         yield from cls.state('noted', noted, (CHECKS[0], (ASSETS, layout.NOTE_CELL), *((ASSETS, f'{layout.PRINTED}{row}') for row in layout.PLAN_ROWS)))
         yield from cls.state('unnoted', {}, (CHECKS[0], (ASSETS, layout.NOTE_CELL)))
+        own_return = {**noted, (LIST, f'I{listed_row("VGSH")}'): .04}
+        yield from cls.state('vgsh-return', own_return, (CHECKS[0], (ASSETS, layout.NOTE_CELL), (ASSETS, f'{layout.PRINTED}{layout.PLAN_ROW + 2}')))
+        yield from cls.state('number-ticker', own(A=2800.0), ((LIST, f'Q{layout.OWN_ROWS[0]}'),))
         test = (STATE, 'ZY5')
         yield enter(test, f'={layout.no_loss_held("Inputs!$B$10")}')
         yield from (enter(('Inputs', cell), value) for cell, value in (('B8', 60), ('B10', 60), ('B25', 1000), ('B26', 0), ('B27', 0), ('B31', 0)))
@@ -325,8 +369,8 @@ class OnTheSheet(unittest.TestCase):
         names = [(ASSETS, cell) for cell in layout.MIX_NAME_CELLS] + [(LIST, f'B{row}') for row in layout.OWN_ROWS]
         history = [(LIST, f'{column}{row}') for row in layout.LISTED_ROWS for column in 'RSTUVWXYZ']
         history += [(LIST, f'D{fund_list.HISTORY_ROW + offset}') for offset in (2, 3)]
-        listed = [(LIST, f'{column}{row}') for row in layout.LISTED_ROWS for column in 'DEFGHM']
-        starters = [(ASSETS, f'{column}{row}') for row in range(layout.STARTER_ROW, layout.STARTER_ROW + len(layout.STARTERS)) for column in 'BF']
+        listed = [(LIST, f'{column}{row}') for row in layout.LISTED_ROWS for column in 'ACDEFGHM']
+        starters = [(ASSETS, f'{column}{row}') for row in range(layout.STARTER_ROW, layout.STARTER_ROW + len(layout.STARTERS)) for column in 'ABCDEF']
         return {f'edit{number}': edit for number, edit in enumerate(
             [(place, True) for place in (*layout.context_cells(), *listed, *starters)] + [(place, False) for place in (*names, *history)])}
 
@@ -367,7 +411,9 @@ class OnTheSheet(unittest.TestCase):
         for number, name in enumerate(BROKEN):
             with self.subTest(name):
                 problem, *_, years = self.found[f'broken{number}']
-                self.assertEqual((problem not in ('', ERROR, fund_plan.CHOOSE_MIX), years), (True, 0), problem)
+                with self.assertRaises(funds.FundError) as refused:
+                    solve({BROKEN[name]: True})  # how the Python reader gives an error to the resolver
+                self.assertEqual((problem, years), (str(refused.exception), 0))
 
     def test_a_table_no_returns_could_have_is_named(self) -> None:
         """Test 6: the plan's own years stand, and the market runs name the table."""
@@ -388,6 +434,8 @@ class OnTheSheet(unittest.TestCase):
             self.assertTrue(str(line).startswith(before) and str(line).rstrip().endswith(after), line)
         self.assertEqual(printed[5:], [''] * 5)
         self.assertEqual(self.found['unnoted'], ('', ''))
+        self.assertNotIn('T-bills', str(self.found['vgsh-return'][1]) + str(self.found['vgsh-return'][2]))
+        self.assertEqual(self.found['number-ticker'][0], 'Type the ticker as text. Put an apostrophe before a number.')
 
     def test_the_note_on_the_loss_tests_counts_accounts_with_money(self) -> None:
         """R9: stocks in an account that never holds money change no test."""

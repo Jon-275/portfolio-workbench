@@ -1,4 +1,4 @@
-"""Expose validated worksheet layout only to the candidate builder, the report data and the report census."""
+"""Expose validated worksheet layout only to the candidate builder, the report data, the report census and the fund notes."""
 
 from functools import cache
 

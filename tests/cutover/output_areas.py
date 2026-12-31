@@ -162,7 +162,7 @@ def inventory(view: FormulaView) -> dict:
     output_sheets = sorted({ranges[name].sheet for name in OUTPUTS})
     outputs = sum(ranges[name].size for name in OUTPUTS)
     contexts = sum(ranges[name].size for name in CONTEXTS)
-    if (len(OUTPUTS), len(output_sheets), outputs, len(CONTEXTS), contexts) != (15, 12, 657000, 4, 18):
+    if (len(OUTPUTS), len(output_sheets), outputs, len(CONTEXTS), contexts) != (15, 12, 657000, 4, 22 if 'Fund_List' in view.sheetnames else 18):
         raise ValueError('Unexpected C0 output or context dimensions.')
     return dict(outputs=layout(OUTPUTS), contexts=layout(CONTEXTS), output_positions=outputs,
                 context_positions=contexts, output_sheets=output_sheets, protected_sheets=sorted(sheets))

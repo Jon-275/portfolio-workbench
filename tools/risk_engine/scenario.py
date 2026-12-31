@@ -1251,10 +1251,12 @@ def fund_cells(raw: Any) -> funds.FundCells:
     last = fund_layout.PLAN_FUNDS - 1
     table = _area(listed, fund_layout.CORRELATION_AREA)
     first, second, third = (_area(assets, f'B{row}:E{row + last}') for row in fund_layout.MIX_ROWS)
+    # Column B is the fund's name. It changes no result, so it may hold a formula.
+    tickers, figures = (_area(listed, f'{ends[0]}{fund_layout.FUND_ROW}:{ends[1]}{fund_layout.LAST_FUND_ROW}') for ends in ('AA', 'CO'))
     return funds.FundCells(
         tuple(row[0] for row in _area(assets, f'A{fund_layout.PLAN_ROW}:A{fund_layout.PLAN_ROW + last}')), (first, second, third),
         _area(assets, f'A{fund_layout.STARTER_ROW}:F{fund_layout.STARTER_ROW + len(fund_layout.STARTERS) - 1}'),
-        _area(listed, f'A{fund_layout.FUND_ROW}:O{fund_layout.LAST_FUND_ROW}'),
+        tuple((*ticker, None, *row) for ticker, row in zip(tickers, figures, strict=True)),
         table[0][1:], tuple(row[0] for row in table[1:]), tuple(row[1:] for row in table[1:]))
 
 

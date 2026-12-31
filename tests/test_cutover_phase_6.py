@@ -102,7 +102,7 @@ LIMIT = engine_context.MAX_FORMULA
 # the row a person sees. Since cp5-h1-1 Inputs!B71 asks for a Social Security claim age from 62 to 70 by its row, and since
 # cp5-h1-2 for the survivor's share of Social Security. Summary!B58 is a nineteenth, added by cp5-h1-2: it names both people.
 # Since cp6-freshness Risk Results!B3 ends with the banner where it ended with a blank.
-# The funds took the place of the asset classes: the two mix checks are short, the nine checks of the second to tenth fund are long,
+# The funds took the place of the asset classes: the two mix checks are short, the ten checks of the funds are long,
 # Inputs!B71 asks for a mix that is in the list where it asked for 1, 2 or 3, and Engine_State!AL4 asks for up to ten funds.
 FROZEN = {
     ('Inputs', 'B71'): (5756, '9b6bad7d85c5796cd055ec47723dcfbe2440d638ce2d4a9b3a38e4f3b97f63f2'),
@@ -117,15 +117,16 @@ FROZEN = {
     ('Summary', 'B58'): (1307, 'f082d13fe65e39c357742ccc3769418a7ee745d22f0742c3067e2d5e8f80f4dd'),
     ('Summary', 'B69'): (945, '8d6d9ad506d6d8892c858f2fce91d13f007bab06c9ea5f9e6c34b1de1ff8011f'),
     ('Summary', 'B100'): (1018, 'c7d9464999733c187bb4d6d6055f9301b4be924cef24642ecbbc4a0a9731d089'),
-    ('Asset_Allocation', 'AP7'): (840, '8719ff15b55eeb47827c674b113916e35b459bdaa7a1c11af93fb955667911cd'),
-    ('Asset_Allocation', 'AP8'): (840, 'c01c0551bdcfe1acc7543b0152473dbacae5ebdc826eefeaee734733400cb4f4'),
-    ('Asset_Allocation', 'AP9'): (840, '2f1deceb7695a1dbe25613aeea7e7bdac66740ab5c2362046276d708b22e6f65'),
-    ('Asset_Allocation', 'AP10'): (858, 'c493be509e200057d89121eb963b9029c31acbc93f20c471c63b19ee0bff26b5'),
-    ('Asset_Allocation', 'AP11'): (861, 'e116937e6f04d634147d5d5f63e450731cb69aeebad44b6988539468a8d16e56'),
-    ('Asset_Allocation', 'AP12'): (861, '409e28c894f8ff11b89d7843d19127c0491004682b31a14fa8ca8891b34cdcdf'),
-    ('Asset_Allocation', 'AP13'): (861, '55cbcbaaec9e0cd3850c65f7eb6c89809710b8d45f5abbca6293ba2b8b651d9a'),
-    ('Asset_Allocation', 'AP14'): (861, '420f7085524e945b887a009db2c209cc2a04e6975c72c05a0a546288d40f0d71'),
-    ('Asset_Allocation', 'AP15'): (861, '1bacd8cc928cfd0f3fa01d7a4bcbef6d16ca78984bc5466156b4d3afbd54c1db'),
+    ('Asset_Allocation', 'AP6'): (902, 'e83f291be56b7e60b42d295343a0c10bfa6447cb6d8f6564a99afa038eabdc58'),
+    ('Asset_Allocation', 'AP7'): (964, 'e470db25707afa7ba753bea1a39cb8dc1dd9376fccaf74782282d6c62dfbe7e2'),
+    ('Asset_Allocation', 'AP8'): (964, '4a764072b2a92d4811245d66df97cd5c97624ff5151a97738d56facbc2df6961'),
+    ('Asset_Allocation', 'AP9'): (964, 'c645cbddb40a2c068e43baa3161e0533b815d9d5416618f86c068f9d0aa68870'),
+    ('Asset_Allocation', 'AP10'): (982, '02cea9f14dc29c82dcdc3e7a5aedd744baa9b6d904a7b18e5fed3d3de357f66f'),
+    ('Asset_Allocation', 'AP11'): (985, 'eb6da1fa397a3fab8306062601b02afbadadeb8e1be037b4d66b094eea857c37'),
+    ('Asset_Allocation', 'AP12'): (985, 'bf0a387f7e8c48e54b211b382b037d37d40a46e82f2503a7805d5a7f60befea2'),
+    ('Asset_Allocation', 'AP13'): (985, '98455f4c6665f0a3fa5641efd4025d5412ffcffae2f141d298adbfe532da92f8'),
+    ('Asset_Allocation', 'AP14'): (985, 'b787e0c4c431ccd767bed7948ebe0f00d3fd71e2ef2b7bc2aa94b9432040c23a'),
+    ('Asset_Allocation', 'AP15'): (985, '2da6d81343c25b9e76c4cf5be21e0a161665357e2b85a3d1a46493fb65dd5048'),
     ('Risk Results', 'B3'): (819, 'd271e6977a387bcc536cc3e8dce65f729836156aa209caf1f6f7ca3f9e9c2e60'),
     ('Engine_State', 'B4'): (2724, 'e7531fe72c36cdf3e598489eb8c34a9a2a63ff7dc7ed254a1af0fc05cb248c96'),
     ('Engine_State', 'AL4'): (2060, '266730dedcc84b015c28e11d016378cb7d220a377025c1c29baa66465008844b'),
@@ -138,7 +139,7 @@ PLAIN = sorted({*FROZEN, ('Risk_Data', 'Z5'), ('Path_Ledger', 'H3')} - {('Risk R
 # What the 17 show in the shipped example, as the K9-5 build saved them.
 UNRUN = 'Market risk has not been run. Run market risk to include results.'
 SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None,
-         **{('Asset_Allocation', f'AP{row}'): None for row in range(7, 16)}, ('Summary', 'B9'): 'Based on the assumptions in this scenario.',
+         **{('Asset_Allocation', f'AP{row}'): None for row in range(6, 16)}, ('Summary', 'B9'): 'Based on the assumptions in this scenario.',
          ('Summary', 'B58'): 'Cash income and accessible savings must cover retirement costs until Social Security starts at age 67.',
          ('Summary', 'B31'): UNRUN, ('Summary', 'B69'): UNRUN, ('Summary', 'B100'): UNRUN,
          ('Risk Results', 'B3'): UNRUN, ('Engine_State', 'B4'): 61}
@@ -612,9 +613,8 @@ class Built(unittest.TestCase):
                   and address_of(address)[0] != columns.get(sheet) and (sheet, address) not in FROZEN]
         # Task cp5-h1-2 took out two: Engine_State N43 is shorter, and Summary B58 is now a split formula.
         # Task cp5-h1-4 added one: Summary B36 says why a year has no benefit, in 775 characters.
-        # The funds added five: the check of the first fund, the note of one listed fund, two chunks of the context, and the note of a
-        # test that changes nothing.
-        self.assertEqual(len(middle), 1051 + 2 - 2 + 1 + 5)
+        # The funds added nine: the notes of six listed funds, two chunks of the context, and the note of a test that changes nothing.
+        self.assertEqual(len(middle), 1051 + 2 - 2 + 1 + 9)
         long = 'LEN("' + 'x' * (LIMIT - 6) + '")'
         self.assertEqual(len(long), LIMIT + 1)
         part = self.view.parts['Summary']
@@ -682,10 +682,9 @@ class Built(unittest.TestCase):
                         dearer[f'{sheet}!{address}'] = (len(helpers), count)
         print(f'guarded cuts: {sum(cuts.values())} of {sum(map(len, found.values()))} helpers, in {sum(map(bool, cuts.values()))} '
               f'of {len(found)} formulas; no split without one: {len(stuck)}; more helpers without one: {dearer}')
-        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (92, 19, 7))
+        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (74, 10, 7))
         # Since task cp5-c1 Inputs!B125 is short enough to split without a guarded cut, with 25 helpers in place of 2.
-        self.assertEqual(dearer, {'Inputs!B125': (2, 25), 'Inputs!B129': (18, 26), 'Inputs!B84': (3, 50),
-                                  **{f'Asset_Allocation!AP{row}': (5, 11 if row < 10 else 9) for row in range(7, 16)}})
+        self.assertEqual(dearer, {'Inputs!B125': (2, 25), 'Inputs!B129': (18, 26), 'Inputs!B84': (3, 50)})
         # Every helper has one owner, and no other formula of the workbook changes when helpers are put back.
         helpers = [(sheet, helper) for (sheet, _), items in found.items() for helper in items]
         held = [(sheet, helper) for sheet in blocks(self.view) for helper in engine_candidate.formula_parts(self.view, sheet)]
@@ -947,7 +946,7 @@ def states(book: Path) -> dict[str, dict[str, dict[str, object]]]:
         'healthcare coverage is text': {'Inputs': {'D101': 1, 'D102': PASTED}},
         'cost basis is text': {'Inputs': {'D51': PASTED}},
         'Medicare filing status is text': {'Inputs': {'D101': 1, 'D10': 36, 'D104': 36, 'D138': PASTED}},
-        'mix weights are text': {'Asset_Allocation': {'B26': PASTED, 'B35': PASTED}},
+        'mix weights are text': {'Asset_Allocation': {'B24': PASTED, 'B42': PASTED}},
         # The scenario selector.
         'selector 4': {'Inputs': {'B4': 4}},
         'selector blank': {'Inputs': {'B4': None}},

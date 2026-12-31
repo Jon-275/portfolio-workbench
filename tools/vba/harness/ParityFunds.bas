@@ -18,7 +18,7 @@ Private Sub Refuse(ByVal reason As String)
     Err.Raise PARITY_FUNDS_REFUSED, "ParityFunds", reason
 End Sub
 
-' One cell value from its token: b, l 0|1, t <quoted text> or n and four integers.
+' One cell value from its token: b, e for an error, l 0|1, t <quoted text> or n and four integers.
 ' Rule: a number arrives in the exact transport, and no other cell becomes a number.
 ' Source: record:parity-contract
 Private Function CellOf(ByVal token As String) As Variant
@@ -26,6 +26,8 @@ Private Function CellOf(ByVal token As String) As Variant
     tokens = Split(token, " ")
     If token = "b" Then
         CellOf = Empty
+    ElseIf token = "e" Then
+        CellOf = CVErr(2042)
     ElseIf token = "l 1" Then
         CellOf = True
     ElseIf token = "l 0" Then

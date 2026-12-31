@@ -278,7 +278,7 @@ jobs:
           PYTHONPATH=tools:tests python -m unittest test_fund_width.FundWidth
           python -m unittest discover -s tests -p 'test_fund_data.py'
           python -m unittest discover -s tests -p 'test_funds.py'
-          PYTHONPATH=tools:tests python -m unittest test_fund_parity.Offline test_fund_plan.InPython test_fund_plan.Authored
+          PYTHONPATH=tools:tests python -m unittest test_fund_parity.Offline test_fund_plan.InPython test_fund_plan.Reader test_fund_plan.Authored
           python -m unittest discover -s tests -p 'test_engine_written_view.py'
           python -m unittest discover -s tests -p 'test_engine_ci_wiring.py'
           python -m unittest discover -s tests -p 'test_engine_context.py' -k ContextGeneratorTest

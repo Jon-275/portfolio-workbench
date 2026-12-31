@@ -107,6 +107,8 @@ RULES = {
                  'Enter a percentage from 0% to 100%, or leave it blank for 0%.', optional=True),
     ),
     fund_layout.FUND_SHEET: (
+        _custom(_block('A', fund_layout.OWN_ROWS), f'ISTEXT(A{fund_layout.OWN_ROWS[0]})',
+                'Type the ticker as text. Put an apostrophe before a number.', optional=True),
         _minimum(f'{_block("I", fund_layout.LISTED_ROWS)} {_block("D", fund_layout.OWN_ROWS)}', -1, 'Enter a return above −100%.', strict=True, optional=True),
         _minimum(' '.join((_block('J', fund_layout.LISTED_ROWS, end='L'), _block('F', fund_layout.OWN_ROWS, end='H'))), 0,
                  'Enter zero or a positive percentage.', optional=True),

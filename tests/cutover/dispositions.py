@@ -254,7 +254,7 @@ def compare_inventory(reference: dict, current_ids: set[str], checks: dict, jobs
 # test_cutover_phase_3m, which reads the v1.7.0 workbook's assumption record on Market_Paths to hold that the
 # reader still takes the published layout. Unit K9-5 deleted an eighth, test_risk_workbook, with the
 # snapshot writer it tested.
-FIXTURE_MODULES = ('test_cutover_phase_2', 'test_cutover_phase_3m', 'test_macro_runner_contract', 'test_r1_one_model',
+FIXTURE_MODULES = ('test_cutover_phase_2', 'test_cutover_phase_3m', 'test_fund_plan', 'test_macro_runner_contract', 'test_r1_one_model',
                    'test_risk_annual', 'test_risk_payroll_annual_cash', 'test_risk_scenario')
 # Other workflow readers of the tracked release or published v1.7.0 record, including history setup.
 TRACKED_FILES = (
@@ -268,10 +268,10 @@ TRACKED_FILES = (
     'tests/test_risk_ledger_fields.py', 'tests/test_risk_market.py', 'tests/test_risk_reconcile_first_sale.py',
     'tests/test_risk_reconcile_shown_run.py', 'tests/test_risk_shared_state_editable_layout.py',
     'tests/test_six_state_release_matrix.py', 'tests/test_tab_cleanup.py', 'tests/test_tab_cleanup_ledger.py', 'tests/test_workbook_budget.py', 'tests/test_workbook_privacy.py')
-# Six commands run the fixture's modules, 27 run the other files, including seven preparation steps. Unit K9-5
+# Eight commands run the fixture's modules, 27 run the other files, including seven preparation steps. Unit K9-5
 # retired one of the 18, the comparison of report values with the formula draft, and RETIRED has its row. Task
 # cp4-l1b took another out: test_reader_refusal_parity copies the build, which has the inputs no rule uses yet.
-INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 26, 'tracked_commands': 27, 'commands': 33}
+INSIDE = {'fixture_modules': 8, 'fixture_commands': 8, 'tracked_files': 26, 'tracked_commands': 27, 'commands': 35}
 # Figures test_engine_release_laws reads from the Python engine's output and holds to the retired script's
 # expectation, by law. A figure the test only implies by arithmetic is not counted.
 HELD = {'survivor': 20, 'marketplace': 149}
@@ -745,6 +745,10 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "engine_base_calc: PYTHONPATH=tools:tests python -m unittest test_fund_width.FundWidthInLibreOffice",
          # Fund list: the figures of the listed funds and the sheet that shows them.
          "structure_and_reports: python -m unittest discover -s tests -p 'test_fund_data.py'",
+         # Fund plan: the funds a plan takes, in both engines and on the sheet.
+         "structure_and_reports: python -m unittest discover -s tests -p 'test_funds.py'",
+         "structure_and_reports: PYTHONPATH=tools:tests python -m unittest test_fund_parity.Offline test_fund_plan.InPython test_fund_plan.Reader test_fund_plan.Authored",
+         "engine_base_calc: PYTHONPATH=tools:tests python -m unittest test_fund_parity.InCalc test_fund_plan.OnTheSheet",
          # Task cp6-freshness: no old number looks current, walked in Calc.
          "release_workbook: python -m unittest discover -s tests -p 'test_public_freshness.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
@@ -2054,7 +2058,7 @@ FUND_WIDTH = TaskCount('fund-width', added=7, modules=('test_fund_width',))
 # The list of 32 funds, its data and its sheet.
 FUND_LIST = TaskCount('fund-list', added=32, modules=('test_fund_data',))
 # The plan takes its assets from the fund list.
-FUND_PLAN = TaskCount('fund-plan', added=29, gone=1, modules=('test_funds', 'test_fund_parity', 'test_fund_plan'), tests=(
+FUND_PLAN = TaskCount('fund-plan', added=31, gone=1, modules=('test_funds', 'test_fund_parity', 'test_fund_plan'), tests=(
     'test_engine_context.ContextGeneratorTest.test_the_mix_block_is_every_fund_entry_and_watched_text',
     'test_reader_refusal_parity.ReaderRefusalCensusTests.test_a_saved_error_in_a_fund_the_plan_does_not_use_is_refused'), retired=(
     RetiredTests(
