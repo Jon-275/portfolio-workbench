@@ -765,7 +765,7 @@ jobs:
                   for title, controls in _ordinary_controls(profile, 'F').items():
                       sheet = workbook.create_sheet(title)
                       for address, value in controls.items():
-                          sheet[address] = value
+                          sheet[address] = None if value == '' else value
                   workbook.create_sheet('Risk_Trials')['B3'] = 0
                   workbook.save(folder / 'input.xlsm')
                   workbook.close()
