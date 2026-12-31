@@ -1,5 +1,6 @@
 """Workbook market checks shared by the author and the saved scenario reader."""
 
+import fund_layout
 from filing_profile import PROFILE_ROW
 import state_catalog
 from risk_engine.generator import MASK as MAX_SEED
@@ -8,6 +9,8 @@ from state_policy import CALIFORNIA_POLICY, FLORIDA_POLICY, WORKBOOK_JURISDICTIO
 
 INSPECTION_HISTORY_ADDRESS = 'AL5'
 BATCH_HISTORY_ADDRESS = 'AL6'
+# The first row of the table of the log returns of the plan's funds.
+MARKET_RETURN_ROW = 23
 BATCH_HISTORY_HORIZON = f'MAX(Inputs!$B$53,{MAX_STRESS_END_AGE})'
 
 
@@ -17,7 +20,16 @@ LONGER_PLAN = ('Market risk needs a plan with at least one year after the openin
 V1_LONGER_PLAN = 'Extend or correct the plan'
 
 
-def validation_formula(*, with_state_policy: bool = False) -> str:
+def asset_checks(*, with_funds: bool = True) -> list[str]:
+    """The checks of the correlations and returns that ask to review the settings, for the ten funds of a plan or the five asset classes of v1.8.0 and earlier."""
+    if not with_funds:
+        return ['COUNT($AO$8:$AS$12)=25', 'SUM($AU$8:$AY$12)=25', 'COUNT($AR$18:$AS$22)=10']
+    funds = fund_layout.PLAN_FUNDS
+    first, last = MARKET_RETURN_ROW, MARKET_RETURN_ROW + funds - 1
+    return [fund_layout.tables_whole(), f'COUNT($AR${first}:$AS${last})={2 * funds}']
+
+
+def validation_formula(*, with_state_policy: bool = False, with_funds: bool = True) -> str:
     """Build the shared annual assumptions gate with optional state validation."""
     def number(row: int, condition: str) -> str:
         """Require a numeric setting before evaluating its bounds."""
@@ -31,7 +43,7 @@ def validation_formula(*, with_state_policy: bool = False) -> str:
         number(31, 'Risk_Settings!B31>=0'),
         'OR(Risk_Settings!B9=1,Risk_Settings!B9=2)',
         'OR(Risk_Settings!B32=0,Risk_Settings!B32=1)',
-        'COUNT($AO$8:$AS$12)=25', 'SUM($AU$8:$AY$12)=25', 'COUNT($AR$18:$AS$22)=10',
+        *asset_checks(with_funds=with_funds),
         'AND(COUNT(Risk_Settings!B14:B26)=13,MIN(Risk_Settings!B14:B26)>=-1)',
         'IF(Risk_Settings!B32=1,AND(COUNT(Risk_Settings!B33:B36)=4,Risk_Settings!B33>=0,'
         'Risk_Settings!B34>=0,Risk_Settings!B34<1,Risk_Settings!B35>-1,'
@@ -43,6 +55,10 @@ def validation_formula(*, with_state_policy: bool = False) -> str:
                   f'IFERROR(IF(AND({retirement_in_tests},{missing_budget}),'
                   '"Enter retirement spending on Inputs for the longer market tests.",'
                   f'IF(AND({",".join(checks)}),"OK","Review risk assumptions")),"Review risk assumptions"))')
+    if with_funds:
+        # The funds' correlations are locked. A changed table that no set of returns could have is named by its sheet.
+        funds = fund_layout.PLAN_FUNDS
+        validation = f'IF(AND(Inputs!B70>1,COUNT($AO$8:$AX$17)<>{funds * funds}),"{fund_layout.DAMAGED}",{validation})'
     if with_state_policy:
         validation = f'IF(Inputs!B129="{WORKBOOK_JURISDICTION_ERROR}",Inputs!B129,{validation})'
     return '=' + validation
@@ -50,20 +66,21 @@ def validation_formula(*, with_state_policy: bool = False) -> str:
 
 def filing_inspection_formula(*, with_state_policy: bool, with_irmaa_history: bool,
                               with_state_filing: bool = False, with_state_catalog: bool = False,
-                              with_state_table: bool = False, trial_identity: bool = True) -> str:
+                              with_state_table: bool = False, trial_identity: bool = True, with_funds: bool = True) -> str:
     """Build the annual trial gate from the effective household and market inputs.
 
     ``with_state_table`` admits every state the shared state tax table lists.
     ``trial_identity`` compares the household profile and the state with the trial model's
     copies on ``Trial_Inputs``. The engine workbook's gate on ``Engine_State`` leaves both
     comparisons out: each copy is the input it would be compared with.
+    ``with_funds`` is false for a workbook of v1.8.0 or earlier, whose plan has five asset classes.
     """
     selected = f'Inputs!$B${PROFILE_ROW}'
     profile = [f'OR(EXACT({selected},"Joint"),EXACT({selected},"Single"))']
     if trial_identity:
         profile.append(f'EXACT({selected},Trial_Inputs!$B${PROFILE_ROW})')
     matching = 'AND(' + ','.join(profile) + ')'
-    annual_validation = validation_formula(with_state_policy=with_state_policy)[1:]
+    annual_validation = validation_formula(with_state_policy=with_state_policy, with_funds=with_funds)[1:]
     if with_irmaa_history:
         annual_validation = f'IF({INSPECTION_HISTORY_ADDRESS}="OK",{annual_validation},{INSPECTION_HISTORY_ADDRESS})'
     household = f'IF(IFERROR({matching},FALSE()),{annual_validation},"Check household identity for the annual trial")'

@@ -8,7 +8,7 @@ from workbook_formulas import Area, FormulaError, FormulaView, references
 
 CellKey = tuple[str, str]
 Dependencies = dict[CellKey, set[CellKey]]
-SHEETS = {'Inputs', 'Tax_Tables', 'Asset_Allocation', ec.STATE_SHEET}
+SHEETS = {'Inputs', 'Tax_Tables', 'Asset_Allocation', 'Fund_List', ec.STATE_SHEET}
 # Entry sheets a state formula may read: a formula found there is refused as a calculated source.
 ENTRY_SHEETS = {'Plan Inputs', 'Risk_Settings'}
 # The entered path code, which the stress end age of the market identity reads.

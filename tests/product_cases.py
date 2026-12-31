@@ -15,7 +15,7 @@ from engine_state_cases import ABANDON, BUSY, CANCEL, COMPUTE, READ, RESTORE, WR
 from input_order import ROWS
 import market_transaction as capture
 
-AREAS = ('Engine_State!B6:B10', 'Engine_State!B14:G14', '?Engine_State!B2',
+AREAS = ('Engine_State!B6:B10', 'Engine_State!B14:I14', '?Engine_State!B2',
          *(f'{sheet}!A5:{columns[-1][0]}130' for sheet, columns in candidate_layout.headers().items()))
 Snapshot = tuple[str, capture.Cells]
 
@@ -144,7 +144,7 @@ def verify(run: Path) -> dict[str, Snapshot]:
             raise ValueError(f'{case.name} changed protection.')
         if case.same:
             unchanged(checked[case.same], snapshot)
-        if case.status == 'none' and any(('Engine_State', f'{col}14') in cells for col in 'BCDEFG'):
+        if case.status == 'none' and any(('Engine_State', f'{col}14') in cells for col in 'BCDEFGHI'):
             raise ValueError(f'{case.name} retained an identity.')
         if case.name == 'fresh' and len(cells) != 1:
             raise ValueError('The fresh plan already has results.')
@@ -153,7 +153,7 @@ def verify(run: Path) -> dict[str, Snapshot]:
             shape = [cells.get(('Engine_State', f'B{i}')) for i in range(6, 11)]
             if shape != [None, None, last - 34, 35, last]:
                 raise ValueError(f'Unexpected {case.name} metadata {shape}.')
-            if not all(isinstance(cells.get(('Engine_State', f'{col}14')), str) for col in 'BCDEFG'):
+            if not all(isinstance(cells.get(('Engine_State', f'{col}14')), str) for col in 'BCDEFGHI'):
                 raise ValueError('Missing committed context.')
             for sheet in candidate_layout.headers():
                 final = 5 + last - 35 - int(sheet in candidate_layout.ENGINE_SHEETS)

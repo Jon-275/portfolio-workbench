@@ -31,7 +31,7 @@ WORKING = ledger.PROJECTION_MAGI_TO_FPL.column + '29'
 RETIRED = ledger.PROJECTION_MAGI_TO_FPL.column + '30'
 PLACES = (ENTRIES['D53'], f"{ENTRIES['D41']}:{ENTRIES['E41']}", ENTRIES['D62'], ENTRIES['F62'])
 AREAS = ('?Summary!B8', *(f'Plan Inputs!{area}' for area in PLACES),
-         '?Inputs!B70:B71', '?Engine_State!B2', 'Engine_State!B14:G14',
+         '?Inputs!B70:B71', '?Engine_State!B2', 'Engine_State!B14:I14',
          '?Planning Metrics!B8', '?Planning Metrics!B17', '?Planning Metrics!B23',
          f'Projection!{INDEX}', f'Projection!{TARGET}:{RETIRED}')
 
@@ -75,7 +75,7 @@ class DenominatorTransitions(TestCase):
                         committed = {k: v for k, v in cells.items() if k[0] == 'Projection'
                                      or k[0] == 'Engine_State' and k[1].endswith('14')}
                         if valid:
-                            self.assertTrue(all(cells['Engine_State', c + '14'] for c in 'BCDEFG'))
+                            self.assertTrue(all(cells['Engine_State', c + '14'] for c in 'BCDEFGHI'))
                             self.assertEqual(cells['Planning Metrics', 'B8'], 54000. / rate)
                             self.assertEqual(cells['Projection', TARGET], cells['Planning Metrics', 'B8'])
                             self.assertEqual(cells['Projection', WORKING], 0.)

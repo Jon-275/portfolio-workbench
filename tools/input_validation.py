@@ -2,6 +2,7 @@
 
 from lxml import etree as ET
 
+import fund_layout
 from filing_profile import PROFILE_ROW as WORKBOOK_HOUSEHOLD_PROFILE_ROW
 from input_order import (BENEFITS, BIRTH_MONTH_ROWS, FULL_RETIREMENT_AGE, CLAIM_AGE_ASK, CLAIM_AGE_HELP, CLAIM_AGE_ROW, HSA_CHECKS, OLDEST_CLAIM, SPOUSE_MARKETPLACE_START_ROW, ROWS,
                          SHEET, STAGED, START_AGE_ROW, YOUNGEST_CLAIM, StagedInput)
@@ -37,6 +38,11 @@ def _rows(*rows):
     return ' '.join(f'D{row}:F{row}' for row in rows)
 
 
+def _block(column: str, first: range, last: range | None = None, *, end: str = '') -> str:
+    """The cells of a column, or of columns up to ``end``, on the rows of one range or from one to another."""
+    return f'{column}{first[0]}:{end or column}{(last or first)[-1]}'
+
+
 _PHASE_ROWS = (12, 36, 37)
 # The ages a person may enter as the start of required withdrawals.
 YOUNGEST_START_AGE, OLDEST_START_AGE = 72, 120
@@ -52,7 +58,7 @@ _INPUT_RULES = (
     _between(_rows(11, 28, 48, 97, 121), 1, 2, 'Enter 1 or 2 as shown in the row note.', whole=True),
     _minimum('D13:F13', -1, 'Enter wage growth of at least −100%.'),
     _minimum('D14:F14', -1, 'Enter inflation above −100%.', strict=True),
-    _between('D15:F16', 1, 3, 'Choose investment mix 1, 2 or 3.', whole=True),
+    ('D15:F16', 'list', None, '"' + ','.join(fund_layout.MIX_NAMES) + '"', None, 'Choose an investment mix from the list.', False),
     _between(_rows(29, 92, 93, 94), 0, '$B$130', 'Enter the first tax year, up to the opening year, or 0.', whole=True),
     _between('D39:F39', 0, 9999, 'Enter the final calendar year or 0.', whole=True),
     _between('D40:F40', 0, 12, 'Enter a whole number of months from 0 to 12.', whole=True),
@@ -95,10 +101,20 @@ def _input_entry_rules():
 RULES = {
     'Inputs': tuple(_input_entry_rules()),
     'Asset_Allocation': (
-        _minimum('B6:B10', -1, 'Enter an expected return above −100%.', strict=True),
-        _minimum('C6:E10', 0, 'Enter zero or a positive percentage.'),
-        _between('B16:F20', -1, 1, 'Enter a correlation from −1 to 1.'),
-        _share('B26:E30 B35:E39 B44:E48'),
+        (_block('A', fund_layout.PLAN_ROWS), 'list', None, f'{fund_layout.FUND_SHEET}!{_block("$A$", fund_layout.LISTED_ROWS, fund_layout.OWN_ROWS)}',
+         None, 'Choose a fund from Fund_List. Add your own fund there first.', True),
+        _between(' '.join(f'B{row}:E{row + fund_layout.PLAN_FUNDS - 1}' for row in fund_layout.MIX_ROWS), 0, 1,
+                 'Enter a percentage from 0% to 100%, or leave it blank for 0%.', optional=True),
+    ),
+    fund_layout.FUND_SHEET: (
+        _minimum(f'{_block("I", fund_layout.LISTED_ROWS)} {_block("D", fund_layout.OWN_ROWS)}', -1, 'Enter a return above −100%.', strict=True, optional=True),
+        _minimum(' '.join((_block('J', fund_layout.LISTED_ROWS, end='L'), _block('F', fund_layout.OWN_ROWS, end='H'))), 0,
+                 'Enter zero or a positive percentage.', optional=True),
+        _custom(_block('E', fund_layout.OWN_ROWS), 'AND(ISNUMBER(E{0}),E{0}>=0,E{0}<1)'.format(fund_layout.OWN_ROWS[0]),
+                'Enter a fund fee from 0% to less than 100%.', optional=True),
+        (_block('M', fund_layout.OWN_ROWS), 'list', None, '"Y,N"', None, 'Choose Y or N.', True),
+        (_block('N', fund_layout.OWN_ROWS), 'list', None, _block('$A$', fund_layout.LISTED_ROWS), None, 'Choose a listed fund.', True),
+        _between(_block('O', fund_layout.OWN_ROWS), 0, fund_layout.MOST_CLOSENESS, 'Enter a number from 0 to 0.99.', optional=True),
     ),
     'Income_Targeting': (_ages('B5'), _minimum('B21 B36', 0, 'Enter zero or a positive amount.')),
     'Risk_Settings': (
@@ -256,6 +272,8 @@ def core_input_checks(*, single_profile: str | None = None):
 
     checks = [('OR(NOT(ISTEXT(B7)),LEN(TRIM(B7))=0)', 'Enter a scenario name on Inputs')]
     for areas, kind, operator, first, last, _, _ in _INPUT_RULES:
+        if kind == 'list':
+            continue  # Asset_Allocation checks the chosen mixes, in the words both engines use.
         # Later account, healthcare and tax inputs have their own model checks.
         rows = [r for area in areas.split() if area.startswith('D')
                 for r in range(range_boundaries(area)[1], min(69, range_boundaries(area)[3]) + 1)]

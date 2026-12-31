@@ -10,6 +10,7 @@ from openpyxl.utils.cell import absolute_coordinate, get_column_letter as L
 
 from filing_risk_identity import FILING_CONTEXT_REFS, FILING_NATIVE_CONTEXT
 from filing_profile import PROFILE_ROW, SINGLE_DORMANT_INPUTS
+import fund_layout
 import input_order
 import investment_results
 import law_sources
@@ -18,7 +19,7 @@ from risk_engine.market_layout import (
     ANNUAL_CAPACITY, FIRST_CAPTURE_ROW as FIRST, TRIAL_ANNUAL_FIRST as ANNUAL_FIRST,
     TRIAL_RECORD_COLUMN as SIGNATURE_COLUMN, trial,
 )
-from risk_engine.scenario import SCENARIO_INPUT_ROWS, ASSET_ROWS, TAX_TABLE_LAST_ROW
+from risk_engine.scenario import SCENARIO_INPUT_ROWS, TAX_TABLE_LAST_ROW
 from state_filing import NATIVE_CONTEXT as STATE_FILING_NATIVE_CONTEXT
 from state_policy import (
     MULTI_STATE_NATIVE_CONTEXT, WORKBOOK_CA_POLICY_VERSION_CELL, WORKBOOK_FLORIDA_POLICY_VERSION_CELL,
@@ -78,13 +79,12 @@ def write_context(put: Callable[[str, str, str], None], tax_value: Callable[[str
             refs.append((f'Effective input {row}', f'Inputs!B{row}'))
     refs.extend((f'Expense {col}{row}',f'Inputs!{col}{row}')
                 for row in range(75,84) for col in 'BC')
-    refs.extend((f'Asset {col}{row}',f'Asset_Allocation!{col}{row}')
-                for row in ASSET_ROWS for col in 'BCDE')
-    refs.extend((f'Correlation {col}{row}',f'Asset_Allocation!{col}{row}')
-                for row in range(16,21) for col in 'BCDEF')
-    refs.extend((f'Mix {stage} {col}{asset}',
-                 f'INDEX(Asset_Allocation!{col}26:{col}48,{asset}+9*(Inputs!B{stage}-1))')
-                for stage in (15,16) for col in 'BCDE' for asset in range(1,6))
+    # Every fund and mix entry, the listed figures and starter mixes as texts, and what the plan makes of its funds.
+    refs.extend((f'{sheet} {address}', f'{sheet}!{address}')
+                for sheet, address in (*fund_layout.context_cells(), *fund_layout.watch_cells()))
+    refs.extend((f'Correlation {row + 1} and {column + 1}', f'{fund_layout.ASSET_SHEET}!{fund_layout.shown_correlation(row, column)}')
+                for row in range(fund_layout.PLAN_FUNDS) for column in range(row))
+    refs.extend((f'Early loss {row}', f'{fund_layout.ASSET_SHEET}!{fund_layout.PLAN_USED["early"]}{row}') for row in fund_layout.PLAN_ROWS)
     refs.extend((f'Risk input {row}',f'Risk_Settings!B{row}')
                 for row in (*range(5,10),*range(14,27),*range(29,37)))
     for row in range(1,TAX_TABLE_LAST_ROW+1):

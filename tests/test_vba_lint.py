@@ -565,9 +565,9 @@ class RepositorySourceTests(unittest.TestCase):
         self.assertEqual([str(finding) for finding in lint_project(packaged)], [])
 
     def test_the_guide_and_the_record_give_the_lint_figures_it_prints(self) -> None:
-        words = {4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 10: 'ten', 14: 'fourteen', 15: 'fifteen', 16: 'sixteen', 17: 'seventeen',
+        words = {4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten', 14: 'fourteen', 15: 'fifteen', 16: 'sixteen', 17: 'seventeen',
                  18: 'eighteen', 19: 'nineteen', 20: 'twenty', 21: 'twenty-one', 22: 'twenty-two', 23: 'twenty-three', 24: 'twenty-four', 25: 'twenty-five', 26: 'twenty-six', 27: 'twenty-seven',
-                 28: 'twenty-eight', 29: 'twenty-nine', 30: 'thirty', 31: 'thirty-one', 32: 'thirty-two'}
+                 28: 'twenty-eight', 29: 'twenty-nine', 30: 'thirty', 31: 'thirty-one', 32: 'thirty-two', 33: 'thirty-three'}
         engine = [(listed, listed.path.read_text(encoding='ascii')) for listed in vba_modules.ENGINE]
         harness = [(listed, listed.path.read_text(encoding='ascii')) for listed in vba_modules.HARNESS]
         engine_sites = sum(len(review_sites(listed, source)) for listed, source in engine)

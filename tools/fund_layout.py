@@ -1,0 +1,154 @@
+"""Where the funds, the mixes and their figures stand on ``Asset_Allocation`` and ``Fund_List``.
+
+The builder, both engines' readers and the checks take the addresses from here. ``EngineFunds.bas`` holds the
+few row numbers its messages name; a test compares them.
+"""
+
+from __future__ import annotations
+
+from ledger_fields import ref
+
+
+def get_column_letter(index: int) -> str:
+    """The letters of a column from its number. The check of a tracked workbook imports this module without openpyxl."""
+    letters = ''
+    while index:
+        index, rest = divmod(index - 1, 26)
+        letters = chr(ord('A') + rest) + letters
+    return letters
+
+
+ASSET_SHEET, FUND_SHEET = 'Asset_Allocation', 'Fund_List'
+# A5 of Asset_Allocation tells this layout from the five asset classes of v1.8.0 and earlier.
+MARKER, MARKER_TEXT, CLASS_MARKER_TEXT = 'A5', 'Fund', 'Asset class'
+# The funds of the plan: ten rows, the ticker in column A.
+PLAN_ROW, PLAN_FUNDS = 6, 10
+PLAN_ROWS = range(PLAN_ROW, PLAN_ROW + PLAN_FUNDS)
+ACCOUNTS = ('Taxable', 'Traditional', 'Roth', 'HSA')
+ACCOUNT_COLUMNS = 'BCDE'
+# The three mixes a person types. Each has its name two rows above the first fund, then a header row.
+MIX_ROW, MIX_STRIDE = 24, 18
+MY_MIXES = ('My mix 1', 'My mix 2', 'My mix 3')
+MIX_ROWS = tuple(MIX_ROW + MIX_STRIDE * index for index in range(len(MY_MIXES)))
+MIX_NAME_CELLS = tuple(f'A{row - 2}' for row in MIX_ROWS)
+# The starter mixes: a fund a row, a mix a column, the same shares in every account. They are locked.
+STARTER_ROW = 78
+STARTER_COLUMNS = 'BCDEF'
+STARTER_MIXES = ('Starter 100/0', 'Starter 80/20', 'Starter 60/40', 'Starter 40/60', 'Starter 20/80')
+STARTERS = (
+    ('VTI', (0.65, 0.52, 0.39, 0.26, 0.13)),
+    ('VEA', (0.26, 0.21, 0.16, 0.10, 0.05)),
+    ('VWO', (0.09, 0.07, 0.05, 0.04, 0.02)),
+    ('BND', (0.0, 0.10, 0.25, 0.40, 0.55)),
+    ('SGOV', (0.0, 0.10, 0.15, 0.20, 0.25)),
+)
+MIX_NAMES = (*MY_MIXES, *STARTER_MIXES)
+# Fund_List: 32 listed funds, then eight of the person's own, in columns A to O. Column P is kept for the state-tax field.
+FUND_ROW, LISTED, OWN = 5, 32, 8
+LISTED_ROWS = range(FUND_ROW, FUND_ROW + LISTED)
+OWN_ROWS = range(FUND_ROW + LISTED, FUND_ROW + LISTED + OWN)
+LAST_FUND_ROW = OWN_ROWS[-1]
+FUND_COLUMNS = 'ABCDEFGHIJKLMNO'
+YOUR_COLUMNS = 'IJKL'
+OWN_ENTRY_COLUMNS = 'ABDEFGHMNO'
+OWN_TYPE = 'Your own fund'
+# The correlations stand to the right: the tickers in row 4 and in the first column, the figures from the next on.
+CORRELATION_HEAD_ROW, CORRELATION_COLUMN = 4, 31
+CORRELATION_AREA = (f'{get_column_letter(CORRELATION_COLUMN)}{CORRELATION_HEAD_ROW}:'
+                    f'{get_column_letter(CORRELATION_COLUMN + LISTED)}{FUND_ROW + LISTED - 1}')
+# Hidden cells to the right of the correlations: what the plan uses of each fund, its first problem, the text that
+# tells the context a listed figure was changed, what a person should know of it, and that in a few words for the report.
+USED = {'entered': 'BM', 'fee': 'BN', 'volatility': 'BO', 'ordinary': 'BP', 'qualified': 'BQ', 'net': 'BR', 'early': 'BS',
+        'base': 'BT', 'closeness': 'BU', 'problem': 'CB', 'watch': 'CC', 'note': 'CD', 'tag': 'CE'}
+# Hidden cells of Asset_Allocation, one row a fund of the plan (and a starter fund): its place in Fund_List, what the plan
+# uses of it, and its shares in the four accounts of the two chosen mixes.
+PLACE = 'X'
+PLAN_USED = {'entered': 'Y', 'fee': 'Z', 'volatility': 'AA', 'ordinary': 'AB', 'qualified': 'AC', 'net': 'AD', 'early': 'AE',
+             'base': 'AF', 'closeness': 'AG'}
+WORKING_COLUMNS, RETIREMENT_COLUMNS = ('AH', 'AI', 'AJ', 'AK'), ('AL', 'AM', 'AN', 'AO')
+FUND_PROBLEM, MIX_PROBLEMS, PAIR_COLUMN, LABEL_CHECK, NOTE, SPREAD = 'AP', ('AQ', 'AR', 'AS', 'AT', 'AU'), 49, 'BG', 'BH', 'BI'
+# The text the printed plan gives each fund, and below the shares in retirement the part of each account that the
+# early-loss tests lower.
+PRINTED, LOSS_ROW = 'BK', PLAN_ROW + PLAN_FUNDS
+# The correlations of the plan's funds, shown from this column on: the tickers above and beside them.
+SHOWN_COLUMN, SHOWN_HEAD_ROW = 12, 5
+PROBLEM_CELL, NOTE_CELL = 'A16', 'A17'
+WORKING_CHECK, RETIREMENT_CHECK, FUND_CHECK = 'B94', 'B95', 'B96'
+PORTFOLIO_ROW = 112
+# What a person reads when the locked correlations cannot be used together.
+DAMAGED = 'Check the correlations on Fund_List. Use an original copy of the workbook.'
+# A fund of these types cannot pay more interest than it earns, year after year.
+CAPPED_TYPES = ('T-bills', 'Short-term Treasuries')
+MOST_CLOSENESS = 0.99
+START_CLOSENESS = 0.95
+
+
+# The text of each starter fund's shares, watched like the listed figures.
+STARTER_WATCH = 'BJ'
+
+
+def tables_whole() -> str:
+    """The test, for a formula on any sheet, that each pair of the plan's funds has a usable correlation and right labels."""
+    first, last = get_column_letter(PAIR_COLUMN), get_column_letter(PAIR_COLUMN + PLAN_FUNDS - 1)
+    top, end = PLAN_ROWS[0], PLAN_ROWS[-1]
+    return (f'SUM({ASSET_SHEET}!${first}${top}:${last}${end},{ASSET_SHEET}!${LABEL_CHECK}${top}:${LABEL_CHECK}${end})='
+            f'{PLAN_FUNDS * (PLAN_FUNDS + 1)}')
+
+
+def shown_correlation(row: int, column: int) -> str:
+    """The cell of the correlation of two funds of the plan, by their places from 0."""
+    return f'{get_column_letter(SHOWN_COLUMN + 1 + column)}{PLAN_ROWS[row]}'
+
+
+def printed_funds() -> str:
+    """The funds of the plan with the figures to note, as one text for the printed plan."""
+    return '&'.join(f'{ASSET_SHEET}!${PRINTED}${row}' for row in PLAN_ROWS)
+
+
+def no_loss_held(age: str) -> str:
+    """The test that no account with money from an age on holds a fund the early-loss tests lower.
+
+    The base plan's balances are read from the year before, so the opening balance of the first year counts. With no
+    such fund held, each test is the base plan again.
+    """
+    def years(field: str) -> str:
+        """The range of one field of the yearly table, for every year it can hold."""
+        first, last = (ref(f'projection.{field}', row) for row in (5, 130))
+        return f'{first}:{last.split("!")[1]}'
+
+    accounts = zip(RETIREMENT_COLUMNS, ('taxable_balance', 'traditional_balance', 'roth_balance', 'hsa_balance'), (25, 26, 27, 31))
+    parts = (f'{ASSET_SHEET}!${column}${LOSS_ROW}*(SUMIF({years("primary_age")},">="&{age}-1,{years(balance)})'
+             f'+IF({age}<=Inputs!$B$8,Inputs!$B${opening},0)>0)' for column, balance, opening in accounts)
+    return f'{"+".join(parts)}=0'
+
+
+def watch_cells() -> tuple[tuple[str, str], ...]:
+    """The locked cells that hold, as one text each, what a listed fund or a starter mix gives an engine.
+
+    The run context and the market record hold them, so a listed figure changed on an unprotected sheet marks the
+    results out of date.
+    """
+    return (*((FUND_SHEET, f'{USED["watch"]}{row}') for row in LISTED_ROWS),
+            *((ASSET_SHEET, f'{STARTER_WATCH}{row}') for row in range(STARTER_ROW, STARTER_ROW + len(STARTERS))))
+
+
+def entry_cells() -> dict[str, frozenset[str]]:
+    """The cells a person fills on each of the two sheets."""
+    assets = {f'A{row}' for row in PLAN_ROWS} | set(MIX_NAME_CELLS)
+    assets |= {f'{column}{row + offset}' for row in MIX_ROWS for offset in range(PLAN_FUNDS) for column in ACCOUNT_COLUMNS}
+    funds = {f'{column}{row}' for row in LISTED_ROWS for column in YOUR_COLUMNS}
+    funds |= {f'{column}{row}' for row in OWN_ROWS for column in OWN_ENTRY_COLUMNS}
+    return {ASSET_SHEET: frozenset(assets), FUND_SHEET: frozenset(funds)}
+
+
+def context_cells() -> tuple[tuple[str, str], ...]:
+    """The entry cells both engines read, in order. The names of mixes and own funds change no result."""
+    names = {*((ASSET_SHEET, cell) for cell in MIX_NAME_CELLS), *((FUND_SHEET, f'B{row}') for row in OWN_ROWS)}
+    cells = [(ASSET_SHEET, f'A{row}') for row in PLAN_ROWS]
+    cells += [(ASSET_SHEET, f'{column}{row + offset}') for row in MIX_ROWS for offset in range(PLAN_FUNDS)
+              for column in ACCOUNT_COLUMNS]
+    cells += [(FUND_SHEET, f'{column}{row}') for row in LISTED_ROWS for column in YOUR_COLUMNS]
+    cells += [(FUND_SHEET, f'{column}{row}') for row in OWN_ROWS for column in OWN_ENTRY_COLUMNS if column != 'B']
+    if set(cells) != {(sheet, cell) for sheet, held in entry_cells().items() for cell in held} - names:
+        raise ValueError('The context must hold every fund and mix entry an engine reads.')
+    return tuple(cells)

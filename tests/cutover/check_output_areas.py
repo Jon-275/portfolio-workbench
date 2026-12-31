@@ -28,7 +28,7 @@ class EmptyOutputs(TestCase):
                        MarketPathIDs='Funding_Path_Data!A8:A10', MarketPaths='Funding_Path_Data!B8:GBH10',
                        MarketHeader='Risk_Data!Z6:Z7', MarketDetails='Risk_Data!Z9:Z14')
         names = {'Engine_Out_' + k: v for k, v in outputs.items()}
-        names.update(Engine_BaseContext='Engine_State!B14:G14', Engine_ConversionContext='Engine_State!B105:H105',
+        names.update(Engine_BaseContext='Engine_State!B14:I14', Engine_ConversionContext='Engine_State!B105:J105',
                      Engine_MarketContext='Risk_Data!Z8', Engine_ViewContext='Path_Ledger!K3:N3')
         self.names = {}
         self.sheets = {}
@@ -76,7 +76,7 @@ class EmptyOutputs(TestCase):
 
     def test_forbidden_content(self) -> None:
         """Neither a zero, a formula nor a stored empty string is an unused position."""
-        for sheet, address, content in [('Risk_Data', 'Z8', '<v>0</v>'), ('Engine_State', 'G14', '<f/>'),
+        for sheet, address, content in [('Risk_Data', 'Z8', '<v>0</v>'), ('Engine_State', 'I14', '<f/>'),
                                         ('Engine_State', 'B105', '<is><t/></is>'),
                                         ('Path_Ledger', 'N3', '<v/>'), ('Risk_Data', 'Z14', '<f>""</f>'),
                                         ('Funding_Path_Data', 'GBH10', '<v>1</v>'),

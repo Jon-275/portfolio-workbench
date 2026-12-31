@@ -28,7 +28,7 @@ CHECKS = ('numeric-to-text-after-logical-import', 'formula-in-a-result-range-is-
           'entry-literal-replaced-by-equal-formula', 'input-cell-error-is-named',
           'over-long-text-makes-context-invalid', 'input-negative-zero-context', 'derived-share-cell-calculates',
           'input-above-cap-is-refused', 'calculate-count-per-run')
-AREAS = (*product_cases.AREAS, 'Conversion Detail!A5:V59', 'Engine_State!B105:H105')
+AREAS = (*product_cases.AREAS, 'Conversion Detail!A5:V59', 'Engine_State!B105:J105')
 # The survivor's share: a derived input cell. No derived input is computed from two entries, so none has 17 digits.
 SHARE = .57
 CALL = 'call CalculatePlan'
@@ -198,28 +198,28 @@ def check_publication(plan: Path, initial: market.Cells, current: market.Cells, 
     inputs = market.load_plan_inputs(plan)
     if inputs.values[55] != SHARE or inputs.one_offs != {2027: 8e12} or inputs.values[12] != 1e12:
         raise ValueError('The independent household missed the survivor or cap boundary.')
-    calculated = market.base_cells(inputs, {(STATE, c + '13'): initial[STATE, c + '14'] for c in 'BCDEFG'})
+    calculated = market.base_cells(inputs, {(STATE, c + '13'): initial[STATE, c + '14'] for c in 'BCDEFGHI'})
     for key in (('Engine_State', 'AL3'), ('Risk_Settings', 'B29'), ('Report_Data', 'Q2')):
         del calculated[key]
     calculated.update({k: v for k, v in base_population.comparison_for(inputs).items() if v is not None})
-    for col in 'BCDEFG':
+    for col in 'BCDEFGHI':
         calculated[STATE, col + '105'] = calculated.pop((STATE, col + '13'))
-    calculated[STATE, 'H105'] = ''.join(f'vn{n:.14E}|' for n in (0., 0., 250000.))
+    calculated[STATE, 'J105'] = ''.join(f'vn{n:.14E}|' for n in (0., 0., 250000.))
     market.identical('base', calculated, initial)
-    chunks = [str(initial[STATE, c + '14']) for c in 'BCDEFG']
+    chunks = [str(initial[STATE, c + '14']) for c in 'BCDEFGHI']
     if engine_context.segment(-0.) not in ''.join(chunks):
         raise ValueError('Signed input not included in the stored identity.')
-    changed = [i for i, c in enumerate('BCDEFG') if current[STATE, c + '14'] != chunks[i]]
+    changed = [i for i, c in enumerate('BCDEFGHI') if current[STATE, c + '14'] != chunks[i]]
     if len(changed) != 1:
         raise ValueError(f'Expected one changed context chunk, found {changed}.')
     i = changed[0]
-    replacement = str(current[STATE, 'BCDEFG'[i] + '14'])
+    replacement = str(current[STATE, 'BCDEFGHI'[i] + '14'])
     text = str(engine_context.segment('TRUE'))
     if not any(chunks[i][:match.start()] + text + chunks[i][match.end():] == replacement
                for match in re.finditer(re.escape(marker), chunks[i])):
         raise ValueError('Committed chunks do not exactly reflect the flag-to-text edit.')
     for row in ('14', '105'):
-        calculated[STATE, 'BCDEFG'[i] + row] = replacement
+        calculated[STATE, 'BCDEFGHI'[i] + row] = replacement
     market.identical('text', calculated, current)
 
 

@@ -128,14 +128,14 @@ def path_specs(inputs: PlanInputs, base: Assumptions, *, pairs: int,
                early_loss: Sequence[bool] | None = None) -> Iterator[PathSpec]:
     """Yield every path of a run in code order, with the v1.7.0 generator, seed and codes.
 
-    ``early_loss`` marks the assets the return stresses shock (``early_loss_flags``).
+    ``early_loss`` marks the assets the return stresses shock (``early_loss_flags``). Without it the plan's own marks are used.
     """
     risk, mix = inputs.risk, inputs.allocation
     if type(pairs) is not int or not 1 <= pairs <= MAX_PAIRS:
         raise ValueError('Paired paths must be a whole number from 1 to 1,000.')
     if len(risk.stress_returns) != RETURN_STRESSES:
         raise ValueError('A run needs 13 stress returns.')
-    flags = early_loss_flags(len(mix.means), early_loss)
+    flags = early_loss_flags(len(mix.means), inputs.early_loss if early_loss is None else early_loss)
     model = NativeReturnModel(RiskInputs(mix.means, mix.volatilities, mix.correlation, mix.working, mix.retirement,
                                          tuple(index for index, flag in enumerate(flags) if flag)))
     rate = _entered(inputs, INFLATION_ROW)

@@ -8,6 +8,7 @@ from openpyxl.utils.cell import coordinate_from_string, get_column_letter
 from openpyxl.workbook.workbook import Workbook
 from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 
+from fund_layout import MIX_NAMES
 import input_order
 
 
@@ -19,7 +20,15 @@ class Age:
     data_type: str = 'n'
 
 
-Cell = ReadOnlyCell | EmptyCell | Age
+@dataclass(frozen=True)
+class MixChoice:
+    """The number of the mix a person chose by name, read as an entered number."""
+
+    value: int
+    data_type: str = 'n'
+
+
+Cell = ReadOnlyCell | EmptyCell | Age | MixChoice
 
 
 class OrderedInputs:
@@ -47,6 +56,10 @@ class OrderedInputs:
                 age = input_order.age_or_birth_year(cell.value, opening.value)
                 if isinstance(age, (int, float)):
                     self.entries[source] = Age(age)
+        for source in input_order.MIX_CHOICES[version]:
+            name = self.entries[source].value
+            if isinstance(name, str) and name in MIX_NAMES:
+                self.entries[source] = MixChoice(MIX_NAMES.index(name) + 1)
 
     @staticmethod
     def _cells(sheet: ReadOnlyWorksheet, *, rows: int, columns: int) -> dict[str, Cell]:

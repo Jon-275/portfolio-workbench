@@ -6,6 +6,7 @@ market identity block (the readiness checks, the stress end age and the correlat
 parameters they read) is authored on ``MARKET``, a staging sheet of the draft. The engine build
 moves the block to ``Engine_State`` at the same addresses and drops the sheet.
 """
+import fund_layout
 import irmaa_history
 import state_catalog
 import state_filing
@@ -15,6 +16,7 @@ from openpyxl import Workbook
 from openpyxl.utils.cell import get_column_letter as L
 from filing_profile import MARKET_DISABLED_REASON
 from market_validation import (
+    MARKET_RETURN_ROW,
     BATCH_HISTORY_ADDRESS, BATCH_HISTORY_HORIZON, INSPECTION_HISTORY_ADDRESS,
     filing_inspection_formula, validation_formula as _validation,
 )
@@ -99,21 +101,19 @@ def _readiness(m: ModuleType, *, with_state_policy: bool = False,
 
 
 def _correlation(m: ModuleType) -> None:
-    """Author the correlation calculation and the annual asset-return parameters of the identity block."""
+    """Author the correlation calculation and the annual return parameters of the plan's funds in the identity block.
+
+    An empty row of the plan has no correlation with any other. ``Asset_Allocation`` checks the correlations themselves.
+    """
     put = lambda a,v,s=None:m.put(MARKET,a,v,s)
+    funds, sheet, used = fund_layout.PLAN_FUNDS, fund_layout.ASSET_SHEET, fund_layout.PLAN_USED
     put('AO6','Correlation calculation','detail_title')
-    put('AO15','Annual asset-return parameters','detail_title')
-    for i in range(5):
-        for j in range(5):
-            a_source=f'Asset_Allocation!{L(2+j)}{16+i}'
-            b_source=f'Asset_Allocation!{L(2+i)}{16+j}'
-            comparison=(f'IF(AND(ISNUMBER({a_source}),ISNUMBER({b_source})),'
-                        f'--AND({a_source}>=-1,{a_source}<=1,ABS({a_source}-{b_source})<=0.000000000001'
-                        f'{","+a_source+"=1" if i==j else ""}),0)')
-            put(f'{L(47+j)}{8+i}','='+comparison,'whole')
+    for i in range(funds):
+        for j in range(funds):
             a=f'{L(41+j)}{8+i}'
             if j>i:put(a,0,'decimal');continue
-            source=f'Asset_Allocation!{L(2+j)}{16+i}'
+            held=f'{sheet}!{fund_layout.shown_correlation(i, j)}'
+            source=f'IF(ISNUMBER({held}),{held},{1 if i==j else 0})'
             if j:
                 left=f'$AO${8+i}:${L(40+j)}${8+i}'
                 right=f'$AO${8+j}:${L(40+j)}${8+j}'
@@ -125,11 +125,14 @@ def _correlation(m: ModuleType) -> None:
                 diagonal=f'${L(41+j)}${8+j}'
                 formula=f'IF(AND({valid},ISNUMBER({diagonal})),IF({diagonal}>0,({residual})/{diagonal},IF(ABS({residual})<=0.000000000001,0,"Check correlation")),"Check correlation")'
             put(a,'='+formula,'decimal')
-        row=18+i;mean=f'Asset_Allocation!$B${6+i}';sd=f'Asset_Allocation!$C${6+i}'
+    put(f'AO{MARKET_RETURN_ROW-2}','Annual return parameters','detail_title')
+    for col,label in (('AO','Fund'),('AP','Expected return'),('AQ','Annual volatility'),('AR','Log scale'),('AS','Log shift')):
+        put(f'{col}{MARKET_RETURN_ROW-1}',label,'header')
+    for row,plan_row in enumerate(fund_layout.PLAN_ROWS,MARKET_RETURN_ROW):
+        mean=f'{sheet}!${used["net"]}${plan_row}';sd=f'{sheet}!${used["volatility"]}${plan_row}'
         variance=f'({sd}/(1+{mean})*Risk_Settings!$B$31)^2'
         logvar=f'LN(1+{variance}/IF(Risk_Settings!$B$9=1,0.5+SQRT(0.25+{variance}),1))'
-        for col,label in (('AO','Asset'),('AP','Expected return'),('AQ','Annual volatility'),('AR','Log scale'),('AS','Log shift')):put(f'{col}17',label,'header')
-        put(f'AO{row}',f'=Asset_Allocation!A{6+i}','label')
+        put(f'AO{row}',f'={sheet}!A{plan_row}','label')
         put(f'AP{row}','='+mean,'percent_active');put(f'AQ{row}','='+sd,'percent_active')
         valid=f'IF(AND(ISNUMBER({mean}),ISNUMBER({sd}),ISNUMBER(Risk_Settings!$B$31)),AND({mean}>-1,{sd}>=0,Risk_Settings!$B$31>=0),FALSE())'
         put(f'AR{row}',f'=IF({valid},SQRT({logvar}),"Review asset returns")','decimal')

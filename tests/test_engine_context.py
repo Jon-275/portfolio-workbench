@@ -15,6 +15,7 @@ order is pinned to the registry's block order, which the reader follows).
 
 from __future__ import annotations
 
+from collections import Counter
 import re
 import unittest
 
@@ -23,7 +24,7 @@ import engine_candidate_workbook
 import engine_context as ec
 from engine_context import (
     BANNERS, CAP_OK, MAX_CHUNK_TEXT, MAX_FORMULA, RULES, STATES, ClosureError, block_areas, cap_cells,
-    chunk_formulas, closure, mix_cells, plan_rows, segment, segment_formula, status_formula,
+    chunk_formulas, closure, plan_rows, segment, segment_formula, status_formula,
 )
 from filing_profile import PROFILE_ROW
 from input_order import ENTRIES
@@ -40,8 +41,6 @@ K1_VALUES: tuple[tuple[object, bool], ...] = (
     ('1', False), ('0', False), (1, True), (0, True), ('', True), (True, True), (1e-300, False),
     (-0.0, False), (123456789012345.0, False), (0.1, False), ('a|b', False), ('n1', False),
 )
-PLAIN = re.compile(r"(?:'[^']+'|[A-Za-z_]+)!\$[A-Z]+\$[0-9]+")
-CHOICE = re.compile(rf"CHOOSE\(Inputs!\$B\$[0-9]+,{PLAIN.pattern}(?:,{PLAIN.pattern})*\)")
 
 
 class ContextGeneratorTest(unittest.TestCase):
@@ -218,18 +217,21 @@ class ContextGeneratorTest(unittest.TestCase):
         edge, = references('$XFD$1048576', ec.STATE_SHEET)
         self.assertEqual(list(edge.cells()), ['XFD1048576'])
 
-    def test_mix_cells_are_plain_references(self) -> None:
-        """Scope item 6: every Mix cell is a plain reference or a profile choice of plain references."""
-        cells = mix_cells()
-        self.assertEqual(len(cells), 5 * (1 + 4 + 5 + 8))
-        for address, formula in cells.items():
-            self.assertTrue(PLAIN.fullmatch(formula) or CHOICE.fullmatch(formula), f'{address}: {formula}')
-        mutant = {**cells, 'B24': "'Asset_Allocation'!$B$6*1"}
-        self.assertFalse(all(PLAIN.fullmatch(f) or CHOICE.fullmatch(f) for f in mutant.values()))
+    def test_the_mix_block_is_every_fund_entry_and_watched_text(self) -> None:
+        """Each cell an engine makes the mix from is a source of the block, as it stands on its own sheet."""
+        import fund_layout
+
+        cells = ec.block_cells(FormulaView.__new__(FormulaView), {})['Mix']
+        self.assertEqual(len(cells), len(set(cells)))
+        entries = {(sheet, cell) for sheet, held in fund_layout.entry_cells().items() for cell in held}
+        names = {*((fund_layout.ASSET_SHEET, cell) for cell in fund_layout.MIX_NAME_CELLS),
+                 *((fund_layout.FUND_SHEET, f'B{row}') for row in fund_layout.OWN_ROWS)}
+        self.assertEqual(set(cells), entries - names | set(fund_layout.watch_cells()))
+        self.assertEqual(Counter(sheet for sheet, _ in cells), {'Asset_Allocation': 10 + 3 * 40 + 5, 'Fund_List': 32 * 4 + 8 * 9 + 32})
 
     def test_blocks_follow_the_registry(self) -> None:
         """The blocks are read in the registry's order, and Rules are the four build constants."""
-        self.assertEqual(tuple(block_areas()), ec.BASE_BLOCKS)
+        self.assertEqual(tuple(block_areas()), tuple(block for block in ec.BASE_BLOCKS if block != 'Mix'))
         self.assertEqual(ec.registry_blocks()[:len(ec.BASE_BLOCKS)], ec.BASE_BLOCKS)
         self.assertEqual(RULES, (('real_wage_growth', False), ('benefit_floor', True), ('retained_basis', True),
                                  ('dated_history', True)))
@@ -271,11 +273,13 @@ class CandidateContextTest(unittest.TestCase):
         helpers = long_formula_helpers(self.view)
         # The tab cleanup took out 78 cells of the 39 law figures here, 93 of the market list and 6 sums of Tax_Tables.
         # The market list then took the 11 entry rows and 98 law figures of v1.8.0: two cells each, and 7 chunks.
+        # The fund list took the 90 Mix cells of the state sheet away, and brought the figures of 40 funds, the plan's ten rows and
+        # an identity cell for each of the 330 fund and mix entries and the 37 watched texts, in the context and in the market list.
         self.assertEqual(Counter(s for s, _ in set(graph) - helpers), {
-            'Inputs': 478, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6, 'Engine_State': 1138 + 797 + 42 + 1559 - 2 - 78 - 93 + 225})
-        self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 91, 'Inputs': 65, 'Asset_Allocation': 4})
+            'Inputs': 478, 'Fund_List': 608, 'Asset_Allocation': 553, 'Tax_Tables': 46 - 6, 'Engine_State': 4736})
+        self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 92, 'Inputs': 63, 'Asset_Allocation': 45})
         for chain in (
-            [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Inputs', 'B71')],
+            [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Asset_Allocation', 'A16'), ('Inputs', 'B71')],
             [('Inputs', 'B136'), ('Tax_Tables', 'B281'), ('Tax_Tables', 'H284'), ('Inputs', 'B129')],
         ):
             chain.extend([('Inputs', 'B70'), (ec.STATE_SHEET, 'B4')])
@@ -286,7 +290,7 @@ class CandidateContextTest(unittest.TestCase):
                     seen |= read & helpers
                     read |= {source for helper in seen for source in graph[helper]}
                 self.assertIn(source, read)
-        visits = ('Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State')
+        visits = ('Inputs', 'Fund_List', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State')
         self.assertFalse(order.unresolved(graph, visits))
         for i in range(len(visits)):
             with self.subTest(omit=i):
@@ -304,7 +308,7 @@ class CandidateContextTest(unittest.TestCase):
         self.assertIn('RefreshReports reports', body)
         first = re.findall(r'^    RefreshSheet "([^"]+)"$', body, re.M)
         later = re.findall(r'^    RefreshSheet "([^"]+)", refresh$', reports, re.M)
-        self.assertEqual(first, ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
+        self.assertEqual(first, ['Inputs', 'Fund_List', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
         graph, readers = order.report_precedents(self.view)
         # The last 67 are the formulas of the 11 input rows that cp4-l1a1 placed, and their checks by cp4-l1a2. The
         # context segments of their 33 entry cells and their 11 error checks are in the first and the third number,
@@ -321,12 +325,13 @@ class CandidateContextTest(unittest.TestCase):
         # Task cp5-h1-4 added six: the notice of withheld benefits and its parts, its cell of Plan Inputs, and two counts on Report_Data.
         # The tab cleanup added the three path codes and took out what tab_cleanup.FORMULAS counts for the sheets of this graph.
         # Task cp6-u2 added the result line of Summary, and cp6-u1 two ages and two limits on Plan Inputs.
+        # The fund list added 2,641: see test_scoped_base_order, and the text of the funds in the printed plan.
         self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10 + 3 - 2 + 1 + 6 + 1 + 4
-                         - 78 - 93 - 6 - 386 - 1 + 3 + 225)
+                         - 78 - 93 - 6 - 386 - 1 + 3 + 225 + 2641)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
-                         {'Engine_State': 91, 'Inputs': 73, 'Summary': 5 + 8, 'Asset_Allocation': 4})
+                         {'Engine_State': 92, 'Inputs': 71, 'Summary': 5 + 8, 'Asset_Allocation': 45})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
-            'Risk_Data': {'Summary': 64, 'Risk Results': 768 + 3, 'Report_Data': 378, 'Risk_Settings': 2}})
+            'Risk_Data': {'Summary': 65, 'Risk Results': 768 + 4, 'Report_Data': 378, 'Risk_Settings': 2}})
         self.assertEqual({s: sorted(set(items) & helpers) for s, items in readers.items()}, {
             'Risk_Data': [('Summary', 'O12'), ('Summary', 'O13'), ('Summary', 'O3')]})
         self.assertFalse(order.unresolved(graph, first + later))
@@ -334,8 +339,8 @@ class CandidateContextTest(unittest.TestCase):
         controls = order.market_controls(self.view)
         self.assertEqual(Counter(s for s, _ in set(controls) - helpers), {
             # The check of a birth month reads the survivor's share of the benefit, Inputs!B55 (cp5-h1-4).
-            'Engine_State': 1544 - 93 + 225, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6})
-        self.assertEqual(Counter(s for s, _ in set(controls) & helpers), {'Engine_State': 35, 'Inputs': 65, 'Asset_Allocation': 4})
+            'Engine_State': 2396, 'Inputs': 477 + 1, 'Fund_List': 608, 'Asset_Allocation': 553, 'Tax_Tables': 46 - 6})
+        self.assertEqual(Counter(s for s, _ in set(controls) & helpers), {'Engine_State': 36, 'Inputs': 63, 'Asset_Allocation': 45})
         self.assertFalse(order.unresolved(controls, first))
         for i in range(len(first)):
             with self.subTest(omit=i):
@@ -484,12 +489,13 @@ class CandidateContextTest(unittest.TestCase):
 
         found = ec.closure(self.view)
         source = entry_precision.READER.read_text(encoding='ascii')
-        self.assertIn(entry_precision.render(found.entries), source)
+        entries = entry_precision.entered(self.view)
+        self.assertIn(entry_precision.render(entries), source)
         self.assertNotIn(('Inputs', 'B55'), found.entries)
-        # The tab cleanup took 39 law figures out of the 967.
-        self.assertEqual(len(found.entries), 967 - 39)
+        # The tab cleanup took 39 law figures out of the 967. The funds and mixes have 330 entries, where the asset classes had 105.
+        self.assertEqual((len(entries), len(found.entries)), (967 - 39 - 105 + 330, 967 - 39 - 105 + 330 + 37))
         self.assertEqual(set(found.entries) & set(found.derived), set())
-        self.assertNotIn(entry_precision.render(found.entries[1:]), source)
+        self.assertNotIn(entry_precision.render(entries[1:]), source)
         base = source.split('Public Function EngineSheetRead_PrepareBase()', 1)[1].split('End Function', 1)[0]
         market = source.split('Public Sub EngineSheetRead_CheckMarket(', 1)[1].split('End Sub', 1)[0]
         self.assertEqual(source.count('    CheckEntryPrecision\n'), 2)
@@ -527,19 +533,17 @@ class CandidateContextTest(unittest.TestCase):
         found = closure(self.view)
         print(f'closure: {len(found.entries)} entry cells, {len(found.derived)} derived cells, '
               f'{len(found.locked)} locked literals: {", ".join(f"{s}!{a}" for s, a, _ in found.locked)}')
-        self.assertEqual({sheet for sheet, _ in found.entries}, {'Plan Inputs', 'Tax_Tables', 'Asset_Allocation'})
-        self.assertEqual([f'{sheet}!{address}' for sheet, address, _ in found.locked],
-                         ['Asset_Allocation!A10', 'Asset_Allocation!A6', 'Asset_Allocation!A7', 'Asset_Allocation!A8',
-                          'Asset_Allocation!A9', 'Inputs!B83', 'Inputs!C83'])
+        self.assertEqual({sheet for sheet, _ in found.entries}, {'Plan Inputs', 'Tax_Tables', 'Asset_Allocation', 'Fund_List'})
+        self.assertEqual([f'{sheet}!{address}' for sheet, address, _ in found.locked], ['Inputs!B83', 'Inputs!C83'])
         self.assertEqual(found.by_block['Rules'], ())
 
     def test_closure_refuses_a_state_cell_outside_the_blocks(self) -> None:
-        """B4 mutant: a Mix cell that reads a stored chunk is refused."""
+        """B4 mutant: an active input that reads a stored chunk is refused."""
         view = FormulaView(self.view.path)
         try:
-            state = dict(view.sheet(ec.STATE_SHEET))
-            state['B24'] = Cell(f'$B${ec.STORED_ROW}', None, 'f')
-            view._sheets[ec.STATE_SHEET] = state
+            active = dict(view.sheet(ec.PLAN_SHEET))
+            active['B15'] = Cell(f'{ec.STATE_SHEET}!$B${ec.STORED_ROW}', None, 'f')
+            view._sheets[ec.PLAN_SHEET] = active
             with self.assertRaises(ClosureError):
                 closure(view)
         finally:

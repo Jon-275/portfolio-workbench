@@ -46,6 +46,6 @@
   {"guide": "docs/risk-analysis.md", "text": "$18,000", "words": "budget of $18,000", "value": "18000", "source": "medical.2206"},
   {"guide": "docs/risk-analysis.md", "text": "$25,000", "words": "or $25,000", "value": "25000", "source": "medical.2207"},
   {"guide": "docs/input-reference.md", "text": "0%", "words": "0%", "value": "0% means the HSA pays none", "source": "workbook", "everywhere": true},
-  {"guide": "docs/model-guide.md", "text": "100%", "words": "100%", "value": "Each account must total 100%", "source": "workbook", "everywhere": true}
+  {"guide": "docs/model-guide.md", "text": "100%", "words": "100%", "value": "Total (must be 100%)", "source": "workbook", "everywhere": true}
  ]
 }

@@ -40,6 +40,22 @@ class ReaderRefusalCensusTests(unittest.TestCase):
             if 'case' in item:
                 self.assertIn(site, found[item['case']], site)
 
+    def test_a_saved_error_in_a_fund_the_plan_does_not_use_is_refused(self) -> None:
+        """The probes cannot enter an error value. In a fund of the plan the fund's own sentence names it, elsewhere the cell."""
+        import cp4_gate
+        from contextlib import closing
+        from openpyxl import load_workbook
+        from risk_engine import plan_inputs
+        from risk_engine.scenario import ScenarioError
+        with closing(load_workbook(cp4_gate.authored(), read_only=True, keep_links=False)) as book:
+            for address, text in (('I5', 'VTI has a return that is not a number.'),
+                                  ('I6', 'Fund_List!I6: formula error or expected a literal value.'),
+                                  ('D6', 'Fund_List!D6: formula error or expected a literal value.')):
+                view = plan_inputs._Book(book, {'Fund_List': {address: '#N/A'}})
+                view['Fund_List'].entries[address].data_type = 'e'
+                with self.subTest(cell=address), self.assertRaises(ScenarioError) as refused:
+                    plan_inputs.read_plan_inputs(view)
+                self.assertEqual(str(refused.exception), text)
 
 
 class ReaderProofControls(unittest.TestCase):
@@ -62,10 +78,6 @@ class ReaderProofControls(unittest.TestCase):
                 state = '0|invalid|Check Medicare return history inputs'
             if case.name == 'taxable':
                 state = '0|invalid|Check tax inputs'
-            if case.name in ('duplicate', 'order', 'profile'):
-                state = '61|current|OK'
-            if case.name in ('diagonal', 'asymmetric'):
-                state = '61|stale|Review risk assumptions'
             if case.name == 'cap':
                 state = '61|invalid|OK'
             if case.route == 'market':

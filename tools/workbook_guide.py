@@ -3,7 +3,6 @@
 from collections.abc import Callable
 
 import state_tax_table
-from risk_engine.scenario import ASSET_ROWS, asset_profile_start
 from start_here import STATE_FILING_COMPARISON
 
 
@@ -37,29 +36,6 @@ def configure(put: Callable[[str, str, str, str], None], *, with_state_filing: b
     put('Projection', 'A1', 'Year-by-year projection', 'detail_title')
     put('Projection', 'A2', 'The annual balances feed Cash_Flow, Annual Detail and Summary. Most amounts use future dollars.', 'report_caption')
     put('Healthcare', 'A3', 'Follow coverage and gross cost, then the Marketplace credit, HSA payment and remaining cash cost.', 'report_caption')
-
-    put('Asset_Allocation', 'A1', 'Investment mix', 'detail_title')
-    put('Asset_Allocation', 'A2', 'Review the assumptions and choose a profile for working years and retirement on Inputs.', 'report_caption')
-    put('Asset_Allocation', 'A3', 'Use the blue cells for edits. Each account’s mix must total 100%.', 'report_caption')
-    put('Asset_Allocation', 'A4', 'Expected returns and income', 'detail_band')
-    put('Asset_Allocation', 'A14', 'How asset returns move together', 'detail_band')
-    put('Asset_Allocation', 'A23', 'Investment profiles by account', 'detail_band')
-    put('Asset_Allocation', 'A52', 'Returns and income for each profile', 'detail_band')
-    put('Asset_Allocation', 'A68', 'Portfolio mix for the selected retirement profile', 'detail_band')
-    put('Asset_Allocation', 'A93', 'Selected profile checks', 'detail_band')
-    for row, input_row, label in ((94, 15, 'Working-years profile'), (95, 16, 'Retirement profile')):
-        profile = f'Inputs!B{input_row}'
-        checks = []
-        for number in range(1, 4):
-            start = asset_profile_start(number)
-            end = start + len(ASSET_ROWS) - 1
-            ranges = [f'{column}{start}:{column}{end}' for column in 'BCDE']
-            columns = [f'AND(COUNT({cells})={len(ASSET_ROWS)},MIN({cells})>=0,ABS(SUM({cells})-1)<0.000000001)'
-                       for cells in ranges]
-            checks.append(f'AND({",".join(columns)})')
-        valid = f'AND(ISNUMBER({profile}),{profile}=INT({profile}),CHOOSE({profile},{",".join(checks)}))'
-        put('Asset_Allocation', f'A{row}', label, 'report_caption')
-        put('Asset_Allocation', f'B{row}', f'=IFERROR(IF({valid},"OK","Check mix"),"Check mix")', 'report_active')
 
     put('Income_Targeting', 'A1', 'Roth conversion comparison', 'detail_title')
     put('Income_Targeting', 'A2', 'Choose a retirement age and enter a conversion in that year’s dollars.', 'report_caption')

@@ -6,11 +6,17 @@ import re
 from types import MappingProxyType
 from typing import Any, TypedDict
 
+from fund_layout import MIX_NAMES
+
 SHEET = 'Plan Inputs'
 MARKER = 'J1'
-# The layout of the published v1.7.0 workbook, and the layout of every new build.
+# The layouts of the published v1.7.0 and v1.8.0 workbooks, and the layout of every new build. The entries of v1.8.0 stand
+# where a new build has them. A new build shows the two investment mixes by name; v1.8.0 has their numbers.
 V1_VERSION = 'ordered-inputs-native-v1'
-NATIVE_VERSION = 'ordered-inputs-native-v2'
+V2_VERSION = 'ordered-inputs-native-v2'
+NATIVE_VERSION = 'ordered-inputs-native-v3'
+# The mixes for working years and retirement, by Inputs row.
+MIX_CHOICE_ROWS = (15, 16)
 START_HERE = {
     'B8': ('Save a local copy, open the Summary tab and review the results for retirement at age 60. '
            'Macros are used to calculate simulations and must be turned on for this functionality.'),
@@ -237,7 +243,7 @@ MEDICARE_YEARS = ('Needed only when someone has Medicare in the first two plan y
                   'With yearly budgets that is anyone retired and 65 or over.')
 NOTES = {
     130: f'Enter the year your opening ages and balances apply to. {_SHARED_NOTE}',
-    131: f'Enter 0 if your investment returns already include fees. {_SHARED_NOTE}',
+    131: f'Enter what an adviser or the account charges a year. Do not enter fund fees here: each fund’s own fee is taken off its return. {_SHARED_NOTE}',
     132: f'Enter a rate for medical costs or leave blank to use general inflation. {_SHARED_NOTE}',
     8: 'Enter the year you were born. The plan uses the age you reach in the opening year.',
     9: 'Joint only. The plan uses the age your spouse reaches in the opening year.',
@@ -315,10 +321,15 @@ _V1_ROWS = {
     ) for offset, source in enumerate(sources)
 }
 V1_ENTRIES = _entry_map(_V1_ROWS, 121)
-LAYOUTS: Mapping[str, Mapping[str, str]] = {V1_VERSION: V1_ENTRIES, NATIVE_VERSION: ENTRIES}
+LAYOUTS: Mapping[str, Mapping[str, str]] = {V1_VERSION: V1_ENTRIES, V2_VERSION: ENTRIES, NATIVE_VERSION: ENTRIES}
 # The ages of Inputs whose visible cell holds a birth year. The v1 cells hold the age itself.
 BIRTH_YEARS: Mapping[str, frozenset[str]] = {
-    V1_VERSION: frozenset(), NATIVE_VERSION: frozenset(f'{column}{row}' for column in 'DEF' for row in (8, 9))}
+    V1_VERSION: frozenset(), **dict.fromkeys((V2_VERSION, NATIVE_VERSION),
+                                            frozenset(f'{column}{row}' for column in 'DEF' for row in (8, 9)))}
+# The entries of Inputs whose visible cell holds the name of a mix.
+MIX_CHOICES: Mapping[str, frozenset[str]] = {
+    V1_VERSION: frozenset(), V2_VERSION: frozenset(),
+    NATIVE_VERSION: frozenset(f'{column}{row}' for column in 'DEF' for row in MIX_CHOICE_ROWS)}
 OLDEST_AGE = 125
 # The opening years the workbook accepts, so that the last age still has a year of four digits.
 OPENING_YEARS = (2026, 9999 - OLDEST_AGE)
@@ -368,7 +379,13 @@ def entered(values: Mapping[str, object], version: str, held: Mapping[str, objec
             found[source] = age_or_birth_year(values[source], now)
         elif was != now and held.get(source) not in (None, ''):
             found[source] = age_or_birth_year(age_or_birth_year(held[source], was), now)
-    return found
+    return found | {source: mix_name(values[source]) for source in MIX_CHOICES[version] & values.keys()}
+
+
+def mix_name(number: object) -> object:
+    """The name of the mix that a number of Inputs stands for. Anything else is given back as it is."""
+    known = isinstance(number, (int, float)) and not isinstance(number, bool) and number in range(1, len(MIX_NAMES) + 1)
+    return MIX_NAMES[int(number) - 1] if known and isinstance(number, (int, float)) else number
 
 
 def absolute_coordinate(address: str) -> str:
@@ -383,10 +400,16 @@ def relay(address: str, version: str = NATIVE_VERSION) -> str:
     """Forward a literal to the calculation grid while retaining an empty entry.
 
     A birth year goes there as the age reached in the opening year. Anything but two numbers goes as it is, so that
-    a text is still refused as a text and a bad opening year causes no error in a cell.
+    a text is still refused as a text and a bad opening year causes no error in a cell. The name of a mix goes as its number.
     """
     source = f"'{SHEET}'!{absolute_coordinate(LAYOUTS[version][address])}"
-    value = f'IF(COUNT({source},$B$130)=2,$B$130-{source},{source})' if address in BIRTH_YEARS[version] else source
+    value = source
+    if address in BIRTH_YEARS[version]:
+        value = f'IF(COUNT({source},$B$130)=2,$B$130-{source},{source})'
+    elif address in MIX_CHOICES[version]:
+        names = '{' + ','.join(f'"{name}"' for name in MIX_NAMES) + '}'
+        places = '{' + ','.join(str(place) for place in range(1, len(MIX_NAMES) + 1)) + '}'
+        value = f'IF(SUMPRODUCT(--EXACT({source},{names}))=1,SUMPRODUCT(EXACT({source},{names})*{places}),{source})'
     return f'=IF(ISBLANK({source}),"",{value})'
 
 
@@ -501,6 +524,8 @@ def configure(put: Callable[[str, str, object, str | None], None], values: Mappi
                 active = entry  # Inputs holds the age this year gives.
             if source in NUMERIC_PHASE_INPUTS:
                 active = f'IFERROR(IF(OR(ISBLANK({entry}),{entry}=""),"",{active}),"")'
+            if source in MIX_CHOICE_ROWS:
+                active = f'IFERROR(INDEX({{{",".join(chr(34) + name + chr(34) for name in MIX_NAMES)}}},{active}),"")'
             front(f'B{target}', f'={active}', 'input_active')
     for column, label in zip('ABC', ('Expense', 'Year', 'Cost in opening-year dollars'), strict=True):
         front(f'{column}{EXPENSE_HEADING + 1}', label, 'report_table_head')
@@ -509,6 +534,8 @@ def configure(put: Callable[[str, str, object, str | None], None], values: Mappi
     opening = value('B130')
     for source, target in ENTRIES.items():
         entry = age_or_birth_year(value(source), opening) if source in BIRTH_YEARS[NATIVE_VERSION] else value(source)
+        if source in MIX_CHOICES[NATIVE_VERSION]:
+            entry = mix_name(entry)
         front(target, '' if entry is None else entry, 'input')
         put('Inputs', source, relay(source), None)
     # Excel INDEX returns zero for an empty literal cell. Keep that numeric

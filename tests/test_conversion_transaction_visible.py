@@ -35,7 +35,7 @@ class Visible(TestCase):
 
     def test_mutants_cannot_hide_in_equal_setup_and_summary(self):
         answer = self.answers['active-positive']
-        cells = visible.expected_cells(answer, [f'context-{i}' for i in range(6)])
+        cells = visible.expected_cells(answer, [f'context-{i}' for i in range(8)])
         detail = [fixture.encode_cell(answer.detail.get(p)) for p in visible.cv.PLACES]
         visible.check(answer, cells, detail)
         for place in ('B6', 'B8', 'B9', 'B10', 'B11', 'B16', 'B17', 'B24', 'D29', 'C31', 'B35', 'B37', 'B38', 'B40'):

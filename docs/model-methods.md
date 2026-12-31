@@ -312,7 +312,7 @@ If the spouse who owns the HSA dies first, the account becomes the survivor's. F
 
 ## Investment mix and account values
 
-Each account uses the investment profile selected for working years or retirement. The portfolio return weights accounts by their opening balances. Taxable returns include interest and qualified dividends; their yields also determine taxable income. The market trials use the volatility and correlations on **Asset_Allocation**. [Review investment assumptions](model-guide.md#asset_allocation)
+Each account uses the mix chosen for working years or retirement. A fund's return is the entered return less its fund fee. Your own fund takes its correlations from the listed fund it moves most like, multiplied by how closely it follows that fund. The portfolio return weights accounts by their opening balances. Taxable returns include interest and qualified dividends; their yields also determine taxable income. The market trials use the volatility and correlations shown on **Asset_Allocation**. [Review investment assumptions](model-guide.md#asset_allocation)
 
 For taxable investments, enter the cost basis from your brokerage records. When the model sells part of the account, it assigns that same share of the opening basis to the sale. New deposits and reinvested income on the remaining investments add to the closing basis. If it sells the entire account and deposits new money that year, the new deposit starts with its own cost basis.
 
@@ -326,7 +326,7 @@ Monte Carlo means running the same plan through many different sequences of mark
 
 1. **Read the assumptions.** The workbook uses the selected scenario, each account's investment mix, asset returns, volatility and correlations. Risk_Settings sets the path count, seed, spending cuts and inflation options.
 2. **Generate repeatable random draws.** The seed and trial number set the random-number sequence. The same version, inputs and settings reproduce the same sampled markets.
-3. **Build annual asset returns.** The run turns the draws into yearly returns for US stocks, international stocks, bonds, cash and property. Correlation settings link their movements. Asset growth uses a lognormal distribution. Each account uses its working-year or retirement mix and the plan's fee assumptions.
+3. **Build annual asset returns.** The run turns the draws into yearly returns for each fund in the plan. The correlations link their movements. Asset growth uses a lognormal distribution. Each account uses its working-year or retirement mix and the plan's fee assumptions.
 4. **Build the price path.** If variable inflation is on, a separate draw changes inflation around the entered rate, with persistence and bounds. Each path's prices feed spending, healthcare and indexed tax calculations. Inflation varies independently of the asset draws.
 5. **Calculate the household's cash flow.** For each path the run calculates each year's income, account access, healthcare, withdrawals, taxes, bills and balances. It uses the base plan's annual rules. A trial can run short before its end age even if its ending portfolio is positive.
 6. **Compare spending policies.** Fixed and flexible spending use the same markets and inflation. The flexible policy applies the spending-cut rule when its trigger is met. The workbook saves both outcomes; it can reuse a fixed result after proving that the flexible policy would change nothing.

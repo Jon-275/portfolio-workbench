@@ -64,7 +64,8 @@ from xlsx_read import Workbook
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE_VBA = ROOT / 'tools' / 'vba' / 'engine'
 HOME, OLD = 'Engine_State', 'Market_Paths'
-BLOCK = ('BA1:BD789', 'AK3:AL6', 'F3', 'AO6:AY22')
+# Since the funds took the place of the asset classes the block has 337 rows more and the grid of the correlations is ten wide.
+BLOCK = ('BA1:BD1126', 'AK3:AL6', 'F3', 'AO6:AX32')
 READINESS = ('AL3', 'AL4', 'AL5', 'AL6')
 # The trial model: the nine sheets K9-4 removed.
 TRIAL_MODEL = (OLD, 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 'Trial_Projection', 'Trial_Roth_Access',
@@ -75,7 +76,7 @@ NAMES = {'Engine_LiveMarketContext': 'Engine_State!$BB$3', 'Engine_MarketReady':
 MESSAGE = ('IF(Engine_State!AL3<>"OK",Engine_State!AL3,'
            'IF(Risk_Data!Z1="current",Risk_Data!Z9&"",""))')
 REFUSAL = 'Refuse "The market assumption record has the wrong form."'
-BASE_VISITS = ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State']
+BASE_VISITS = ['Inputs', 'Fund_List', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State']
 # The saved selections the readiness script lays over Inputs!B12, and what the formula workbook's reader
 # does with each. The engine reader reads no saved cell, so all four load as the entered values; the
 # two refusals have no engine counterpart and are counted in the test.
@@ -109,7 +110,7 @@ class Sources(unittest.TestCase):
         self.assertFalse(hasattr(trial, 'MARKET'))
         self.assertEqual(layout.CONTROLS, {name: NAMES[name] for name in (
             'Engine_LiveMarketContext', 'Engine_MarketStatus', 'Engine_MarketReady')})
-        self.assertEqual(len(block_addresses()), 2900 + 4 * 64 + 8 + 1 + 187)
+        self.assertEqual(len(block_addresses()), 4 * 1126 + 8 + 1 + 270)
 
     def test_reader_block_is_the_generated_one(self) -> None:
         """The VBA reader binds the two names to Engine_State, and no engine module names an old sheet."""
@@ -182,7 +183,9 @@ class Built(unittest.TestCase):
                     if address in old and not old[address].is_formula and old[address].value not in (None, '')]
         # Less the 45 law figures of the tab cleanup: a caption, a segment and a check of each, and 3 chunks.
         # The 11 entry rows and 98 law figures of v1.8.0 have the same three each, and 7 chunks.
-        self.assertEqual((len(formulas), len(captions)), (1559 - 93 + 225, 749 - 45 + 109))
+        # The funds brought 337 more segments with a check and a caption each, 21 chunks, and a grid of ten names and correlations in
+        # place of five.
+        self.assertEqual((len(formulas), len(captions)), (1559 - 93 + 225 + 735, 749 - 45 + 109 + 372))
         # Unit K9-6 moved arguments of AL4, AL5 and AL6 to helper cells: each text is read with its helpers put back.
         self.assertEqual([address for address in formulas if address not in home
                           or engine_candidate.whole_formula(self.view, HOME, address) != old[address].formula], [])
@@ -213,26 +216,27 @@ class Built(unittest.TestCase):
         self.assertEqual(self.view.cell('Risk_Settings', 'A44').formula, MESSAGE)
 
     def test_identity_closes_over_kept_sheets(self) -> None:
-        """BB3 and AL3 are settled by the base visits from the input sheets, in 785 segments over 26 settings."""
+        """BB3 and AL3 are settled by the base visits from the input sheets, in 1,122 segments over 26 settings."""
         controls = order.market_controls(self.view)
         # The helper cells of the long formulas (unit K9-6) are counted apart: the cells of before are unchanged.
         helpers = {(sheet, reference.replace('$', '')) for sheet in order.SHEETS
                    for reference in engine_candidate.formula_parts(self.view, sheet)}
         # The tab cleanup took out a segment and a check of 45 law figures, 3 chunks and 6 sums of Tax_Tables.
+        # The funds took the place of the asset classes in Asset_Allocation and Engine_State, and brought Fund_List.
         # Task cp5-h1-4 added one of Inputs: the check of a birth month reads the survivor's share of the benefit, B55.
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) - helpers),
-                         {HOME: 1544 - 93 + 225, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6})
+                         {HOME: 2396, 'Fund_List': 608, 'Asset_Allocation': 553, 'Inputs': 477 + 1, 'Tax_Tables': 46 - 6})
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) & helpers),
-                         {HOME: 35, 'Inputs': 65, 'Asset_Allocation': 4})
+                         {HOME: 36, 'Inputs': 63, 'Asset_Allocation': 45})
         direct = {item.sheet for sheet, address in controls if sheet == HOME
                   for item in references(self.view.cell(sheet, address).formula, sheet, self.view)}
-        self.assertEqual(direct, {HOME, 'Inputs', 'Plan Inputs', 'Tax_Tables', 'Asset_Allocation', 'Risk_Settings'})
+        self.assertEqual(direct, {HOME, 'Inputs', 'Plan Inputs', 'Tax_Tables', 'Fund_List', 'Asset_Allocation', 'Risk_Settings'})
         self.assertEqual(self.view.cell(HOME, 'F3').formula, 'MAX(Inputs!B53,0)')
         inventory = market_controls.inventory(self.view, cutover_record.control)
         self.assertEqual((len(inventory['sources']), len(inventory['chunks']), len(inventory['settings'])),
-                         (785, 50, 26))
+                         (1122, 71, 26))
         self.assertEqual(self.view.cell(HOME, 'BB3').formula,
-                         '"native-risk-v6|"&' + '&'.join(f'BD{row}' for row in range(5, 55)))
+                         '"native-risk-v6|"&' + '&'.join(f'BD{row}' for row in range(5, 76)))
         first, _ = visits()
         self.assertEqual(order.unresolved(controls, first), set())
         for index in range(len(first)):
@@ -245,7 +249,9 @@ class Built(unittest.TestCase):
             home, data = book[HOME], book['Risk_Data']
             record = home['BB3'].value
             self.assertTrue(isinstance(record, str) and record.startswith('native-risk-v6|'))
-            self.assertEqual((record.count('|'), len(record) < 32767), (786, True))
+            # One mark after the version and one after each segment. The line of each listed fund holds 7 more and of each starter
+            # mix 5: 32 times 7 and 5 times 5.
+            self.assertEqual((record.count('|'), len(record) < 32767), (1123 + 249, True))
             self.assertEqual([home[address].value for address in READINESS], ['OK'] * 4)
             self.assertEqual((data['Z1'].value, data['Z5'].value, data['AB2'].value), ('none', 'incomplete', 'OK'))
             self.assertIn(data['Z8'].value, (None, ''))

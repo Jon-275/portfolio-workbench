@@ -63,6 +63,7 @@ ENGINE: tuple[VbaModule, ...] = (
     VbaModule('EngineSocialSecurity', VBA / 'engine' / 'EngineSocialSecurity.bas', 'kernel'),
     VbaModule('EngineMarketRows', VBA / 'engine' / 'EngineMarketRows.bas', 'excel'),
     VbaModule('EngineMarketNotice', VBA / 'engine' / 'EngineMarketNotice.bas', 'excel'),
+    VbaModule('EngineFunds', VBA / 'engine' / 'EngineFunds.bas', 'excel'),
     VbaModule('EngineSheetRead', VBA / 'engine' / 'EngineSheetRead.bas', 'excel'),
     VbaModule('EngineCompare', VBA / 'engine' / 'EngineCompare.bas', 'excel'),
     VbaModule('EngineViewRead', VBA / 'engine' / 'EngineViewRead.bas', 'excel'),
@@ -78,6 +79,7 @@ HARNESS: tuple[VbaModule, ...] = (
     VbaModule('ParityFunding', VBA / 'harness' / 'ParityFunding.bas', 'harness', needs_engine=True),
     VbaModule('ParityMarket', VBA / 'harness' / 'ParityMarket.bas', 'harness', needs_engine=True),
     VbaModule('ParityConversion', VBA / 'harness' / 'ParityConversion.bas', 'harness', needs_engine=True),
+    VbaModule('ParityFunds', VBA / 'harness' / 'ParityFunds.bas', 'harness', needs_engine=True),
 )
 
 

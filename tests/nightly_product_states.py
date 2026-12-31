@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 ROLES = ('base', 'controls', 'reader', 'market', 'comparison', 'view')
 SHARDS = len(ROLES)
-PINS = dict(cases=98, checkpoints=94, reader_probes=62, sessions=12, read=54520, changed_on_read=1, compared=250)
+PINS = dict(cases=98, checkpoints=94, reader_probes=62, sessions=12, read=54600, changed_on_read=1, compared=250)
 READ_CHANGES = ('context Plan!R38C1: n 1 0 0 0 -> n 0 0 0 0',)
 NATIVE = ('logical-value-replaced-by-its-text-turns-stale', 'seventeen-digit-entry-makes-context-error',
           'pasted-17-digit-input-is-invalid', 'save-and-reopen-stays-current', 'second-workbook-open-and-active')
@@ -62,8 +62,8 @@ TAGS = {
 PROBES = ('logical guard-text stress-years guard-fraction stress-text stress-order basis pairs-text pair-count seed '
           'selector jurisdiction filing age retirement-age age-formula title blank-pay care survivor year fee medical fee-range '
           'history history-income history-year end pay fraction inflation outside roth taxable single cap '
-          'extra-expense missing-year expense-year expense-text expense asset-text duplicate return order '
-          'asymmetric diagonal profile weights matched-labels withdrawal-zero reference-zero '
+          'extra-expense missing-year expense-year expense-text expense fund-text fund-income fund-twice '
+          'fund-unknown fund-missing mix-total mix-choice fund-formula fund-order withdrawal-zero reference-zero '
           'start-age claim-age staged staged-formula source birth-years-overlap birth-years-order birth-year-part '
           'claim-age-reached medicare-age').split()
 TRANSACTIONS = ('market', 'comparison', 'view')
@@ -99,7 +99,7 @@ def expected(role: str) -> dict[str, int]:
     market_reads = {'market': 1, 'comparison': 1, 'view': 2}.get(role, 0)
     return dict(cases=len(cases(role)), checkpoints=len(TAGS.get(role, '').split()),
                 reader_probes=62 if role == 'reader' else 0, sessions=sessions,
-                read=3401 * sessions + 3427 * market_reads, changed_on_read=int(role == 'controls'),
+                read=3406 * sessions + 3432 * market_reads, changed_on_read=int(role == 'controls'),
                 compared=len(fields(role)))
 
 
@@ -117,7 +117,7 @@ def inventory() -> None:
     methods.extend('test_' + name.replace('-', '_') for name in NATIVE)
     if contract.NATIVE != NATIVE or sorted(methods) != unittest.TestLoader().getTestCaseNames(contract.ProductState):
         raise ValueError('ProductState membership changed.')
-    if (len(live.PROBES) != 62 or set(refusals('python')) != set(PROBES) - {'matched-labels'} or refusals('python') != refusals('vba')
+    if (len(live.PROBES) != 62 or set(refusals('python')) != set(PROBES) - {'fund-order'} or refusals('python') != refusals('vba')
             or sum((Counter(expected(role)) for role in ROLES), Counter()) != PINS):
         raise ValueError('Product state coverage changed.')
 
@@ -157,7 +157,7 @@ def _verify(receipts: Sequence[Mapping[str, Any]]) -> None:
     shared: dict[str, str] = {}
     for row in receipts:
         role = ROLES[row['shard'] - 1]
-        refused = {name: 1 for name in PROBES if name != 'matched-labels'} if role == 'reader' else {}
+        refused = {name: 1 for name in PROBES if name != 'fund-order'} if role == 'reader' else {}
         if (row['suite'] != 'product-states' or row['of'] != SHARDS or row['state'] != 'pass'
                 or shard_state(dict(row))[0] != 'pass' or row['failures'] or row['counts'] != expected(role)
                 or row['compared_by_field'] != fields(role)

@@ -2053,6 +2053,14 @@ MARKET_KEY = TaskCount('market-key', added=1, tests=('test_engine_context.Candid
 FUND_WIDTH = TaskCount('fund-width', added=7, modules=('test_fund_width',))
 # The list of 32 funds, its data and its sheet.
 FUND_LIST = TaskCount('fund-list', added=32, modules=('test_fund_data',))
+# The plan takes its assets from the fund list.
+FUND_PLAN = TaskCount('fund-plan', added=29, gone=1, modules=('test_funds', 'test_fund_parity', 'test_fund_plan'), tests=(
+    'test_engine_context.ContextGeneratorTest.test_the_mix_block_is_every_fund_entry_and_watched_text',
+    'test_reader_refusal_parity.ReaderRefusalCensusTests.test_a_saved_error_in_a_fund_the_plan_does_not_use_is_refused'), retired=(
+    RetiredTests(
+        'It has a new name, because the mix block now holds the entries of both fund sheets and the watched texts of the listed figures.',
+        ('test_engine_context.ContextGeneratorTest.test_the_mix_block_is_every_fund_entry_and_watched_text',),
+        ('test_engine_context.ContextGeneratorTest.test_mix_cells_are_plain_references',)),))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
@@ -2062,7 +2070,7 @@ LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_
                                        CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_LOOK_FIXES,
                                        CP6_SPEED, CP6_STATUS_BAR, CP6_SHOWN_SHEET,
                                        CP6_GATE, CP7_MAC, CP7_R1, PRODUCT_NAME, TAB_CLEANUP_LEDGER, TAB_CLEANUP, MARKET_KEY, FUND_WIDTH,
-                                       FUND_LIST)
+                                       FUND_LIST, FUND_PLAN)
 
 
 def tests_now() -> int:

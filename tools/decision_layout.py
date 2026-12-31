@@ -6,19 +6,21 @@ from lxml import etree as E
 from openpyxl.utils.cell import coordinate_from_string, column_index_from_string, get_column_letter
 
 from report_layout import X, _columns, _rows, _merges, _link
+import fund_layout
 import state_tax_table
 
 
 NAVIGATION = {
     'Asset_Allocation': ('H', (
-        ('Choose profiles on Inputs', 'Inputs!A15'),
-        ('Returns and income', 'Asset_Allocation!A4'),
-        ('Return correlations', 'Asset_Allocation!A14'),
-        ('Edit account mixes', 'Asset_Allocation!A23'),
-        ('Compare profile returns', 'Asset_Allocation!A52'),
-        ('Selected portfolio', 'Asset_Allocation!A68'),
-        ('Check selected profiles', 'Asset_Allocation!A93'),
+        ('Choose mixes on Inputs', 'Inputs!A15'),
+        ('Look up funds', f'{fund_layout.FUND_SHEET}!A5'),
+        ('Choose funds', 'Asset_Allocation!A6'),
+        ('Your mixes', 'Asset_Allocation!A22'),
+        ('Starter mixes', 'Asset_Allocation!A75'),
+        ('Checks', 'Asset_Allocation!A93'),
         ('Returns used by the plan', 'Asset_Allocation!A97'),
+        ('Opening balances by fund', 'Asset_Allocation!A109'),
+        ('Correlations', 'Asset_Allocation!L4'),
     )),
     'Income_Targeting': ('H', (
         ('Choose age and amount', 'Income_Targeting!A4'),
@@ -74,8 +76,6 @@ def configure(put):
     # The tax index now sits beside the table rather than at the far edge.
     for row in (1, *range(3, 10)):
         put('Tax_Tables', f'J{row}', '')
-    put('Asset_Allocation', 'A2', 'Set returns and account mixes here. Choose working and retirement profiles on Inputs.', 'report_caption')
-    put('Asset_Allocation', 'A3', 'Edit blue cells. Each account must total 100%. Returns include income and price changes.', 'report_caption')
     put('Income_Targeting', 'A2', 'Choose an age and a conversion amount. Compare the result with your active plan.', 'report_caption')
     put('Income_Targeting', 'A3', 'This comparison does not change your plan. Amounts use dollars for the selected year.', 'report_caption')
     put('Income_Targeting', 'A5', '1. Age to compare (0 = first retirement year)', 'label')
@@ -162,6 +162,13 @@ def _span(root, first, last, row, style, merges):
         _cell(root, f'{get_column_letter(index)}{row}').set('s', style)
 
 
+def _hide(root: E._Element, first: str, last: str) -> None:
+    """Hide the columns that hold the steps of a calculation."""
+    columns = root.find(X + 'cols')
+    E.SubElement(columns, X + 'col', min=str(column_index_from_string(first)), max=str(column_index_from_string(last)),
+                 width='12', customWidth='1', hidden='1')
+
+
 def _freeze(root, rows):
     view = root.find(f'{X}sheetViews/{X}sheetView')
     for item in view.findall(X + 'pane') + view.findall(X + 'selection'):
@@ -200,7 +207,7 @@ def apply(name, root, styles, numbers, shared_strings=()):
         return
     widths = {
         'Planning Metrics': (56, 24, 76, 4, 29),
-        'Asset_Allocation': (45, 20, 20, 20, 20, 20, 4, 33),
+        'Asset_Allocation': (45, 34, 20, 20, 20, 20, 4, 33, 3, 3, 3, 14, *[11] * fund_layout.PLAN_FUNDS),
         'Income_Targeting': (54, 21, 68, 21, 22, 30, 4, 34),
         'Risk_Settings': (46, 20, 72, 4, 35),
         'Tax_Tables': (59, 20, 25, 37, 22, 4, 35),
@@ -244,7 +251,7 @@ def apply(name, root, styles, numbers, shared_strings=()):
                     merges.remove(area)
             _span(root, 'A', last, row, styles['detail_title' if row == 1 else 'report_caption'], merges)
     sections = {
-        'Asset_Allocation': (4, 14, 23, 24, 33, 42, 52, 68, 82, 93, 97),
+        'Asset_Allocation': (4, 21, 75, 93, 97, 109),
         'Income_Targeting': (4, 22, 33),
         'Risk_Settings': (12, 28, 38, 42),
         'Tax_Tables': (),
@@ -256,16 +263,17 @@ def apply(name, root, styles, numbers, shared_strings=()):
                 merges.remove(area)
         _span(root, 'A', last, row, styles['detail_band'], merges)
     if name == 'Asset_Allocation':
-        for column in 'BCDEF':
-            _cell(root, f'{column}15').set('s', styles['report_table_head'])
-        for row in (24, 33, 42):
-            _cell(root, f'A{row}').set('s', styles['input_value', '0'])
-        for row in (12, 22, 91):
-            _span(root, 'A', 'F', row, styles['report_caption'], merges)
-        _rows(root, 107, 25, {1: 38, 2: 28, 3: 28, 5: 44, 12: 44, 15: 44, 22: 30,
-                             25: 34, 34: 34, 43: 34, 53: 42, 70: 38, 82: 38,
-                             91: 30, 98: 38, 106: 36, 107: 36,
-                             **dict.fromkeys((11, 13, 21, 32, 41, 50, 51, 67, 77, 81, 88, 92, 96), 9)})
+        problem, note = (int(cell[1:]) for cell in (fund_layout.PROBLEM_CELL, fund_layout.NOTE_CELL))
+        for row in (problem, note, 18, 76, 127):
+            _span(root, 'A', 'F', row, styles['report_active' if row == problem else 'report_caption'], merges)
+        last_row = fund_layout.PORTFOLIO_ROW + fund_layout.PLAN_FUNDS + 5
+        _rows(root, last_row, 25, {1: 38, 2: 28, 3: 28, 5: 44, problem: 34, note: 120, 18: 44, 76: 34, 77: 34, 98: 38, 106: 36, 107: 36,
+                                   **dict.fromkeys((row - 1 for row in fund_layout.MIX_ROWS), 34),
+                                   **dict.fromkeys((94, 95, 96), 44), 111: 34, 127: 34,
+                                   **dict.fromkeys((19, 20, 38, 39, 56, 57, 74, 87, 88, 89, 90, 91, 92, 108), 9)})
+        for row in (94, 95, 96):
+            _span(root, 'B', 'F', row, styles['report_active'], merges)
+        _hide(root, fund_layout.PLACE, fund_layout.STARTER_WATCH)
         _freeze(root, 3)
     elif name == 'Income_Targeting':
         for row in (*range(5, 22), *range(24, 41)):

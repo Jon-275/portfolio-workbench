@@ -124,13 +124,13 @@ class ReceiptControls(unittest.TestCase):
             receipts.check_driver(self.root / 'market', 'market')
 
     def test_sessions_agree_on_exact_key_but_own_their_clocks(self) -> None:
-        cells = {('Engine_State', c + '14'): c for c in 'BCDEFG'}
+        cells = {('Engine_State', c + '14'): c for c in 'BCDEFGHI'}
         cells['Engine_State', 'B14'] = 'engine-context-v2|sample'
         cells.update({market.KEY: 'native-risk-v6|live', market.LIVE: 'native-risk-v6|live',
                       market.STAMP: 44000., ('Risk_Trials', 'B8'): 'native-risk-v6|live'})
         second = cells | {market.STAMP: 44001.}
         receipts.agree(cells, second)
-        for key in [market.LIVE, market.KEY, ('Risk_Trials', 'B8'), ('Engine_State', 'G14')]:
+        for key in [market.LIVE, market.KEY, ('Risk_Trials', 'B8'), ('Engine_State', 'I14')]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 receipts.agree(cells, second | {key: second[key] + 'x'})
         stale = second | {key: 'native-risk-v6|prior' for key in [market.LIVE, market.KEY, ('Risk_Trials', 'B8')]}
@@ -139,7 +139,7 @@ class ReceiptControls(unittest.TestCase):
 
     def test_market_clock_matches_calc_decimal_rounding(self) -> None:
         """Mac and Linux Calc both save the decimal midpoint upward, without a tolerance."""
-        live = {('Engine_State', c + '14'): c for c in 'BCDEFG'}
+        live = {('Engine_State', c + '14'): c for c in 'BCDEFGHI'}
         live['Engine_State', 'B14'] = 'engine-context-v2|sample'
         live.update({market.LIVE: 'native-risk-v6|live', ('Risk_Data', 'Z1'): 'current',
                      ('Risk_Data', 'Z5'): 'current'})
@@ -156,7 +156,7 @@ class ReceiptControls(unittest.TestCase):
                     receipts.check_keys({market.STAMP: Cell(None, other, 'n')}, expected)
 
     def test_saved_context_literals_and_formula_caches(self) -> None:
-        live = {('Engine_State', c + '14'): c for c in 'BCDEFG'}
+        live = {('Engine_State', c + '14'): c for c in 'BCDEFGHI'}
         live['Engine_State', 'B14'] = 'engine-context-v2|sample'
         live.update({market.LIVE: 'native-risk-v6|live', market.KEY: 'native-risk-v6|prior',
                      ('Risk_Data', 'Z1'): 'stale', ('Risk_Data', 'Z5'): 'incomplete',
@@ -168,13 +168,13 @@ class ReceiptControls(unittest.TestCase):
         self.assertEqual([expected['Risk_Data', f'Z{i + 12}'] for i in range(3)], [(False, 1.)] * 3)
         self.assertEqual(expected['Path_Ledger', 'L3'], (False, live[market.KEY]))
         self.assertEqual(expected['Risk_Data', 'Z1'], (True, 'stale'))
-        self.assertEqual(expected['Engine_State', 'G105'], (False, 'G'))
-        self.assertEqual(expected['Engine_State', 'H105'], (False, ''.join(compare.segments(compare.DEFAULT))))
+        self.assertEqual(expected['Engine_State', 'I105'], (False, 'I'))
+        self.assertEqual(expected['Engine_State', 'J105'], (False, ''.join(compare.segments(compare.DEFAULT))))
         self.assertEqual(expected[market.STAMP], (False, 46000.1234567891))
         cells = {key: Cell('SUM()' if formula else None, value, 'f' if formula else 's')
                  for key, (formula, value) in expected.items()}
         receipts.check_keys(cells, expected)
-        for key in [market.KEY, ('Risk_Data', 'Z14'), ('Engine_State', 'H105'), ('Engine_State', 'G104'), ('Path_Ledger', 'L3')]:
+        for key in [market.KEY, ('Risk_Data', 'Z14'), ('Engine_State', 'J105'), ('Engine_State', 'I104'), ('Path_Ledger', 'L3')]:
             old = cells[key]
             for edit in [Cell(old.formula, 'other', old.kind), Cell(None if old.formula else 'A1', old.value, old.kind)]:
                 with self.subTest(key=key), self.assertRaises(ValueError):
@@ -190,14 +190,14 @@ class ReceiptControls(unittest.TestCase):
                 value = 'engine-context-v2|sample' if letter == 'B' else letter
                 if altered and letter == 'G':
                     value += 'changed'
-                if letter == 'H':
+                if letter == 'J':
                     value = ''.join(compare.segments((0., amount, 250000.)))
                 return Cell('A1' if row in (13, 104) else None, value, 's')
             book = Mock()
             book.cell.side_effect = cell
             return book
 
-        expected = ('engine-context-v2|sample', 'C', 'D', 'E', 'F', 'G')
+        expected = ('engine-context-v2|sample', 'C', 'D', 'E', 'F', 'G', 'H', 'I')
         with self.assertRaisesRegex(ValueError, 'candidate inputs'):
             receipts.native_keys(saved(0., True), saved(1235., True), expected)
         receipts.native_keys(saved(0.), saved(1235.), expected)
@@ -322,16 +322,16 @@ class ReceiptControls(unittest.TestCase):
                 receipts.check_cleanup(f'{compare.PUBLIC} -> failed|{reason} The base plan was retained.')
 
     def test_wrong_identity_at_all_four_rows_cannot_serve_as_its_own_oracle(self) -> None:
-        correct = ('engine-context-v2|household-a', 'two', 'three', 'four', 'five', 'six')
+        correct = ('engine-context-v2|household-a', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight')
         raw = {(receipts.STATE, col + row): val for row in ('13', '14', '104', '105')
-               for col, val in zip('BCDEFG', correct, strict=True)}
+               for col, val in zip('BCDEFGHI', correct, strict=True)}
         receipts.check_base_identity(raw, correct)
         for key in raw:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 receipts.check_base_identity({**raw, key: 'foreign'}, correct)
-        for i in range(6):
+        for i in range(8):
             broken = raw.copy()
             for row in ('13', '14', '104', '105'):
-                broken[receipts.STATE, 'BCDEFG'[i] + row] += '-other'
+                broken[receipts.STATE, 'BCDEFGHI'[i] + row] += '-other'
             with self.assertRaises(ValueError):
                 receipts.check_base_identity(broken, correct)

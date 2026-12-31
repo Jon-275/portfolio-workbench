@@ -364,12 +364,6 @@ Public Sub EngineMarket_Settings(ByRef vec() As Double)
                 vec(place) = EnginePlan_Mix(k, j)
             Next j
         End If
-        If k = MIX_ROW_VOLATILITIES Then
-            For j = 1 To n
-                place = place + 1
-                vec(place) = EnginePlan_EarlyLoss(j)
-            Next j
-        End If
     Next k
     For j = ASSUME_RETURNS_WORKING_TAXABLE To ASSUME_RETURNS_RETIRED_HSA
         place = place + 1

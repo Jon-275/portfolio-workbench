@@ -128,7 +128,7 @@ Private Sub LoadLaw()
     Next r
 End Sub
 
-' Copy the Mix block: a row of asset names, then 12 + assets rows of numbers, one column an asset.
+' Copy the Mix block: a row of asset names, then 13 + assets rows of numbers, one column an asset.
 ' In Python: engine_fixture.load_blocks, the Mix block into PlanInputs.mix.
 ' Rule: a cell of the mix is a number; reading a cell as a kind it does not hold is an error.
 ' Source: record:the-engine-skeleton
@@ -139,7 +139,7 @@ Private Sub LoadMix()
     b = BlockAt(BLOCK_MIX, "Mix")
     mAssetTotal = EngineInputs_ColumnTotal(b)
     If EngineInputs_RowTotal(b) <> MIX_FIXED_ROWS + mAssetTotal Then
-        Refuse "The Mix block must be 13 rows and one more for each asset."
+        Refuse "The Mix block must be 14 rows and one more for each asset."
     End If
     ReDim mMix(1 To MIX_FIXED_ROWS + mAssetTotal, 1 To mAssetTotal)
     For c = 1 To mAssetTotal
@@ -147,6 +147,9 @@ Private Sub LoadMix()
         For r = MIX_ROW_MEANS To MIX_FIXED_ROWS + mAssetTotal
             mMix(r, c) = EngineInputs_Number(b, r, c)
         Next r
+        If mMix(MIX_ROW_EARLY_LOSS, c) <> 0 And mMix(MIX_ROW_EARLY_LOSS, c) <> 1 Then
+            Refuse "An early-loss flag is 0 or 1."
+        End If
     Next c
 End Sub
 
@@ -516,22 +519,13 @@ Public Function EnginePlan_AssetTotal() As Long
     EnginePlan_AssetTotal = mAssetTotal
 End Function
 
-' One number of the Mix block by its row (2 to 13 + assets) and asset column.
+' One number of the Mix block by its row (2 to 14 + assets) and asset column.
 ' In Python: PlanInputs.mix, read by facts.input_rows and facts.assumptions.
 ' Rule: the mix is read only from a plan that has loaded in full.
 ' Source: record:written-rows-close-the-display-boundary
 Public Function EnginePlan_Mix(ByVal r As Long, ByVal c As Long) As Double
     If Not mLoaded Then NeedLoaded
     EnginePlan_Mix = mMix(r, c)
-End Function
-
-' 1 when the return stresses shock an asset, else 0: the first two assets of the five-class workbook.
-' In Python: market.early_loss_flags without flags.
-' Rule: an early loss falls on the flagged assets alone.
-' Source: record:vba-port-rules
-Public Function EnginePlan_EarlyLoss(ByVal c As Long) As Double
-    If Not mLoaded Then NeedLoaded
-    If c <= 2 Then EnginePlan_EarlyLoss = 1
 End Function
 
 ' Port of "inputs.one_offs.get(year, 0)": the one-time expense of a calendar year, or zero.

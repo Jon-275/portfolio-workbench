@@ -11,6 +11,7 @@ from lxml import etree
 from openpyxl import load_workbook
 from openpyxl.styles import Protection
 
+import fund_layout
 import input_order
 from six_state_release_matrix import (
     CASES, case_route, checked_matrix, digest, independent_result, stage, write_json,
@@ -25,6 +26,7 @@ ORDINARY_CONTROL_ROWS = {
     53: 105, 54: 999, 58: 999, 59: 0, 60: 0, 61: .20, 67: 75, 68: 0, 93: 0, 94: 0, 95: 126, 96: 126,
     97: 1, 98: 1, 101: 0, 116: 0, 117: 0, 122: -1, 123: -1, 127: 0, 128: 0,
 }
+OWN = fund_layout.OWN_ROWS[0]
 RISK_STRESSES = (-.20, -.18, -.16, -.14, -.12, -.10, -.08, -.06, -.04, -.02, 0, .03, .06)
 PROFILE_WEIGHTS = ((.45, .25, .25, .05, 0), (.35, .20, .35, .10, 0), (.25, .15, .35, .25, 0))
 
@@ -51,22 +53,25 @@ def synthetic_candidate(path: Path) -> None:
         (31, 1), (32, 1), (33, .015), (34, .5), (35, -.02), (36, .1),
     ):
         risk[f'B{row}'] = value
-    asset = book.create_sheet('Asset_Allocation')
-    for row, values in enumerate(((.06, .16, 0, .015), (.055, .18, 0, .018), (.04, .07, .025, 0),
-                                  (.025, .005, .025, 0), (.05, .12, .005, .01)), 6):
-        for letter, value in zip('BCDE', values, strict=True):
-            asset[f'{letter}{row}'] = value
-    for index in range(5):
-        for position, column in enumerate('BCDEF'):
-            asset[f'{column}{16 + index}'] = int(position == index)
-    asset['A24'] = 'Diversified growth example'
-    for first_row, weights in zip((26, 35, 44), PROFILE_WEIGHTS, strict=True):
+    plan_sheet, fund_sheet = (book.create_sheet(name) for name in (fund_layout.ASSET_SHEET, fund_layout.FUND_SHEET))
+    fund_sheet['D5'] = .07
+    for row in fund_layout.PLAN_ROWS:
+        plan_sheet[f'A{row}'] = None
+    for place, (figures, shocked) in enumerate(zip(
+            ((.06, .16, 0, .015), (.055, .18, 0, .018), (.04, .07, .025, 0), (.025, .005, .025, 0), (.05, .12, .005, .01)),
+            'YYNNN', strict=True)):
+        row, name = OWN + place, f'CLASS{place + 1}'
+        plan_sheet[f'A{fund_layout.PLAN_ROWS[place]}'] = name
+        for letter, value in zip('ABDEFGHMNO', (name, f'Fictional asset class {place + 1}', figures[0], 0, *figures[1:], shocked,
+                                                 'VTI', 0), strict=True):
+            fund_sheet[f'{letter}{row}'] = value
+    for first_row, weights in zip(fund_layout.MIX_ROWS, PROFILE_WEIGHTS, strict=True):
         for row, weight in enumerate(weights, first_row):
-            for column in 'BCDE':
-                asset[f'{column}{row}'] = weight
+            for column in fund_layout.ACCOUNT_COLUMNS:
+                plan_sheet[f'{column}{row}'] = weight
     trial = book.create_sheet('Risk_Trials')
     trial['B3'] = 0
-    for sheet, addresses in ((risk, ('B14', 'B29', 'B30', 'B32')), (asset, ('A24', 'B6', 'C16')),
+    for sheet, addresses in ((risk, ('B14', 'B29', 'B30', 'B32')), (fund_sheet, (f'B{OWN}', f'D{OWN}', f'O{OWN}')),
                              (trial, ('B3',))):
         sheet.protection.sheet = True
         for address in addresses:
@@ -151,9 +156,9 @@ class MatchedMatrixInputsTests(TestCase):
             root = Path(temporary)
             original, candidate = (root / f'{name}.xlsm' for name in ('original', 'candidate'))
             synthetic_candidate(original)
-            address = 'A24'
+            address = f'B{OWN}'
             with ZipFile(original) as source, ZipFile(candidate, 'w') as output:
-                sheet = sheet_parts(source)['Asset_Allocation']
+                sheet = sheet_parts(source)['Fund_List']
                 for part in source.infolist():
                     value = source.read(part)
                     if part.filename == sheet:
@@ -164,9 +169,9 @@ class MatchedMatrixInputsTests(TestCase):
                         etree.SubElement(cell, q('v')).text = '0'
                         value = etree.tostring(editor)
                     output.writestr(part, value)
-                output.writestr('xl/sharedStrings.xml', f'<sst xmlns="{MAIN}"><si><t>Diversified growth example</t></si></sst>')
+                output.writestr('xl/sharedStrings.xml', f'<sst xmlns="{MAIN}"><si><t>Fictional asset class 1</t></si></sst>')
             spec = specification(candidate)
-            spec['cases']['or-single']['overrides']['Asset_Allocation'] = {address: 'Diversified growth example'}
+            spec['cases']['or-single']['overrides']['Fund_List'] = {address: 'Fictional asset class 1'}
             write_json(root / 'spec.json', spec)
             with patch('six_state_release_matrix.check_native_package'):
                 stage(candidate, root / 'spec.json', root / 'bundle')
@@ -179,10 +184,10 @@ class MatchedMatrixInputsTests(TestCase):
             candidate = root / 'candidate.xlsm'
             synthetic_candidate(candidate)
             spec = specification(candidate)
-            spec['cases']['mo-joint']['overrides']['Asset_Allocation'] = {'B7': .06}
+            spec['cases']['mo-joint']['overrides']['Fund_List'] = {'D5': .06}
             write_json(root / 'spec.json', spec)
             with patch('six_state_release_matrix.check_native_package'), self.assertRaisesRegex(
-                ValueError, r'mo-joint.*Asset_Allocation!B7.*editable'
+                ValueError, r'mo-joint.*Fund_List!D5.*editable'
             ):
                 stage(candidate, root / 'spec.json', root / 'bundle')
             self.assertFalse((root / 'bundle').exists())
@@ -246,7 +251,7 @@ class MatchedMatrixInputsTests(TestCase):
             for tab, address, value in (('Plan Inputs', input_order.ENTRIES['F13'], .04),
                                         ('Plan Inputs', input_order.ENTRIES['F53'], 95),
                                         ('Risk_Settings', 'B32', 0),
-                                        ('Asset_Allocation', 'B6', .07)):
+                                        ('Fund_List', f'D{OWN}', .07)):
                 with self.subTest(tab=tab, address=address):
                     spec = specification(candidate)
                     spec['cases']['or-single']['overrides'].setdefault(tab, {})[address] = value
@@ -288,7 +293,7 @@ class MatchedMatrixInputsTests(TestCase):
                 ('Plan Inputs', 97, 2),
                 ('Plan Inputs', 101, 1),
                 ('Plan Inputs', 138, 2025),
-                ('Asset_Allocation', 'C16', .15),
+                ('Fund_List', f'O{OWN}', .15),
                 ('Risk_Settings', 'B14', -.30),
             ):
                 with self.subTest(sheet=sheet, target=target):

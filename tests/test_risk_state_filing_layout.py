@@ -4,11 +4,12 @@ import unittest
 
 from openpyxl import Workbook
 
+import fund_layout
 import state_filing
 from filing_profile import HOUSEHOLD_LABEL, PROFILE_ROW
 from filing_risk_identity import FILING_SELECTOR_FORMULAS, WORKBOOK_FILING_SCHEMA_LABEL
 import irmaa_history
-from market_validation import LONGER_PLAN, V1_LONGER_PLAN
+from market_validation import LONGER_PLAN, V1_LONGER_PLAN, asset_checks
 from native_risk import BATCH_HISTORY_HORIZON, filing_inspection_formula
 from risk_engine.scenario import ScenarioError, validate_state_filing_layout, validate_state_runtime_layout
 from state_policy import (
@@ -26,6 +27,7 @@ def workbook(state: str, profile: str) -> Workbook:
     market = raw.create_sheet('Market_Paths')
     raw.create_sheet('Risk_Data')['Z2'] = state_filing.NATIVE_SCHEMA
     raw.create_sheet('Projection')['CH4'] = HOUSEHOLD_LABEL
+    raw.create_sheet(fund_layout.ASSET_SHEET)[fund_layout.MARKER] = fund_layout.MARKER_TEXT
     inputs['B4'] = 1
     inputs['A136'] = WORKBOOK_JURISDICTION_LABEL
     inputs['B136'] = '=' + WORKBOOK_STATE_POLICY_SELECTOR_FORMULA
@@ -53,9 +55,11 @@ def workbook(state: str, profile: str) -> Workbook:
 
 
 def publish(raw: Workbook, home: str) -> None:
-    """Give a layout the trial model of the published v1.7.0 workbook, with that release's state, gate and past-return texts."""
+    """Give a layout the trial model of the published v1.7.0 workbook, with that release's state, gate, asset and past-return texts."""
     raw.create_sheet('Trial_Inputs')
-    raw[home]['AL4'] = raw[home]['AL4'].value.replace(LONGER_PLAN, V1_LONGER_PLAN)
+    funds, classes = (','.join(asset_checks(with_funds=held)) for held in (True, False))
+    raw[fund_layout.ASSET_SHEET][fund_layout.MARKER] = fund_layout.CLASS_MARKER_TEXT
+    raw[home]['AL4'] = raw[home]['AL4'].value.replace(LONGER_PLAN, V1_LONGER_PLAN).replace(funds, classes)
     raw['Inputs']['B136'] = '=' + PUBLISHED_STATE_POLICY_SELECTOR_FORMULA
     raw['Inputs']['B142'] = irmaa_history.workbook_status_formula(end_age='$B$53', published=True)
     for address, end_age in (('AL5', '$F$3'), ('AL6', BATCH_HISTORY_HORIZON)):
@@ -93,7 +97,11 @@ class StateFilingLayoutTests(unittest.TestCase):
         raw['Market_Paths']['AL4'] = full
         with self.assertRaisesRegex(ScenarioError, 'Market_Paths!AL4'):
             validate_state_filing_layout(raw)
+        # Nor is a gate for ten funds, because its plan has five asset classes.
         raw['Market_Paths']['AL4'] = full.replace(LONGER_PLAN, V1_LONGER_PLAN)
+        with self.assertRaisesRegex(ScenarioError, 'Market_Paths!AL4'):
+            validate_state_filing_layout(raw)
+        raw['Market_Paths']['AL4'] = filing_inspection_formula(**options, with_funds=False).replace(LONGER_PLAN, V1_LONGER_PLAN)
         self.assertIs(validate_state_filing_layout(raw), FLORIDA_POLICY)
         # An engine workbook has no trial model: its gate is the shorter one, on Engine_State.
         engine = workbook('FL', 'Single')

@@ -155,11 +155,15 @@ Use this sheet for more detail on the result: savings benchmarks, balances avail
 
 ## Asset_Allocation
 
-Choose the investment profiles under **Investment and cost assumptions** on **Plan Inputs**. On **Asset_Allocation**, edit the blue cells for each account's mix of stocks, bonds, cash and real assets. Each account column must total **100%**.
+Under **Investment and cost assumptions** on **Plan Inputs**, choose a mix for working years and a mix for retirement. The list has three mixes of your own and five starter mixes.
+
+On **Asset_Allocation**, under **Funds in this plan**, choose up to ten funds from **Fund_List**. Then enter each account's share of each fund in **My mix 1**, **My mix 2** or **My mix 3**. Each account column must total 100%. A starter mix holds the same shares in every account, and its funds must be in your plan. If a fund or a mix cannot be used, the plan stops and says what to change.
+
+On **Fund_List**, each fund has a return, fund fee, volatility, two yields and its correlations with the other funds. To use another figure, enter it under **Your figure**. To add a fund that is not in the list, use **Your own funds**: enter its figures, the listed fund it moves most like, and how closely it follows that fund.
 
 Use **On this sheet** to jump between returns, account mixes, profile checks and the returns used by the plan. The same index on the other working tabs links to their main sections and back to Summary.
 
-Check the expected returns, annual fee, volatility and correlations. Volatility sets how much returns vary; correlations set how closely assets move together. The table at the bottom shows expected returns after fees and before inflation.
+Check the expected returns, fees, volatility and correlations. Each fund's fee comes off its return. Enter an adviser or account fee on **Plan Inputs**; do not enter fund fees there. Volatility sets how much returns vary; correlations set how closely assets move together. The table at the bottom shows expected returns after fees and before inflation.
 
 <a id="compare-roth-conversions-and-market-risk"></a>
 

@@ -16,6 +16,7 @@ from zipfile import BadZipFile
 
 import formula_split
 import investment_results
+import fund_layout
 import input_order
 import law_sources
 from ordered_input_reader import OrderedInputs, OrderedInputWorkbook
@@ -34,8 +35,10 @@ from filing_risk_identity import (
 )
 from openpyxl import Workbook, load_workbook
 from openpyxl.utils import get_column_letter
+from openpyxl.utils.cell import range_boundaries
 from openpyxl.utils.exceptions import InvalidFileException
 
+from . import funds
 from .money_cap import InputAboveCap, check_fields, refuse_entries_above_cap
 from .shared_state_quote import SHARED_POLICIES
 from state_policy import (
@@ -165,6 +168,8 @@ class Scenario:
     benefit_floor: bool = True
     # The figures of the law source blocks by address. A workbook built before v1.8.0 has none.
     sources: Cells = field(default_factory=dict)
+    # Which assets the early-loss tests shock. None in a workbook with asset classes: the first two.
+    early_loss: tuple[bool, ...] | None = None
 
     def __post_init__(self) -> None:
         """Refuse a money input above the cap, or a NaN, for a caller that builds a scenario directly."""
@@ -506,7 +511,7 @@ def _state_pilot_policy(raw: Workbook, cached: Workbook, *, selected: int, with_
                 _invalid(location, 'saved state policy marker differs from the catalog')
         _matches(_cell(saved_risk['Z2'], 'Risk_Data!Z2'), state_catalog.PREVIEW_SCHEMA, 'Risk_Data!Z2')
         for address, expected in (
-            ('AL4', catalog_trial_gates(with_state_catalog=True)),
+            ('AL4', catalog_trial_gates(with_state_catalog=True, with_funds=has_funds(raw))),
             ('AL5', {irmaa_history.workbook_status_formula(end_age='$F$3', prefix='Inputs!')}),
             ('AL6', {irmaa_history.workbook_status_formula(end_age=BATCH_HISTORY_HORIZON, prefix='Inputs!')}),
         ):
@@ -525,15 +530,15 @@ def _state_pilot_policy(raw: Workbook, cached: Workbook, *, selected: int, with_
     return policy
 
 
-def catalog_trial_gates(*, with_state_catalog: bool, trial_identity: bool = True) -> set[str]:
-    """Return the annual trial gate a combined workbook carries.
+def catalog_trial_gates(*, with_state_catalog: bool, trial_identity: bool = True, with_funds: bool = True) -> set[str]:
+    """Return the annual trial gate a combined workbook carries, for a plan of funds or of the older asset classes.
 
     A catalog workbook admits every state the shared state tax table lists. The engine workbook's
     gate leaves out the two comparisons with the trial model's copies (``trial_identity``).
     """
     return {filing_inspection_formula(with_state_policy=True, with_irmaa_history=True, with_state_filing=True,
                                       with_state_catalog=with_state_catalog, with_state_table=with_state_catalog,
-                                      trial_identity=trial_identity)}
+                                      trial_identity=trial_identity, with_funds=with_funds)}
 
 
 def _state_runtime_layout(raw: Workbook, *, with_state_filing: bool = False,
@@ -560,9 +565,9 @@ def _state_runtime_layout(raw: Workbook, *, with_state_filing: bool = False,
         inspections: set[str] = set()
         published = 'Trial_Inputs' in raw.sheetnames
         if not published:
-            inspections |= catalog_trial_gates(with_state_catalog=with_state_catalog, trial_identity=False)
+            inspections |= catalog_trial_gates(with_state_catalog=with_state_catalog, trial_identity=False, with_funds=has_funds(raw))
         if home == _MARKET_CONTROL_SHEETS[-1]:
-            inspections |= catalog_trial_gates(with_state_catalog=with_state_catalog)
+            inspections |= catalog_trial_gates(with_state_catalog=with_state_catalog, with_funds=has_funds(raw))
         if published:
             inspections = {formula.replace(LONGER_PLAN, V1_LONGER_PLAN) for formula in inspections}
         for address, formulas in (
@@ -1087,6 +1092,8 @@ def _inputs(raw, cached, *, allow_household_diagnostic: bool = False, with_state
             value = None
             if saved in (None, '', 0):
                 saved = None
+        elif row in input_order.MIX_CHOICE_ROWS:
+            value = mix_choice(value)
         else:
             _number(value, location)
         shown = value
@@ -1168,8 +1175,8 @@ def _validate_assumptions(inputs: Mapping[int, Cell]) -> None:
             integer(row, 0, 125)
     for row in (11, 28, 48, 97):
         integer(row, 1, 2)
-    for row in (15, 16):
-        integer(row, 1, 3)
+    for row in input_order.MIX_CHOICE_ROWS:
+        mix_choice(inputs[row])
     for row in (29, 92, 93, 94):
         integer(row, 0, int(inputs.get(130, _OPENING_YEAR)))
     for row in (95, 96):
@@ -1202,11 +1209,102 @@ def _validate_assumptions(inputs: Mapping[int, Cell]) -> None:
 
 
 def asset_profile_start(number: int) -> int:
+    """The first row of a profile in a workbook with the five asset classes."""
     return 26 + 9 * (number - 1)
 
 
-def _allocation(raw, inputs, *, reconcile_yields: bool = True) -> Allocation:
+def mix_choice(value: Cell) -> int:
+    """The number of a chosen mix, 1 to 8, or the refusal that says where to choose one."""
+    try:
+        return funds.mix_number(value)
+    except funds.FundError as error:
+        raise ScenarioError(str(error)) from None
+
+
+def has_funds(raw: Any) -> bool:
+    """Whether a workbook's plan is made of funds, not of the five asset classes of v1.8.0 and earlier."""
+    marker = raw[fund_layout.ASSET_SHEET][fund_layout.MARKER].value
+    if marker == fund_layout.MARKER_TEXT:
+        return True
+    if marker != fund_layout.CLASS_MARKER_TEXT:
+        _invalid(f'{fund_layout.ASSET_SHEET}!{fund_layout.MARKER}', 'unknown layout of the investment mix')
+    return False
+
+
+def _area(sheet: Any, area: str) -> tuple[tuple[Cell, ...], ...]:
+    """The raw values of a range, row by row. A formula is refused.
+
+    An error is given as ``True``, which no fund or mix can use, so that the plan's own cells are refused in the words
+    for that cell. ``fund_assets`` refuses an error anywhere else.
+    """
+    left, top, right, bottom = range_boundaries(area)
+    rows = sheet.iter_rows(min_row=top, max_row=bottom, max_col=right)
+    return tuple(tuple(True if cell.data_type == 'e' or cell.value is True or cell.value is False
+                       else _cell(cell, f'{sheet.title}!{get_column_letter(column)}{row}')
+                       for column, cell in enumerate(cells[left - 1:], left))
+                 for row, cells in enumerate(rows, top))
+
+
+def fund_cells(raw: Any) -> funds.FundCells:
+    """The raw cells of the plan's funds and mixes, as ``EngineSheetRead`` reads them."""
+    assets, listed = raw[fund_layout.ASSET_SHEET], raw[fund_layout.FUND_SHEET]
+    last = fund_layout.PLAN_FUNDS - 1
+    table = _area(listed, fund_layout.CORRELATION_AREA)
+    first, second, third = (_area(assets, f'B{row}:E{row + last}') for row in fund_layout.MIX_ROWS)
+    return funds.FundCells(
+        tuple(row[0] for row in _area(assets, f'A{fund_layout.PLAN_ROW}:A{fund_layout.PLAN_ROW + last}')), (first, second, third),
+        _area(assets, f'A{fund_layout.STARTER_ROW}:F{fund_layout.STARTER_ROW + len(fund_layout.STARTERS) - 1}'),
+        _area(listed, f'A{fund_layout.FUND_ROW}:O{fund_layout.LAST_FUND_ROW}'),
+        table[0][1:], tuple(row[0] for row in table[1:]), tuple(row[1:] for row in table[1:]))
+
+
+def fund_assets(raw: Any, inputs: Mapping[int, Cell]) -> funds.Assets | None:
+    """The assets of a plan made of funds, or nothing for a workbook with asset classes."""
+    if not has_funds(raw):
+        return None
+    try:
+        assets = funds.resolve(fund_cells(raw), inputs[15], inputs[16])
+    except funds.FundError as error:
+        raise ScenarioError(str(error)) from None
+    listed = ((fund_layout.FUND_SHEET, f'{column}{row}') for row in fund_layout.LISTED_ROWS for column in 'ACDEFGHM')
+    for sheet, address in (*fund_layout.context_cells(), *listed):
+        if raw[sheet][address].data_type == 'e':
+            _invalid(f'{sheet}!{address}', 'formula error or expected a literal value')
+    return assets
+
+
+def _allocation(raw: Any, inputs: Mapping[int, Cell], assets: funds.Assets | None, *, reconcile_yields: bool = True) -> Allocation:
+    """The allocation of a plan, checked against the returns and yields the workbook shows."""
+    allocation = _class_allocation(raw, inputs) if assets is None else Allocation(
+        assets.names, assets.means, assets.volatilities, assets.ordinary, assets.qualified, assets.correlation,
+        assets.working, assets.retirement)
+    selected_rates = raw['Asset_Allocation']['B99'].data_type == 'f'
+
+    def rate_location(row: int) -> str:
+        """The cell that shows a selected return or yield."""
+        return f'Asset_Allocation!{investment_results.CELLS[row]}' if selected_rates else f'Inputs!B{row}'
+
+    for weights, return_rows, qualified_row, ordinary_row in (
+        (allocation.working, (17, 19, 21, HSA_RETURN_ROWS[0]), 63, 65),
+        (allocation.retirement, (18, 20, 22, HSA_RETURN_ROWS[1]), 64, 66),
+    ):
+        for row, weight in zip(return_rows, weights):
+            if row not in inputs:
+                continue
+            gross = math.fsum(x * y for x, y in zip(weight, allocation.means))
+            net = (1 + gross) * (1 - inputs.get(131, 0)) - 1
+            _matches(inputs[row], net, rate_location(row))
+        if reconcile_yields:
+            for row, yields in ((qualified_row, allocation.qualified_yields), (ordinary_row, allocation.ordinary_yields)):
+                _matches(inputs[row], math.fsum(x * y for x, y in zip(weights[0], yields)), rate_location(row))
+    return allocation
+
+
+def _class_allocation(raw: Any, inputs: Mapping[int, Cell]) -> Allocation:
+    """Read the five asset classes and the two chosen profiles of a workbook up to v1.8.0."""
     sheet = raw['Asset_Allocation']
+    for row in input_order.MIX_CHOICE_ROWS:
+        _integer(inputs[row], f'Inputs!B{row}', 1, 3)
     rows = _grid(sheet, ASSET_ROWS.start, ASSET_ROWS.stop - 1, 5) | _grid(
         sheet, CORRELATION_HEADER_ROW, CORRELATION_ROWS.stop - 1, 6)
     for number in {int(inputs[15]), int(inputs[16])}:
@@ -1215,13 +1313,6 @@ def _allocation(raw, inputs, *, reconcile_yields: bool = True) -> Allocation:
 
     def numbers(col, indexes):
         return tuple(_number(rows[row][col], f'Asset_Allocation!{col}{row}') for row in indexes)
-
-    selected_rates = sheet['B99'].data_type == 'f'
-
-    def rate_location(row):
-        if selected_rates:
-            return f'Asset_Allocation!{investment_results.CELLS[row]}'
-        return f'Inputs!B{row}'
 
     asset_rows = ASSET_ROWS
     names = tuple(rows[row]['A'] for row in asset_rows)
@@ -1253,22 +1344,7 @@ def _allocation(raw, inputs, *, reconcile_yields: bool = True) -> Allocation:
                          'allocation weights must be nonnegative and total 100%')
         return weights
 
-    working = profile(inputs[15])
-    retirement = profile(inputs[16])
-    for weights, return_rows, qualified_row, ordinary_row in (
-        (working, (17, 19, 21, HSA_RETURN_ROWS[0]), 63, 65),
-        (retirement, (18, 20, 22, HSA_RETURN_ROWS[1]), 64, 66),
-    ):
-        for row, weight in zip(return_rows, weights):
-            if row not in inputs:
-                continue
-            gross = math.fsum(x * y for x, y in zip(weight, means))
-            net = (1 + gross) * (1 - inputs.get(131, 0)) - 1
-            _matches(inputs[row], net, rate_location(row))
-        if reconcile_yields:
-            for row, yields in ((qualified_row, qualified), (ordinary_row, ordinary)):
-                _matches(inputs[row], math.fsum(x * y for x, y in zip(weights[0], yields)), rate_location(row))
-    return Allocation(names, means, vols, ordinary, qualified, corr, working, retirement)
+    return Allocation(names, means, vols, ordinary, qualified, corr, profile(inputs[15]), profile(inputs[16]))
 
 
 def _tax_tables(raw, cached) -> tuple[dict[str, Cell], dict[str, Cell]]:
@@ -1553,7 +1629,7 @@ def _digest(inputs, one_offs, tax, allocation, sequence, stress_returns, return_
             state_pilot: bool = False, state_runtime: bool = False, with_state_filing: bool = False,
             california: StatePolicy = CALIFORNIA_POLICY,
             with_state_catalog: bool = False, staged: Mapping[str, Cell] | None = None,
-            sources: Mapping[str, Cell] | None = None) -> str:
+            sources: Mapping[str, Cell] | None = None, early_loss: tuple[bool, ...] | None = None) -> str:
     # Numeric cells are canonicalized across engines that distinguish 1 and 1.0.
     if staged is None:
         # The digest of a workbook built before v1.8.0 holds the survivor's benefit in dollars. A workbook with an opening year
@@ -1604,6 +1680,9 @@ def _digest(inputs, one_offs, tax, allocation, sequence, stress_returns, return_
     if sources is not None:
         payload['schema'] = 'risk-scenario-v8'
         payload['sources'] = {place: None if value is None else float(value) for place, value in sources.items()}
+    if early_loss is not None:
+        payload['schema'] = 'risk-scenario-v9'
+        payload['early_loss'] = early_loss
     if PROFILE_ROW in inputs:
         key = 'household_profile' if with_state_filing else 'household_profile_diagnostic'
         payload[key] = inputs[PROFILE_ROW]
@@ -1750,7 +1829,8 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
     if wage_label not in ('Real wage growth', 'Annual wage growth'):
         _invalid('Inputs!A13', 'unknown wage growth convention')
     real_wage_growth = wage_label == 'Real wage growth'
-    allocation = _allocation(raw, inputs)
+    assets = fund_assets(raw, inputs)
+    allocation = _allocation(raw, inputs, assets)
     sequence, stress_returns, return_basis = _risk_inputs(raw)
     tax, tax_source = _tax_tables(raw, cached)
     if not real_wage_growth and not 0 <= _number(tax_source.get('B251'), 'Tax_Tables!B251') <= 1:
@@ -1772,10 +1852,11 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
                                with_state_filing=with_state_filing, with_state_catalog=with_state_catalog,
                                california=(_saved_california(raw['Tax_Tables']) if 'Tax_Tables' in raw.sheetnames
                                            else CALIFORNIA_POLICY), staged=staged_part(raw, inputs),
-                               sources=sources),
+                               sources=sources, early_loss=assets.early_loss if assets else None),
                        workbook_sha256, retained_basis, state_policy=workbook_policy(explicit_policy),
                        state_pilot=state_pilot, state_filing=with_state_filing, one_offs=MappingProxyType(one_offs),
-                       real_wage_growth=real_wage_growth, benefit_floor=benefit_floor, sources=MappingProxyType(sources or {}))
+                       real_wage_growth=real_wage_growth, benefit_floor=benefit_floor, sources=MappingProxyType(sources or {}),
+                       early_loss=assets.early_loss if assets else None)
     opening, *years = _model_rows(cached, inputs, one_offs, real_wage_growth=real_wage_growth,
                                  benefit_floor=benefit_floor, non_california=non_california,
                                  state_income_tax=explicit_policy in SHARED_POLICIES,

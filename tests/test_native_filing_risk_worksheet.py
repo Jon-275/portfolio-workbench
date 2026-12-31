@@ -56,10 +56,11 @@ class NativeFilingRiskWorksheetTests(unittest.TestCase):
         # The rank formulas compare ending balances in whole cents since the residue fix. Cutover unit K9-4 took
         # the trial model out of this output and nothing else: the 286 row 7 templates of Risk_Trials, the 254
         # cells written to Trial_Projection and the name RiskTrialCurrent. The tab cleanup of v1.8.0 took out the 765 cells of
-        # Risk_Data that ``tab_cleanup.REMOVED`` names, with their styles, and nothing else.
+        # Risk_Data that ``tab_cleanup.REMOVED`` names, with their styles, and nothing else. The plan of funds then changed the
+        # correlations and asset returns (ten of each), the check of them and the entries the market record holds.
         previous = (
-            (False, '33cf62825277f1d914370ecaa22212b7c13478c5bcb781b566c712fc58aff1b8'),
-            (True, '1eb7d70f2623f494da04a82c27dc746c1c0269192ae7b950efa8451759b86ca3'),
+            (False, '9121e4dfe72a38b612fec5ae54fb3aac035d499aceebcd66e6f0b658aac72e5b'),
+            (True, '1d29142d205beb07270e8da7454448b74d742f20df5dd9358b3cbb5abe63c0d9'),
         )
         for california, digest in previous:
             with self.subTest(california=california):

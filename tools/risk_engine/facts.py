@@ -347,7 +347,7 @@ def scenario_inputs(scenario: Scenario) -> PlanInputs:
         scenario.return_basis, scenario.stress_returns, 0, 0, 1.0, False, 0.0, 0.0, 0.0, 0.0)
     conventions = Conventions(scenario.real_wage_growth, scenario.benefit_floor, scenario.retained_investment_basis)
     return PlanInputs(MappingProxyType(values), MappingProxyType(dict(scenario.one_offs)), mix, MappingProxyType(law),
-                      risk, scenario.state_policy, conventions, scenario.digest, scenario.sources)
+                      risk, scenario.state_policy, conventions, scenario.digest, scenario.sources, scenario.early_loss)
 
 
 def _real(value: Cell, place: str) -> float:

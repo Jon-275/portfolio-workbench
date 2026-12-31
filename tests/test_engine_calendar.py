@@ -22,8 +22,8 @@ from risk_engine.plan_inputs import load_plan_inputs
 STATE = 'Engine_State'
 RANGES = (
     f'Plan Inputs!{ENTRIES["D14"]}', '?Inputs!B14', '?Inputs!B70:B71', '?Report_Data!Q2',
-    '?Engine_State!B2:B4', 'Engine_State!B6:B10', '?Engine_State!B13:G13', 'Engine_State!B14:G14',
-    '?Engine_State!B101:B102', 'Engine_State!B105:H105', f'{DETAIL}!{PLACES[0]}:{PLACES[-1]}',
+    '?Engine_State!B2:B4', 'Engine_State!B6:B10', '?Engine_State!B13:I13', 'Engine_State!B14:I14',
+    '?Engine_State!B101:B102', 'Engine_State!B105:J105', f'{DETAIL}!{PLACES[0]}:{PLACES[-1]}',
     *(f'{sheet}!A5:{columns[-1][0]}130' for sheet, columns in candidate_layout.headers().items()),
 )
 FAILURE = 'call CalculatePlan -> failed|Calculation stopped. The CPI cannot be represented. Year 2078.'
@@ -111,13 +111,13 @@ class CalendarRecovery(TestCase):
                 lines = (folder / (tag + '.txt')).read_text('ascii').splitlines()
                 protection, cells = market.parse(lines, RANGES)
                 self.assertEqual(protection, 'protected ' + '1' * len(flags), tag)
-                live = tuple(cells[STATE, c + '13'] for c in 'BCDEFG')
+                live = tuple(cells[STATE, c + '13'] for c in 'BCDEFGHI')
                 self.assertTrue(all(isinstance(x, str) and x for x in live))
                 if tag == 'initial':
                     initial_live = live
-                    for col, chunk in zip('BCDEFG', live, strict=True):
+                    for col, chunk in zip('BCDEFGHI', live, strict=True):
                         expected[STATE, col + '14'] = expected[STATE, col + '105'] = chunk
-                    expected[STATE, 'H105'] = ''.join(segments(DEFAULT))
+                    expected[STATE, 'J105'] = ''.join(segments(DEFAULT))
                 elif tag == 'edited':
                     edited_live = live
                     self.assertNotEqual(edited_live, initial_live)
@@ -129,7 +129,7 @@ class CalendarRecovery(TestCase):
                     ('Inputs', 'B71'): 'OK', ('Report_Data', 'Q2'): 0. if stale else 61.,
                     (STATE, 'B2'): status, (STATE, 'B4'): 61., (STATE, 'B8'): 61.,
                     (STATE, 'B9'): 35., (STATE, 'B10'): 95., (STATE, 'B101'): status,
-                    **{(STATE, c + '13'): v for c, v in zip('BCDEFG', live, strict=True)},
+                    **{(STATE, c + '13'): v for c, v in zip('BCDEFGHI', live, strict=True)},
                 }
                 if stale:
                     snapshot[STATE, 'B3'] = snapshot[STATE, 'B102'] = BANNER

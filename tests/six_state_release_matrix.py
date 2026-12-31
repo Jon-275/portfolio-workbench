@@ -19,6 +19,7 @@ from openpyxl.formula.translate import Translator
 from check_workbook_commit import ENGINE_ACTIONS, summary_actions
 from engine_candidate import GATE
 import engine_context
+import fund_overlay
 from example_values import verify_empty_comparison, verify_empty_results
 from package_macro import verify_engine_candidate
 from risk_engine.market_layout import trial
@@ -44,6 +45,7 @@ SHARED_BASE_YEARS = 43
 # The age and the four balance series of the Summary chart, rows 2 to 127.
 CHART_SOURCES = tuple(f'{column}{row}' for row in range(2, 128) for column in ('A', 'AE', 'AF', 'AG', 'AH'))
 SHARED_MARKET_TAPES = ('return_tape_sha256', 'inflation_tape_sha256')
+# The five assets as a person can enter them: own funds, each with no part of its movement in common with another.
 SHARED_ASSETS = (
     (.06, .16, 0, .015), (.055, .18, 0, .018), (.04, .07, .025, 0),
     (.025, .005, .025, 0), (.05, .12, .005, .01),
@@ -57,7 +59,7 @@ STRESSES = 33
 OUTCOMES = 2 * PAIRS + STRESSES
 # K7 output rectangles plus all nine metadata cells, including the three fixed-path IDs.
 SAVED_POSITIONS = OUTCOMES * 286 + 3 * 4792 + 9
-EDITOR_SHEETS = ('Plan Inputs', 'Inputs', 'Asset_Allocation', 'Risk_Settings',
+EDITOR_SHEETS = ('Plan Inputs', 'Inputs', 'Asset_Allocation', 'Fund_List', 'Risk_Settings',
                  'Income_Targeting', 'Summary', 'Tax_Tables')
 # Before the measured run, Excel runs the case once with this scenario row raised by the step,
 # then restores it: the restore must withhold that result until the rerun completes.
@@ -100,7 +102,7 @@ def validate_spec(spec: dict) -> None:
 def case_inputs(seed: int, name: str, case: dict) -> dict[str, dict]:
     """Allow only fixture inputs and pin the actual active route and run settings."""
     stated = case.get('overrides', {})
-    allowed = {'Inputs', 'Plan Inputs', 'Asset_Allocation', 'Risk_Settings', 'Risk_Trials'}
+    allowed = {'Inputs', 'Plan Inputs', 'Asset_Allocation', 'Fund_List', 'Risk_Settings', 'Risk_Trials'}
     if (not isinstance(stated, dict) or not set(stated) <= allowed
             or not all(isinstance(cells, dict) for cells in stated.values())):
         raise ValueError(f'{name}: use literal editor and market fixture overrides.')
@@ -157,7 +159,7 @@ def shared_household_cells(book: Workbook, slot: int) -> dict[tuple[str, str], t
         optional_blank = 75 <= row <= 82 or row in input_order.OPTIONAL_BLANKS
         fact = ('blank', None) if optional_blank and cell.value in (None, '') else _fixture_value(cell)
         cells[('Plan Inputs', key)] = (physical, fact)
-    for sheet in ('Asset_Allocation', 'Risk_Settings'):
+    for sheet in ('Asset_Allocation', 'Fund_List', 'Risk_Settings'):
         for row in book[sheet].iter_rows():
             for cell in row:
                 cells[(sheet, cell.coordinate)] = (cell.coordinate, _fixture_value(cell))
@@ -166,7 +168,7 @@ def shared_household_cells(book: Workbook, slot: int) -> dict[tuple[str, str], t
     return cells
 
 
-def _ordinary_controls(profile: str, column: str, seed: int = 2026) -> dict[str, dict[str, int | float | None]]:
+def _ordinary_controls(profile: str, column: str, seed: int = 2026) -> dict[str, dict[str, object]]:
     """Pin common workbook controls and the market seed. The independent audit must verify owner and state facts."""
     household = {
         8: 62, 10: 67, 13: .03, 14: .02, 15: 1, 16: 2, 28: 1, 29: 2015, 31: 0, 34: 0,
@@ -193,14 +195,14 @@ def _ordinary_controls(profile: str, column: str, seed: int = 2026) -> dict[str,
             **{f'{column}{row}': None for row in (138, 139, 140, 141)},
             **{f'{letter}{row}': None for row in range(75, 83) for letter in 'ABC'},
         }),
-        'Asset_Allocation': {
+        **fund_overlay.own_fund_cells({
             **{f'{letter}{row}': value for row, values in enumerate(SHARED_ASSETS, 6)
                for letter, value in zip('BCDE', values, strict=True)},
             **{f'{letter}{16 + row}': int(row == index)
                for row in range(5) for index, letter in enumerate('BCDEF')},
             **{f'{letter}{row}': weight for first, weights in zip((26, 35, 44), SHARED_PROFILE_WEIGHTS, strict=True)
                for row, weight in enumerate(weights, first) for letter in 'BCDE'},
-        },
+        }),
         'Risk_Settings': {
             'B5': 5, 'B6': .8, 'B7': .15, 'B8': .3, 'B9': 1,
             **{f'B{row}': value for row, value in enumerate(SHARED_STRESS_RETURNS, 14)},
@@ -222,7 +224,7 @@ def verify_shared_households(bundle: Path, spec: dict) -> None:
             for sheet, expectations in _ordinary_controls(profile, column, spec['seed']).items():
                 for address, expected in expectations.items():
                     cell = book[sheet][address]
-                    valid = (cell.value in (None, '') if expected is None
+                    valid = (cell.value in (None, '') if expected in (None, '') else cell.value == expected if isinstance(expected, str)
                              else type(cell.value) in (int, float) and cell.value == expected)
                     if cell.formula is not None or not valid:
                         raise ValueError(f'{name}: {sheet}!{address} differs from the approved ordinary matrix.')

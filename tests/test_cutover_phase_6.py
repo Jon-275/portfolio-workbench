@@ -102,8 +102,10 @@ LIMIT = engine_context.MAX_FORMULA
 # the row a person sees. Since cp5-h1-1 Inputs!B71 asks for a Social Security claim age from 62 to 70 by its row, and since
 # cp5-h1-2 for the survivor's share of Social Security. Summary!B58 is a nineteenth, added by cp5-h1-2: it names both people.
 # Since cp6-freshness Risk Results!B3 ends with the banner where it ended with a blank.
+# The funds took the place of the asset classes: the two mix checks are short, the nine checks of the second to tenth fund are long,
+# Inputs!B71 asks for a mix that is in the list where it asked for 1, 2 or 3, and Engine_State!AL4 asks for up to ten funds.
 FROZEN = {
-    ('Inputs', 'B71'): (6146, '96a5fb23d5dc93311eaa76f9d2f374b956678599e41ad51a2b25b244822ac457'),
+    ('Inputs', 'B71'): (5756, '9b6bad7d85c5796cd055ec47723dcfbe2440d638ce2d4a9b3a38e4f3b97f63f2'),
     ('Inputs', 'B84'): (1744, '94aff8c35553aea0f78b70c150b25b8e8d3a689d82fbe844f0e3ba41e53d3f7a'),
     ('Inputs', 'B99'): (1105, '80f26831fd56b15d41ff55f8b7419fba471ac08d839d929d1fbad4a3ee00ff26'),
     ('Inputs', 'B125'): (980, '81cdfba7726c4288f07f5a51cee997a3ba57955ad1629b36d888dcb08e849cf4'),
@@ -115,11 +117,18 @@ FROZEN = {
     ('Summary', 'B58'): (1307, 'f082d13fe65e39c357742ccc3769418a7ee745d22f0742c3067e2d5e8f80f4dd'),
     ('Summary', 'B69'): (945, '8d6d9ad506d6d8892c858f2fce91d13f007bab06c9ea5f9e6c34b1de1ff8011f'),
     ('Summary', 'B100'): (1018, 'c7d9464999733c187bb4d6d6055f9301b4be924cef24642ecbbc4a0a9731d089'),
-    ('Asset_Allocation', 'B94'): (968, '310bce59005e80f41e892eedeff62008649a7a6a79c7bbf7739e6da61e055e78'),
-    ('Asset_Allocation', 'B95'): (968, '2182d96de6fe6733c4506e7c5bffa911090db05c67f7d082147839fc85aff3eb'),
+    ('Asset_Allocation', 'AP7'): (840, '8719ff15b55eeb47827c674b113916e35b459bdaa7a1c11af93fb955667911cd'),
+    ('Asset_Allocation', 'AP8'): (840, 'c01c0551bdcfe1acc7543b0152473dbacae5ebdc826eefeaee734733400cb4f4'),
+    ('Asset_Allocation', 'AP9'): (840, '2f1deceb7695a1dbe25613aeea7e7bdac66740ab5c2362046276d708b22e6f65'),
+    ('Asset_Allocation', 'AP10'): (858, 'c493be509e200057d89121eb963b9029c31acbc93f20c471c63b19ee0bff26b5'),
+    ('Asset_Allocation', 'AP11'): (861, 'e116937e6f04d634147d5d5f63e450731cb69aeebad44b6988539468a8d16e56'),
+    ('Asset_Allocation', 'AP12'): (861, '409e28c894f8ff11b89d7843d19127c0491004682b31a14fa8ca8891b34cdcdf'),
+    ('Asset_Allocation', 'AP13'): (861, '55cbcbaaec9e0cd3850c65f7eb6c89809710b8d45f5abbca6293ba2b8b651d9a'),
+    ('Asset_Allocation', 'AP14'): (861, '420f7085524e945b887a009db2c209cc2a04e6975c72c05a0a546288d40f0d71'),
+    ('Asset_Allocation', 'AP15'): (861, '1bacd8cc928cfd0f3fa01d7a4bcbef6d16ca78984bc5466156b4d3afbd54c1db'),
     ('Risk Results', 'B3'): (819, 'd271e6977a387bcc536cc3e8dce65f729836156aa209caf1f6f7ca3f9e9c2e60'),
     ('Engine_State', 'B4'): (2724, 'e7531fe72c36cdf3e598489eb8c34a9a2a63ff7dc7ed254a1af0fc05cb248c96'),
-    ('Engine_State', 'AL4'): (1911, '2b15006f68d9a65b50f91ff5bd5d98f9dba26c95707c094bc237db5092f7826b'),
+    ('Engine_State', 'AL4'): (2060, '266730dedcc84b015c28e11d016378cb7d220a377025c1c29baa66465008844b'),
     ('Engine_State', 'AL5'): (5261, 'd688b7a72dd007e32427a4793739ca5d5bbf84f8947c5f6728c60f1da884cf42'),
     ('Engine_State', 'AL6'): (5312, '8536489b4751c217899c0ffa34d021eec3b8fde3f019dab1e901ac00ab5ceab8'),
 }
@@ -128,12 +137,13 @@ FROZEN = {
 PLAIN = sorted({*FROZEN, ('Risk_Data', 'Z5'), ('Path_Ledger', 'H3')} - {('Risk Results', 'B3')})
 # What the 17 show in the shipped example, as the K9-5 build saved them.
 UNRUN = 'Market risk has not been run. Run market risk to include results.'
-SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None, ('Summary', 'B9'): 'Based on the assumptions in this scenario.',
+SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None,
+         **{('Asset_Allocation', f'AP{row}'): None for row in range(7, 16)}, ('Summary', 'B9'): 'Based on the assumptions in this scenario.',
          ('Summary', 'B58'): 'Cash income and accessible savings must cover retirement costs until Social Security starts at age 67.',
          ('Summary', 'B31'): UNRUN, ('Summary', 'B69'): UNRUN, ('Summary', 'B100'): UNRUN,
          ('Risk Results', 'B3'): UNRUN, ('Engine_State', 'B4'): 61}
-# The SHA-256 of the market identity (Engine_State!BB3) and of the six chunks of the live context
-# (B13:G13, one a line) in the K9-5 build. In the context, the five entries that were ages are birth years since
+# The SHA-256 of the market identity (Engine_State!BB3) and of the chunks of the live context
+# (six then, B13:G13, one a line) in the K9-5 build. In the context, the five entries that were ages are birth years since
 # cp4-l1a1, and the opening year they are read with comes before them. Task cp4-l1b added the 33 entry cells of the
 # inputs no rule uses yet, one segment each, and cp4-l2b the 98 law figures no rule uses yet. Neither moved another.
 # Since cp5-h7-a the start age of the example is blank, not 75: one entry of the identity and three of the context.
@@ -143,8 +153,10 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None, ('Summary', 'B
 # and a0d81146...).
 # The market list then took the 11 entry rows and 98 law figures of v1.8.0. The identity gained those 109 entries, before the household
 # and state entries, and no other moved (it was 3cddc37e...).
-IDENTITY = 'd0c67b18b1a5c5e7bb952177706736bef037bd00dcde0aebc709c04fc6cf3d6d'
-CONTEXT = 'aff49b8a8a0669ade3a42f0daef6e6f01f00f95fdb954865cda4809fe19d0476'
+# The funds then took the place of the five asset classes in both, and gave the context two more chunks, B13:I13 (they were d0c67b18...
+# and aff49b8a...). test_cp6_scope and test_engine_context hold every other entry.
+IDENTITY = '90dcab676cdc1d1a0545f218beddcfec4740b9ce0497c2ba13931ce814cfd00d'
+CONTEXT = 'f25c80592376ed686c0ada1a771a4547dbde4b00966fdbbdf6a0e2917f17ebc2'
 # The last row of Inputs that a unit placed: every helper lies below it. Task cp4-l1a1 took 143 to 153
 # cp4-l1a2 took 154, cp5-h7-a took 155, cp5-c1 took 158, cp5-h4-4 took 157, cp5-h4-5 took 156 and 160 and cp5-h1-4
 # took 159, so no row between them is left.
@@ -533,12 +545,12 @@ class Sources(unittest.TestCase):
                     self.assertEqual([key for key, text in whole.items() if len(text) <= LIMIT], [])
                     if distinguish:
                         self.assertEqual({key: (len(text), sha256(text.encode()).hexdigest()) for key, text in whole.items()}, FROZEN)
-                        # Arguments of CHOOSE may move because the two mix checks cannot be split otherwise:
-                        # with CHOOSE closed like SUMPRODUCT, they are refused and the other 15 are not.
+                        # Arguments of CHOOSE may move since the two mix checks of the asset classes could not be split
+                        # otherwise. The funds took their place, and no formula needs it now.
                         with (patch.object(formula_split, 'BRANCHES', ('IF', 'IFERROR')),
                               patch.object(formula_split, 'READS_REFERENCES', (*formula_split.READS_REFERENCES, 'CHOOSE'))):
                             self.assertEqual([key for key, text in whole.items() if not self.splits(text)],
-                                             [('Asset_Allocation', 'B94'), ('Asset_Allocation', 'B95')])
+                                             [])
                     self.assertIn(f'long formulas split: {len(expected)} into {sum(map(len, found.values()))} helper cells',
                                   '\n'.join(report.lines()))
             # A build whose long formula cannot be split leaves no file behind.
@@ -600,7 +612,9 @@ class Built(unittest.TestCase):
                   and address_of(address)[0] != columns.get(sheet) and (sheet, address) not in FROZEN]
         # Task cp5-h1-2 took out two: Engine_State N43 is shorter, and Summary B58 is now a split formula.
         # Task cp5-h1-4 added one: Summary B36 says why a year has no benefit, in 775 characters.
-        self.assertEqual(len(middle), 1051 + 2 - 2 + 1)
+        # The funds added five: the check of the first fund, the note of one listed fund, two chunks of the context, and the note of a
+        # test that changes nothing.
+        self.assertEqual(len(middle), 1051 + 2 - 2 + 1 + 5)
         long = 'LEN("' + 'x' * (LIMIT - 6) + '")'
         self.assertEqual(len(long), LIMIT + 1)
         part = self.view.parts['Summary']
@@ -668,9 +682,10 @@ class Built(unittest.TestCase):
                         dearer[f'{sheet}!{address}'] = (len(helpers), count)
         print(f'guarded cuts: {sum(cuts.values())} of {sum(map(len, found.values()))} helpers, in {sum(map(bool, cuts.values()))} '
               f'of {len(found)} formulas; no split without one: {len(stuck)}; more helpers without one: {dearer}')
-        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (79, 12, 9))
+        self.assertEqual((sum(cuts.values()), sum(map(bool, cuts.values())), len(stuck)), (92, 19, 7))
         # Since task cp5-c1 Inputs!B125 is short enough to split without a guarded cut, with 25 helpers in place of 2.
-        self.assertEqual(dearer, {'Inputs!B125': (2, 25), 'Inputs!B129': (18, 26), 'Inputs!B84': (3, 50)})
+        self.assertEqual(dearer, {'Inputs!B125': (2, 25), 'Inputs!B129': (18, 26), 'Inputs!B84': (3, 50),
+                                  **{f'Asset_Allocation!AP{row}': (5, 11 if row < 10 else 9) for row in range(7, 16)}})
         # Every helper has one owner, and no other formula of the workbook changes when helpers are put back.
         helpers = [(sheet, helper) for (sheet, _), items in found.items() for helper in items]
         held = [(sheet, helper) for sheet in blocks(self.view) for helper in engine_candidate.formula_parts(self.view, sheet)]
@@ -879,9 +894,9 @@ class Built(unittest.TestCase):
             home, data = book[engine_context.STATE_SHEET], book['Risk_Data']
             self.assertEqual({key: book[key[0]][key[1]].value for key in FROZEN}, SHOWN)
             self.assertEqual(sha256(home['BB3'].value.encode()).hexdigest(), IDENTITY)
-            context = [home[f'{column}13'].value for column in 'BCDEFG']
+            context = [home[f'{column}13'].value for column in 'BCDEFGHI']
             self.assertEqual(sha256('\n'.join(context).encode()).hexdigest(), CONTEXT)
-            self.assertEqual([home[f'{column}14'].value for column in 'BCDEFG'], context)
+            self.assertEqual([home[f'{column}14'].value for column in 'BCDEFGHI'], context)
             self.assertEqual([home[f'AL{row}'].value for row in (3, 4, 5, 6)], ['OK'] * 4)
             self.assertEqual((home['B2'].value, data['Z1'].value, data['Z5'].value), ('current', 'none', 'incomplete'))
             errors = [f'{sheet}!{helper}' for sheet in blocks(self.view)
@@ -896,7 +911,7 @@ class Built(unittest.TestCase):
         source = (ROOT / 'tools' / 'vba' / 'engine' / 'EngineSheetRead.bas').read_text('ascii')
         first = re.findall(r'^    RefreshSheet "([^"]+)"$', source.split('Public Sub EngineSheetRead_Refresh(', 1)[1].split('End Sub', 1)[0], re.M)
         later = re.findall(r'^    RefreshSheet "([^"]+)", refresh$', source.split('Private Sub RefreshReports(', 1)[1].split('End Sub', 1)[0], re.M)
-        self.assertEqual(first, ['Inputs', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
+        self.assertEqual(first, ['Inputs', 'Fund_List', 'Asset_Allocation', 'Tax_Tables', 'Inputs', 'Engine_State'])
         helpers = {(sheet, helper.replace('$', '')) for sheet in blocks(self.view)
                    for helper in engine_candidate.formula_parts(self.view, sheet)}
         graph, controls = order.precedents(self.view), order.market_controls(self.view)

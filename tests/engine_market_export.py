@@ -397,7 +397,7 @@ def setting_vector(inputs: Any, pairs: int, base: Any = None, early_loss: Sequen
     vector += [float(x) for x in risk.stress_returns]
     vector.append(float(len(mix.means)))
     vector += [float(x) for x in mix.means] + [float(x) for x in mix.volatilities]
-    vector += [float(x) for x in market.early_loss_flags(len(mix.means), early_loss)]
+    vector += [float(x) for x in market.early_loss_flags(len(mix.means), inputs.early_loss if early_loss is None else early_loss)]
     vector += [float(x) for row in mix.correlation for x in row]
     vector += [float(x) for account in mix.working for x in account]
     vector += [float(x) for account in mix.retirement for x in account]

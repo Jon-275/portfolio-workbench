@@ -1,5 +1,5 @@
 {
-  "about": "Design K-6, B14 and 2.6. Generated counts, pinned: a change must update this file in the same commit. formulas: candidate formula cells reading each retired family from outside it, with the unit that takes the count to 0. python: string literals in tools/ that are exactly a retired sheet name, by file. census: report cells withheld unless the base status is current, by sheet; census_in_part: the census cells that show an input message whatever the base status and withhold only the result they read; chart_sources and shape as counted. Cutover unit K9-4 removed the trial model, and the counts moved by that alone: the Trial_* (5,196) and Random_Numbers (750) families left with their sheets, so nothing is left to count; Risk_Trials fell from 1,842 to 1,709 because the removed sheets and Engine_State!F3 no longer read its selector; the python literals fell from 86 in 11 sheet names to 39 in 3 with the deleted authors; and the six Risk* names left census_names because the stored trial and path rows no longer read the base result through the row 7 templates. Cutover unit K9-5 removed the funding search and the conversion search from the source, and the counts moved by that alone: Funding_Calc and Targeting_Calc are no longer families (each was at 0 readers), and their python literals (14 and 13) left with their authors, all but the one of each in tools/check_workbook_commit.py, which is the audit's list of sheets a build must not hold; Risk_Trials did not move; the census of Conversion Detail fell from 1,122 cells to 1 and its 203 chart sources left the census, because the draft now authors the comparison grid blank for the engine to fill (report_census.RESULT_AREAS) where it used to author formulas that read the conversion search. The tab cleanup of v1.8.0 moved two counts: the census of Report_Data fell from 2,285 cells to 1,899 with the 386 formulas of columns C, D, J and AA to AD, and that of Risk Results rose from 768 to 771 with the three path codes of row 31. Inputs left the census with its one note, A3.",
+  "about": "Design K-6, B14 and 2.6. Generated counts, pinned: a change must update this file in the same commit. formulas: candidate formula cells reading each retired family from outside it, with the unit that takes the count to 0. python: string literals in tools/ that are exactly a retired sheet name, by file. census: report cells withheld unless the base status is current, by sheet; census_in_part: the census cells that show an input message whatever the base status and withhold only the result they read; chart_sources and shape as counted. Cutover unit K9-4 removed the trial model, and the counts moved by that alone: the Trial_* (5,196) and Random_Numbers (750) families left with their sheets, so nothing is left to count; Risk_Trials fell from 1,842 to 1,709 because the removed sheets and Engine_State!F3 no longer read its selector; the python literals fell from 86 in 11 sheet names to 39 in 3 with the deleted authors; and the six Risk* names left census_names because the stored trial and path rows no longer read the base result through the row 7 templates. Cutover unit K9-5 removed the funding search and the conversion search from the source, and the counts moved by that alone: Funding_Calc and Targeting_Calc are no longer families (each was at 0 readers), and their python literals (14 and 13) left with their authors, all but the one of each in tools/check_workbook_commit.py, which is the audit's list of sheets a build must not hold; Risk_Trials did not move; the census of Conversion Detail fell from 1,122 cells to 1 and its 203 chart sources left the census, because the draft now authors the comparison grid blank for the engine to fill (report_census.RESULT_AREAS) where it used to author formulas that read the conversion search. The tab cleanup of v1.8.0 moved two counts: the census of Report_Data fell from 2,285 cells to 1,899 with the 386 formulas of columns C, D, J and AA to AD, and that of Risk Results rose from 768 to 771 with the three path codes of row 31. Inputs left the census with its one note, A3. The fund list of v1.9.0 added one cell each to Risk Results, Risk_Settings and Summary: the note for a plan with no stock or property funds, which reads the plan's balances, so shape rose by 1.",
   "formulas": {
     "Risk_Trials": {
       "count": 953,
@@ -24,9 +24,9 @@
     "Income_Targeting": 42,
     "Planning Metrics": 32,
     "Report_Data": 1899,
-    "Risk Results": 771,
-    "Risk_Settings": 2,
-    "Summary": 183
+    "Risk Results": 772,
+    "Risk_Settings": 3,
+    "Summary": 184
   },
   "census_in_part": [
     "Risk_Settings!A44"
@@ -42,5 +42,5 @@
   "chart_sources": {
     "Report_Data": 631
   },
-  "shape": 243
+  "shape": 244
 }

@@ -80,7 +80,7 @@ AGES: tuple[tuple[dict[str, Any], str, str], ...] = (
 )
 ENTERED = {'B4': 1, 'B8': 2026, 'B10': 'Joint', 'D12': 1991, 'E12': 1961, 'F12': '', 'D14': 1993, 'E14': 1966, 'F14': ''}
 # The rows with a note of three lines have 44 points and the one of four has 58. The others keep 31.
-THREE_LINES = (13, 15, 19, 21, 23, 24, 25, 26, 33, 37, 39, *range(47, 53))
+THREE_LINES = (13, 15, 19, 21, 23, 24, 25, 26, 33, 37, 39, *range(47, 53), 60)
 FOUR_LINES = (22,)
 WIDTHS = [39, 16, 13, 15, 15, 16, 60, 90, 3, 31]
 
@@ -92,7 +92,7 @@ SENT = {
     'Planning Metrics': {'A2': ('Check Plan Inputs',), 'C30': ('Uses the tax rate you enter on Plan Inputs.',)},
     'Income_Targeting': {'B7': ('Check Plan Inputs',)},
     'Annual Detail': {'B3': ('Review tax and filing on Plan Inputs.',)},
-    'Tax_Tables': {'D76': ('Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.',),
+    'Tax_Tables': {'D76': ('Qualified dividends, including reinvested amounts, count for NIIT. Your own yield for a fund goes on Fund_List, column L.',),
                    'D25': ('The plan includes this deduction. It reads the amounts from the table further down this sheet.',)},
     PLAN: {**dict.fromkeys(('G100', 'G101'), ('0 None, 1 Marketplace, 2 Other, 3 COBRA. See the Input reference for 4.',)),
            **dict.fromkeys(('G106', 'G107'), ('Enter yearly basic Medicare premiums. See the Input reference.',)),

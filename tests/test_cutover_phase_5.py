@@ -121,6 +121,9 @@ MARKET_STATES = 2
 TAB_CLEANUP = sum(tab_cleanup.FORMULAS.values())
 # The market list took the 11 entry rows and 98 law figures of v1.8.0: two cells each, and 7 chunks.
 MARKET_KEY = 2 * (11 + 98) + 7
+# The funds took the place of the five asset classes. Summary names the funds of the plan, and it, Risk
+# Results and Risk_Settings have one note each for a plan with no stock or property funds.
+FUNDS = {'Fund_List': 720, 'Asset_Allocation': 769, 'Engine_State': 1148, 'Summary': 2, 'Risk Results': 1, 'Risk_Settings': 1}
 FIXTURE_SHEET = 'Engine_Inputs'
 # The fewest Python files the import census must read under tools/ and tests/.
 SCANNED = 680
@@ -158,8 +161,9 @@ class Sources(unittest.TestCase):
         """The engine refreshes only sheets of the build, and its source differed from before by one line."""
         sources = {module.name: module.path.read_text('ascii') for module in ENGINE}
         visited = [sheet for text in sources.values() for sheet in re.findall(r'^\s*RefreshSheet "([^"]+)"', text, re.M)]
+        # Fund_List is visited twice, each time before Asset_Allocation, which reads it.
         # Engine_Inputs is the sheet of the small test fixture; the product's branch never visits it.
-        self.assertEqual((len(visited), sorted(set(visited) - set(SHEETS))), (37, [FIXTURE_SHEET]))
+        self.assertEqual((len(visited), sorted(set(visited) - set(SHEETS))), (39, [FIXTURE_SHEET]))
         self.assertEqual([(name, sheet) for name, text in sources.items() for sheet in REMOVED if sheet in text], [])
         recorded = dict(line.split('\t') for line in cp4_gate.recorded_engine())
         lines = [f'{name}\t{held}' for name, held in recorded.items() if name != REFRESH_MODULE[0]]
@@ -315,8 +319,9 @@ class Built(unittest.TestCase):
         # Unit K9-6 split the 17 formulas over 800 characters into helper cells, which are formula cells too.
         helpers = sum(len(engine_candidate.formula_parts(self.view, sheet)) for sheet in self.view.sheetnames)
         self.assertEqual(measured.totals['formula_cells'] - helpers, BEFORE_FORMULAS - MODEL_FORMULAS + STAGED_FORMULAS + RESULT_LINE
-                         + PLAN_INPUTS_STATUS + MARKET_STATES + TAB_CLEANUP + MARKET_KEY)
-        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1054, 799))
+                         + PLAN_INPUTS_STATUS + MARKET_STATES + TAB_CLEANUP + MARKET_KEY
+                         + sum(FUNDS.values()))
+        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1059, 799))
 
 
 class CompletedRun(unittest.TestCase):

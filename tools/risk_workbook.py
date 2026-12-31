@@ -2,13 +2,16 @@
 
 from collections.abc import Callable, Iterator
 
+from openpyxl.utils.cell import absolute_coordinate
+
+import fund_layout
 from risk_presentation import DATA_SHEET
 from risk_engine import __version__
 import investment_results
 from risk_engine.scenario import (
-    ASSET_ROWS, CACHED_INPUT_ROWS, CORRELATION_HEADER_ROW, CORRELATION_ROWS, HSA_RETURN_ROWS,
+    CACHED_INPUT_ROWS, HSA_RETURN_ROWS,
     ONE_TIME_EXPENSE_ROWS, RISK_CONTROL_ROWS, RISK_RETURN_BASIS_ROW, RISK_STRESS_ROWS,
-    SCENARIO_INPUT_ROWS, TAX_TABLE_LAST_ROW, asset_profile_start,
+    SCENARIO_INPUT_ROWS, TAX_TABLE_LAST_ROW,
 )
 
 SHEET = DATA_SHEET
@@ -43,21 +46,8 @@ def _manifest() -> Iterator[tuple[str, str, bool]]:
         for col in 'BC':
             yield f'One-time expense {col}{row}', f'Inputs!${col}${row}', False
 
-    for rows, columns in ((ASSET_ROWS, 'ABCDE'),
-                          ((CORRELATION_HEADER_ROW, *CORRELATION_ROWS), 'ABCDEF')):
-        for row in rows:
-            for col in columns:
-                yield f'Asset_Allocation!{col}{row}', f'Asset_Allocation!${col}${row}', False
-    first_profile = asset_profile_start(1)
-    last_profile = asset_profile_start(3) + len(ASSET_ROWS) - 1
-    stride = asset_profile_start(2) - first_profile
-    for input_row, stage in ((15, 'Working'), (16, 'Retirement')):
-        for offset in range(len(ASSET_ROWS)):
-            for col in 'ABCDE':
-                reference = (f'INDEX(Asset_Allocation!${col}${first_profile}:'
-                             f'${col}${last_profile},'
-                             f'{offset + 1}+{stride}*(Inputs!$B${input_row}-1),1)')
-                yield f'{stage} investment mix, asset {offset + 1}, column {col}', reference, False
+    for sheet, cell in (*fund_layout.context_cells(), *fund_layout.watch_cells()):
+        yield f'{sheet}!{cell}', f'{sheet}!{absolute_coordinate(cell)}', False
 
     for row in (*RISK_CONTROL_ROWS, RISK_RETURN_BASIS_ROW, *RISK_STRESS_ROWS):
         yield f'Risk_Settings!B{row}', f'Risk_Settings!$B${row}', False

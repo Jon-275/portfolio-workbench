@@ -10,6 +10,7 @@ import input_record
 from input_order import SHEET as INPUT_SHEET
 from workbook_guide import TABLE_GUIDES, TAX_LINKS
 from plan_report import APPENDIX, CONVERSION_DETAIL, DATA_SHEETS, DETAIL_GROUPS, DOLLAR_VIEW_CELL, FUTURE_DOLLARS, INDEX, INDEX_LINK_ROW, METRICS, METRICS_REF, METRIC_SECTIONS, REPORT_PAGE_BREAKS, TODAY_DOLLARS, index_rows
+import fund_layout
 import fund_list
 import risk_presentation as risk
 
@@ -422,7 +423,7 @@ def prepare_summary(root):
 def summary_merges():
     """Keep printable sections and side controls within their own columns."""
     single=(2,3,4,5,6,8,9,14,29,30,31,33,34,36,38,39,55,56,57,58,59,60,
-            65,66,68,69,74,75,76,77,78,79,80,81,82,84,86,87,92,94,
+            65,66,68,69,74,75,76,77,78,79,80,81,82,83,84,86,87,92,94,
             97,98,100,102,110,111,115,117,118,120,124)
     return ([f'B{row}:I{row}' for row in single]
             +[f'{left}{row}:{right}{row}' for row in (11,12,13)
@@ -468,13 +469,13 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
                             31:25,69:27,74:25,75:30,78:27,79:27,80:25,82:31,84:22,87:31,92:27,94:27,
                             98:37,100:27,103:32,111:27,112:32,115:30,118:32,124:21,
                             **dict.fromkeys((*range(104,109),113,114),28),
-                            **dict.fromkeys((67,83,85,88,89,91,93,95,96,99,101,109,116,119,123,125,126,127,128),6),
+                            **dict.fromkeys((67,85,88,89,91,93,95,96,99,101,109,116,119,123,125,126,127,128),6),
                             **{input_record.FIRST_ROW+1:37,input_record.FIRST_ROW+3:24,
                                input_record.SECOND_ROW+1:37,input_record.SECOND_ROW+3:24},
                             **dict.fromkeys((*range(input_record.FIRST_HEADERS+1,input_record.FIRST_HEADERS+13),
                                              *range(input_record.SECOND_HEADERS+1,input_record.SECOND_HEADERS+13)),23),
                             **dict.fromkeys(range(input_record.FIRST_ROW+25,input_record.FIRST_ROW+28),28),
-                            input_record.START_AGE_LINE:28,
+                            input_record.START_AGE_LINE:28, input_record.FUNDS_ROW-1:6, input_record.FUNDS_ROW+1:56,
                             input_record.READING_ROW-1:6, input_record.LAST_ROW-1:28, input_record.LAST_ROW:40})
         policy_merge = ['B7:I7'] if with_state_policy else []
         _merges(root, summary_merges() + policy_merge)
@@ -546,7 +547,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         _rows(root, 57, 21, {2: 39, 3: 25, 4: 27, 5: 53, 7: 32, 12: 27,
                                                25: 29, 27: 29, 34: 31, 39: 35, 57: 28})
         policy_merge = ['B9:I9'] if with_state_policy else []
-        _merges(root, policy_merge + [f'B{row}:I{row}' for row in (2, 3, 4, 5, 10, 11, 30, 32, 33, 34, 36, 37, 54, 55)]
+        _merges(root, policy_merge + [f'B{row}:I{row}' for row in (2, 3, 4, 5, 10, 11, 30, 32, 33, 34, 36, 37, 38, 54, 55)]
                 + [f'{left}{row}:{right}{row}' for row in (6, 7, 8)
                    for left, right in (('B', 'E'), ('F', 'I'))]
                 + [f'{left}{row}:{right}{row}' for row in (*range(12, 30), 31)
@@ -592,7 +593,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
         header_rows = {1} if name in tables_without_title else {
             'Projection': {4}, 'Cash_Flow': {4}, 'Roth_Access': {4}, 'Healthcare': {4},
             'Checks': {4}, 'Risk_Settings': {4, 13},
-            'Asset_Allocation': {5, 15, 25, 34, 43},
+            'Asset_Allocation': {5, *(row - 1 for row in fund_layout.MIX_ROWS), fund_layout.STARTER_ROW - 1, fund_layout.PORTFOLIO_ROW - 1},
             'Income_Targeting': {23},
             fund_list.SHEET: {fund_list.HEAD_ROW, fund_list.HISTORY_ROW + 1},
             CONVERSION_DETAIL: {4},
@@ -618,6 +619,12 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
             _rows(root, 107, 22, {97: 26, 98: 25, 106: 26, 107: 26}, first=97)
         if name == fund_list.SHEET:
             _columns(root, fund_list.WIDTHS)
+            hidden = fund_layout.USED
+            E.SubElement(root.find(X + 'cols'), X + 'col', min=str(column_index_from_string(hidden['entered'])),
+                         max=str(column_index_from_string(hidden['note'])), width='12', customWidth='1', hidden='1')
+            for address in fund_layout.entry_cells()[fund_list.SHEET]:
+                cell = data.find(f".//{X}c[@r='{address}']")
+                cell.set('s', style_ids['input_value', numbers[int(cell.get('s', '0'))]])
             _merges(root, [f'A{row}:H{row}' for row in fund_list.TEXT_ROWS])
         if name in {'Asset_Allocation', 'Income_Targeting', 'Risk_Settings'}:
             for cell in data.iter(X + 'c'):
@@ -649,7 +656,8 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
             _merges(root, ['A2:I2', 'AD1:AG1', 'AD2:AG2', 'AH1:AM1', 'AH2:AM2'])
             _link(root, {'A3': 'Cash_Flow!AD1', 'AD3': 'Cash_Flow!A1'})
         if name == 'Risk_Settings':
-            _merges(root, ['A2:C2', 'A3:C3'])
+            _merges(root, ['A2:C2', 'A3:C3', 'A27:C27'])
+            _rows(root, 27, 21, {}, first=27)
         if name == 'Tax_Tables':
             _link(root, {address: f'Tax_Tables!{target}' for address, (_, target) in TAX_LINKS.items()})
 

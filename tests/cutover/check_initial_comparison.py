@@ -20,7 +20,7 @@ class InitialComparison(unittest.TestCase):
             path = Path(work) / 'example.xlsx'
             book.save(path)
             verify_empty_comparison(path)
-            for sheet, address, value in [('Engine_State', 'B101', 'current'), ('Engine_State', 'H105', 'stale'),
+            for sheet, address, value in [('Engine_State', 'B101', 'current'), ('Engine_State', 'J105', 'stale'),
                                           ('Conversion Detail', 'V59', 0)]:
                 cell = book[sheet][address]
                 original, cell.value = cell.value, value

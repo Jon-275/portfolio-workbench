@@ -159,16 +159,16 @@ class SavedPlanMatrix(unittest.TestCase):
             edited = tag not in ('fresh', 'original')
             cells = {end: (93 if edited else 95, None), (state, 'B2'): (base, 'status'),
                      (state, 'B101'): ('none' if tag == 'fresh' else 'current' if base == 'current' else 'stale', 'gate')}
-            for col in 'BCDEFG':
+            for col in 'BCDEFGHI':
                 cells[state, col + '13'] = (col + ('93' if edited else '95'), 'live')
                 cells[state, col + '104'] = (col + ('93' if edited else '95'), 'live')
                 if tag != 'fresh':
                     cells[state, col + '105'] = (col + str(age), None)
                     if base != 'none':
                         cells[state, col + '14'] = (col + str(age), None)
-            cells[state, 'H104'] = (''.join(f'vn{v:.14E}|' for v in (0., 0., 250000.)), 'settings')
+            cells[state, 'J104'] = (''.join(f'vn{v:.14E}|' for v in (0., 0., 250000.)), 'settings')
             if tag != 'fresh':
-                cells[state, 'H105'] = (cells[state, 'H104'][0], None)
+                cells[state, 'J105'] = (cells[state, 'J104'][0], None)
                 cells.update({(state, f'B{i}'): (value, None) for i, value in enumerate((age - 34, 35, age), 8)})
                 cells.update({k: (v, None) for k, v in comparisons[active].items()})
             copies[tag] = cells

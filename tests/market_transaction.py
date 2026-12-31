@@ -77,7 +77,7 @@ SAVES = ('base', 'first', 'rollback', 'final')
 AREAS = (
     '?Engine_State!B2', '?Report_Data!Q2', '?Engine_State!AL3', '?Engine_State!BB3',
     '?Risk_Data!Z1', '?Risk_Data!Z5', 'Risk_Settings!B29:B30',
-    '?Engine_State!B13:G13', 'Engine_State!B14:G14', 'Engine_State!B6:B10',
+    '?Engine_State!B13:I13', 'Engine_State!B14:I14', 'Engine_State!B6:B10',
     *(f'{sheet}!A5:{cols[-1][0]}130' for sheet, cols in candidate_layout.headers().items()),
     'Risk_Data!Z6:Z14', 'Risk_Trials!A8:JZ42', '-Risk_Trials!A43:JZ2040', 'Funding_Path_Data!A8:GBH10',
 )
@@ -198,7 +198,7 @@ def base_cells(inputs: PlanInputs, first: Cells) -> Cells:
     cells.update({('Engine_State', 'B2'): 'current', ('Report_Data', 'Q2'): 2.,
                   ('Engine_State', 'AL3'): 'OK', ('Risk_Settings', 'B29'): 1.,
                   ('Engine_State', 'B8'): 2., ('Engine_State', 'B9'): 124., ('Engine_State', 'B10'): 125.})
-    for col in 'BCDEFG':
+    for col in 'BCDEFGHI':
         chunk = first['Engine_State', col + '13']
         if not isinstance(chunk, str) or not chunk:
             raise ValueError('Missing base key component.')

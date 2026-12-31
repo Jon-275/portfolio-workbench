@@ -131,7 +131,7 @@ def segments(settings: Request) -> list[str]:
 
 
 def comparison(step: Step, base: Cells, block: Block) -> Cells:
-    """Live and stored context each include six locked base chunks plus three typed settings."""
+    """Live and stored context each include eight locked base chunks plus three typed settings."""
     if step.live is None:
         status, banner = 'invalid', f'Check Income_Targeting!{step.invalid}.'
     elif step.stored is None:
@@ -147,15 +147,15 @@ def comparison(step: Step, base: Cells, block: Block) -> Cells:
         result[TARGET, 'A2'] = 'Choose an age and a conversion amount. Compare the result with your active plan.'
         result[DETAIL, 'A2'] = 'Costs and withdrawals for each request in the selected retirement year.'
         result.update({(TARGET, place): x for place, x in summary(block).items()})
-    for col in 'BCDEFG':
+    for col in 'BCDEFGHI':
         result[STATE, col + '104'] = base[STATE, col + '13']
         if step.stored is not None:
             result[STATE, col + '105'] = base[STATE, col + '13']
     if step.stored is not None:
-        result[STATE, 'H105'] = ''.join(segments(step.stored))
+        result[STATE, 'J105'] = ''.join(segments(step.stored))
     if step.live is not None:
         parts = segments(step.live)
-        result[STATE, 'H104'] = ''.join(parts)
+        result[STATE, 'J104'] = ''.join(parts)
         for col, value, place, entry in zip('BCD', parts, ('B5', 'B21', 'B36'), step.live, strict=True):
             result[STATE, col + '103'] = value
             result[TARGET, place] = entry
@@ -163,8 +163,8 @@ def comparison(step: Step, base: Cells, block: Block) -> Cells:
 
 
 def areas(step: Step, shared: Sequence[str]) -> tuple[str, ...]:
-    extra = ('?Engine_State!B103:D103', '?Engine_State!H104', *(f'{TARGET}!{c}' for c in ('B5', 'B21', 'B36')))
-    return (*shared, '?Engine_State!B101:B102', '?Engine_State!B104:G104', 'Engine_State!B105:H105',
+    extra = ('?Engine_State!B103:D103', '?Engine_State!J104', *(f'{TARGET}!{c}' for c in ('B5', 'B21', 'B36')))
+    return (*shared, '?Engine_State!B101:B102', '?Engine_State!B104:I104', 'Engine_State!B105:J105',
             '?Conversion Detail!A2', '?Income_Targeting!A2', '?Income_Targeting!B24:D29',
             '?Income_Targeting!C31', '?Income_Targeting!B34:B35', '?Income_Targeting!B37:B40',
             *(extra if step.live is not None else ()))

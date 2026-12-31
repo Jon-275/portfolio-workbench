@@ -168,7 +168,7 @@ class EngineCiWiringTests(unittest.TestCase):
                   'market': {'test_engine_market_status', 'test_engine_view_layout', 'test_view_transaction', 'test_market_view',
                              'test_live_market', 'test_live_view'},
                   'market-kernel': {'test_engine_market_parity', 'test_engine_market_mac'},
-                  'market-paths': {'test_market_path_run', 'test_market_rows', 'test_fund_width'},
+                  'market-paths': {'test_market_path_run', 'test_market_rows', 'test_fund_width', 'test_fund_parity', 'test_fund_plan'},
                   'recovery': {'test_engine_calendar', 'test_engine_denominators', 'test_engine_product_state', 'test_california_schedule_capacity',
                                'test_california_forecast_year'},
                   'reader-*': {'test_product_reader_groups'}}

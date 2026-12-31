@@ -24,8 +24,8 @@ STATE = 'Engine_State'
 ENTRY = ('Plan Inputs', 'D28')
 TARGET = ('Projection', 'BR6')
 AREAS = ('Plan Inputs!D28', '?Engine_State!B2', '?Report_Data!Q2', '?Engine_State!B101',
-         '?Engine_State!B13:G13', 'Engine_State!B14:G14', 'Engine_State!B6:B10',
-         'Engine_State!B105:H105', 'Conversion Detail!A5:V59',
+         '?Engine_State!B13:I13', 'Engine_State!B14:I14', 'Engine_State!B6:B10',
+         'Engine_State!B105:J105', 'Conversion Detail!A5:V59',
          *(f'{sheet}!A5:{cols[-1][0]}130' for sheet, cols in market.candidate_layout.headers().items()))
 
 # The changed investment balance ensures the normal "already current" shortcut cannot
@@ -153,7 +153,7 @@ def check_outcomes(lines: Sequence[str]) -> None:
 def unchanged(tag: str, prior: market.Cells, actual: market.Cells) -> None:
     """Allow only the input edit and its live formula consequences after a refusal."""
     changing = {ENTRY, (STATE, 'B2'), (STATE, 'B101'), ('Report_Data', 'Q2')}
-    changing.update((STATE, col + '13') for col in 'BCDEFG')
+    changing.update((STATE, col + '13') for col in 'BCDEFGHI')
     market.identical(tag, {k: v for k, v in prior.items() if k not in changing},
                      {k: v for k, v in actual.items() if k not in changing})
 
@@ -173,8 +173,8 @@ def verify(inputs: market.PlanInputs, folder: Path) -> None:
         if (cells.get((STATE, 'B2')) != status or cells.get((STATE, 'B101')) != status
                 or cells.get(('Report_Data', 'Q2')) != (0. if failure else 2.)):
             raise ValueError(f'{tag}: incorrect plan or comparison status.')
-        live = [cells[STATE, c + '13'] for c in 'BCDEFG']
-        stored = [cells[STATE, c + '14'] for c in 'BCDEFG']
+        live = [cells[STATE, c + '13'] for c in 'BCDEFGHI']
+        stored = [cells[STATE, c + '14'] for c in 'BCDEFGHI']
         if (live == stored) == failure or not all(isinstance(v, str) and v for v in live + stored):
             raise ValueError(f'{tag}: invalid base context.')
         if failure:
@@ -186,7 +186,7 @@ def verify(inputs: market.PlanInputs, folder: Path) -> None:
             del expected[key]
         expected.update({key: v for key, v in base_population.comparison_for(plan).items() if v is not None})
         expected.update({ENTRY: float(balance), (STATE, 'B101'): 'current'})
-        for col in 'BCDEFGH':
+        for col in 'BCDEFGHIJ':
             expected[STATE, col + '105'] = (cells[STATE, col + '14'] if col != 'H'
                                              else ''.join(f'vn{n:.14E}|' for n in (0., 0., 250000.)))
         market.identical(tag, expected, cells)

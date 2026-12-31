@@ -33,9 +33,11 @@ TREE = '4bf7322e05f9f3e36e546f72ef7bf668256a0468'
 # The tab cleanup took the older surcharge sums out of the facts, and hidden sheets out of two messages.
 # The fund width change let the market take ten assets (EnginePlan, EngineKernel, EngineMath, EnginePaths, EngineMarket and
 # ParityMarket). A plan of five assets gives the same results.
+# The fund list then put the names, the flags and up to ten funds in the Mix block (EngineFunds, EngineSheetRead, EngineBlocks,
+# EngineContext and the parity loader). The figures of a plan with the five recorded assets stay the same.
 # The measurement of COMMIT stands for COMMIT alone: ``require_source`` refuses it for any later source.
-LOADER = '3a303b2849b72beb83450c325f35c34a61c9c265d249ba95e67ea782e95b5c63'
-OBSERVER = '20911bec59100aab785eb660375492cd0468b0fb13d0ae7602ae0a4ba24d641b'
+LOADER = '13383dab47fa4900a435f9c06138f3e525873c06f947b32695a8a882119c28fa'
+OBSERVER = '2595e0a59c17a026cbd1784e2f5314c01cbf797e3aa4b0464442dbe32fb7c533'
 HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
 NAMES = ('texas-example', *(s + '-' + f for s in ('ca', 'fl', 'ks', 'mo', 'or', 'tx') for f in ('single', 'joint')))
 MODES = ('normal', 'no-reuse', 'no-facts-reuse')
@@ -46,7 +48,7 @@ FULL = dict(cells=595823, numbers=281604, texts=4075, blanks=310144, negative_ze
 HARNESS = """
 audit_cases brokerage_movement dashboard_acceptance engine_fixture engine_funding_export
 engine_funding_years engine_market_export engine_parity engine_policy_fixture engine_quote_fixture
-engine_year_opening example_reference fresh_risk_fixture funding_s3 funding_seam funding_selection_witness funding_stages h2_undone
+engine_year_opening example_reference fresh_risk_fixture fund_overlay funding_s3 funding_seam funding_selection_witness funding_stages h2_undone
 jump_inventory ls_undone market_batch_probes market_full market_matrix market_order_probes
 market_outcome_probes market_pair_probes market_rank_probes market_rerun_probes market_thousand
 model_acceptance native_capture_acceptance older_layout_baseline or1_undone or2_undone parity_fields

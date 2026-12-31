@@ -4,7 +4,9 @@ from pathlib import PurePosixPath
 from posixpath import normpath
 
 from lxml import etree as ET
+import risk_presentation
 from example_inputs import example_risk_cells
+from fund_layout import no_loss_held
 
 
 LEGACY_SHEETS = ('Sequence_Risk', 'Monte_Carlo')
@@ -46,6 +48,9 @@ def configure(model, baseline):
     for offset in range(14, 27):
         put(f'A{offset}', offset - 13, 'whole')
         put(f'B{offset}', values[f'B{offset}'], 'percent_input')
+    # Summary and Risk Results repeat this cell. A run calculates this sheet before both.
+    put(risk_presentation.NO_LOSS_CELL,
+        f'=IF(AND($B$5>0,{no_loss_held("Inputs!$B$10")}),"{risk_presentation.NO_LOSS_NOTE}","")', 'report_caption')
 
 
 def _target(source, target):
