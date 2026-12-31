@@ -281,12 +281,11 @@ def twinned(source: Path, destination: Path) -> dict[tuple[str, str], str]:
     return twins
 
 
-# Seconds the one LibreOffice session that recalculates the 42 states may take: its measured time on a Mac,
-# 23 December 2026 (40.6 s), times 2.55, rounded up to ten and never under 60, the guide's rule for a Calc
-# limit. The session used the limit of the completed run while that was 2,540 s; that limit is 60 s since the
-# closeout, which 37 workbooks would not fit on a hosted runner.
-MEASURED_STATES_SECONDS = 41
-STATES_TIMEOUT = 110
+# Seconds the one LibreOffice session that recalculates the 54 states may take. A quiet Mac took 40.6 s for 42 states
+# on 23 December 2026, so 53 s is expected. That times 2.55, rounded up to ten and never under 60, is the guide's rule
+# for a Calc limit. The limit of the completed run, 60 s, would not fit this many workbooks on a hosted runner.
+EXPECTED_STATES_SECONDS = 53
+STATES_TIMEOUT = 140
 
 
 def recalculate_all(sources: Sequence[Path], folder: Path, office: str, timeout: int) -> list[Path]:
@@ -947,6 +946,10 @@ def states(book: Path) -> dict[str, dict[str, dict[str, object]]]:
         'cost basis is text': {'Inputs': {'D51': PASTED}},
         'Medicare filing status is text': {'Inputs': {'D101': 1, 'D10': 36, 'D104': 36, 'D138': PASTED}},
         'mix weights are text': {'Asset_Allocation': {'B24': PASTED, 'B42': PASTED}},
+        # A ticker that is not in the list, in each fund row in turn, and one the person entered twice, in the first and the last.
+        **{f'fund row {row} is not in the list': {'Asset_Allocation': {f'A{row}': PASTED}} for row in range(6, 16)},
+        **{f'fund row {row} is entered twice': {'Asset_Allocation': {f'A{row}': 'OWN'}, 'Fund_List': {'A37': 'OWN', 'A38': 'OWN'}}
+           for row in (6, 15)},
         # The scenario selector.
         'selector 4': {'Inputs': {'B4': 4}},
         'selector blank': {'Inputs': {'B4': None}},
@@ -1003,7 +1006,7 @@ class Corpus(unittest.TestCase):
         """In each state, twin and split cell agree in type and value, and every one of them changes somewhere."""
         book = fresh_risk_fixture.fresh_risk_workbook()
         corpus = states(book)
-        self.assertEqual(len(corpus), 42)
+        self.assertEqual(len(corpus), 54)
         with TemporaryDirectory(prefix='phase-6-') as folder:
             work = Path(folder)
             twins = twinned(book, work / ('twinned' + book.suffix))
@@ -1012,11 +1015,11 @@ class Corpus(unittest.TestCase):
             for number, changes in enumerate(corpus.values()):
                 entered.append(work / f'state-{number:02d}{book.suffix}')
                 prepare_xlsx(work / ('twinned' + book.suffix), entered[-1], changes)
-            self.assertEqual(STATES_TIMEOUT, max(60, -(-(MEASURED_STATES_SECONDS * 255) // 1000) * 10))
+            self.assertEqual(STATES_TIMEOUT, max(60, -(-(EXPECTED_STATES_SECONDS * 255) // 1000) * 10))
             started = time.monotonic()
             results = recalculate_all(entered, work, parity.SOFFICE or 'soffice', STATES_TIMEOUT)
             print(f'{len(entered)} states recalculated in {time.monotonic() - started:.0f} s '
-                  f'(limit {STATES_TIMEOUT} s, measured on a Mac at {MEASURED_STATES_SECONDS} s)')
+                  f'(limit {STATES_TIMEOUT} s, expected on a quiet Mac: {EXPECTED_STATES_SECONDS} s)')
             shown = {name: compared(result, twins) for name, result in zip(corpus, results, strict=True)}
             with FormulaView(book) as view:
                 helpers = {sheet: [reference.replace('$', '') for reference in engine_candidate.formula_parts(view, sheet)]
@@ -1057,7 +1060,7 @@ class Corpus(unittest.TestCase):
             print(f'  {key[0]}!{key[1]}: {len(values)} results: ' + '; '.join(f'{value!r} x{count}' for (_, value), count in values.most_common()))
             self.assertGreaterEqual(len(values), 2, key)
         self.assertEqual(differing, [])
-        self.assertEqual(comparisons, 42 * len(FROZEN))
+        self.assertEqual(comparisons, 54 * len(FROZEN))
         self.assertEqual({key: value for key, (_, value) in ((key, pair[0]) for key, pair in shown['the shipped example'].items())}, SHOWN)
         notice = {name: shown[name]['Inputs', 'B155'][0][1] for name in shown}
         self.assertEqual({name: text for name, text in notice.items() if text}, {
@@ -1070,6 +1073,13 @@ class Corpus(unittest.TestCase):
             'born in 1959, another start age': 'You entered RMD start age 75. The law gives 73 for you (born 1959). '
                                                'The 73 is an estimate: final IRS rules do not yet cover 1959. '
                                                'This plan skips required withdrawals in 2032-2033.'})
+        # A fund row shows its own problem, and a row below it the first one above.
+        for name, problem in {**{f'fund row {row} is not in the list': (row, f'{PASTED} is not in Fund_List. Check its spelling and capital letters.')
+                                 for row in range(6, 16)},
+                              **{f'fund row {row} is entered twice': (row, 'OWN is entered twice in Your own funds. Rename one.')
+                                 for row in (6, 15)}}.items():
+            self.assertEqual({row: shown[name]['Asset_Allocation', f'AP{row}'][0][1] for row in range(6, 16)},
+                             {row: problem[1] if row >= problem[0] else None for row in range(6, 16)}, name)
         # The states reach what they are for: each market sentence, the unpaid amount and the checks.
         market = {name: shown[name]['Summary', 'B31'][0][1] for name in shown}
         self.assertEqual({name: market[name] for name in ('run running', 'run cancelled', 'run failed', 'run complete with no rows',

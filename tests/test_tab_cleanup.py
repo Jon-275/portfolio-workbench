@@ -44,8 +44,9 @@ from test_sheet_layers import built
 from vba_modules import ENGINE
 from workbook_formulas import FormulaView, X
 
-# What tasks before the cleanup took from its place since L06 closed: three links that moved one column to the left, and one note.
-EARLIER = {'Plan Inputs': ('C11',), 'Risk Results': ('K2:K4',)}
+# What other tasks took from its place since L06 closed: three links that moved one column to the left, one note, and the unit "code" of
+# the two mixes, which a person now chooses by name.
+EARLIER = {'Plan Inputs': ('C11', 'C56:C57'), 'Risk Results': ('K2:K4',)}
 HOME = 'Engine_State'
 # A hidden sheet by its name. Inputs is not here: the word also means the entries, and the engine turns Inputs! into Plan Inputs!.
 NAMED = re.compile(rf"(?<![\w])({'|'.join(sheet for sheet in cleanup.HIDDEN if sheet != 'Inputs')})(?![\w])")

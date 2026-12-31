@@ -321,7 +321,7 @@ class Built(unittest.TestCase):
         self.assertEqual(measured.totals['formula_cells'] - helpers, BEFORE_FORMULAS - MODEL_FORMULAS + STAGED_FORMULAS + RESULT_LINE
                          + PLAN_INPUTS_STATUS + MARKET_STATES + TAB_CLEANUP + MARKET_KEY
                          + sum(FUNDS.values()))
-        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1059, 799))
+        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1073, 799))
 
 
 class CompletedRun(unittest.TestCase):
