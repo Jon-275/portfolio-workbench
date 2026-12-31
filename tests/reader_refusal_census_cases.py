@@ -37,7 +37,8 @@ REFUSALS = (*(staged.refusal for staged in input_order.STAGED), *(benefit.starte
 NO_STATUS, NO_INCOME, NO_YEAR = (
     f'{irmaa_history.error_message(entry, kind, f" on Plan Inputs row {input_order.ROWS[irmaa_history.error_row(entry, kind)]}")}.'
     for entry, kind in ((irmaa_history.HISTORY[0], 'status'), (irmaa_history.HISTORY[0], 'magi'), (irmaa_history.HISTORY[1], 'year')))
-SELECTOR = 'Calculation error at Inputs!B7 formula'
+# A scenario number out of range has no mix, and the funds are read before the cells with errors.
+SELECTOR = 'Choose an investment mix from the list on Plan Inputs.'
 MARKET = 'Check the market assumptions.'
 CHOOSE_MIX = 'Choose an investment mix from the list on Plan Inputs.'
 VALID = 'accepted'

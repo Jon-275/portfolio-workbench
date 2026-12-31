@@ -14,6 +14,7 @@ import healthcare
 import input_order
 import input_validation
 from filing_profile import PROFILE_ROW
+from fund_overlay import with_classes
 from risk_engine.scenario import ScenarioError, _validate_assumptions
 from shared_state_baseline import SOFFICE, SPEC, build_source, worker_count
 from workbook_recalc import recalculate
@@ -64,7 +65,7 @@ def _overrides(case: str, start: float | None) -> dict[str, dict[str, object]]:
     logical = {sheet: dict(cells) for sheet, cells in json.loads(SPEC.read_text())['cases'][case]['overrides'].items()
                if sheet != 'State Details'}
     logical['Inputs'].update({'F116': 1, 'F117': 1 if case.endswith('joint') else 0, f'F{ROW}': start})
-    return input_order.route_entries(logical, ordered=True, held=input_order.EXAMPLE_ENTRIES)
+    return with_classes(input_order.route_entries(logical, ordered=True, held=input_order.EXAMPLE_ENTRIES))
 
 
 def _calculate(source: Path, directory: Path, name: str, overrides: dict[str, dict[str, object]]) -> Values:

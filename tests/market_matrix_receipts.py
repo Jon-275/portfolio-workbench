@@ -36,8 +36,8 @@ TREE = '4bf7322e05f9f3e36e546f72ef7bf668256a0468'
 # The fund list then put the names, the flags and up to ten funds in the Mix block (EngineFunds, EngineSheetRead, EngineBlocks,
 # EngineContext and the parity loader). The figures of a plan with the five recorded assets stay the same.
 # The measurement of COMMIT stands for COMMIT alone: ``require_source`` refuses it for any later source.
-LOADER = '13383dab47fa4900a435f9c06138f3e525873c06f947b32695a8a882119c28fa'
-OBSERVER = '2595e0a59c17a026cbd1784e2f5314c01cbf797e3aa4b0464442dbe32fb7c533'
+LOADER = '4efec4a328691608168d961e92dfb1b81ade4bc85b8a24c1b41b8916739a8c47'
+OBSERVER = 'a08515b569ffb385c622ca12946cf1714a6a7ab6747fcbf1219af91db00bee59'
 HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
 NAMES = ('texas-example', *(s + '-' + f for s in ('ca', 'fl', 'ks', 'mo', 'or', 'tx') for f in ('single', 'joint')))
 MODES = ('normal', 'no-reuse', 'no-facts-reuse')

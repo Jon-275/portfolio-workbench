@@ -35,10 +35,10 @@ STOP = (2029, 'StepBudget', 13, True, 7)
 BANNER = 'The plan needs review from 2029 (StepBudget). Later years are not shown.'
 AREAS = ('?Engine_State!B2:B3', 'Engine_State!B6:B10', '?Engine_State!B101:B102')
 # The FI target at Planning Metrics!B8 is withheld along with ledger-dependent reports.
-GATE_DIGEST = 'c12eecdb04f43c387dab3d52b83e23007c3552e0cddf00125dcb04d9b33c1184'
+GATE_DIGEST = 'eef1e0958adfbb5626a2ffb34cbabe73b9903d3dff4b8923fece789237b9775b'
 # The tab cleanup took out the 386 formulas of the cleared columns of Report_Data the note of Inputs and one text
-# of state, and added three path codes.
-COUNTS = {'blank': 3413, 'zero': 1, 'chart': 630, 'banner': 15, 'line': 1}
+# of state, and added three path codes. The funds added the three notes of the early-loss tests.
+COUNTS = {'blank': 3416, 'zero': 1, 'chart': 630, 'banner': 15, 'line': 1}
 # The market pages that take their text of state from Risk Results!B3, on sheets the census does not read otherwise.
 PAGES = {'Risk_Trials!A3': "'Risk Results'!$B$3", 'Funding_Path_Data!A3': "'Risk Results'!$B$3"}
 # The cells that show the banner: the first row of each sheet that has one, and the market texts of a plan that is not current.

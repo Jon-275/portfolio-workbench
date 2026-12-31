@@ -46,7 +46,7 @@ VBA_WORDS = frozenset({
     'variant', 'with', 'write', 'xor',
 })
 VBA_BUILT_INS = frozenset({
-    'abs', 'asc', 'cdbl', 'chr', 'clng', 'cos', 'cstr', 'environ', 'eof', 'err', 'exp', 'fix', 'freefile', 'hex',
+    'abs', 'asc', 'cdbl', 'chr', 'clng', 'cos', 'cstr', 'cverr', 'environ', 'eof', 'err', 'exp', 'fix', 'freefile', 'hex',
     'instr', 'int', 'kill', 'lbound', 'left', 'len', 'log', 'mid', 'right', 'sin', 'split', 'sqr', 'strcomp', 'ubound',
     'empty', 'isarray', 'isempty', 'val', 'vartype', 'vbdouble', 'vbempty', 'vbstring',
 })

@@ -187,7 +187,7 @@ def verify(inputs: market.PlanInputs, folder: Path) -> None:
         expected.update({key: v for key, v in base_population.comparison_for(plan).items() if v is not None})
         expected.update({ENTRY: float(balance), (STATE, 'B101'): 'current'})
         for col in 'BCDEFGHIJ':
-            expected[STATE, col + '105'] = (cells[STATE, col + '14'] if col != 'H'
+            expected[STATE, col + '105'] = (cells[STATE, col + '14'] if col != 'J'
                                              else ''.join(f'vn{n:.14E}|' for n in (0., 0., 250000.)))
         market.identical(tag, expected, cells)
         if fixture.bits(cells[TARGET]) != 0:
