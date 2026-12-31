@@ -40,8 +40,9 @@ import tab_cleanup
 import vba_lint
 from vba_modules import HARNESS, sources
 
-# Two pages of text and links. Each of their cells and looks may change, and they hold no formula.
-TEXT_SHEETS = ('Start Here', 'Appendix')
+# Two pages of text and links, and the fund list, which came after L07 and which no rule reads (test_fund_data holds its cells).
+# Each of their cells and looks may change, and they hold no formula.
+TEXT_SHEETS = ('Start Here', 'Appendix', 'Fund_List')
 # The cells L07 may change on any other sheet: addresses and ranges by sheet, and defined names under 'names'.
 DISPLAY: dict[str, tuple[str, ...]] = {
     # cp6-u2: the result line, how to read the results, the print area that takes them in, and two texts of state.

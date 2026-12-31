@@ -10,6 +10,7 @@ import input_record
 from input_order import SHEET as INPUT_SHEET
 from workbook_guide import TABLE_GUIDES, TAX_LINKS
 from plan_report import APPENDIX, CONVERSION_DETAIL, DATA_SHEETS, DETAIL_GROUPS, DOLLAR_VIEW_CELL, FUTURE_DOLLARS, INDEX, INDEX_LINK_ROW, METRICS, METRICS_REF, METRIC_SECTIONS, REPORT_PAGE_BREAKS, TODAY_DOLLARS, index_rows
+import fund_list
 import risk_presentation as risk
 
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
@@ -61,6 +62,7 @@ FORMATS = {
     'report_write_in': (11, BLUE, False, None, None),
     'report_active': (11, INK, True, PALE, 1),
     'report_decimal': (11, INK, False, None, 2),
+    'report_correlation': (11, INK, False, None, 'report_correlation'),
 }
 
 
@@ -89,6 +91,8 @@ def install_styles(root, style_ids):
     currency = max(163, *(int(item.get('numFmtId')) for item in num_formats)) + 1
     E.SubElement(num_formats, X + 'numFmt', numFmtId=str(currency), formatCode='"$"#,##0')
     E.SubElement(num_formats, X + 'numFmt', numFmtId=str(currency + 1), formatCode='"$"#,##0.00')
+    # The next number is conversion_layout.HIDDEN_NUMBER, which that module adds to the same workbook.
+    E.SubElement(num_formats, X + 'numFmt', numFmtId=str(currency + 3), formatCode='0.000000')
     num_formats.set('count', str(len(num_formats)))
     fonts, fills, borders, xfs = (root.find(X + key) for key in ('fonts', 'fills', 'borders', 'cellXfs'))
     # Keep the Normal style's font metrics for the template's column widths.
@@ -112,7 +116,7 @@ def install_styles(root, style_ids):
             side.set('style', 'thin')
             E.SubElement(side, X + 'color', rgb='FF' + LINE)
     rule_border = len(borders) - 1
-    format_ids = {'report_currency': currency, 'report_currency_cents': currency + 1}
+    format_ids = {'report_currency': currency, 'report_currency_cents': currency + 1, 'report_correlation': currency + 3}
     for name, (size, color, bold, fill, code) in FORMATS.items():
         style_ids[name] = str(len(xfs))
         code = format_ids.get(code, code)
@@ -590,6 +594,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
             'Checks': {4}, 'Risk_Settings': {4, 13},
             'Asset_Allocation': {5, 15, 25, 34, 43},
             'Income_Targeting': {23},
+            fund_list.SHEET: {fund_list.HEAD_ROW, fund_list.HISTORY_ROW + 1},
             CONVERSION_DETAIL: {4},
             'Tax_Tables': {5, 16, 29, 143, 152, 159, 204, 220},
         }.get(name, set())
@@ -611,6 +616,9 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
             existing = [item.get('ref') for item in root.iter(X + 'mergeCell')]
             _merges(root, existing + ['A97:E97', 'A106:E106', 'A107:E107'])
             _rows(root, 107, 22, {97: 26, 98: 25, 106: 26, 107: 26}, first=97)
+        if name == fund_list.SHEET:
+            _columns(root, fund_list.WIDTHS)
+            _merges(root, [f'A{row}:H{row}' for row in fund_list.TEXT_ROWS])
         if name in {'Asset_Allocation', 'Income_Targeting', 'Risk_Settings'}:
             for cell in data.iter(X + 'c'):
                 style = style_ids.get(('advanced_input', cell.get('s', '0')))

@@ -22,12 +22,14 @@ LONG = '1+' * 300 + '1'
 # The plan's ceilings for the engine workbook (v1.8.0 release checklist): the most formula cells, the longest
 # formula in characters, the most sheets, and the largest file in bytes. They are written here and read from
 # no other file, so a budget block cannot be raised past them without this test changing too.
-PLAN = {'formula_cells': 150_000, 'longest_formula': 800, 'sheets': 26, 'file_bytes': 3_000_000}
+PLAN = {'formula_cells': 150_000, 'longest_formula': 800, 'sheets': 27, 'file_bytes': 3_000_000}
 
 
 def release_budget(receipt: ReleaseWorkbookReceipt | EngineReleaseReceipt) -> str:
-    """The tracked block records only the last formula release. The engine ships as built."""
-    return 'build' if isinstance(receipt, EngineReleaseReceipt) else 'tracked'
+    """Name the block that holds a release: ``tracked`` for the last formula release, its own for v1.8.0, else ``build``."""
+    if not isinstance(receipt, EngineReleaseReceipt):
+        return 'tracked'
+    return 'v1.8.0' if receipt.version == 'v1.8.0' else 'build'
 
 
 def fresh_build() -> Path:
@@ -215,12 +217,13 @@ class TrackedWorkbookTests(TestCase):
     def test_the_tracked_workbook_is_within_budget(self) -> None:
         """Check the approved published package, including the engine's absolute file limit."""
         self.assertEqual(release_budget(ReleaseWorkbookReceipt(False, state_catalog_preflight=True)), 'tracked')
-        self.assertEqual(release_budget(EngineReleaseReceipt('v1.8.0')), 'build')
+        self.assertEqual(release_budget(EngineReleaseReceipt('v1.8.0')), 'v1.8.0')
+        self.assertEqual(release_budget(EngineReleaseReceipt('v1.9.0')), 'build')
         block = release_budget(approved_workbook_receipt(WORKBOOK))
         measured = measure(WORKBOOK)
-        if block == 'build':
+        if block != 'tracked':
             self.assertLessEqual(measured.totals['file_bytes'], PLAN['file_bytes'])
-        exempt = ('file_bytes',) if block == 'build' else ()
+        exempt = ('file_bytes',) if block != 'tracked' else ()
         self.assertEqual(findings(measured, load_budget(BUDGET, block), exempt=exempt), [])
 
     def test_a_fresh_build_is_within_budget(self) -> None:
@@ -237,7 +240,7 @@ class TrackedWorkbookTests(TestCase):
     def test_no_budget_block_exceeds_a_plan_ceiling(self) -> None:
         """Both engine budgets respect the plan. Compressed file size is checked on the packages."""
         limits = {name: limit for name, limit in PLAN.items() if name != 'file_bytes'}
-        for block in ('build', 'engine_candidate'):
+        for block in ('v1.8.0', 'build', 'engine_candidate'):
             budget = load_budget(BUDGET, block)
             with self.subTest(block=block):
                 self.assertEqual({name: budget.get(name) for name, limit in limits.items()

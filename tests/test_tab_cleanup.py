@@ -6,7 +6,7 @@
   The empty rows of Tax_Tables are hidden.
 - C4. The lists of entries on Engine_State keep every other entry in its order.
 - C5. Risk Results gives the code of each of its three paths, and nothing while the batch is not current.
-- C6. Six of the 26 sheets are hidden. Each can be shown and read and is protected. No link leads to one, no text a person can see
+- C6. Six of the 27 sheets are hidden. Each can be shown and read and is protected. No link leads to one, no text a person can see
   names one, and no message of the engine does.
 
     PYTHONPATH=tools:tests python -m unittest test_tab_cleanup
@@ -143,7 +143,7 @@ class Hidden(TestCase):
 
     def test_six_sheets_are_hidden_and_twenty_are_not(self) -> None:
         states = built().states
-        self.assertEqual((len(states), Counter(states.values())), (26, {'visible': 20, 'hidden': 6}))
+        self.assertEqual((len(states), Counter(states.values())), (27, {'visible': 21, 'hidden': 6}))
         self.assertEqual([sheet for sheet, state in states.items() if state == 'hidden'], list(cleanup.HIDDEN))
         for sheet in cleanup.HIDDEN:
             with self.subTest(sheet=sheet):
@@ -320,7 +320,7 @@ class Order(TestCase):
         follows = [sheet for sheet, state in tabs[list(built().states).index('Appendix') + 1:] if state == 'visible']
         rows = sorted((int(ref[1:]), target) for ref, (target, _) in built().links['Appendix'].items())
         self.assertEqual([target for _, target in rows], [*follows, 'Summary'])
-        self.assertEqual(len(follows), 16)
+        self.assertEqual(len(follows), 17)
         page = built().cells['Appendix']
         self.assertEqual([row for row, _ in rows[:-1] if not (page.get(f'B{row}') and page.get(f'E{row}'))], [])
 

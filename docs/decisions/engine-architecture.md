@@ -2244,8 +2244,8 @@ One thing is held less closely since then. Each stage of the precision change (S
 | VBA modules that differ from CP3 | 6 | `MODULES` |
 | Formula cells | 12,410 | the authored workbook |
 | Formula cells allowed in `build` | 12,410 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `build` | 5,842,633 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `engine_candidate` | 4,928,304 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `build` | 5,932,329 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `engine_candidate` | 5,018,000 | `tests/workbook_budget.json` |
 
 Why the budget rose from CP3, measured on one Mac. In `build` the sheet XML grew by 241,602 bytes: 14,942 for the new input rows, 6,758 for their status and checks, 90,709 for the blank formatted cells of the 64 staged columns, 33,299 for the source blocks, and 95,894 for the live context, which gained a segment for each new input cell and each law figure, with their error checks. `engine_candidate` grew by the same amounts but for the input rows, 14,855 bytes, and the live context, 82,249. The input rows and their checks added 67 formula cells to each, and the live context 240: 44 for the input rows and 196 for the law figures.
 
@@ -2254,6 +2254,8 @@ Task cp5-h7-a, the first rule, adds 27 formulas and 10,141 bytes to `build` agai
 The tab cleanup of v1.8.0 takes out 16,441 formulas, adds 3 and makes `build` 4,945,458 bytes smaller. The sheet `Funding_Paths` had 15,121 of the formulas and 4,646,560 of the bytes. On the other sheets 756 formulas and 167,217 bytes leave `Risk_Data`, 386 and 43,450 `Report_Data`, 171 and 43,975 `Engine_State`, 6 and 2,799 `Tax_Tables`, and 1 and 4,141 `Inputs`. `Appendix` is 291 bytes smaller, `Asset_Allocation` 47 and `Funding_Path_Data` 40. `Risk Results` gains the 3 formulas, the path codes, and 441 bytes. `Cash_Flow` is 37,520 bytes smaller: ten columns that repeated `Checks` are out of the ledger, and the ten after them moved to `AD:AM`. The new texts of `Start Here` and three other texts make up 213 bytes less. Three corrected notes on `Tax_Tables`, now stored in their cells, take back 354. `engine_candidate` is 4,873,890 bytes smaller. No figure on a sheet that stays changes. `tests/tab_cleanup.py` names each cell.
 
 The live market context then took the 11 entry rows and 98 law figures of v1.8.0. Until then an edit of one of them, followed by a new base run, left the old market batch shown as current. The 109 rows and 7 chunks add 225 formulas, 40,023 bytes to `build` and 30,046 to `engine_candidate`. The hosted x86-64 runner writes one byte more in `build` than the Mac does, and the limit allows it.
+
+The fund list adds the sheet `Fund_List`, the 27th, with no formula. It adds 89,696 bytes to each: 89,370 on the new sheet, 325 on `Appendix` for its link, and 1 on `Risk_Settings`, where a style number has one more digit. No figure on another sheet changes, and no rule reads the list. The published v1.8.0 file keeps limits of its own in `tests/workbook_budget.json`.
 
 What the gate holds equal to CP3:
 

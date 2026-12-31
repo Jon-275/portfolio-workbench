@@ -1,0 +1,1 @@
+Add the sheet **Fund_List**: 32 low-cost US funds with their fees, yields, volatility, correlations and past benchmark returns, with their sources. The figures come from the funds’ SEC filings, except the qualified dividend share of AVUS, which comes from the fund company. The plan does not use the list yet, so no result changes.

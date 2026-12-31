@@ -276,6 +276,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_engine_sum_sites.py'
           python -m unittest discover -s tests -p 'test_engine_market_refusals.py'
           PYTHONPATH=tools:tests python -m unittest test_fund_width.FundWidth
+          python -m unittest discover -s tests -p 'test_fund_data.py'
           python -m unittest discover -s tests -p 'test_engine_written_view.py'
           python -m unittest discover -s tests -p 'test_engine_ci_wiring.py'
           python -m unittest discover -s tests -p 'test_engine_context.py' -k ContextGeneratorTest

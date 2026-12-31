@@ -56,12 +56,12 @@ JOB_PINS = {
     FRESH: '10b83fc678af117a35ad4589bc2954d1a1306211e030dfd6adc1cf77370e23df',
     'release_workbook': '5bd1f3f04361ffc81d8703695b45e14852bb3834dc8f286e8fa1f1911c5a7fa9',
     'published_workbook_calc': '7d1bdcdc82e569c9d75c04fd9d5a6d5043914e648e77bcb831a61f6aee49801a',
-    'structure_and_reports': 'bb2b4fe284433edd961d41601f90ad9a81f0c47dd7fe39b92ac7e57b07bafbca',
+    'structure_and_reports': 'c245fb55e170fb7a79933e3d581a786b510812d2f1354712136bdf845d8de60d',
     ENGINE: '2c34b1f2cf16e4c586a8969deeef94d16fc502caa35d17c5bf0608e78fa532b4',
 }
 # Digest of the two reviewed --step plans after removing exactly one identical
 # producer. Bind setup, shell bodies, selected matrix arm, flags and exclusions.
-PAIR_PIN = '1f061fa8099ed71a011cb4cfa4c81ca43b293e4180c0befffca8f53b925c2ca3'
+PAIR_PIN = '50aa2540ea1361b7b158baf34aadd540b1d7bfdf01c027a1ac9159046fffe9ed'
 CALC_INSTALL = 'bash .github/scripts/install-calc.sh'
 CALC_SCRIPT = '05e5087910bb22b769e132d9277d00240fe08623e35541124443be1768132e90'
 

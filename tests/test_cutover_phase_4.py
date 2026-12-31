@@ -69,9 +69,9 @@ HOME = 'Engine_State'
 REMOVED = ('Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 'Trial_Projection', 'Trial_Roth_Access',
            'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc')
 # This unit left 28 sheets. Unit K9-5 removed one of them, Targeting_Calc, and the tab cleanup of v1.8.0 another,
-# Funding_Paths: 26 (test_cutover_phase_5 holds it).
+# Funding_Paths. The fund list added one: 27 (test_cutover_phase_5 holds it).
 SHEETS = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Appendix', 'Planning Metrics', 'Asset_Allocation',
-          'Income_Targeting',
+          'Fund_List', 'Income_Targeting',
           'Risk_Settings', 'Tax_Tables', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection',
           'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data',
           'Funding_Path_Data', 'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State',
@@ -304,7 +304,7 @@ class Built(unittest.TestCase):
     def test_sheet_set(self) -> None:
         """The build holds its sheets, and no part of it names a removed sheet or holds a broken reference."""
         self.assertEqual(tuple(self.view.sheetnames), SHEETS)
-        self.assertEqual(len(SHEETS), 37 - len(REMOVED) - 2)
+        self.assertEqual(len(SHEETS), 37 - len(REMOVED) - 2 + 1)
         words = [sheet.encode() for sheet in REMOVED] + [b'#REF!']
         with ZipFile(self.book) as archive:
             parts = [name for name in archive.namelist() if name != 'xl/vbaProject.bin']

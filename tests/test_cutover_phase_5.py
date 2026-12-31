@@ -69,7 +69,7 @@ OPTION = '--test-ordered-state-catalog-runtime'
 # The formula model's two calculation sheets. The build of before held the first; neither is authored now.
 REMOVED = ('Targeting_Calc', 'Funding_Calc')
 SHEETS = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Appendix', 'Planning Metrics', 'Asset_Allocation',
-          'Income_Targeting',
+          'Fund_List', 'Income_Targeting',
           'Risk_Settings', 'Tax_Tables', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection',
           'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data',
           'Funding_Path_Data', 'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State', 'Path_Ledger')
@@ -271,8 +271,8 @@ class Built(unittest.TestCase):
         cls.addClassCleanup(cls.view.close)
 
     def test_sheet_set(self) -> None:
-        """The build holds the 26 sheets, and no part of it names a removed sheet or holds a broken reference."""
-        self.assertEqual((tuple(self.view.sheetnames), len(SHEETS)), (SHEETS, 26))
+        """The build holds the 27 sheets, and no part of it names a removed sheet or holds a broken reference."""
+        self.assertEqual((tuple(self.view.sheetnames), len(SHEETS)), (SHEETS, 27))
         words = [sheet.encode() for sheet in REMOVED] + [b'#REF!']
         with ZipFile(self.book) as archive:
             parts = [name for name in archive.namelist() if name != 'xl/vbaProject.bin']
@@ -305,7 +305,7 @@ class Built(unittest.TestCase):
         self.assertEqual({address: formulas.get(address) for address in summary}, summary)
 
     def test_budget(self) -> None:
-        """The build is within its budget with 26 sheets, and its formula cells are those of before less the model's."""
+        """The build is within its budget with 27 sheets, and its formula cells are those of before less the model's."""
         measured = workbook_budget.measure(self.book)
         budget = workbook_budget.load_budget(ROOT / 'tests' / 'workbook_budget.json', 'build')
         print('build: ' + ', '.join(f'{name} {value}' for name, value in measured.totals.items()))
@@ -332,7 +332,7 @@ class CompletedRun(unittest.TestCase):
         cls.completed = fresh_risk_fixture.fresh_risk_run()
 
     def test_run_is_current(self) -> None:
-        """The run is current with the counts and the three paths of before, on the 26 sheets."""
+        """The run is current with the counts and the three paths of before, on the 27 sheets."""
         import market_thousand
 
         with Workbook(self.completed) as book:

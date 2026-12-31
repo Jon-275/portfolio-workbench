@@ -18,6 +18,7 @@ import state_filing
 from filing_risk_identity import (
     WORKBOOK_FILING_SCHEMA_CELL, WORKBOOK_FILING_SCHEMA_LABEL, WORKBOOK_FILING_SCHEMA_LABEL_CELL,
 )
+import fund_list
 import plan_notices
 import plan_report
 import input_order
@@ -42,7 +43,7 @@ from example_inputs import example_asset_cells
 
 END = 130
 OPTION = '--test-ordered-state-catalog-runtime'
-MODULES = ['Cash_Flow', 'Roth_Access', 'Checks','Healthcare','Risk_Settings',risk_presentation.SHEET,risk_workbook.SHEET,dashboard.SHEET,plan_report.METRICS,plan_report.APPENDIX,plan_report.INDEX]
+MODULES = ['Cash_Flow', 'Roth_Access', 'Checks', fund_list.SHEET, 'Healthcare','Risk_Settings',risk_presentation.SHEET,risk_workbook.SHEET,dashboard.SHEET,plan_report.METRICS,plan_report.APPENDIX,plan_report.INDEX]
 cells = defaultdict(dict)
 styles = defaultdict(dict)
 shared = defaultdict(dict)
@@ -485,6 +486,7 @@ def main() -> None:
     targeting.configure(m)
     for address, value in example_asset_cells().items():
         put('Asset_Allocation', address, value)
+    fund_list.configure(put)
     put('Asset_Allocation','A22','Market risk uses these correlations. Keep the diagonal at 1.00 and matching values on either side equal.')
     put('Asset_Allocation','A91','The early-loss tests apply to stocks. Other assets keep their assumed returns.')
     put('Summary','B5','=COUNTIF(Inputs!$H$8:$H$69,"VARIES")+COUNTIF(Inputs!$H$86:$H$98,"VARIES")+COUNTIF(Inputs!$H$101:$H$124,"VARIES")+COUNTIF(Inputs!$H$126:$H$128,"VARIES")')

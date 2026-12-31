@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from openpyxl.utils.cell import absolute_coordinate
 
+import fund_list
 import plan_notices
 import risk_presentation as risk
 import state_tax_table
@@ -34,6 +35,7 @@ DETAIL_GROUPS = (
     ('Results and settings', (
         (METRICS, 'Planning metrics', 'Savings benchmarks, retirement balances, taxes and healthcare.'),
         ('Asset_Allocation', 'Investment mix', 'Expected returns, their variation and the mix of each account.'),
+        (fund_list.SHEET, 'Fund list', 'Fees, yields, volatility and past benchmark returns of 32 US funds.'),
         ('Income_Targeting', 'Roth conversion comparison', 'Compare one year’s taxes, healthcare and withdrawals with a conversion.'),
         ('Risk_Settings', 'Risk settings', 'Spending cuts, early-loss tests and the number of market paths.'),
         ('Tax_Tables', 'Tax rates and limits', 'Federal and state rates, limits and credits, with their sources.'),
