@@ -153,7 +153,7 @@ class OpeningInCalc(unittest.TestCase):
         # The 2,379 funded years of cp5-h1-5 and eight more: cp5-m1 funds the first four years of two Oregon plans.
         self.assertEqual(counts, dict(households=71, years=3070, posted=3070, funded=2387, unfunded=683,
                                      review=0, refused=0, fault=0, second_passes=1, allowance=0, not_ported=0,
-                                     signed_zero=0, cent_limit=0, payroll_years=33, places=697217))
+                                     signed_zero=0, cent_limit=0, payroll_years=33, places=700287))
         self.assertEqual((self.folder / 'receipt.txt').read_text('ascii'),
                          (self.folder / 'receipt_expected.txt').read_text('ascii'))
         expected = self.folder / 'expected.txt'
@@ -161,7 +161,8 @@ class OpeningInCalc(unittest.TestCase):
         report = parity.compare(expected, actual, OPENING_FIELDS, subnormal_allowed=True)
         self.assertTrue(report.exact, report.summary() + str(report.first))
         # Only the steps of the walk's trace vary in number: 92 fewer since the tasks before cp5-m1, 12 more from it.
-        self.assertEqual(report.compared, 981631)
+        # Each of the 3,070 years holds one more value: the interest that the state leaves untaxed.
+        self.assertEqual(report.compared, 984701)
         names = [y.year.name for h in population for y in h.opened]
         rows, _ = read_ledger(actual, OPENING_FIELDS)
         self.assertEqual(opening.subnormal_values(rows, names),

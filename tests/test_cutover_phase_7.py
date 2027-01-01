@@ -107,7 +107,7 @@ KEPT = {
     'Path_Ledger': {'guard': 3, 'text': 1, 'sentinel': 1},
     # The status of each fund and mix, in the words the engine refuses it with.
     MIX: {'guard': 1, 'text': 12, 'blank': 1},
-    'Fund_List': {'text': 120},
+    'Fund_List': {'text': 128},
     'Summary': {'text': 2},
     'Annual Detail': {'text': 1},
     'Income_Targeting': {'sentinel': 1},
@@ -570,7 +570,7 @@ class Built(unittest.TestCase):
         return float(value)
 
     def test_every_call_is_classified(self) -> None:
-        """No call is refused, and the calls by sheet and class are the 265 that stay, with two outside cells."""
+        """No call is refused, and the calls by sheet and class are the 273 that stay, with two outside cells."""
         self.assertEqual([(call.where, call.fallback, call.reason) for call in self.found.refused], [])
         counts = self.found.counts()
         table = {sheet: {kind: counts[sheet, kind] for kind in audit.KEPT if counts[sheet, kind]}
@@ -593,9 +593,9 @@ class Built(unittest.TestCase):
             for sheet, kind in moved)
         self.assertEqual(moved, [], 'the calls of each sheet and class whose count moved:\n' + differing)
         self.assertEqual(table, KEPT)
-        self.assertEqual(dict(totals), {'guard': 99, 'text': 153, 'blank': 10, 'sentinel': 3})
+        self.assertEqual(dict(totals), {'guard': 99, 'text': 161, 'blank': 10, 'sentinel': 3})
         self.assertEqual(outside, {place: (fallback, 'guard') for place, fallback in OUTSIDE.items()})
-        self.assertEqual((sum(totals.values()), len(rewritten), len(outside), len(self.found.calls)), (265, 4, 2, 267))
+        self.assertEqual((sum(totals.values()), len(rewritten), len(outside), len(self.found.calls)), (273, 4, 2, 275))
         self.assertEqual(self.found.print_names, 3)
 
     def test_guards_keep_their_side_and_their_place(self) -> None:

@@ -4,9 +4,9 @@ Every figure is read from ``fund_data``: fees, yields and benchmark returns from
 ``risk.csv``, correlations from ``correlations.csv`` and long-run history from ``yearly-returns.csv``. The starting
 returns are the one exception. They are planning assumptions, set once for each type of fund in ``RETURNS``.
 
-A person may put a figure of their own beside a listed one (columns I to L) and add up to eight funds (rows 37 to
-44). ``fund_plan`` writes those cells, the checks and the figures the plan uses. Both engines read columns A to O
-and the correlations. They read no history and no formula. Column P is kept free.
+A person may put a figure of their own beside a listed one (columns I to L), answer for its state tax (column Q) and add up to eight funds (rows 37 to
+44). ``fund_plan`` writes those cells, the checks and the figures the plan uses. Both engines read columns A to Q
+and the correlations. They read no history and no formula.
 """
 
 from __future__ import annotations
@@ -37,18 +37,20 @@ RETURNS = {
 }
 # The types whose funds lose value in the early-loss tests: stocks and property.
 EARLY_LOSS = frozenset(kind for kind in RETURNS if kind.endswith(' stocks')) | {'US property (REITs)'}
+# The listed funds that hold US Treasury bills and notes. State income tax leaves out the interest they pay on.
+TREASURY_INTEREST = frozenset({'SGOV', 'VBIL', 'VGSH'})
 # The rows of plain text, each laid across the first eight columns.
-TEXT_ROWS = (2, 3, *range(NOTES_ROW, NOTES_ROW + 15), HISTORY_ROW, HISTORY_ROW + 4, HISTORY_ROW + 5)
+TEXT_ROWS = (2, 3, *range(NOTES_ROW, NOTES_ROW + 19), HISTORY_ROW, HISTORY_ROW + 4, HISTORY_ROW + 5)
 # A fund of these types cannot pay more interest than it earns, year after year.
 CAPPED = ('T-bills', 'Short-term Treasuries')
 HEADS = {
     'A': 'Ticker', 'B': 'Fund', 'C': 'Type', 'D': 'Expected return before fees', 'E': 'Fund fee', 'F': 'Volatility',
-    'G': 'Ordinary income yield', 'H': 'Qualified dividend yield', 'R': 'Months of its own data', 'S': 'Borrowed history',
-    'T': 'How much one-year returns varied', 'U': 'Benchmark', 'V': 'Benchmark, 1 year', 'W': 'Benchmark, 5 years a year',
-    'X': 'Benchmark, 10 years a year', 'Y': 'Benchmark since fund start, a year', 'Z': 'Benchmark period', 'AA': 'Yield note',
-    'AB': 'Annual report', 'AC': 'Prospectus',
+    'G': 'Ordinary income yield', 'H': 'Qualified dividend yield', 'S': 'Months of its own data', 'T': 'Borrowed history',
+    'U': 'How much one-year returns varied', 'V': 'Benchmark', 'W': 'Benchmark, 1 year', 'X': 'Benchmark, 5 years a year',
+    'Y': 'Benchmark, 10 years a year', 'Z': 'Benchmark since fund start, a year', 'AA': 'Benchmark period', 'AB': 'Yield note',
+    'AC': 'Annual report', 'AD': 'Prospectus',
 }
-WIDTHS = (11, 58, 25, 14, 10, 12, 14, 14, 14, 14, 14, 14, 14, 14, 14, 3, 110, 12, 34, 16, 50, 13, 13, 13, 15, 38, 62, 60, 60, 3,
+WIDTHS = (11, 58, 25, 14, 10, 12, 14, 14, 14, 14, 14, 14, 14, 14, 14, 18, 14, 110, 12, 34, 16, 50, 13, 13, 13, 15, 38, 62, 60, 60,
           14, *[11] * 32)
 Put = Callable[..., None]
 Row = Mapping[str, str]
@@ -176,6 +178,10 @@ def notes(risk: Mapping[str, Row]) -> tuple[str, ...]:
         f'SGOV’s figures start in {date.fromisoformat(FIRST_FULL["SGOV"] + "-01"):%B %Y}, and VBIL borrows from it, so both miss the fall of March 2020.',
         'The period holds no crisis as long as that of 2008. A worse market than any in these months is possible.',
         'Funds that hold nearly the same investments add little diversification. Their correlation is close to 1.',
+        'Mark Y only for a fund of US Treasury bills, notes or bonds, not a municipal fund. State income tax then leaves out its interest. Federal tax still counts it.',
+        'Y leaves out all of a fund’s interest and N leaves out none. The true share is often between: SGOV reported 95.14% for 2025.',
+        'BND and other bond funds hold some Treasuries but are marked N, so their state tax is too high in Kansas, Oregon and Missouri.',
+        'California allows it only if at least half of a fund’s assets qualify at the end of every quarter. Repurchase agreements do not count.',
     )
 
 
@@ -189,19 +195,20 @@ def configure(put: Put, folder: Path = FOLDER) -> None:
     for index, (ticker, row) in enumerate(rows.items(), FIRST_ROW):
         found, spread = yields(row), risk[ticker]
         lent = f'{spread["months_borrowed"]} months from {spread["borrowed_from"]}' if spread['borrowed_from'] else 'None'
-        text = {'A': ticker, 'B': row['name'], 'C': row['type'], 'M': 'Y' if row['type'] in EARLY_LOSS else 'N', 'S': lent,
-                'U': row['benchmark'], 'Z': _period(row), 'AA': found.note, 'AB': row['annual_report'], 'AC': row['fee_source']}
+        text = {'A': ticker, 'B': row['name'], 'C': row['type'], 'M': 'Y' if row['type'] in EARLY_LOSS else 'N',
+                'P': 'Y' if ticker in TREASURY_INTEREST else 'N', 'T': lent, 'V': row['benchmark'], 'AA': _period(row), 'AB': found.note,
+                'AC': row['annual_report'], 'AD': row['fee_source']}
         share = {'D': RETURNS[row['type']], 'E': round(number(row, 'fund_fee') / 100, 4), 'F': percent(spread['volatility_pct']),
-                 'G': found.ordinary, 'H': found.qualified, 'T': percent(spread['yearly_spread_pct']), 'V': percent(row['one_year']),
-                 'W': percent(row['five_years']), 'X': percent(row['ten_years']),
-                 'Y': percent(row['since_start']) if row['since'] else ''}
+                 'G': found.ordinary, 'H': found.qualified, 'U': percent(spread['yearly_spread_pct']), 'W': percent(row['one_year']),
+                 'X': percent(row['five_years']), 'Y': percent(row['ten_years']),
+                 'Z': percent(row['since_start']) if row['since'] else ''}
         for column, value in text.items():
             if value:
                 put(SHEET, f'{column}{index}', value, 'report_label')
         for column, figure in share.items():
             if figure != '':
                 put(SHEET, f'{column}{index}', figure, 'report_percent')
-        put(SHEET, f'R{index}', int(spread['months']) - int(spread['months_borrowed']), 'report_case_age')
+        put(SHEET, f'S{index}', int(spread['months']) - int(spread['months_borrowed']), 'report_case_age')
     put(SHEET, f'A{NOTES_ROW}', 'About these figures', 'band')
     for index, line in enumerate(notes(risk), NOTES_ROW + 1):
         put(SHEET, f'A{index}', line, 'note')

@@ -170,6 +170,8 @@ class Scenario:
     sources: Cells = field(default_factory=dict)
     # Which assets the early-loss tests shock. None in a workbook with asset classes: the first two.
     early_loss: tuple[bool, ...] | None = None
+    # Which assets pay Treasury interest, which state income tax leaves out. None in a workbook with asset classes: no asset.
+    state_exempt: tuple[bool, ...] | None = None
 
     def __post_init__(self) -> None:
         """Refuse a money input above the cap, or a NaN, for a caller that builds a scenario directly."""
@@ -1252,7 +1254,7 @@ def fund_cells(raw: Any) -> funds.FundCells:
     table = _area(listed, fund_layout.CORRELATION_AREA)
     first, second, third = (_area(assets, f'B{row}:E{row + last}') for row in fund_layout.MIX_ROWS)
     # Column B is the fund's name. It changes no result, so it may hold a formula.
-    tickers, figures = (_area(listed, f'{ends[0]}{fund_layout.FUND_ROW}:{ends[1]}{fund_layout.LAST_FUND_ROW}') for ends in ('AA', 'CO'))
+    tickers, figures = (_area(listed, f'{ends[0]}{fund_layout.FUND_ROW}:{ends[1]}{fund_layout.LAST_FUND_ROW}') for ends in ('AA', 'CQ'))
     return funds.FundCells(
         tuple(row[0] for row in _area(assets, f'A{fund_layout.PLAN_ROW}:A{fund_layout.PLAN_ROW + last}')), (first, second, third),
         _area(assets, f'A{fund_layout.STARTER_ROW}:F{fund_layout.STARTER_ROW + len(fund_layout.STARTERS) - 1}'),
@@ -1268,7 +1270,7 @@ def fund_assets(raw: Any, inputs: Mapping[int, Cell]) -> funds.Assets | None:
         assets = funds.resolve(fund_cells(raw), inputs[15], inputs[16])
     except funds.FundError as error:
         raise ScenarioError(str(error)) from None
-    listed = ((fund_layout.FUND_SHEET, f'{column}{row}') for row in fund_layout.LISTED_ROWS for column in 'ACDEFGHM')
+    listed = ((fund_layout.FUND_SHEET, f'{column}{row}') for row in fund_layout.LISTED_ROWS for column in 'ACDEFGHMP')
     for sheet, address in (*fund_layout.context_cells(), *listed):
         if raw[sheet][address].data_type == 'e':
             _invalid(f'{sheet}!{address}', 'formula error or expected a literal value')
@@ -1631,7 +1633,8 @@ def _digest(inputs, one_offs, tax, allocation, sequence, stress_returns, return_
             state_pilot: bool = False, state_runtime: bool = False, with_state_filing: bool = False,
             california: StatePolicy = CALIFORNIA_POLICY,
             with_state_catalog: bool = False, staged: Mapping[str, Cell] | None = None,
-            sources: Mapping[str, Cell] | None = None, early_loss: tuple[bool, ...] | None = None) -> str:
+            sources: Mapping[str, Cell] | None = None, early_loss: tuple[bool, ...] | None = None,
+            state_exempt: tuple[bool, ...] | None = None) -> str:
     # Numeric cells are canonicalized across engines that distinguish 1 and 1.0.
     if staged is None:
         # The digest of a workbook built before v1.8.0 holds the survivor's benefit in dollars. A workbook with an opening year
@@ -1685,6 +1688,7 @@ def _digest(inputs, one_offs, tax, allocation, sequence, stress_returns, return_
     if early_loss is not None:
         payload['schema'] = 'risk-scenario-v9'
         payload['early_loss'] = early_loss
+        payload['state_exempt'] = state_exempt
     if PROFILE_ROW in inputs:
         key = 'household_profile' if with_state_filing else 'household_profile_diagnostic'
         payload[key] = inputs[PROFILE_ROW]
@@ -1854,11 +1858,12 @@ def _read(raw, cached, workbook_sha256: str, *, allow_household_diagnostic: bool
                                with_state_filing=with_state_filing, with_state_catalog=with_state_catalog,
                                california=(_saved_california(raw['Tax_Tables']) if 'Tax_Tables' in raw.sheetnames
                                            else CALIFORNIA_POLICY), staged=staged_part(raw, inputs),
-                               sources=sources, early_loss=assets.early_loss if assets else None),
+                               sources=sources, early_loss=assets.early_loss if assets else None,
+                               state_exempt=assets.state_exempt if assets else None),
                        workbook_sha256, retained_basis, state_policy=workbook_policy(explicit_policy),
                        state_pilot=state_pilot, state_filing=with_state_filing, one_offs=MappingProxyType(one_offs),
                        real_wage_growth=real_wage_growth, benefit_floor=benefit_floor, sources=MappingProxyType(sources or {}),
-                       early_loss=assets.early_loss if assets else None)
+                       early_loss=assets.early_loss if assets else None, state_exempt=assets.state_exempt if assets else None)
     opening, *years = _model_rows(cached, inputs, one_offs, real_wage_growth=real_wage_growth,
                                  benefit_floor=benefit_floor, non_california=non_california,
                                  state_income_tax=explicit_policy in SHARED_POLICIES,

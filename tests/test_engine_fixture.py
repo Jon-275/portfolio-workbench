@@ -380,7 +380,7 @@ class FactsBlocks(TestCase):
         inputs = sample_inputs()
         blocks = fixture.plan_blocks(inputs, (0.03, 0.02, 0.025, 0.01))
         self.assertEqual({name: (len(rows), len(rows[0])) for name, rows in blocks.items()},
-                         {'Plan': (153, 1), 'Law': (265, 8), 'Mix': (16, 2), 'OneOffs': (2, 2), 'Rules': (4, 1),
+                         {'Plan': (153, 1), 'Law': (265, 8), 'Mix': (17, 2), 'OneOffs': (2, 2), 'Rules': (4, 1),
                           'Sources': (129, 8), 'Market': (16, 1), 'View': (1, 1), 'Samples': (4, 1)})
         self.assertEqual(tuple(blocks), fixture.fact_fields.BLOCKS)
         self.assertEqual(blocks['Plan'][6:8], [['Fictional plan'], [60.0]])
@@ -393,8 +393,10 @@ class FactsBlocks(TestCase):
         self.assertEqual([row[0] for row in blocks['Mix'][1:5]], [0.07, 0.16, 0.0, 0.02])
         # With no flags of its own, a plan of asset classes has its first two assets lose value in the early-loss tests.
         self.assertEqual(blocks['Mix'][5], [1.0, 1.0])
-        self.assertEqual(blocks['Mix'][6:8], [[1.0, 0.2], [0.2, 1.0]])
-        self.assertEqual(blocks['Mix'][8:12], [[0.6, 0.4]] * 4)
+        # None of them is Treasury interest.
+        self.assertEqual(blocks['Mix'][6], [0.0, 0.0])
+        self.assertEqual(blocks['Mix'][7:9], [[1.0, 0.2], [0.2, 1.0]])
+        self.assertEqual(blocks['Mix'][9:13], [[0.6, 0.4]] * 4)
         self.assertEqual(blocks['OneOffs'], [[2029.0, -0.0], [2031.0, 25000.0]])
         self.assertEqual(blocks['Rules'], [[False], [True], [True], [True]])
         # A figure keeps its place on Tax_Tables, whose row 410 is the first of the block.

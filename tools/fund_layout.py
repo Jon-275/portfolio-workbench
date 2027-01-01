@@ -43,15 +43,21 @@ STARTERS = (
     ('SGOV', (0.0, 0.10, 0.15, 0.20, 0.25)),
 )
 MIX_NAMES = (*MY_MIXES, *STARTER_MIXES)
-# Fund_List: 32 listed funds, then eight of the person's own, in columns A to O. Column P is kept for the state-tax field.
+# Fund_List: 32 listed funds, then eight of the person's own, in columns A to Q.
 FUND_ROW, LISTED, OWN = 5, 32, 8
 LISTED_ROWS = range(FUND_ROW, FUND_ROW + LISTED)
 OWN_ROWS = range(FUND_ROW + LISTED, FUND_ROW + LISTED + OWN)
 LAST_FUND_ROW = OWN_ROWS[-1]
-FUND_COLUMNS = 'ABCDEFGHIJKLMNO'
+FUND_COLUMNS = 'ABCDEFGHIJKLMNOPQ'
 YOUR_COLUMNS = 'IJKL'
-OWN_ENTRY_COLUMNS = 'ABDEFGHMNO'
+# Whether the fund pays Treasury interest, which state income tax leaves out: the listed answer (a person's own answer for
+# a fund of their own), and a person's answer for a listed fund.
+STATE_COLUMN, YOUR_STATE_COLUMN = 'P', 'Q'
+STATUS_COLUMN, BORROWED_COLUMN = 'R', 'T'
+OWN_ENTRY_COLUMNS = 'ABDEFGHMNOP'
 OWN_TYPE = 'Your own fund'
+# What an empty row for a fund of a person's own holds: its interest is taxed by the state until the person says otherwise.
+OWN_START = {STATE_COLUMN: 'N'}
 # The correlations stand to the right: the tickers in row 4 and in the first column, the figures from the next on.
 CORRELATION_HEAD_ROW, CORRELATION_COLUMN = 4, 31
 CORRELATION_AREA = (f'{get_column_letter(CORRELATION_COLUMN)}{CORRELATION_HEAD_ROW}:'
@@ -59,12 +65,14 @@ CORRELATION_AREA = (f'{get_column_letter(CORRELATION_COLUMN)}{CORRELATION_HEAD_R
 # Hidden cells to the right of the correlations: what the plan uses of each fund, its first problem, the text that
 # tells the context a listed figure was changed, what a person should know of it, and that in a few words for the report.
 USED = {'entered': 'BM', 'fee': 'BN', 'volatility': 'BO', 'ordinary': 'BP', 'qualified': 'BQ', 'net': 'BR', 'early': 'BS',
-        'base': 'BT', 'closeness': 'BU', 'problem': 'CB', 'watch': 'CC', 'note': 'CD', 'tag': 'CE'}
+        'base': 'BT', 'closeness': 'BU', 'problem': 'CB', 'watch': 'CC', 'note': 'CD', 'tag': 'CE', 'exempt': 'CF'}
+# The first problem of a fund up to its state-tax answer.
+STATE_CHECK = 'CG'
 # Hidden cells of Asset_Allocation, one row a fund of the plan (and a starter fund): its place in Fund_List, what the plan
 # uses of it, and its shares in the four accounts of the two chosen mixes.
 PLACE = 'X'
 PLAN_USED = {'entered': 'Y', 'fee': 'Z', 'volatility': 'AA', 'ordinary': 'AB', 'qualified': 'AC', 'net': 'AD', 'early': 'AE',
-             'base': 'AF', 'closeness': 'AG'}
+             'base': 'AF', 'closeness': 'AG', 'exempt': 'BL'}
 WORKING_COLUMNS, RETIREMENT_COLUMNS = ('AH', 'AI', 'AJ', 'AK'), ('AL', 'AM', 'AN', 'AO')
 FUND_PROBLEM, MIX_PROBLEMS, PAIR_COLUMN, LABEL_CHECK, NOTE, SPREAD = 'AP', ('AQ', 'AR', 'AS', 'AT', 'AU'), 49, 'BG', 'BH', 'BI'
 # The text the printed plan gives each fund, and below the shares in retirement the part of each account that the
@@ -132,7 +140,7 @@ def entry_cells() -> dict[str, frozenset[str]]:
     """The cells a person fills on each of the two sheets."""
     assets = {f'A{row}' for row in PLAN_ROWS} | set(MIX_NAME_CELLS)
     assets |= {f'{column}{row + offset}' for row in MIX_ROWS for offset in range(PLAN_FUNDS) for column in ACCOUNT_COLUMNS}
-    funds = {f'{column}{row}' for row in LISTED_ROWS for column in YOUR_COLUMNS}
+    funds = {f'{column}{row}' for row in LISTED_ROWS for column in (*YOUR_COLUMNS, YOUR_STATE_COLUMN)}
     funds |= {f'{column}{row}' for row in OWN_ROWS for column in OWN_ENTRY_COLUMNS}
     return {ASSET_SHEET: frozenset(assets), FUND_SHEET: frozenset(funds)}
 
@@ -143,7 +151,7 @@ def context_cells() -> tuple[tuple[str, str], ...]:
     cells = [(ASSET_SHEET, f'A{row}') for row in PLAN_ROWS]
     cells += [(ASSET_SHEET, f'{column}{row + offset}') for row in MIX_ROWS for offset in range(PLAN_FUNDS)
               for column in ACCOUNT_COLUMNS]
-    cells += [(FUND_SHEET, f'{column}{row}') for row in LISTED_ROWS for column in YOUR_COLUMNS]
+    cells += [(FUND_SHEET, f'{column}{row}') for row in LISTED_ROWS for column in (*YOUR_COLUMNS, YOUR_STATE_COLUMN)]
     cells += [(FUND_SHEET, f'{column}{row}') for row in OWN_ROWS for column in OWN_ENTRY_COLUMNS if column != 'B']
     if set(cells) != {(sheet, cell) for sheet, held in entry_cells().items() for cell in held} - names:
         raise ValueError('The context must hold every fund and mix entry an engine reads.')

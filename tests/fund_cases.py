@@ -56,7 +56,7 @@ def _base() -> dict[tuple[str, str], Cell]:
         early = 'N' if fact['type'] in {'US bonds', 'Global bonds, hedged', *layout.CAPPED_TYPES} else 'Y'
         values = (ticker, fact['name'], fact['type'], fund_list.RETURNS[fact['type']], round(fund_list.number(fact, 'fund_fee') / 100, 4),
                   float(fund_list.percent(risk[ticker]['volatility_pct'])), figures.ordinary, figures.qualified,
-                  None, None, None, None, early)
+                  None, None, None, None, early, None, None, 'Y' if ticker in fund_list.TREASURY_INTEREST else 'N')
         cells.update({(LIST, f'{column}{row}'): value for column, value in zip(layout.FUND_COLUMNS, values)})
     head = layout.CORRELATION_COLUMN
     for index, ticker in enumerate(FUNDS):
@@ -93,7 +93,7 @@ def raw(edits: Edits) -> FundCells:
     first, second, third = (found.area(ASSETS, 'B', 'E', range(row, row + last + 1)) for row in layout.MIX_ROWS)
     return FundCells(tuple(row[0] for row in found.area(ASSETS, 'A', 'A', layout.PLAN_ROWS)), (first, second, third),
                      found.area(ASSETS, 'A', 'F', range(layout.STARTER_ROW, layout.STARTER_ROW + len(layout.STARTERS))),
-                     found.area(LIST, 'A', 'O', range(layout.FUND_ROW, layout.LAST_FUND_ROW + 1)),
+                     found.area(LIST, 'A', 'Q', range(layout.FUND_ROW, layout.LAST_FUND_ROW + 1)),
                      table[0][1:], tuple(row[0] for row in table[1:]), tuple(row[1:] for row in table[1:]))
 
 
@@ -105,7 +105,7 @@ def listed_row(ticker: str) -> int:
 def own(row: int = OWN_ROW, **changes: Cell) -> dict[tuple[str, str], Cell]:
     """The cells of a fund of the person's own, named OWNX, with some of them changed."""
     cells: dict[str, Cell] = {'A': 'OWNX', 'B': 'My own fund', 'C': layout.OWN_TYPE, 'D': .06, 'E': .002, 'F': .14, 'G': .01, 'H': .01,
-                              'M': 'Y', 'N': 'VTI', 'O': .95}
+                              'M': 'Y', 'N': 'VTI', 'O': .95, 'P': 'N'}
     return {(LIST, f'{column}{row}'): value for column, value in (cells | changes).items()}
 
 
@@ -180,6 +180,25 @@ CASES = (
          "SGOV's income yield is above its return. Lower the yield or raise the return."),
     Case('income just at the return', {**_fund('SGOV', 'E', 0.0), **_fund('SGOV', 'K', .035)}),
     Case('income above return on a stock fund', _fund('VTI', 'K', .5)),
+    Case('your state-tax answer is N', _fund('SGOV', 'Q', 'N')),
+    Case('your state-tax answer is Y', _fund('BND', 'Q', 'Y')),
+    Case('your state-tax answer is cleared', _fund('SGOV', 'Q', '')),
+    Case('your state-tax answer is in small letters', _fund('SGOV', 'Q', 'y'), 'SGOV needs Y or N for state tax.'),
+    Case('your state-tax answer is a number', _fund('SGOV', 'Q', 0.0), 'SGOV needs Y or N for state tax.'),
+    Case('listed state-tax answer missing', _fund('VTI', 'P', None), 'VTI needs Y or N for state tax.'),
+    Case('listed state-tax answer missing with your own', {**_fund('BND', 'P', None), **_fund('BND', 'Q', 'N')}),
+    Case('Treasury interest with a qualified yield', _fund('VTI', 'Q', 'Y'),
+         'VTI is marked as Treasury interest, so its qualified dividend yield must be 0%.'),
+    Case('Treasury interest with your qualified yield', _fund('SGOV', 'L', .001),
+         'SGOV is marked as Treasury interest, so its qualified dividend yield must be 0%.'),
+    Case('Treasury interest without a qualified yield', {**_fund('VTI', 'Q', 'Y'), **_fund('VTI', 'L', 0.0)}),
+    Case('Treasury interest before income above return', {**_fund('SGOV', 'K', .05), **_fund('SGOV', 'Q', 'x')}, 'SGOV needs Y or N for state tax.'),
+    Case('own fund of Treasuries', {**_OWN_PLAN, **own(H=0.0, P='Y')}),
+    Case('own fund of Treasuries with a qualified yield', {**_OWN_PLAN, **own(P='Y')},
+         'OWNX is marked as Treasury interest, so its qualified dividend yield must be 0%.'),
+    Case('own fund without a state-tax answer', {**_OWN_PLAN, **own(P=None)}, 'OWNX needs Y or N for state tax.'),
+    Case('own fund answered in the column of listed funds', {**_OWN_PLAN, **own(H=0.0, Q='Y')}),
+    Case('own fund closeness before its state-tax answer', {**_OWN_PLAN, **own(O=None, P=None)}, 'Enter how closely OWNX follows VTI, from 0 to 0.99.'),
     Case('a figure of a fund outside the plan', _fund('VOO', 'I', 'x')),
     Case('shares too large to add', _account('B', 24, 1e308, 1e308), 'Taxable adds to over 1000000% in My mix 1. Make it 100%.'),
     Case('own ticker is a number', {**_asset('A11', '2800'), **own(A=2800.0)}, '2800 is not in Fund_List. Check its spelling and capital letters.'),

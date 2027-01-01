@@ -91,7 +91,7 @@ def _check_inputs(facts: QuoteFacts) -> None:
         cash.taxable_available, cash.traditional_available, cash.roth_available, cash.mandatory,
         cash.headroom, cash.opening_traditional, cash.basis_ratio, cash.requested_conversion,
         cash.aca_actual, cash.aca_benchmark, cash.aca_fpl, income.social_security, income.qualified_dividends,
-        income.opening_federal_loss, income.opening_ca_loss,
+        income.opening_federal_loss, income.opening_ca_loss, income.state_exempt_interest,
     )
     finite = (
         facts.allocation.capacity, cash.cash_income, cash.required_spending, cash.hsa_paid, cash.opening_tax_payable,
@@ -100,6 +100,7 @@ def _check_inputs(facts: QuoteFacts) -> None:
     )
     if (any(not isfinite(value) or value < 0 for value in nonnegative)
             or any(not isfinite(value) for value in finite) or cash.mandatory > cash.traditional_available
+            or (income.state_exempt_interest and income.state_exempt_interest > income.investment_interest)
             or cash.order not in (1, 2)):
         raise ValueError('Funding requires finite cash and valid account and tax facts.')
 

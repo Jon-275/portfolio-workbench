@@ -26,8 +26,8 @@ def reference(row):
 
 
 def owns(address: str) -> bool:
-    """Whether a cell of the sheet belongs to the table of the returns the plan uses, rows 97 to 107."""
-    return 97 <= int(''.join(filter(str.isdigit, address))) <= 107
+    """Whether a cell of the sheet belongs to the table of the returns the plan uses, rows 97 to 108."""
+    return 97 <= int(''.join(filter(str.isdigit, address))) <= 108
 
 
 def one_term(text: str) -> bool:
@@ -92,5 +92,9 @@ def configure(put: Callable[..., None]) -> None:
         put(SHEET, f'{column}103', '=' + blended, 'percent_active')
         for row, source in ((104, 'qualified'), (105, 'ordinary')):
             put(SHEET, f'{column}{row}', f'={weighed(shares[0], layout.PLAN_USED[source])}', 'percent_active')
-    put(SHEET, 'A106', 'Account returns are after fund fees and the adviser or account fee. The portfolio return uses opening account balances.', 'report_caption')
-    put(SHEET, 'A107', 'Interest and qualified dividends are part of the taxable return. The model uses these yields to calculate tax.', 'report_caption')
+        put(SHEET, f'{column}106', f'=SUMPRODUCT(${shares[0]}${first}:${shares[0]}${last},${layout.PLAN_USED["ordinary"]}${first}:${layout.PLAN_USED["ordinary"]}${last},'
+            f'${layout.PLAN_USED["exempt"]}${first}:${layout.PLAN_USED["exempt"]}${last})', 'percent_active')
+    # An added measure with no row of Inputs, so MEASURES does not hold it.
+    put(SHEET, 'A106', 'Taxable interest exempt from state tax', 'report_caption')
+    put(SHEET, 'A107', 'Account returns are after fund fees and the adviser or account fee. The portfolio return uses opening account balances.', 'report_caption')
+    put(SHEET, 'A108', 'Interest and qualified dividends are part of the taxable return. The model uses these yields to calculate tax.', 'report_caption')

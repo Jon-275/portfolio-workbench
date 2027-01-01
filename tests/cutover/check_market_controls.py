@@ -10,7 +10,7 @@ class MarketControls(TestCase):
     def setUp(self) -> None:
         """Enter stress returns before run controls in the signature, after them in VBA."""
         self.live = {f'BB{i}': f'Risk_Settings!B{row}' for i, row in enumerate(
-            [*range(5, 10), *range(14, 27), *range(29, 37)], 554)}
+            [*range(5, 10), *range(14, 27), *range(29, 37)], 594)}
         self.guards = {f'Z{i}': f'B{row}' for i, row in enumerate(
             [*range(5, 10), *range(29, 37), *range(14, 27)], 15)}
 
@@ -18,8 +18,8 @@ class MarketControls(TestCase):
         """The first pair count and first stress must bind to their own physical cells."""
         records = bind_settings(self.live, self.guards)
         self.assertEqual(len(records), 26)
-        self.assertEqual(records['B29'], dict(guard='Z20', live='BB572'))
-        self.assertEqual(records['B14'], dict(guard='Z28', live='BB559'))
+        self.assertEqual(records['B29'], dict(guard='Z20', live='BB612'))
+        self.assertEqual(records['B14'], dict(guard='Z28', live='BB599'))
 
     def test_missing_repeated_or_permuted(self) -> None:
         """A same-size swap or duplicate must fail as reliably as a missing setting."""
@@ -35,7 +35,7 @@ class MarketControls(TestCase):
                 elif edit == 'duplicate':
                     table[first] = table[second]
                 else:
-                    table['BB580' if table is live else 'Z41'] = table[first]
+                    table['BB620' if table is live else 'Z41'] = table[first]
                 with self.subTest(edit=edit, ref=first), self.assertRaises(ValueError):
                     bind_settings(live, guards)
 

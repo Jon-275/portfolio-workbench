@@ -37,7 +37,7 @@ class FundTests(unittest.TestCase):
                     continue
                 self.assertEqual(case.refusal, '')
                 size = len(found.names)
-                for row in (found.means, found.volatilities, found.ordinary, found.qualified, found.early_loss,
+                for row in (found.means, found.volatilities, found.ordinary, found.qualified, found.early_loss, found.state_exempt,
                             *found.correlation, *found.working, *found.retirement):
                     self.assertEqual(len(row), size)
                 self.assertEqual((len(found.correlation), len(found.working), len(found.retirement)), (size, 4, 4))
@@ -60,11 +60,21 @@ class FundTests(unittest.TestCase):
         self.assertNotEqual((1 + .0475) * (1 - 0) - 1, .0475)
         self.assertEqual(named('your return').means[0], (1 + .05) * (1 - fee) - 1)
 
+    def test_the_state_tax_answer_is_yours_or_else_the_listed_one(self) -> None:
+        """SGOV is listed Y and the rest N. An own fund has one answer, in the column of the listed ones."""
+        listed = (False, False, False, False, True)
+        for name, marks in (('base', listed), ('your state-tax answer is N', (False,) * 5), ('your state-tax answer is Y', (False, False, False, True, True)),
+                            ('your state-tax answer is cleared', listed), ('own fund', (*listed, False)), ('own fund of Treasuries', (*listed, True)),
+                            ('own fund answered in the column of listed funds', (*listed, False))):
+            with self.subTest(name):
+                self.assertEqual(named(name).state_exempt, marks)
+
     def test_a_fund_keeps_its_row_when_a_row_before_it_is_empty(self) -> None:
         """An empty row is an asset without return, risk or early loss that moves with nothing."""
         found = named('gap before the last fund')
         self.assertEqual(found.names, ('VTI', 'Empty', 'VWO', 'BND', 'SGOV'))
-        self.assertEqual((found.means[1], found.volatilities[1], found.ordinary[1], found.qualified[1], found.early_loss[1]), (0, 0, 0, 0, False))
+        self.assertEqual((found.means[1], found.volatilities[1], found.ordinary[1], found.qualified[1], found.early_loss[1], found.state_exempt[1]),
+                         (0, 0, 0, 0, False, False))
         self.assertEqual(found.correlation[1], (0, 1, 0, 0, 0))
         self.assertEqual(found.early_loss, (True, False, True, False, False))
 

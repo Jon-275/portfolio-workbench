@@ -420,7 +420,7 @@ def exempt_of_the_spouse(missouri: Any, benefits: float, share: float) -> float:
     """Return what stays taxable of an income of benefits alone when only the spouse is 62 or older, to the last bit."""
     model = c1.model(couple())
     state = replace(model.periods[0].year_tax.state, primary_age=60, spouse_age=66, federal_deduction=0.0)
-    income = SimpleNamespace(household=household_of(share), investment_interest=0.0, qualified_dividends=0.0)
+    income = SimpleNamespace(household=household_of(share), investment_interest=0.0, qualified_dividends=0.0, state_exempt_interest=0.0)
     notes: dict[str, float] = {}
     amounts = {'federal_agi': benefits, 'taxable_ss': benefits, 'federal_capital': 0.0, 'traditional_draw': 0.0, 'conversion': 0.0,
                'eligible_federal_tax': 0.0, 'retained_share': 1.0}

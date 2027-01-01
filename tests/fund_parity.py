@@ -21,7 +21,7 @@ RANGES = (
     (ASSETS, f'A{layout.PLAN_ROWS[0]}:A{layout.PLAN_ROWS[-1]}'),
     (ASSETS, f'B{layout.MIX_ROWS[0]}:E{layout.MIX_ROWS[-1] + layout.PLAN_FUNDS - 1}'),
     (ASSETS, f'A{layout.STARTER_ROW}:F{layout.STARTER_ROW + len(layout.STARTERS) - 1}'),
-    (LIST, f'A{layout.FUND_ROW}:O{layout.LAST_FUND_ROW}'),
+    (LIST, f'A{layout.FUND_ROW}:Q{layout.LAST_FUND_ROW}'),
     (LIST, layout.CORRELATION_AREA),
 )
 
@@ -69,6 +69,7 @@ def expected(cases: Sequence[Case]) -> list[str]:
         lines.append(f'case {index} assets {len(found.names)}')
         lines.extend(encode_cell(name) for name in found.names)
         for row in (found.means, found.volatilities, found.ordinary, found.qualified, [float(flag) for flag in found.early_loss],
+                    [float(flag) for flag in found.state_exempt],
                     *found.correlation, *found.working, *found.retirement):
             lines.extend(encode_cell(value) for value in row)
     return lines
@@ -109,7 +110,7 @@ def errors() -> list[Case]:
     """An error in each cell of the five ranges that a plan with an own fund reads, one at a time."""
     plan = {(ASSETS, 'A11'): 'OWNX', **own()}
     cells = [(ASSETS, 'A7'), (ASSETS, 'A15'), (ASSETS, 'C25'), (ASSETS, 'B31'), (ASSETS, f'A{layout.STARTER_ROW}'), (ASSETS, f'D{layout.STARTER_ROW}'),
-             *((LIST, f'{column}{layout.FUND_ROW}') for column in 'ACDEFGHIJKLM'), *((LIST, f'{column}{OWN_ROW}') for column in 'ACDEFGHMNO'),
+             *((LIST, f'{column}{layout.FUND_ROW}') for column in 'ACDEFGHIJKLMPQ'), *((LIST, f'{column}{OWN_ROW}') for column in 'ACDEFGHMNOP'),
              *((LIST, f'{get_column_letter(layout.CORRELATION_COLUMN + column)}{layout.CORRELATION_HEAD_ROW + row}') for column, row in ((1, 0), (0, 1), (2, 1)))]
     return [Case(f'error in {sheet} {cell}', {**plan, (sheet, cell): True}, '', working, 2) for sheet, cell in cells for working in (1, 6)]
 
@@ -130,7 +131,7 @@ def sampled(count: int, seed: int) -> list[Case]:
             place = draw.choice([index for index, used in enumerate(rows) if used])
             edits[ASSETS, f'A{layout.PLAN_ROW + place}'] = 'OWNX'
             edits.update(own(OWN_ROW + draw.randrange(layout.OWN), D=draw.uniform(-.1, .2), E=draw.choice([0.0, .001, .9]),
-                             F=draw.uniform(0, .4), G=draw.uniform(0, .05), H=draw.uniform(0, .05), M=draw.choice('YN'),
+                             F=draw.uniform(0, .4), G=draw.uniform(0, .05), H=draw.choice([0.0, draw.uniform(0, .05)]), M=draw.choice('YN'), P=draw.choice('YNN'),
                              N=draw.choice(listed), O=draw.uniform(0, .99)))
         for start in layout.MIX_ROWS:
             for column in layout.ACCOUNT_COLUMNS:
@@ -142,6 +143,8 @@ def sampled(count: int, seed: int) -> list[Case]:
         for _ in range(draw.randrange(4)):
             ticker = draw.choice(chosen)
             edits[LIST, f'{draw.choice(layout.YOUR_COLUMNS)}{listed_row(ticker)}'] = draw.choice([0.0, .01, .05, draw.random() / 10])
+        for _ in range(draw.randrange(3)):
+            edits[LIST, f'Q{listed_row(draw.choice(chosen))}'] = draw.choice(['Y', 'N', 'N', None])
         if draw.random() < .35:
             broken: Edits = {draw.choice(list(edits)): draw.choice([None, '', 'x', True, -.1, 2.0, 'VTI'])}
             edits.update(broken)

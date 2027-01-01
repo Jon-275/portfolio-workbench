@@ -62,8 +62,8 @@ def synthetic_candidate(path: Path) -> None:
             'YYNNN', strict=True)):
         row, name = OWN + place, f'CLASS{place + 1}'
         plan_sheet[f'A{fund_layout.PLAN_ROWS[place]}'] = name
-        for letter, value in zip('ABDEFGHMNO', (name, f'Fictional asset class {place + 1}', figures[0], 0, *figures[1:], shocked,
-                                                 'VTI', 0), strict=True):
+        for letter, value in zip('ABDEFGHMNOP', (name, f'Fictional asset class {place + 1}', figures[0], 0, *figures[1:], shocked,
+                                                 'VTI', 0, 'N'), strict=True):
             fund_sheet[f'{letter}{row}'] = value
     for first_row, weights in zip(fund_layout.MIX_ROWS, PROFILE_WEIGHTS, strict=True):
         for row, weight in enumerate(weights, first_row):

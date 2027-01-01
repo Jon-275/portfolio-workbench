@@ -135,7 +135,8 @@ Private Sub RequireMatchingPortfolio(ByRef settings() As Double)
     place = PS_STRESS_COUNT + PATH_RETURN_STRESSES + 1
     If settings(place) <> n Then Err.Raise ENGINE_ERROR, "EngineKernel", "Wrong market asset count."
     For mixIndex = MIX_ROW_MEANS To MIX_FIXED_ROWS + n
-        If mixIndex <> MIX_ROW_ORDINARY_YIELDS And mixIndex <> MIX_ROW_QUALIFIED_YIELDS Then
+        If mixIndex <> MIX_ROW_ORDINARY_YIELDS And mixIndex <> MIX_ROW_QUALIFIED_YIELDS _
+            And mixIndex <> MIX_ROW_STATE_EXEMPT Then
             For asset = 1 To n
                 place = place + 1
                 If settings(place) <> EnginePlan_Mix(mixIndex, asset) Then

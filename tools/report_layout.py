@@ -476,7 +476,7 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
                             **dict.fromkeys((*range(input_record.FIRST_HEADERS+1,input_record.FIRST_HEADERS+13),
                                              *range(input_record.SECOND_HEADERS+1,input_record.SECOND_HEADERS+13)),23),
                             **dict.fromkeys(range(input_record.FIRST_ROW+25,input_record.FIRST_ROW+28),28),
-                            input_record.START_AGE_LINE:28, input_record.FUNDS_ROW-1:6, input_record.FUNDS_ROW+1:56,
+                            input_record.START_AGE_LINE:28, input_record.FUNDS_ROW-1:6, input_record.FUNDS_ROW+1:70,
                             input_record.READING_ROW-1:6, input_record.LAST_ROW-1:28, input_record.LAST_ROW:40})
         policy_merge = ['B7:I7'] if with_state_policy else []
         _merges(root, summary_merges() + policy_merge)
@@ -616,13 +616,13 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
                 row.set('customHeight', '1')
         if name == 'Asset_Allocation':
             existing = [item.get('ref') for item in root.iter(X + 'mergeCell')]
-            _merges(root, existing + ['A97:E97', 'A106:E106', 'A107:E107'])
-            _rows(root, 107, 22, {97: 26, 98: 25, 106: 26, 107: 26}, first=97)
+            _merges(root, existing + ['A97:E97', 'A107:E107', 'A108:E108'])
+            _rows(root, 108, 22, {97: 26, 98: 25, 107: 26, 108: 26}, first=97)
         if name == fund_list.SHEET:
             _columns(root, fund_list.WIDTHS)
             hidden = fund_layout.USED
             E.SubElement(root.find(X + 'cols'), X + 'col', min=str(column_index_from_string(hidden['entered'])),
-                         max=str(column_index_from_string(hidden['tag'])), width='12', customWidth='1', hidden='1')
+                         max=str(column_index_from_string(fund_layout.STATE_CHECK)), width='12', customWidth='1', hidden='1')
             for address in fund_layout.entry_cells()[fund_list.SHEET]:
                 # A fee of 0.03% and a closeness of 0.95 need two decimals.
                 code = '10' if address[0] in 'DEFGHIJKL' else '2' if address[0] == 'O' else '0'

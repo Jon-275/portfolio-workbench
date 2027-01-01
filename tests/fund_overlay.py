@@ -86,7 +86,7 @@ def own_fund_cells(edits: Mapping[str, object] | None = None) -> Cells:
     for older, name, row, shocked in zip(CLASS_ROWS, OWN, layout.OWN_ROWS, SHOCKED):
         entries |= {f'A{row}': name, f'B{row}': f'Fictional asset class {name[-1]}', f'D{row}': held[f'B{older}'], f'E{row}': 0,
                     f'F{row}': held[f'C{older}'], f'G{row}': held[f'D{older}'], f'H{row}': held[f'E{older}'], f'M{row}': shocked,
-                    f'N{row}': 'VTI', f'O{row}': 0}
+                    f'N{row}': 'VTI', f'O{row}': 0, f'P{row}': 'N'}
     return {layout.ASSET_SHEET: _mixes(held, OWN), layout.FUND_SHEET: entries}
 
 
@@ -103,4 +103,5 @@ def with_classes(overrides: Mapping[str, Mapping[str, object]]) -> Cells:
 def as_funds(recorded: PlanInputs) -> PlanInputs:
     """A recorded plan as a new build reads it once ``with_classes`` is entered: the same assets under the funds' names."""
     mix = replace(recorded.allocation, asset_names=TICKERS)
-    return replace(recorded, allocation=mix, early_loss=tuple(flag == 'Y' for flag in SHOCKED))
+    return replace(recorded, allocation=mix, early_loss=tuple(flag == 'Y' for flag in SHOCKED),
+                   state_exempt=(False,) * len(TICKERS))

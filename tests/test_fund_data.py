@@ -321,8 +321,10 @@ class FundSheet(TestCase):
         cells = self.written()
         self.assertEqual([cells[f'A{row}'] for row in range(5, 37)], list(fund_risk.FUNDS))
         self.assertEqual([a for a, value in cells.items() if isinstance(value, str) and value.startswith('=')], [])
-        self.assertEqual([a for a in cells if a[0] in 'IJKLNOPQ' and a[1:].isdigit() and int(a[1:]) < 46], [])
+        self.assertEqual([a for a in cells if a[0] in 'IJKLNOQR' and a[1:].isdigit() and int(a[1:]) < 46], [])
         self.assertEqual([a for a in cells if a.lstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZ') in map(str, range(37, 46))], [])
+        self.assertEqual({cells[f'A{row}'] for row in range(5, 37) if cells[f'P{row}'] == 'Y'}, {'SGOV', 'VBIL', 'VGSH'})
+        self.assertEqual({cells[f'P{row}'] for row in range(5, 37)}, {'Y', 'N'})
         losers = {str(cells[f'C{row}']) for row in range(5, 37) if cells[f'M{row}'] == 'Y'}
         self.assertEqual(losers, {'US stocks', 'Developed-market stocks', 'International stocks', 'Emerging-market stocks', 'Global stocks',
                                   'US property (REITs)'})
@@ -344,7 +346,7 @@ class FundSheet(TestCase):
         cells = self.written()
         for row, shown in SHOWN.items():
             with self.subTest(row=row):
-                found = tuple(cells.get(f'{column}{row}') for column in (*'ABCDEFGHRSTUVWXYZ', 'AA', 'AB', 'AC'))
+                found = tuple(cells.get(f'{column}{row}') for column in (*'ABCDEFGHSTUVWXYZ', 'AA', 'AB', 'AC', 'AD'))
                 if row == 35:
                     self.assertTrue(str(found[-1]).startswith(SEC + '734383/'))
                     found = (*found[:-1], None)
@@ -360,7 +362,7 @@ class FundSheet(TestCase):
         self.assertEqual((cells['D68'], cells['D69']), (0.1002, 0.0337))
         self.assertEqual((cells['AE5'], cells['AF4'], cells['AF5'], cells['AG5'], cells['BK36']), ('VTI', 'VTI', 1.0, 0.999978, 1.0))
         edited = self.changed('facts.csv', ',17.15,13.08,14.25,', ',17.15,,14.25,')
-        self.assertEqual({a: value for a, value in edited.items() if cells[a] != value}, {'W5': 'Not available'})
+        self.assertEqual({a: value for a, value in edited.items() if cells[a] != value}, {'X5': 'Not available'})
         edited = self.changed('risk.csv', 'VTI,17.29,', 'VTI,17.30,')
         self.assertEqual({a: value for a, value in edited.items() if cells[a] != value}, {'F5': 0.173})
 

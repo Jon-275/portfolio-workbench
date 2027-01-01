@@ -62,7 +62,7 @@ class Inputs(TestCase):
         self.assertEqual(record['workbooks'], 2)
         case = record['cases'][1]
         self.assertEqual(case['numbers'], sum(row[1] in ('float', 'int') for row in case['entries']))
-        self.assertEqual(case['entries'][0], [[], 'PlanInputs', 10])
+        self.assertEqual(case['entries'][0], [[], 'PlanInputs', 11])
         self.assertEqual(case['workbook_sha256'], sha256(b'phase1/one').hexdigest())
         content = [row[1:] for row in case['entries']]
         for item in [['float', (-0.0).hex()], ['float', (5e-324).hex()], ['int', hex(1000)], ['str', ' A·ß '],

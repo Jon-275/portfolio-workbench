@@ -271,9 +271,9 @@ def _layout_constants(registry: Registry) -> dict[str, int]:
               'SOURCE_COLUMN_TOTAL': sources['columns']}
     found |= {constant('BLOCK', entry['name']): position
               for position, entry in enumerate(registry.blocks, start=1)}
-    found |= {constant('MIX_ROW', name): row for row, name in enumerate(mix[:7], start=1)}
+    found |= {constant('MIX_ROW', name): row for row, name in enumerate(mix[:8], start=1)}
     # The correlation rows are one an asset; the two account tables follow, four rows each.
-    found |= {'MIX_ACCOUNT_TOTAL': 4, 'MIX_FIXED_ROWS': 14}
+    found |= {'MIX_ACCOUNT_TOTAL': 4, 'MIX_FIXED_ROWS': 15}
     found |= {constant('ONEOFF_COLUMN', name): column for column, name in enumerate(registry.layout('OneOffs'), start=1)}
     found |= {constant('RULE', name): row for row, name in enumerate(rules, start=1)}
     found |= {'RULE_TOTAL': len(rules)}

@@ -329,7 +329,7 @@ class NothingMoves(unittest.TestCase):
 
     def test_the_replay_of_v170_has_no_deduction(self) -> None:
         """The recorded years, replayed with the rules of v1.7.0, quote with a deduction of 0: four zeros in the vector."""
-        self.assertEqual(fixture.QUOTE_FACT_FIELDS[-4:], PLACES)
+        self.assertEqual(fixture.QUOTE_FACT_FIELDS[-5:-1], PLACES)
         cases = fixture.capture()
         self.assertTrue(all(case.facts.tax.senior is NO_SENIOR_DEDUCTION for case in cases))
         places = [fixture.PLACE[name] - 1 for name in PLACES]
@@ -338,7 +338,7 @@ class NothingMoves(unittest.TestCase):
     def test_the_recorded_populations_are_priced_as_before(self) -> None:
         """Every plain and local answer, with the codes and distances of its changes, has the digest of the old quote."""
         with TemporaryDirectory(prefix='senior-before-') as scratch, \
-                mock.patch.object(fixture, 'QUOTE_FACT_FIELDS', fixture.QUOTE_FACT_FIELDS[:-4]):
+                mock.patch.object(fixture, 'QUOTE_FACT_FIELDS', fixture.QUOTE_FACT_FIELDS[:-5]):
             counts = fixture.write_fixture(Path(scratch), fixture.build(fixture.capture()))
             digest = fixture.outputs_digest(Path(scratch))
         self.assertEqual(digest, BEFORE)

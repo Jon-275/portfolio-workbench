@@ -191,7 +191,7 @@ class CompactCalifornia(unittest.TestCase):
         from risk_engine.schedule import BIG, T0, JUMP, NEAR
 
         credit = n * reduction - partial
-        fixed = [1.] + [0.] * 115
+        fixed = [1.] + [0.] * 116
         fixed[83:88] = credit, people, first, reduction, step
         fixed[105:109] = BIG, T0, JUMP, NEAR
         return (fixed + [1., 0., 0., 0.] * 2 + [2., 39., 0., 0., 0., 0.] +
@@ -248,7 +248,7 @@ class CompactCalifornia(unittest.TestCase):
         bad = [vector[:-1], vector + [0.], self.vector(4096.), self.vector(2.**53 + 2.),
                self.vector(first=1.5), self.vector(step=2.5), self.vector(step=1.e308),
                self.vector(5000., reduction=-1.), self.vector(5000., people=1.e308)]
-        for i in (0, 83, 84, 85, 86, 87, 89, 90, 124, 125, *range(-8, 0)):
+        for i in (0, 83, 84, 85, 86, 87, 89, 90, 125, 126, *range(-8, 0)):
             changed = vector.copy()
             changed[i] += 1.
             bad.append(changed)
@@ -267,9 +267,9 @@ class CompactCalifornia(unittest.TestCase):
 
         valid = self.vector()
         chart_only = valid[:-8]
-        chart_only[124] = 1.
+        chart_only[125] = 1.
         for wrong in (valid[:-8] + [42., 0., 100., 0., 0.], valid[:-8] + self.rows(18.),
-                      chart_only, valid[:124] + [0.]):
+                      chart_only, valid[:125] + [0.]):
             self.load(valid)
             with self.subTest(tail=wrong[-8:]), self.assertRaises(VBARuntimeError):
                 self.load(wrong)

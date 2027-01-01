@@ -55,6 +55,8 @@ class MissouriYearFacts:
     federal_income_tax: float
     premium_credit: float
     standard_deduction: float
+    state_exempt_interest: float = 0.0
+    ordinary_income: float = 0.0  # The couple's income before the account's; read only in a year with exempt interest.
 
     def __post_init__(self) -> None:
         """Refuse years before the forecast chart and an unknown account owner."""
@@ -74,6 +76,12 @@ def chart_tax(taxable: float, scale: float) -> float:
     return scale * (_BASES[band] + _RATES[band] * (amount - lower))
 
 
+def _taxed_income(facts: MissouriYearFacts) -> float:
+    """Add up the return's income without the exempt interest and the gain, so a wage on a tier stays on it at every sale."""
+    account = (facts.interest - facts.state_exempt_interest) + facts.dividends + min(0.0, facts.federal_capital_income)
+    return facts.ordinary_income + (facts.traditional_draw + facts.conversion) + account + facts.taxable_social_security
+
+
 def owners(facts: MissouriYearFacts) -> tuple[MissouriOwner, ...]:
     """Split the household's federal facts between the owners."""
     # The primary's amount starts from their own wages less their own savings. The spouse has the rest.
@@ -82,18 +90,30 @@ def owners(facts: MissouriYearFacts) -> tuple[MissouriOwner, ...]:
         return (MissouriOwner(age=facts.primary_age, federal_agi=facts.federal_agi,
                               federal_net_capital_gain=capital,
                               federal_taxable_social_security=facts.taxable_social_security,
-                              qualified_private_pension=facts.traditional_draw),)
+                              qualified_private_pension=facts.traditional_draw,
+                              state_income=max(-facts.state_exempt_interest - max(0.0, capital), _taxed_income(facts))
+                              if facts.state_exempt_interest else None),)
     account = facts.traditional_draw + facts.conversion
     own = facts.primary_benefit_share * facts.taxable_social_security
     shared = (facts.other_income + facts.interest + facts.dividends + capital) / 2
     primary = (facts.primary_wages - facts.primary_deferral - facts.primary_hsa
                + (account if facts.account_owner == 1 else 0) + shared + own)
+    state_income: tuple[float | None, float | None] = (None, None)
+    if facts.state_exempt_interest:
+        # Half of the exempt interest and of the gain come off each owner's income and off the limits of it.
+        half = facts.state_exempt_interest / 2 + max(0.0, capital) / 2
+        taxed = (facts.primary_wages - facts.primary_deferral - facts.primary_hsa + (account if facts.account_owner == 1 else 0)
+                 + (facts.other_income + (facts.interest - facts.state_exempt_interest) + facts.dividends + min(0.0, capital)) / 2 + own)
+        limit = max(0.0, facts.federal_agi) - half
+        first, second = (max(-half, min(limit, amount)) for amount in (taxed, _taxed_income(facts) - taxed))
+        state_income = (first, second)
     draws = (facts.traditional_draw, 0.0) if facts.account_owner == 1 else (0.0, facts.traditional_draw)
     return tuple(
         MissouriOwner(age=age, federal_agi=agi, federal_net_capital_gain=capital / 2,
-                      federal_taxable_social_security=social, qualified_private_pension=draw)
-        for age, agi, social, draw in zip((facts.primary_age, facts.spouse_age), (primary, facts.federal_agi - primary),
-                                          (own, facts.taxable_social_security - own), draws, strict=True)
+                      federal_taxable_social_security=social, qualified_private_pension=draw,
+                      state_income=net)
+        for age, agi, social, draw, net in zip((facts.primary_age, facts.spouse_age), (primary, facts.federal_agi - primary),
+                                               (own, facts.taxable_social_security - own), draws, state_income, strict=True)
     )
 
 

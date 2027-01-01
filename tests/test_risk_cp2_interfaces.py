@@ -21,8 +21,8 @@ DATACLASSES: dict[type, str] = {
     plan_inputs.RiskSettings: 'stress_years guardrail return_basis stress_returns pairs seed volatility '
                               'vary_inflation inflation_sd persistence inflation_lower inflation_upper',
     plan_inputs.Conventions: 'real_wage_growth benefit_floor retained_basis',
-    plan_inputs.PlanInputs: 'values one_offs allocation law risk state_policy conventions digest sources early_loss',
-    facts.Assumptions: 'returns_working returns_retired yields_working yields_retired years',
+    plan_inputs.PlanInputs: 'values one_offs allocation law risk state_policy conventions digest sources early_loss state_exempt',
+    facts.Assumptions: 'returns_working returns_retired yields_working yields_retired state_exempt_yields years',
     facts.OpeningFacts: 'year taxable basis traditional hsa roth regular conversions seasoned first_ira_year '
                         'federal_loss state_loss irmaa_lookback tax_payable',
     facts.PlanFacts: 'assumptions opening years',

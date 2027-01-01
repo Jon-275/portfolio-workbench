@@ -37,6 +37,8 @@ class TaxInputs:
     opening_federal_loss: float = 0.0
     opening_ca_loss: float = 0.0
     household: SharedHousehold | None = None
+    # The part of investment interest that Treasury funds pay. State income tax leaves it out; federal tax does not.
+    state_exempt_interest: float = 0.0
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -90,6 +92,8 @@ class KansasTaxInputs(TaxInputs):
                 raise ValueError(f'Kansas {label} must be a finite non-negative number.')
         if any(type(value) not in (int, float) or value != 0 for value in (self.sdi, self.opening_ca_loss)):
             raise ValueError('The Kansas candidate cannot include California charges or losses.')
+        if self.state_exempt_interest != 0:
+            raise ValueError('The Kansas candidate takes Treasury interest as U.S. obligation interest.')
         for label, subset, total in (
             ('Kansas-exempt retirement', self.federal_taxable_kansas_exempt_retirement, self.ordinary_income),
             ('U.S. obligation interest', self.federal_taxable_us_obligation_interest, self.investment_interest),
@@ -347,7 +351,7 @@ class YearTax:
             opening_state_loss=inputs.opening_ca_loss, traditional_draw=traditional_draw, conversion=conversion,
             kansas=kansas, interest=interest, federal_capital_income=fed_cap,
             federal_tax_without_niit=federal_ordinary + federal_gains + amt, premium_credit=credit,
-            household=household,
+            household=household, state_exempt_interest=inputs.state_exempt_interest * share,
         ), share, detail=detail)
         state_income_tax = state.income_tax
         state_payroll = state.payroll

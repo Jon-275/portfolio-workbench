@@ -89,6 +89,10 @@ class ReviewControls(unittest.TestCase):
         for key, text in review.PAGES.items():
             sheet, _, address = key.partition('!')
             tables[sheet] = {address: Cell(text, None, 'f')}
+        # The notes of the early-loss tests came with the funds. The tracked workbook does not have them either.
+        for key in ('Risk Results!B38', 'Risk_Settings!A27', 'Summary!B83'):
+            sheet, _, address = key.partition('!')
+            tables.setdefault(sheet, {})[address] = Cell('IF(Engine_BaseStatus="current",Risk_Data!Z1,"")', None, 'f')
         metrics = tables['Planning Metrics']
         original = metrics['B8'].formula
         assert original is not None
@@ -99,7 +103,7 @@ class ReviewControls(unittest.TestCase):
                 review.gates(python_baseline.published_workbook())
             metrics['B8'] = Cell(target, None, 'f')
             cells = review.gates(python_baseline.published_workbook())
-            self.assertEqual(len(cells), 4060)
+            self.assertEqual(len(cells), 4063)
             self.assertEqual(cells['Planning Metrics!B8'], 'blank')
             self.assertEqual(cells['Summary!B4'], 'line')
             metrics['XFD1'] = metrics.pop('B8')

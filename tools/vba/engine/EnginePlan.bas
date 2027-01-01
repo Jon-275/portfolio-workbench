@@ -128,7 +128,7 @@ Private Sub LoadLaw()
     Next r
 End Sub
 
-' Copy the Mix block: a row of asset names, then 13 + assets rows of numbers, one column an asset.
+' Copy the Mix block: a row of asset names, then 14 + assets rows of numbers, one column an asset.
 ' In Python: engine_fixture.load_blocks, the Mix block into PlanInputs.mix.
 ' Rule: a cell of the mix is a number; reading a cell as a kind it does not hold is an error.
 ' Source: record:the-engine-skeleton
@@ -139,7 +139,7 @@ Private Sub LoadMix()
     b = BlockAt(BLOCK_MIX, "Mix")
     mAssetTotal = EngineInputs_ColumnTotal(b)
     If EngineInputs_RowTotal(b) <> MIX_FIXED_ROWS + mAssetTotal Then
-        Refuse "The Mix block must be 14 rows and one more for each asset."
+        Refuse "The Mix block must be 15 rows and one more for each asset."
     End If
     ReDim mMix(1 To MIX_FIXED_ROWS + mAssetTotal, 1 To mAssetTotal)
     For c = 1 To mAssetTotal
@@ -149,6 +149,9 @@ Private Sub LoadMix()
         Next r
         If mMix(MIX_ROW_EARLY_LOSS, c) <> 0 And mMix(MIX_ROW_EARLY_LOSS, c) <> 1 Then
             Refuse "An early-loss flag is 0 or 1."
+        End If
+        If mMix(MIX_ROW_STATE_EXEMPT, c) <> 0 And mMix(MIX_ROW_STATE_EXEMPT, c) <> 1 Then
+            Refuse "A Treasury-interest flag is 0 or 1."
         End If
     Next c
 End Sub
@@ -519,7 +522,7 @@ Public Function EnginePlan_AssetTotal() As Long
     EnginePlan_AssetTotal = mAssetTotal
 End Function
 
-' One number of the Mix block by its row (2 to 14 + assets) and asset column.
+' One number of the Mix block by its row (2 to 15 + assets) and asset column.
 ' In Python: PlanInputs.mix, read by facts.input_rows and facts.assumptions.
 ' Rule: the mix is read only from a plan that has loaded in full.
 ' Source: record:written-rows-close-the-display-boundary

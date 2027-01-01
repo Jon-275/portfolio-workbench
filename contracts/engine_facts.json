@@ -31,7 +31,7 @@
   "blocks": [
     {"name": "Plan", "rows": 153, "columns": 1},
     {"name": "Law", "rows": 265, "columns": 8},
-    {"name": "Mix", "rows": "assets + 14", "columns": "assets", "layout": [ "asset_names", "means", "volatilities", "ordinary_yields", "qualified_yields", "early_loss", "correlation", "working", "retirement" ]},
+    {"name": "Mix", "rows": "assets + 15", "columns": "assets", "layout": [ "asset_names", "means", "volatilities", "ordinary_yields", "qualified_yields", "early_loss", "state_exempt", "correlation", "working", "retirement" ]},
     {"name": "OneOffs", "rows": "entries, at least 1", "columns": 2, "layout": [ "year", "amount" ]},
     {"name": "Rules", "rows": 4, "columns": 1, "layout": [ "real_wage_growth", "benefit_floor", "retained_basis", "dated_history" ]},
     {"name": "Sources", "first_row": 410, "rows": 129, "columns": 8},
@@ -165,6 +165,7 @@
         {"name": "returns_retired", "kind": "number", "unit": "rate", "parts": [ "taxable", "traditional", "roth", "hsa" ]},
         {"name": "yields_working", "kind": "number", "unit": "rate", "parts": [ "qualified", "interest" ]},
         {"name": "yields_retired", "kind": "number", "unit": "rate", "parts": [ "qualified", "interest" ]},
+        {"name": "state_exempt_yields", "kind": "number", "unit": "rate", "parts": [ "working", "retired" ]},
         {"name": "years", "kind": "whole", "unit": "count"}
       ]
     },

@@ -86,6 +86,8 @@ class StateQuoteRequest:
     federal_tax_without_niit: float = 0.0
     premium_credit: float = 0.0
     household: SharedHousehold | None = None
+    # The Treasury interest that what stays invested pays, part of ``interest``. The schedules read it from the year's income.
+    state_exempt_interest: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)

@@ -594,6 +594,12 @@ Public Function EngineDecimal_OwnerPercent(ByVal owner As Double, ByVal spouse A
             End If
         End If
     End If
+    ' Amounts of opposite signs: the share is above 100 when the owner's is the larger one, else at or below 0. Shortest decimals
+    ' keep the order of their doubles. Two zeros give 0.
+    If (owner > 0 And spouse < 0) Or (owner < 0 And spouse > 0) Or (owner = 0 And spouse = 0) Then
+        If Abs(owner) > Abs(spouse) Then EngineDecimal_OwnerPercent = 100
+        Exit Function
+    End If
     ownerPower = ReadAmount(owner, R_OWNER, ownerSign)
     spousePower = ReadAmount(spouse, R_SPOUSE, spouseSign)
     If ownerSign = 0 Then ownerPower = spousePower

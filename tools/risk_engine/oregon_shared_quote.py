@@ -68,6 +68,7 @@ class OregonYearFacts:
     taxable_social_security: float
     federal_tax: float
     premium_credit: float
+    state_exempt_interest: float = 0.0
 
     def __post_init__(self) -> None:
         """Refuse years before the published schedule and non-finite money."""
@@ -136,7 +137,7 @@ def price(facts: OregonYearFacts) -> OregonSharedQuote:
                  else year.single_deduction + SINGLE_AGE_ADDITION * aged)
     tier = sum(facts.federal_agi >= limit * filers for limit in CAP_TIERS)
     subtraction = min(max(0.0, facts.federal_tax - facts.premium_credit), year.caps[tier])
-    agi = facts.federal_agi - facts.taxable_social_security
+    agi = facts.federal_agi - facts.taxable_social_security - facts.state_exempt_interest
     taxable = max(0.0, agi - deduction - subtraction)
     gross = (LOWER_RATE * taxable + sum(step * max(0.0, taxable - edge)
                                         for step, edge in zip(STEPS, (lower, middle, top), strict=True))

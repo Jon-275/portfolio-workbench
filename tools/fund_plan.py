@@ -15,7 +15,7 @@ from openpyxl.utils import get_column_letter
 
 import fund_layout as layout
 from example_inputs import fund_example_cells
-from fund_list import CAPPED, HEAD_ROW, all_ordinary
+from fund_list import CAPPED, HEAD_ROW, TREASURY_INTEREST, all_ordinary
 from fund_risk import FUNDS
 from risk_engine.funds import FIGURE_NAMES, INCOME_TOLERANCE
 
@@ -101,6 +101,8 @@ def _fund_checks(put: Put, row: int, *, listed: bool) -> None:
     for position, column in enumerate(chain):
         put(LIST, f'{column}{row}', _figure_problem(row, position, f'${chain[position - 1]}{row}' if position else '', listed=listed),
             'report_caption')
+    answer, listed_answer = f'${layout.YOUR_STATE_COLUMN}{row}', f'${layout.STATE_COLUMN}{row}'
+    put(LIST, f'{USED["exempt"]}{row}', f'=IF({answer}="",{listed_answer},{answer})' if listed else f'={listed_answer}', 'report_caption')
     early = f'IF(ISERROR($M{row}),TRUE(),NOT(OR(EXACT($M{row},"Y"),EXACT($M{row},"N"))))'
     rest = '""'
     if not listed:
@@ -109,10 +111,15 @@ def _fund_checks(put: Put, row: int, *, listed: bool) -> None:
                 f'IF(IF(ISERROR($O{row}),TRUE(),IF({_number(f"$O{row}")},OR($O{row}<0,$O{row}>{layout.MOST_CLOSENESS}),TRUE())),'
                 f'"Enter how closely "&{near},""))')
     put(LIST, f'CA{row}', f'=IF($BZ{row}<>"",$BZ{row},IF({early},$A{row}&" needs Y or N for early-loss tests.",{rest}))', 'report_caption')
+    exempt, state = f'${USED["exempt"]}{row}', f'${layout.STATE_CHECK}{row}'
+    unknown = f'IF(ISERROR({exempt}),TRUE(),NOT(OR(EXACT({exempt},"Y"),EXACT({exempt},"N"))))'
+    put(LIST, f'{layout.STATE_CHECK}{row}',
+        f'=IF($CA{row}<>"",$CA{row},IF({unknown},$A{row}&" needs Y or N for state tax.",IF(AND(EXACT({exempt},"Y"),${USED["qualified"]}{row}<>0),'
+        f'$A{row}&" is marked as Treasury interest, so its qualified dividend yield must be 0%.","")))', 'report_caption')
     capped = 'OR(' + ','.join(f'EXACT($C{row},"{kind}")' for kind in CAPPED) + ')'
     above = f'{ordinary}-{net}>{INCOME_TOLERANCE:.12f}'
     put(LIST, f'{USED["problem"]}{row}',
-        f'=IFERROR(IF($CA{row}<>"",$CA{row},IF(AND({capped},{above}),'
+        f'=IFERROR(IF({state}<>"",{state},IF(AND({capped},{above}),'
         f'$A{row}&"\'s income yield is above its return. Lower the yield or raise the return.","")),"{BROKEN_LIST}")', 'report_caption')
     _fund_note(put, row, above, listed=listed)
 
@@ -121,31 +128,36 @@ def _fund_note(put: Put, row: int, above: str, *, listed: bool) -> None:
     """What a person should know of the figures of one fund, and its status."""
     problem, note = f'${USED["problem"]}{row}', f'${USED["note"]}{row}'
     warning = f'IF({above},"Its income yield is above its return. ","")'
+    treasury = f'IF(EXACT(${USED["exempt"]}{row},"Y"),"In a taxable account its interest has no state tax. ","")'
     if listed:
         changed = '&'.join(
             f'IF(${own}{row}="","","Your {label} (listed: "&TEXT(${source}{row},"0.00%")&"). ")'
             for own, source, label in zip(layout.YOUR_COLUMNS, 'DFGH', ('return', 'volatility', 'ordinary income yield', 'dividend yield')))
-        lent = f'IF($S{row}="None","","Borrowed history: "&$S{row}&". ")'
+        answer, borrowed = f'${layout.YOUR_STATE_COLUMN}{row}', f'${layout.BORROWED_COLUMN}{row}'
+        changed += f'&IF({answer}="","","Your state-tax answer: "&{answer}&" (listed: "&${layout.STATE_COLUMN}{row}&"). ")'
+        if FUNDS_BY_ROW[row] not in TREASURY_INTEREST:
+            changed += f'&IF(EXACT({answer},"Y"),"Y is only for a fund of US Treasuries. ","")'
+        lent = f'IF({borrowed}="None","","Borrowed history: "&{borrowed}&". ")'
         assumed = f'&IF(${layout.YOUR_COLUMNS[0]}{row}="","Its return is that of T-bills, probably low. ","")' if FUNDS_BY_ROW[row] == 'VGSH' else ''
         if all_ordinary(FUNDS_BY_ROW[row]):
             assumed += f'&IF(${layout.YOUR_COLUMNS[3]}{row}="","Its dividends all count as ordinary income, which overstates tax. ","")'
         put(LIST, f'{USED["note"]}{row}', f'=IFERROR({changed}&{lent}{assumed}&{warning},"{BROKEN_LIST}")', 'report_caption')
         figures = '&"|"&'.join(f'TEXT(${column}{row},"{NUMBER_TEXT}")' for column in 'DEFGH')
-        put(LIST, f'{USED["watch"]}{row}', f'=$A{row}&"|"&$C{row}&"|"&{figures}&"|"&$M{row}', 'report_caption')
-        put(LIST, f'Q{row}', f'=IF({problem}<>"",{problem},{note})', 'report_caption')
-        entered = '&'.join(f'${column}{row}' for column in layout.YOUR_COLUMNS)
-        tags = [f'IF(LEN({entered})>0,", your figures","")', f'IF($S{row}="None","",", borrowed history")']
+        put(LIST, f'{USED["watch"]}{row}', f'=$A{row}&"|"&$C{row}&"|"&{figures}&"|"&$M{row}&"|"&${layout.STATE_COLUMN}{row}', 'report_caption')
+        put(LIST, f'{layout.STATUS_COLUMN}{row}', f'=IF({problem}<>"",{problem},{note}&{treasury})', 'report_caption')
+        entered = '&'.join(f'${column}{row}' for column in (*layout.YOUR_COLUMNS, layout.YOUR_STATE_COLUMN))
+        tags = [f'IF(LEN({entered})>0,", your figures","")', f'IF({borrowed}="None","",", borrowed history")']
         tags += [f'IF(${layout.YOUR_COLUMNS[0]}{row}="",", return of T-bills","")'] if FUNDS_BY_ROW[row] == 'VGSH' else []
         put(LIST, f'{USED["tag"]}{row}', f'=IFERROR({"&".join(tags)},", not usable")', 'report_caption')
         return
-    put(LIST, f'{USED["tag"]}{row}', ', your own fund', 'report_caption')
-    put(LIST, f'{USED["note"]}{row}', f'=IFERROR("Your own fund. Moves like "&$N{row}&" at "&$O{row}&". "&{warning},"{BROKEN_LIST}")', 'report_caption')
-    put(LIST, f'Q{row}',
+    put(LIST, f'{USED["tag"]}{row}', f'=IFERROR(", your own fund"&IF(EXACT(${USED["exempt"]}{row},"Y"),", state-tax exempt",""),", not usable")', 'report_caption')
+    put(LIST, f'{USED["note"]}{row}', f'=IFERROR("Your own fund. Moves like "&$N{row}&" at "&$O{row}&". "&{treasury}&{warning},"{BROKEN_LIST}")', 'report_caption')
+    put(LIST, f'{layout.STATUS_COLUMN}{row}',
         f'=IFERROR(IF($A{row}="","",IF(NOT(ISTEXT($A{row})),"Type the ticker as text. Put an apostrophe before a number.",'
         f'IF(SUMPRODUCT(--EXACT($A{row},{_listed("A", LISTED_LAST, sheet=False)}))>0,'
         f'$A{row}&" is in the list. Use Your figure instead.",'
         f'IF({_own_match(f"$A{row}", f"$A${LISTED_LAST + 1}:$A${LAST}")}>1,$A{row}&" is entered twice in Your own funds. Rename one.",'
-        f'IF({problem}<>"",{problem},"Ready to use. "&{warning}))))),"{BROKEN_LIST}")', 'report_caption')
+        f'IF({problem}<>"",{problem},"Ready to use. "&{treasury}&{warning}))))),"{BROKEN_LIST}")', 'report_caption')
 
 
 FUNDS_BY_ROW = dict(zip(layout.LISTED_ROWS, FUNDS, strict=True))
@@ -155,19 +167,23 @@ def configure_list(put: Put) -> None:
     """Add a person's own figures, own funds and the checks to ``Fund_List``."""
     for column, text in {
         'I': 'Your return before fees', 'J': 'Your volatility', 'K': 'Your ordinary income yield', 'L': 'Your qualified dividend yield',
-        'M': 'Loses value in early-loss tests (Y or N)', 'N': 'Moves most like', 'O': 'How closely (0 to 0.99)', 'Q': 'Status',
+        'M': 'Loses value in early-loss tests (Y or N)', 'N': 'Moves most like', 'O': 'How closely (0 to 0.99)',
+        layout.STATE_COLUMN: 'Treasury interest, exempt from state tax? (Y or N)', layout.YOUR_STATE_COLUMN: 'Your state-tax answer (Y or N)',
+        layout.STATUS_COLUMN: 'Status',
     }.items():
         put(LIST, f'{column}{HEAD_ROW}', text, 'header')
     put(LIST, f'A{HEAD_ROW - 1}', f'Rows {FIRST} to {LISTED_LAST} are the listed funds. Rows {LISTED_LAST + 1} to {LAST} are for Your own funds.', 'note')
     put(LIST, f'{layout.YOUR_COLUMNS[0]}{HEAD_ROW - 1}', 'Your figure, for a listed fund', 'band')
     put(LIST, f'M{HEAD_ROW - 1}', 'Your own funds', 'band')
+    put(LIST, f'{layout.YOUR_STATE_COLUMN}{HEAD_ROW - 1}', 'Listed funds', 'band')
     for row in layout.LISTED_ROWS:
         for column in layout.YOUR_COLUMNS:
             put(LIST, f'{column}{row}', '', 'percent_input')
+        put(LIST, f'{layout.YOUR_STATE_COLUMN}{row}', '', 'input')
         _fund_checks(put, row, listed=True)
     for row in layout.OWN_ROWS:
         for column in layout.OWN_ENTRY_COLUMNS:
-            put(LIST, f'{column}{row}', '', 'percent_input' if column in 'DEFGH' else 'input')
+            put(LIST, f'{column}{row}', layout.OWN_START.get(column, ''), 'percent_input' if column in 'DEFGH' else 'input')
         put(LIST, f'C{row}', layout.OWN_TYPE, 'report_label')
         _fund_checks(put, row, listed=False)
 
@@ -181,7 +197,7 @@ def _figures(put: Put, row: int) -> None:
         'whole')
     for key, column in PLAN.items():
         value = f'INDEX({_listed(USED[key])},{place})'
-        if key == 'early':
+        if key in ('early', 'exempt'):
             value = f'IF(EXACT({value},"Y"),1,0)'
         put(ASSETS, f'{column}{row}', f'=IF({place}=0,0,{value})', 'decimal')
 

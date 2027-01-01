@@ -213,9 +213,10 @@ class Wired(TestCase):
         older, newer = payload_of(lambda: load_plan_inputs(baseline.published_workbook())), payload_of(lambda: load_plan_inputs(
             cp4_gate.authored(), overrides=fund_overlay.with_classes({input_order.SHEET: {'B4': SINGLE}})))
         self.assertEqual((older['schema'], newer['schema']), ('risk-scenario-v6', 'risk-scenario-v9'))
-        self.assertFalse({'staged', 'sources', 'early_loss'} & set(older))
+        self.assertFalse({'staged', 'sources', 'early_loss', 'state_exempt'} & set(older))
         # The build holds the five asset classes as funds, and which of them the early-loss tests lower is new.
         self.assertEqual(newer.pop('early_loss'), tuple(flag == 'Y' for flag in fund_overlay.SHOCKED))
+        self.assertEqual(newer.pop('state_exempt'), (False,) * len(fund_overlay.TICKERS))
         # The law figures (cp4-l2b); test_new_fields_inactive holds their values.
         self.assertEqual(list(newer.pop('sources')), list(law_sources.FIGURES))
         carried = {entry.key: None if entry.optional else float(entry.carry) for entry in input_order.STAGED}

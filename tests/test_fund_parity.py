@@ -21,6 +21,12 @@ PLANTED = (
     ('a gap closes up', '            last = r', 'last = last + 1'),
     ('a missing figure is zero', 'If IsBlank(held) Then Refuse fund & " needs "', 'If IsBlank(held) Then Exit Function: Refuse fund & " needs "'),
     ('the early-loss mark is lost', 'mEarly(r) = 1\n', 'mEarly(r) = 0\n'),
+    ('the Treasury mark is lost', 'mExempt(r) = 1\n', 'mExempt(r) = 0\n'),
+    ('your state-tax answer is ignored', 'If Not IsBlank(funds(place, COLUMN_YOUR_STATE)) Then held', 'If False Then held'),
+    ('an own fund takes the answer of the other column', '    If listed > 0 Then\n        If Not IsBlank(funds(place, COLUMN_YOUR_STATE))',
+     '    If place > 0 Then\n        If Not IsBlank(funds(place, COLUMN_YOUR_STATE))'),
+    ('a missing state-tax answer is N', 'Refuse fund & " needs Y or N for state tax."', 'mExempt(r) = 0'),
+    ('Treasury interest with a qualified yield passes', 'If mFigure(r, 5) <> 0 Then Refuse', 'If mFigure(r, 5) > 9 Then Refuse'),
     ('a share of an empty row passes', 'If x > 0 And Not mUsed(r) Then', 'If x > 9 And Not mUsed(r) Then'),
     ('the total is not checked', 'If Abs(total - 1) > Tolerance() Then', 'If Abs(total - 1) > 99 Then'),
     ('the most closeness is 1', 'top = 99', 'top = 100'),
@@ -42,7 +48,8 @@ class Offline(unittest.TestCase):
                             ('STARTER_FUNDS', len(layout.STARTERS)), ('ACCOUNTS', len(layout.ACCOUNTS)), ('LISTED_FUNDS', layout.LISTED),
                             ('FUND_TOTAL', layout.LISTED + layout.OWN), ('COLUMN_TICKER', funds.TICKER + 1), ('COLUMN_TYPE', funds.TYPE + 1),
                             ('COLUMN_RETURN', funds.FIGURES + 1), ('COLUMN_YOURS', funds.YOURS + 1), ('COLUMN_EARLY', funds.EARLY_LOSS + 1),
-                            ('COLUMN_LIKE', funds.MOVES_LIKE + 1), ('COLUMN_CLOSENESS', funds.CLOSENESS + 1)):
+                            ('COLUMN_LIKE', funds.MOVES_LIKE + 1), ('COLUMN_CLOSENESS', funds.CLOSENESS + 1),
+                            ('COLUMN_STATE', funds.STATE_EXEMPT + 1), ('COLUMN_YOUR_STATE', funds.YOUR_STATE_EXEMPT + 1)):
             self.assertIn(f'Private Const {name} As Long = {value}\n', source)
 
     def test_the_sample_holds_accepted_and_refused_plans(self) -> None:

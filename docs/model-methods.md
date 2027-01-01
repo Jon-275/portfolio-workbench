@@ -216,6 +216,26 @@ Kansas uses its 2026 amounts and rates, which are unchanged for 2027, and does n
 
 Payroll taxes use wages by earner. Confirm **Primary share of combined wages** under **Other income and housing details**. Under **Account access, withdrawals and taxes**, enter unused federal and California capital losses separately as positive amounts.
 
+### Treasury interest and state tax
+
+States may not tax the interest on US Treasury bills, notes and bonds. **Fund_List** marks each fund **Y** or **N** in **Treasury interest, exempt from state tax?** The two T-bill funds and the short-term Treasury fund are marked Y, because each follows an index of Treasury securities. To change a listed fund's answer, use **Your state-tax answer**. A fund of your own starts at N.
+
+For the funds marked Y in the taxable account, the model leaves their interest out of state income. Selling part of the account lowers that interest in the same proportion as all other interest. Federal tax, the taxation of Social Security, Medicare surcharges and Marketplace credits still count it.
+
+| State | Where the interest is left out | What still uses federal income |
+|---|---|---|
+| California | California income | Phase-out of the exemption credit |
+| Kansas | Kansas income | Nothing |
+| Oregon | Oregon income | Limit on the federal tax subtraction, and the exemption credit limit |
+| Missouri | Each person's Missouri income, half each for a couple | Each person's lowest and highest share of federal income |
+| Florida, Texas | No income tax | Not applicable |
+
+Missouri's federal tax deduction and pension limits then read the lower Missouri income. Missouri splits a couple's tax by whole percents of their income. The exempt interest can move that split and then raise the tax a little. In 3,000 fictional years this happened four times, by $29 at most.
+
+The mark is all or nothing. Y leaves out all of a fund's interest, but the iShares T-bill fund reported 95.14% for 2025. N leaves out none, so state tax is too high for a bond fund that holds some Treasuries, such as a total bond market fund in Kansas, Oregon or Missouri. California allows the exemption only if at least half of a fund's assets qualify at the end of every quarter. In Missouri, expenses of $500 or more that the federal return deducts against the interest reduce the exempt amount. The model leaves that out. Check the fund's yearly tax report.
+
+Sources: [iShares 2025 U.S. government source income](https://www.ishares.com/us/literature/tax-information/2025-ishares-us-government-source-income-information-stamped.pdf), [Kansas 2025 income tax booklet](https://www.ksrevenue.gov/pdf/ip25.pdf), [Oregon Publication 17](https://www.oregon.gov/dor/forms/FormsPubs/publication-or-17_101-431_2025.pdf), [Missouri rule 10-2.155](https://www.law.cornell.edu/regulations/missouri/12-CSR-10-2-155) and [California Revenue and Taxation Code section 17145](https://codes.findlaw.com/ca/revenue-and-taxation-code/rtc-sect-17145/), with [California decision 96-006](https://ota.ca.gov/wp-content/uploads/sites/54/2022/03/96sbe006.pdf).
+
 <a id="senior-deduction"></a>
 
 ### Deduction for people of 65 or over, 2025 to 2028

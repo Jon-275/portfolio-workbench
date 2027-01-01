@@ -749,6 +749,9 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "structure_and_reports: python -m unittest discover -s tests -p 'test_funds.py'",
          "structure_and_reports: PYTHONPATH=tools:tests python -m unittest test_fund_parity.Offline test_fund_plan.InPython test_fund_plan.Reader test_fund_plan.Authored",
          "engine_base_calc: PYTHONPATH=tools:tests python -m unittest test_fund_parity.InCalc test_fund_plan.OnTheSheet",
+         # Treasury state tax: the interest a state leaves untaxed, in both engines.
+         "structure_and_reports: PYTHONPATH=tools:tests python -m unittest test_treasury_state_tax.SavingsTests test_treasury_state_tax.AgreementTests test_treasury_state_tax.RoundIncomeTests test_treasury_state_tax.RefusalTests test_treasury_state_tax.PlanTests test_treasury_state_tax.QuoteInTheInterpreter",
+         "engine_base_calc: PYTHONPATH=tools:tests python -m unittest test_treasury_state_tax.QuoteInCalc test_treasury_state_tax.YearsInCalc",
          # Task cp6-freshness: no old number looks current, walked in Calc.
          "release_workbook: python -m unittest discover -s tests -p 'test_public_freshness.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
@@ -1987,7 +1990,7 @@ CP6_FRESHNESS = TaskCount('cp6-freshness', added=3, modules=('test_public_freshn
 CP6_LOOK_FIXES = TaskCount('cp6-look-fixes', added=3, tests=_tests(
     'test_sheet_layers.Looks', 'each_row_height_is_kept', 'the_links_of_risk_results_have_room',
     'the_title_of_the_age_axis_is_as_large_as_its_labels'))
-CP6_SPEED = TaskCount('cp6-speed', added=26, modules=('test_engine_storage', 'test_engine_owner_share'), tests=(
+CP6_SPEED = TaskCount('cp6-speed', added=27, modules=('test_engine_storage', 'test_engine_owner_share'), tests=(
     'test_base_transaction.BaseTransaction.test_the_sheets_that_repeat_the_risk_message_are_calculated_after_it',
     'test_vba_lint.StorageRuleTests.test_a_bare_name_outside_the_owner_is_a_finding_unless_the_module_has_its_own',
     'test_vba_lint.StorageRuleTests.test_a_write_from_another_module_is_a_finding',
@@ -2066,6 +2069,11 @@ FUND_PLAN = TaskCount('fund-plan', added=31, gone=1, modules=('test_funds', 'tes
         ('test_engine_context.ContextGeneratorTest.test_the_mix_block_is_every_fund_entry_and_watched_text',),
         ('test_engine_context.ContextGeneratorTest.test_mix_cells_are_plain_references',)),))
 
+# The state tax leaves out the interest that funds marked Y pay. The two in the fund modules are beside those of the plan of funds.
+TREASURY_TAX = TaskCount('treasury-tax', added=23, modules=('test_treasury_state_tax',), tests=(
+    'test_funds.FundTests.test_the_state_tax_answer_is_yours_or_else_the_listed_one',
+    'test_fund_plan.OnTheSheet.test_a_changed_state_tax_answer_is_named_on_the_sheet_and_in_print'))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
@@ -2074,7 +2082,7 @@ LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_
                                        CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_LOOK_FIXES,
                                        CP6_SPEED, CP6_STATUS_BAR, CP6_SHOWN_SHEET,
                                        CP6_GATE, CP7_MAC, CP7_R1, PRODUCT_NAME, TAB_CLEANUP_LEDGER, TAB_CLEANUP, MARKET_KEY, FUND_WIDTH,
-                                       FUND_LIST, FUND_PLAN)
+                                       FUND_LIST, FUND_PLAN, TREASURY_TAX)
 
 
 def tests_now() -> int:

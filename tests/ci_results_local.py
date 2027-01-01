@@ -14,10 +14,10 @@ from typing import Any
 
 ENGINE = 'engine_base_calc'
 DISPATCH = "Check the candidate's context, census and retired-sheet readers"
-ENGINE_SHA = '1659f737dc6d2c79a7ffe1de54665d479be677df0dc678c2400198ca80a81b34'
+ENGINE_SHA = 'fdabe5104d392ac778e6fa9db41df4aeeec7fd212bc1e70ed2be5d2de66a766c'
 PART_COUNTS = {
     'cutover': (1,), 'package': (22, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
-    'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1, 1, 9),
+    'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1, 1, 10, 2),
     'recovery': (32, 1, 1, 13, 1),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
     'grid-0': (1, 1), 'grid-1': (1,), 'grid-2': (1,), 'grid-3': (1,),
@@ -62,9 +62,9 @@ STEPS: dict[tuple[str, str], tuple[str, tuple[int, ...], dict[str, str]]] = {
         'c55d3f839c0c4999fbbd5a2c3c82cf589e008d40dda5c9974df683009724bf8b',
         (9, 171, 14, 10, 21, 14, 9, 41, 6, 6, 26, 7, 7, 171, 15, 10, 2, 15, 5, 17, 25, 20, 14, 32, 3, 8, 4, 8, 6), {}),
     (STRUCTURE, 'Lint the VBA port rules and test the engine packaging, skeleton and parity harness'): (
-        '4ee484b9cf266c3a6c36ba6c9f87be64b9391c547807938269055c574f3bde90',
-        (39, 9, 30, 11, 4, 13, 6, 13, 33, 55, 36, 13, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6, 4, 8, 1, 6, 6,
-         3, 4, 2, 4, 10, 15, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5, 6, 32, 35, 14, 18, 10, 1, 14, 11, 9,
+        'c1da675b3a571bbf199b01b8a99f9f04c8001c5ebbe4b374dc428cea32f70215',
+        (39, 9, 30, 11, 4, 13, 7, 13, 33, 55, 36, 13, 1, 8, 15, 19, 43, 21, 9, 3, 7, 3, 3, 6, 6, 4, 8, 1, 6, 6,
+         3, 4, 2, 4, 10, 15, 5, 3, 4, 9, 7, 7, 8, 3, 7, 6, 9, 4, 4, 5, 6, 32, 8, 13, 19, 35, 14, 18, 10, 1, 14, 11, 10,
          4, 6, 44, 6, 11, 7, 7, 10, 22, 5, 14, 145), {}),
 }
 
@@ -220,12 +220,12 @@ def _conversion_witnesses(text: str) -> list[str]:
     """Distinguish the two adjacent one-case commands despite buffered stdout."""
     lines = re.findall(r'^(?:alone[: ]|one-request[: ]|K8a isolation |\d+ live comparison checks,).*',
                        text, re.MULTILINE)
-    expected = [r'alone: 3 inputs, 15015 matched by hex\.', r'alone alone elapsed \d+\.\d{2}s']
+    expected = [r'alone: 3 inputs, 15074 matched by hex\.', r'alone alone elapsed \d+\.\d{2}s']
     for row in (1, 26, 53):
-        expected.extend((r'one-request: 1 inputs, 194 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
+        expected.extend((r'one-request: 1 inputs, 195 matched by hex\.', rf'one-request {row} elapsed \d+\.\d{{2}}s'))
     expected.extend((
-        re.escape('K8a isolation 783ef09e6d6cd5723d8e09921fa26b03f9c654bb9d7d42c44675b107d731b567 probe '
-                  '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (223, 215). '
+        re.escape('K8a isolation c8bdccc20bac115fc47dbe92083e73a67e3fa989d47770509913cd608e952d71 probe '
+                  'e61ea233c31e6437a7ce2df01eea9509b9bcf89db1a6f57b78e0d3e12a8a80d2 census (225, 215). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.'),
         r'26 live comparison checks, 31460 detail slots, one base and one market batch in \d+\.\ds\.'))
     if len(lines) != len(expected) or not all(re.fullmatch(pattern, line)

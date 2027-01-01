@@ -58,9 +58,10 @@ class NativeFilingRiskWorksheetTests(unittest.TestCase):
         # cells written to Trial_Projection and the name RiskTrialCurrent. The tab cleanup of v1.8.0 took out the 765 cells of
         # Risk_Data that ``tab_cleanup.REMOVED`` names, with their styles, and nothing else. The plan of funds then changed the
         # correlations and asset returns (ten of each), the check of them and the entries the market record holds.
+        # The Treasury answers added the 40 entries of columns P and Q to that record.
         previous = (
-            (False, '9121e4dfe72a38b612fec5ae54fb3aac035d499aceebcd66e6f0b658aac72e5b'),
-            (True, '1d29142d205beb07270e8da7454448b74d742f20df5dd9358b3cbb5abe63c0d9'),
+            (False, '6dad35a860ba96f6612b99071bcf11bf0d27002ad43d7c0a6fe0b30d47be88cc'),
+            (True, 'b8448a32049b8bcddf84f829cc2442739e195dadaa3ab82c0a3ef88eb439fde4'),
         )
         for california, digest in previous:
             with self.subTest(california=california):

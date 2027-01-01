@@ -60,9 +60,10 @@ Public Const MIX_ROW_VOLATILITIES As Long = 3
 Public Const MIX_ROW_ORDINARY_YIELDS As Long = 4
 Public Const MIX_ROW_QUALIFIED_YIELDS As Long = 5
 Public Const MIX_ROW_EARLY_LOSS As Long = 6
-Public Const MIX_ROW_CORRELATION As Long = 7
+Public Const MIX_ROW_STATE_EXEMPT As Long = 7
+Public Const MIX_ROW_CORRELATION As Long = 8
 Public Const MIX_ACCOUNT_TOTAL As Long = 4
-Public Const MIX_FIXED_ROWS As Long = 14
+Public Const MIX_FIXED_ROWS As Long = 15
 Public Const ONEOFF_COLUMN_YEAR As Long = 1
 Public Const ONEOFF_COLUMN_AMOUNT As Long = 2
 Public Const RULE_REAL_WAGE_GROWTH As Long = 1
@@ -116,9 +117,9 @@ Public Const FACTS_BASE_YEAR As Long = 0
 Public Const FACTS_BASE_POLICY As Long = 66
 Public Const FACTS_BASE_OPENING As Long = 120
 Public Const FACTS_BASE_ASSUMPTIONS As Long = 142
-Public Const FACTS_BASE_LAW As Long = 155
-Public Const FACTS_BASE_PAYROLL As Long = 193
-Public Const FACTS_FIELD_TOTAL As Long = 207
+Public Const FACTS_BASE_LAW As Long = 157
+Public Const FACTS_BASE_PAYROLL As Long = 195
+Public Const FACTS_FIELD_TOTAL As Long = 209
 
 ' Year: risk_engine.facts.YearFacts
 Public Const FACT_YEAR As Long = 1
@@ -284,8 +285,10 @@ Public Const ASSUME_YIELDS_WORKING_QUALIFIED As Long = 9
 Public Const ASSUME_YIELDS_WORKING_INTEREST As Long = 10
 Public Const ASSUME_YIELDS_RETIRED_QUALIFIED As Long = 11
 Public Const ASSUME_YIELDS_RETIRED_INTEREST As Long = 12
-Public Const ASSUME_YEARS As Long = 13
-Public Const ASSUME_TOTAL As Long = 13
+Public Const ASSUME_STATE_EXEMPT_YIELDS_WORKING As Long = 13
+Public Const ASSUME_STATE_EXEMPT_YIELDS_RETIRED As Long = 14
+Public Const ASSUME_YEARS As Long = 15
+Public Const ASSUME_TOTAL As Long = 15
 
 ' Law: risk_engine.facts.law_cells formula cells
 Public Const LAW_D6 As Long = 1

@@ -21,7 +21,7 @@ Cell = float | int | str | bool | None
 Cells = tuple[tuple[Cell, ...], ...]
 
 # The places of a row of Fund_List, from column A.
-TICKER, TYPE, FIGURES, YOURS, EARLY_LOSS, MOVES_LIKE, CLOSENESS = 0, 2, 3, 8, 12, 13, 14
+TICKER, TYPE, FIGURES, YOURS, EARLY_LOSS, MOVES_LIKE, CLOSENESS, STATE_EXEMPT, YOUR_STATE_EXEMPT = 0, 2, 3, 8, 12, 13, 14, 15, 16
 # The figures from column D on, and their places under Your figure. The fund fee has none.
 FIGURE_NAMES = ('return', 'fund fee', 'volatility', 'ordinary income yield', 'qualified dividend yield')
 YOUR_PLACES = (0, None, 1, 2, 3)
@@ -57,6 +57,7 @@ class Assets:
     ordinary: tuple[float, ...]
     qualified: tuple[float, ...]
     early_loss: tuple[bool, ...]
+    state_exempt: tuple[bool, ...]
     correlation: tuple[tuple[float, ...], ...]
     working: tuple[tuple[float, ...], ...]
     retirement: tuple[tuple[float, ...], ...]
@@ -72,6 +73,7 @@ class _Fund:
     ordinary: float
     qualified: float
     early_loss: bool
+    state_exempt: bool
     base: int
     closeness: float
 
@@ -178,10 +180,15 @@ def _fund(cells: FundCells, name: str) -> _Fund:
         if entered_closeness is None or not 0 <= entered_closeness <= MOST_CLOSENESS:
             raise FundError(f'Enter how closely {name} follows {like}, from 0 to {MOST_CLOSENESS}.')
         closeness = entered_closeness
+    answer = row[YOUR_STATE_EXEMPT] if listed and not blank(row[YOUR_STATE_EXEMPT]) else row[STATE_EXEMPT]
+    if answer not in ('Y', 'N'):
+        raise FundError(f'{name} needs Y or N for state tax.')
+    if answer == 'Y' and qualified != 0:
+        raise FundError(f'{name} is marked as Treasury interest, so its qualified dividend yield must be 0%.')
     mean = net_return(entered, fee)
     if row[TYPE] in CAPPED_TYPES and ordinary - mean > INCOME_TOLERANCE:
         raise FundError(f"{name}'s income yield is above its return. Lower the yield or raise the return.")
-    return _Fund(name, mean, volatility, ordinary, qualified, row[EARLY_LOSS] == 'Y', base, closeness)
+    return _Fund(name, mean, volatility, ordinary, qualified, row[EARLY_LOSS] == 'Y', answer == 'Y', base, closeness)
 
 
 def _plan_funds(cells: FundCells) -> list[_Fund | None]:
@@ -278,8 +285,8 @@ def resolve(cells: FundCells, working: Cell, retirement: Cell) -> Assets:
     mixes = [_my_mix(number, cells.mixes[number - 1], funds) if number <= len(MY_MIXES)
              else _starter_mix(number, cells.starters, funds) for number in numbers]
     correlation = _correlation(cells, funds)
-    filler = _Fund(EMPTY, 0.0, 0.0, 0.0, 0.0, False, 0, 1.0)
+    filler = _Fund(EMPTY, 0.0, 0.0, 0.0, 0.0, False, False, 0, 1.0)
     rows = [fund or filler for fund in funds]
     return Assets(tuple(row.name for row in rows), tuple(row.mean for row in rows), tuple(row.volatility for row in rows),
                   tuple(row.ordinary for row in rows), tuple(row.qualified for row in rows), tuple(row.early_loss for row in rows),
-                  correlation, mixes[0], mixes[1])
+                  tuple(row.state_exempt for row in rows), correlation, mixes[0], mixes[1])

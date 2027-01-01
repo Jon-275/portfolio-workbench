@@ -328,6 +328,8 @@ class AnnualModel:
         self.senior_law = senior_law(inputs)
         self._surcharge_law = surcharge_law(inputs)
         self._opening = facts.opening
+        # The taxable account's yield of Treasury interest, working and retired. State income tax leaves it out.
+        self._exempt_yields = facts.assumptions.state_exempt_yields
         self._bind(tuple(self._period_of(year) for year in facts.years),
                    {year.year: (year.primary_wages, year.spouse_wages) for year in facts.years}, confirmed_payroll)
 
@@ -542,7 +544,7 @@ class AnnualModel:
         if ownership is not None:
             if p.working or p.survivor:
                 raise ValueError('Use a retired Single or Joint plan with unchanged brokerage ownership.')
-            if any(i[row] for row in (63, 64, 65, 66)):
+            if any(i[row] for row in (63, 64, 65, 66)) or any(self._exempt_yields):
                 raise ValueError('The owned brokerage check requires zero investment yields.')
         surcharge, tier, tested = self._surcharge(state, p), self._surcharge_tier(state, p), state.irmaa_magi[0]
         healthcare = p.medical + (surcharge if self.detailed_health or not p.working else 0)
@@ -556,6 +558,7 @@ class AnnualModel:
         # The income of a year with no brokerage sale. The quote scales it to what a sale leaves
         # invested; the year books the chosen quote's amounts, read back below.
         unsold_interest, unsold_dividends = state.taxable * i[65 + offset], state.taxable * i[63 + offset]
+        unsold_exempt = state.taxable * self._exempt_yields[offset]
         basis_ratio = state.basis / state.taxable if state.taxable > 0 else 0
         sepp = min(state.traditional, state.sepp_balance * i[69]) if p.sepp_window else 0
         rmd = state.traditional / p.rmd_divisor if p.rmd_divisor else 0
@@ -591,6 +594,7 @@ class AnnualModel:
                 primary_deferral=p.primary_deferral, primary_hsa=p.primary_hsa,
                 other_income=p.other_income, account_owner=self.owner + 1, marketplace=p.aca,
             ) if isinstance(p.year_tax.state, SharedStateQuote) else None,
+            state_exempt_interest=unsold_exempt,
         )
         opening_payable = amount(state.payable)
         opening_taxable = state.taxable
@@ -777,7 +781,8 @@ def _scenario_of(inputs: PlanInputs) -> Scenario:
         opening_cash=empty, opening_health=empty, opening_roth=empty, years=(), digest=inputs.digest,
         workbook_sha256='', retained_investment_basis=inputs.conventions.retained_basis,
         state_policy=inputs.state_policy, state_filing=PROFILE_ROW in inputs.values, one_offs=inputs.one_offs,
-        real_wage_growth=inputs.conventions.real_wage_growth, benefit_floor=inputs.conventions.benefit_floor)
+        real_wage_growth=inputs.conventions.real_wage_growth, benefit_floor=inputs.conventions.benefit_floor,
+        early_loss=inputs.early_loss, state_exempt=inputs.state_exempt)
 
 
 def first_yielding_sale(projection_rows: Sequence[Mapping[str, Any]], tolerance: float = SHORTFALL) -> int | None:

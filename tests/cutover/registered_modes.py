@@ -29,7 +29,7 @@ import parity_fields as fields
 # And with the tab cleanup: ten ledger columns fewer in the ledger suite and in the base-plan suite,
 # and in the facts suite no yearly sum of the older surcharge table and none of its cells.
 # And with the fund plan: each plan reads five more figures, for the funds after the first five.
-REGISTRY = '7d31f60ddaf0a478cfd9944ce144f486f21e8bd0adc62c4c7cba516bfcdb5bf2'
+REGISTRY = '0728a48934c2f754938f1d0d386db5e9e7a95518803f911b315ee8804a6f1a23'
 KERNEL = ('test_the_kernel_base_plan_equals_python',
           'test_the_kernel_every_year_posts_one_transaction_and_balances_close',
           'test_the_kernel_a_path_that_cannot_post_returns_needs_review')

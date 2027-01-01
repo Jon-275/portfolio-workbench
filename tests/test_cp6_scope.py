@@ -55,8 +55,8 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     # tab cleanup: the lists of entries are shorter by the cleared numbers. test_tab_cleanup holds what is left of them.
     # market key: the 11 entry rows and 98 law figures of v1.8.0 follow the older rows of the market list. test_engine_context holds the list.
     # fund plan: the list has the entries of the funds and mixes, the context two more parts, and the Mix block is gone.
-    'Engine_State': ('B2', 'B3', 'B5', 'B101', 'AL4', 'F13:I13', 'H104:J104', 'A22', 'B23:F40', 'K212:N1193', 'AO8:AY32', 'BA132:BC1126', 'BB3',
-                     'BD47:BD75'),
+    'Engine_State': ('B2', 'B3', 'B5', 'B101', 'AL4', 'F13:I13', 'H104:J104', 'A22', 'B23:F40', 'K212:N1233', 'AO8:AY32', 'BA132:BC1166', 'BB3',
+                     'BD47:BD77'),
     # fund plan: a mix is chosen by its name, and the fee is an adviser's. J1 is the version of the layout.
     'Inputs': ('A15:A16', 'A131', 'B71', 'D15:F16', 'G15:G16', 'G131', 'J1'),
     # cp6-u1: the units, three notes that say an entry is shared, six that name the guide, two ages and two limits. No entry, link or
@@ -124,40 +124,40 @@ COLUMN_LOOKS = {
 # The digest of each module's code at the close of L06 (``--code``), but for a line that names the task of L07 that changed it.
 CODE: dict[str, str] = {
     'EngineTypes': '5d080eb3cbaa6394cfec9a06ea5bea09dcd10f305fa6f04d0a11bcd443052f6b',
-    'EngineFactFields': '71a3bb1c394cfad56ce1f3ae68914ec078f05cf82e07b5ccb4c2eb4ba1135369',  # tab cleanup: no surcharge sums, no cleared cells; fund plan: early-loss marks
+    'EngineFactFields': 'f264cc9a50cfdf8a4bb415c24c3935b3c5cde71dd007f235279e286d1e4ab5fe',  # tab cleanup: no surcharge sums, no cleared cells; fund plan: early-loss marks; treasury tax: the state tax leaves out marked Treasury interest
     'EngineInputs': 'b3daf634ccaf2e8b7718b87e365ee7c9892ac6c0c11b37813cc2a5e0a8aca163',
-    'EnginePlan': 'bca2cfb83171898fb7abe91747815b90286fc0e042e5fb67fb897df876d124ee',  # cp6-speed: storage read without a call; fund width: up to ten assets; fund plan: early-loss marks
-    'EngineFacts': 'c488bae1a2db4b4fb8266429cc3013f7b1d38ce78383a23d1ac0f8c697281667',  # cp6-speed: storage read without a call
+    'EnginePlan': 'd1644b0dfbf644b6628d45a8bdd351b2c89f3e14755f5b2674e90b399efde26c',  # cp6-speed: storage read without a call; fund width: up to ten assets; fund plan: early-loss marks; treasury tax: the state tax leaves out marked Treasury interest
+    'EngineFacts': '59af76e2001bf69dae41c1526862bcc8d40291539b2d32a24623623e26ea7f27',  # cp6-speed: storage read without a call; treasury tax: the state tax leaves out marked Treasury interest
     'EnginePolicy': 'a0448797858aeb34446190af64d63202814d794342206eba51957c22a21bb8a3',  # cp6-speed: storage read without a call; tab cleanup: no surcharge sums, no cleared cells
     'EngineStatePolicy': '10195a3d38b0c2ec14669eac2843383b963008ab98142226adfc063a518b5188',  # cp6-speed: storage read without a call
-    'EngineKernel': 'dc24a353a46179ffa05952df2f6a83a6457c90e15a22e1a4986f7805e2545ec5',  # cp6-speed: storage read without a call; fund width: up to ten assets; fund plan: early-loss marks
+    'EngineKernel': '5ef9c8afdff9b7f98c4daaff3023b796c1f8e8d050ced7ec557dd5cd6c9ad436',  # cp6-speed: storage read without a call; fund width: up to ten assets; fund plan: early-loss marks; treasury tax: the state tax leaves out marked Treasury interest
     'EngineSchedule': '21e1a4773db383496f15a67672521bb01ce52c7f4ba70f3a2c20834064ce4600',  # cp6-speed: storage read without a call
-    'EngineDecimal': '6c16833723064a8de5b30c4273f2c978e2a7bb175367771a4a2c4497ad5bb590',  # cp6-speed: two short exact routes to the percent
-    'EngineState': 'ecc4b01fd35bf30b42e844ef8b15b23853c052d6e23133a0846925e474ea04ec',  # cp6-speed: storage read without a call
-    'EngineQuote': '45dedbad56735f62a60b625d9ccc53076235cc15a07116dac292d7fd4fc940de',  # cp6-speed: storage read without a call
+    'EngineDecimal': '0e1cf1907578200d925cf92e1354706ee4745a33b42af3ab92c0a865c03d4c27',  # cp6-speed: two short exact routes to the percent; treasury tax: a third, for amounts of opposite signs
+    'EngineState': '08e14b4be80d5d0df0e5ee8f2112fff9065dcdf337a9895aeadcbe599fc7dac2',  # cp6-speed: storage read without a call; treasury tax: the state tax leaves out marked Treasury interest
+    'EngineQuote': 'e9e999073ec1eaa86f530c44489763d4152194c03353ff6e6c719e0fc63e7143',  # cp6-speed: storage read without a call; treasury tax: the state tax leaves out marked Treasury interest
     'EngineMath': '6e76e74e13fdf2dfb8ab4b477b6f2fa7c09b3638daffb3c166d1b4d84ff940a4',  # cp6-speed: the largest Double is worked out once; fund width: up to ten assets
     'EngineLegal': 'e3d231da82bfb32d715ca268e2529fc6568cb5b57785718b6961c992a9716c82',  # cp6-speed: storage read without a call
     'EngineWalk': '5ebfeeb7ffedf5a528ca4ee30fd2322e29b4235250361699a65688e040d13506',  # cp6-speed: storage read without a call
-    'EngineFunding': '4baacd26c51b181bc3293aba26b0972a9203caaa644c5b66f2d40b34efdeb81b',  # cp6-speed: storage read without a call
-    'EngineYear': '5f0444e05ba55a360d50d6aa05ec51365b7685c4de535d4105be51dc92005ad3',  # cp6-speed: storage read without a call
+    'EngineFunding': '422c14eb45b14a9cd47da10b6788e98833aef7a34df7f1cebfb1af0dbd674dcc',  # cp6-speed: storage read without a call; treasury tax: the state tax leaves out marked Treasury interest
+    'EngineYear': 'b70846ac8c799966d0d994c907c9a3f7fa386f732b4d09d9b8651914a5dd2f10',  # cp6-speed: storage read without a call; treasury tax: the state tax leaves out marked Treasury interest
     'EngineSettle': 'f71b0e7bf1885132b8cac434fcecacc6407a31c74fc82e74e8a16cac1666f2d9',  # cp6-speed: storage read without a call
     'EngineLedgerFields': 'dcd5275c96b7520a732cb5edadaec7869fb25f4babd7d9ed65ccabd7e02ea9f7',  # tab cleanup: ten columns of Cash_Flow are gone
     'EngineLedger': 'bfb32b0ea3305b7d825b35cd12203e035f931c04becbce6bf66624f76f75cf46',  # cp6-speed: storage read without a call; tab cleanup: the checks go to Checks alone
     'EngineRandom': 'b20d78e8a0767ace2c895f01a9f6deaaeae2858cad8ebdbe3af407e821754043',
     'EnginePaths': 'e9b14443d7ea7a23e3cf5a416fcefdd6362f0a02dd0c835f37aa6694ddc32198',  # fund width: up to ten assets
-    'EngineMarket': '8f7a1d1d671479def6876135d2d4bad99b7a735c5ad8fe6fb577ecaca4df79e5',  # cp7-r1: every argument is passed; fund width: up to ten assets; fund plan: early-loss marks
+    'EngineMarket': '325ac31858328c49117e8e3afecca84dd898b89d7315e59e9909f6f94492fbea',  # cp7-r1: every argument is passed; fund width: up to ten assets; fund plan: early-loss marks; treasury tax: the state tax leaves out marked Treasury interest
     'EngineConversion': '28b12655849b6593e4a11e527d9ef203fec711f877fbb1e2cb27166ffb3a65f3',
     'EngineSocialSecurity': '3af8f67fc8ff9a4cabee9546939337008346a5e0fc9872569ad0ca7f10ffc63b',
     'EngineMarketRows': '548e90f4f871afdf85374673fdde0e4b82a7b19cb2db835fbc33c50b876575cb',  # tab cleanup: messages name no hidden sheet
     'EngineMarketNotice': '1612f326624c18894f2725e5a2646dfcaa01d2b986419ac867ed6f38f099b2d4',
-    'EngineFunds': '5c8bda68d4938af263a7b048201d486700671eb9602d156919cc6cfda98f467e',  # new: the plan of funds
-    'EngineSheetRead': '0fdf14036dfbdf6c63292daafa9e32a9fc369232cb548d230ea239c1e3b83e0f',  # fund plan: the mix from the entries; cp6-u2: message text; cp6-speed: two sheets are calculated once more; tab cleanup: no surcharge sums, no cleared cells; tab cleanup: one visit less; tab cleanup: messages name no hidden sheet
+    'EngineFunds': '42c1e61194aaa3395bd503cf015ad106bd982bfc4167a0189fb2e1de7affa03a',  # new: the plan of funds; treasury tax: the state tax leaves out marked Treasury interest
+    'EngineSheetRead': '05a8b2540306c2b224f7e079abb8c760aec4f4bf64ec1418f6af747ea233b4fc',  # fund plan: the mix from the entries; cp6-u2: message text; cp6-speed: two sheets are calculated once more; tab cleanup: no surcharge sums, no cleared cells; tab cleanup: one visit less; tab cleanup: messages name no hidden sheet; treasury tax: the state tax leaves out marked Treasury interest
     'EngineCompare': '0a2c0e6a1f1a28380657bdd5732697fbcc5c2479b6c72aeb2f34617418cf6ebc',  # fund plan: a context of eight parts
     'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
     'EngineRunner': '01897267b319dd0d0fa49ed3d3fce1d254568b4ddc5384b17a7dbece279bfaea',  # cp6-u2, cp6-speed: message text; cp6-status-bar; product-name: title of the message box
     'EngineWriter': '16a5453239c9002ba39af34fdd0987f21b34a2bee515f3a7d93c20d20c7ba850',  # cp6-speed: message text; cp6-shown-sheet; tab cleanup: messages name no hidden sheet, and Cash_Flow ends at AM
     'ParityCodec': '759431207a25b52a5f1a6e944c5d0014baa4e114c586c7b5ae22deee490f458c',
-    'ParityHarness': '4082f06e217ddb69e3d826e4bc9e32a2cf7a5cc15e7dd4093e0dbc3d5d16f8e8',  # tab cleanup: no surcharge sums, no cleared cells
+    'ParityHarness': '148a7304842ebba60d35758ee7c713b3f55edaf82e9aab4fb5ea822f636316d9',  # tab cleanup: no surcharge sums, no cleared cells; treasury tax: the state tax leaves out marked Treasury interest
     'ParityLoader': '4dcadf62b92f521f759da35b34140990b2a8122eeb22484ba541d8153c68bda5',
     'ParityFacts': '6a83412e5d02a53d3a7231d34e19d75aef7a95ad3d835ad9ca23543be801c13c',
     'ParityQuote': '3d3483137d17510fc55b6b0939fc4eca4692acf7e1fd3d66968c6e5c51978823',
@@ -210,7 +210,8 @@ def read_notes() -> list[str]:
 FUND_FIELDS: dict[str, tuple[Any, Any]] = {
     **{f'inputs.allocation.asset_names[{place}].text': (name, ticker)
        for place, (name, ticker) in enumerate(zip(fund_overlay.CLASS_NAMES, fund_overlay.TICKERS, strict=True))},
-    **{f'inputs.early_loss[{place}]': (None, flag == 'Y') for place, flag in enumerate(fund_overlay.SHOCKED)}}
+    **{f'inputs.early_loss[{place}]': (None, flag == 'Y') for place, flag in enumerate(fund_overlay.SHOCKED)},
+    **{f'inputs.state_exempt[{place}]': (None, False) for place in range(len(fund_overlay.TICKERS))}}
 
 
 def beside_the_notes(moved: Mapping[str, Mapping[str, Mapping[str, Any]]], readings: Iterable[str]) -> list[str]:
@@ -261,7 +262,7 @@ class Scope(TestCase):
         cleared = [cell for cell in gate.addresses(tab_cleanup.REMOVED['Tax_Tables'][0]) if cell not in tab_cleanup.CLEARED_SUMS]
         self.assertEqual((read_notes(), len(cleared)), (['D76', 'A25', 'D25', 'A47'], 52))
         self.assertEqual(beside_the_notes(moves(), plans), [])
-        self.assertEqual(len(beside_the_notes({}, plans)), 4 * (4 + 52 + 10))
+        self.assertEqual(len(beside_the_notes({}, plans)), 4 * (4 + 52 + 15))
         for case, wrong in (('a number beside the note', moves(B74=[0.038, 0.039])), ('a third text', moves(D74_text=['old', 'new'])),
                             ('a note that did not change', moves(D76_text=None)), ('a blank note', moves(D76_text=['old', ' '])),
                             ('a note that is gone', moves(D76_text=['old', None])),

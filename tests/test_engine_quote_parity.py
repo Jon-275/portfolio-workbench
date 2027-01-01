@@ -74,8 +74,10 @@ DIGITS = 989
 # Answers of the three Missouri couples with a taxed benefit differ in their last bits, in 37 years, and in 10 requests of mo-joint
 # two rule changes on one point are now one.
 # The quote part of cp5-m1 adds four facts, all 0 (places 113 to 116): the digest moved from 1faddd04...
+# The Treasury interest adds one fact, 0 in every recorded year (place 117): the digest moved from b31c191f..., and
+# test_risk_senior_deduction.NothingMoves still holds 1faddd04... with the five left out.
 POPULATION = {'cases': 2195, 'requests': 81193, 'values': 1665437, 'refused': 6992, 'percents': 0, 'digits': 0}
-POPULATION_DIGEST = 'b31c191f2318b7142722182bf693533e6ecd0987316d6c65cbcee6c7f5ddd59c'
+POPULATION_DIGEST = 'c6f95a3c848b7a84d118b83feaef074e4b486e8034eb2691291fcc47566a11ec'
 # Rules the quote fixture never reports as a change, by side, and why.
 NOT_REACHED = {
     1: ['FederalPayroll', 'StatePayroll', 'MissouriFederalDeductionCap', 'SeniorPhaseOut', 'SeniorDeductionGone'],
@@ -310,9 +312,9 @@ class PythonUnchanged(unittest.TestCase):
 CHAINED_HOUSEHOLDS = 55
 CHAINED_YEARS = 2178  # The 17 of chained.NOT_BUILT are left out since cp5-h1-1.
 # Its Calc run on the standing recorded years (each asked as the review fixture asks a year); 13 places more from K-5b1,
-# one PAYING fact a case, and 52 from the quote part of cp5-m1, four facts a case. Its wiring gives two of the years the
+# one PAYING fact a case, and 52 from the quote part of cp5-m1, four facts a case, and 13 from the Treasury interest. Its wiring gives two of the years the
 # deduction: 18,186 values before.
-CHAINED_STANDING = {'households': 12, 'cases': 13, 'requests': 874, 'values': 18202, 'refused': 57, 'places': 3921}
+CHAINED_STANDING = {'households': 12, 'cases': 13, 'requests': 874, 'values': 18202, 'refused': 57, 'places': 3934}
 CHAIN_LINE = re.compile(r'^ +v\(QF_(\w+)\) = (EnginePolicy\.mPolicy|EngineStatePolicy\.mValue|EngineFacts\.mFact)\(k, '
                         r'(POLICY|SPV|FACT)_(\w+)\)$', re.MULTILINE)
 
@@ -489,7 +491,7 @@ class Checker(unittest.TestCase):
             expected = _primary_income_percent((x, y)) if fast else -1
             self.assertEqual(vm.run('EngineDecimal_OwnerPercent', [x, y]), expected, (x, y))
 
-        for x, y in ((0., 1.), (1., -0.), (12., 36.), (1e-6, 1e15), (1e15, 1e-6)):
+        for x, y in ((0., 1.), (1., -0.), (12., 36.), (1e-6, 1e15), (1e15, 1e-6), (0., -0.), (1., -1.), (-3., 2.), (2., -3.)):
             check(x, y, True)
         for k in range(100):
             x, y = 2. * k + 1, 199. - 2 * k
@@ -509,7 +511,7 @@ class Checker(unittest.TestCase):
         check(0.14500000002, 0.85499999998, False)
         check(0.14500000003, 0.85499999997, True)
         for x, y in ((2.500000001, 97.499999999), (0.145, 0.855), (99.5, 0.5000000000000001),
-                     (0., -0.), (-1., -3.), (1., -1.), (sys.float_info.max, sys.float_info.max)):
+                     (-1., -3.), (sys.float_info.max, sys.float_info.max)):
             check(x, y, False)
         for limit, inside, outside in ((1e-6, math.inf, 0.), (1e15, 0., math.inf)):
             for x, fast in ((math.nextafter(limit, inside), True), (math.nextafter(limit, outside), False)):
@@ -816,7 +818,7 @@ END_STATE_VBA_ONLY: dict[int, int] = {}
 # 1,650,319 values before.
 # The quote part of cp5-m1 adds four places a case: 479,029 before. Its wiring gives 23 of the years the deduction: 1,648,735 values before.
 END_STATE_CHAINED = {'households': 55, 'cases': 2178, 'requests': 80503, 'values': 1648979, 'refused': 6939,
-                     'places': 487741}
+                     'places': 489919}
 
 
 class EndState(unittest.TestCase):

@@ -503,8 +503,8 @@ def market_pairs(shard: int, of: int, limit: float) -> Measured:
                     compared_by_field={'trial': counts['trial'], 'audit': counts['audit']})
 
 
-CONVERSION_VALUES = {'recorded': 197_801, 'matrix-250000': 856_488, 'matrix-0.49': 122_904,
-                     'matrix-0': 107_928, 'decimal': 855, 'challenge': 959}
+CONVERSION_VALUES = {'recorded': 197_941, 'matrix-250000': 856_722, 'matrix-0.49': 123_138,
+                     'matrix-0': 108_162, 'decimal': 855, 'challenge': 963}
 
 # The first shard owns one uninterrupted 52-household run. Each middle shard
 # owns all 13 plans for one display. The last owns both probes, in order.
@@ -515,8 +515,8 @@ RECORDED_ACTIVE = 'eeaba09539250a65f64b6ece664b281f10449cf9e9c9ad0669b542b289526
 MATRIX_ACTIVE = '34048f11ce7a09fc49dfca59530c0ec3c9ed623995471d28e96283d0729b3e90'
 
 
-QUOTE_PINS = dict(compared=4_129_145, cases=4405, households=55, requests=163419, values=3348079,
-                  refused=14163, places=487741, replayed=13926, again_values=287174, purity=4405,
+QUOTE_PINS = dict(compared=4_131_323, cases=4405, households=55, requests=163419, values=3348079,
+                  refused=14163, places=489919, replayed=13926, again_values=287174, purity=4405,
                   self_check_flags=0, cap_cases=9, cap_refused=5, percents=748, digits=989)
 
 
@@ -857,7 +857,7 @@ REGISTRY: tuple[Suite, ...] = (
     Suite('codec', 'ops-nightly-parity', '100,000 doubles through the transport and the stub kernel', 'transport',
           run=codec, pins={'compared': 362_745, 'doubles': CODEC_DOUBLES, 'doubles_changed': 0}, limit_s=3600.0),
     Suite('facts', 'cp3-k3', 'the facts of every fixture household, every value, and the refusal cases', 'transport',
-          run=facts, pins={'compared': 748_090, 'households': 71, 'refusal_cases': 86}, limit_s=3600.0),
+          run=facts, pins={'compared': 748_374, 'households': 71, 'refusal_cases': 86}, limit_s=3600.0),
     Suite('run-states', 'ops-nightly-parity', 'the run-state cases in Calc and the sample numbers read through the '
           'sheet', 'sheet', run=run_states, pins={'cases': 18, 'read': 2001},
           read_changes=('-0x0.0p+0 -> 0x0.0p+0', '0x1.0000000000001p+0 -> 0x1.0000000000000p+0'), limit_s=1800.0),
@@ -901,7 +901,7 @@ REGISTRY: tuple[Suite, ...] = (
     # Keep the time limit provisional until all five groups have been measured.
     Suite('conversion', 'cp3-k8b', 'the custom conversion request and the grid of up to 51', 'transport',
           run=conversion, shards=5, limit_s=1800.0,
-          pins={'compared': 1_286_935, **CONVERSION_VALUES, 'I9f matched': 75, 'I9f allowance differs': 94}),
+          pins={'compared': 1_287_781, **CONVERSION_VALUES, 'I9f matched': 75, 'I9f allowance differs': 94}),
 )
 
 

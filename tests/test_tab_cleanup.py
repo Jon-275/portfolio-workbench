@@ -212,9 +212,9 @@ class Lists(TestCase):
         held, found = chain.chain(), {part: chain.now(part) for part in ('formulas', 'literals')}
         numbers = cells(('B67:B69', 'A89:D94', 'A182:B187'))
         # The rows about the mix, then and now: 105 figures of the classes, or their 90 cells of the block, or 85 figures and choices in the
-        # market list. Now 330 entries and 37 watched texts, and in the market list 55 figures of the plan beside them.
-        for name, first, gone, mix in (('K', 2, numbers, (105, 367)), ('L', 2, numbers, (105, 367)), ('M', 2, numbers, (90, 367)),
-                                       ('BA', 5, numbers | set(cleanup.CLEARED_SUMS), (85, 422)), ('BB', 5, numbers | set(cleanup.CLEARED_SUMS), (85, 422))):
+        # market list. Now 370 entries and 37 watched texts, and in the market list 55 figures of the plan beside them.
+        for name, first, gone, mix in (('K', 2, numbers, (105, 407)), ('L', 2, numbers, (105, 407)), ('M', 2, numbers, (90, 407)),
+                                       ('BA', 5, numbers | set(cleanup.CLEARED_SUMS), (85, 462)), ('BB', 5, numbers | set(cleanup.CLEARED_SUMS), (85, 462))):
             with self.subTest(column=name):
                 before, now = (self.beside_the_mix(build, name, first, count) for build, count in zip((held, found), mix, strict=True))
                 left = [text for text in before.values()
@@ -248,6 +248,7 @@ class Lists(TestCase):
         def of_classes(*parts: Any, **named: Any) -> str:
             """The digest of the example's asset classes, which had no early-loss marks. A build holds them as funds."""
             self.assertEqual(named.pop('early_loss'), tuple(flag == 'Y' for flag in fund_overlay.SHOCKED))
+            self.assertEqual(named.pop('state_exempt'), (False,) * len(fund_overlay.TICKERS))
             return digest(*parts, **named)
 
         for name, recorded in closure.final()['readings'].items():

@@ -136,6 +136,7 @@ Private Function PriceCalifornia() As Long
     mNoteCapital = EngineSchedule.mV(capital)
     agi = LAdd(LAdd(LPlus(beforeSs, EngineQuote.mF(QF_HSA_CONTRIBUTION)), capital), _
                LScale(EngineQuote.mF(QF_QUALIFIED_DIVIDENDS), mSlotShare))
+    If EngineQuote.mF(QF_STATE_EXEMPT_INTEREST) <> 0 Then agi = LSub(agi, ExemptInterest())
     mNoteAgi = EngineSchedule.mV(agi)
     taxable = Max2(RULE_CALIFORNIA_DEDUCTION, SLOT_ZERO, LMinus(agi, EngineQuote.mF(QF_CA_DEDUCTION)))
     mNoteTaxable = EngineSchedule.mV(taxable)
@@ -165,6 +166,25 @@ Private Function PriceCalifornia() As Long
     PriceCalifornia = Max2(RULE_CALIFORNIA_CREDIT_FLOOR, SLOT_ZERO, LSub(before, credit))
 End Function
 
+' The Treasury interest a state leaves out: the part of the interest what stays invested earns.
+' Rule: each state subtracts it once, from its own income. Every rule that reads federal income still sees it.
+' Source: doc:docs/model-methods.md#treasury-interest-and-state-tax
+' Python: risk_engine.state_schedules:_exempt
+Private Function ExemptInterest() As Long
+    ExemptInterest = LScale(EngineQuote.mF(QF_STATE_EXEMPT_INTEREST), mSlotShare)
+End Function
+
+' The account's income without the exempt interest, for a state that taxes by steps.
+' Added and taken off again, the interest would move the last digit with each sale, and an income on a step would change sides.
+' Rule: the same income as in federal income, less the exempt interest.
+' Source: doc:docs/model-methods.md#treasury-interest-and-state-tax
+' Python: risk_engine.state_schedules:_kept_income
+Private Function KeptIncome(ByVal capital As Long) As Long
+    Dim interest As Long
+    interest = LScale(EngineQuote.mF(QF_INVESTMENT_INTEREST) - EngineQuote.mF(QF_STATE_EXEMPT_INTEREST), mSlotShare)
+    KeptIncome = LAdd(LAdd(interest, LScale(EngineQuote.mF(QF_QUALIFIED_DIVIDENDS), mSlotShare)), capital)
+End Function
+
 ' Kansas (kansas_tax.py:158-171) for the shared quote: Kansas AGI on one chart.
 ' Rule: Kansas leaves out all taxable Social Security.
 ' Source: doc:docs/model-methods.md#missouri-and-a-couples-benefits
@@ -172,11 +192,12 @@ End Function
 Private Function PriceKansas() As Long
     Dim agi As Long
     agi = LSub(mSlotAgi, mSlotTaxableSs)
+    If EngineQuote.mF(QF_STATE_EXEMPT_INTEREST) <> 0 Then agi = LSub(agi, ExemptInterest())
     mNoteAgi = EngineSchedule.mV(agi)
     PriceKansas = Lookup(1, agi)
 End Function
 
-' Oregon (oregon_shared_quote.py:89-97): capped federal-tax subtraction, chart, credit.
+' Oregon (oregon_shared_quote.py:138-146): capped federal-tax subtraction, chart, credit.
 ' Rule: the federal tax subtraction is capped by AGI tier, and a credit ends at an AGI limit.
 ' Source: record:jump-sources, law:or.exemption_credit.federal_agi_limit_per_filer, law:or.federal_tax_subtraction.first_step_per_filer
 ' Python: risk_engine.state_schedules:_oregon
@@ -191,7 +212,11 @@ Private Function PriceOregon() As Long
     eligible = Max2(RULE_OREGON_ELIGIBLE_TAX_FLOOR, SLOT_ZERO, mSlotEligible)
     tier = Lookup(1, mSlotAgi)
     subtraction = Min2(RULE_OREGON_SUBTRACTION_CAP, eligible, tier)
-    agi = LSub(mSlotAgi, mSlotTaxableSs)
+    If EngineQuote.mF(QF_STATE_EXEMPT_INTEREST) <> 0 Then
+        agi = LAdd(LPlus(LAdd(mSlotTraditional, mSlotConversion), EngineQuote.mF(QF_ORDINARY_INCOME)), KeptIncome(mSlotCapital))
+    Else
+        agi = LSub(mSlotAgi, mSlotTaxableSs)
+    End If
     mNoteAgi = EngineSchedule.mV(agi)
     taxable = Max2(RULE_OREGON_TAXABLE_FLOOR, SLOT_ZERO, _
                    LSub(LMinus(agi, EngineQuote.mF(QF_OR_DEDUCTION)), subtraction))
@@ -204,18 +229,16 @@ Private Function PriceOregon() As Long
     PriceOregon = Max2(RULE_OREGON_CREDIT_FLOOR, SLOT_ZERO, LSub(charted, credit))
 End Function
 
-' One owner's federal AGI, floored at zero and capped at the return's, less the owner's share of
-' the gain subtraction. In Python: the owners comprehension of _missouri.
+' One owner's federal AGI, floored at zero and capped at the return's. In Python: limited in _missouri.
+' The limits are those less what a year with Treasury interest leaves out.
 ' Rule: each owner has their own Missouri income, because a joint return taxes each on it.
 ' Source: doc:docs/model-methods.md#missouri-and-a-couples-benefits
-Private Function MissouriOwner(ByVal owner As Long, ByVal gain As Long, ByVal portion As Double) As Long
+Private Function MissouriOwner(ByVal owner As Long, ByVal low As Long, ByVal high As Long) As Long
     Dim inner As Long
     Dim capped As Long
-    Dim outer As Long
-    inner = Max2(RULE_MISSOURI_OWNER_AGI_FLOOR, SLOT_ZERO, owner)
-    capped = Min2(RULE_MISSOURI_OWNER_AGI_CAP, mSlotAgi, inner)
-    outer = Max2(RULE_MISSOURI_OWNER_AGI_FLOOR, SLOT_ZERO, capped)
-    MissouriOwner = LSub(outer, LScale(portion, gain))
+    inner = Max2(RULE_MISSOURI_OWNER_AGI_FLOOR, low, owner)
+    capped = Min2(RULE_MISSOURI_OWNER_AGI_CAP, high, inner)
+    MissouriOwner = Max2(RULE_MISSOURI_OWNER_AGI_FLOOR, low, capped)
 End Function
 
 ' One owner's Missouri tax: the 2027 chart on amount / scale, times scale. In Python: owner_tax in _missouri.
@@ -225,14 +248,19 @@ Private Function OwnerTax(ByVal chart As Long, ByVal amount As Long, ByVal facto
     OwnerTax = LScale(factor, Lookup(chart, LDiv(amount, factor)))
 End Function
 
-' Missouri (missouri_shared_quote.py:77-105, missouri_tax.py:198-231) owner by owner.
+' Missouri (missouri_shared_quote.py:85-125, missouri_tax.py:200-234) owner by owner.
 ' Rule: each spouse is taxed on their own income; benefits are free from age 62.
 ' Source: doc:docs/model-methods.md#missouri-and-a-couples-benefits
 ' Python: risk_engine.state_schedules:_missouri
 Private Function PriceMissouri() As Long
     Dim gain As Long
+    Dim excluded As Boolean
+    Dim kept As Long
+    Dim leftOut As Long
+    Dim part As Long
+    Dim moved As Long
     Dim joint As Boolean
-    Dim sharedHalf As Long
+    Dim sharedIncome As Long
     Dim first As Long
     Dim owner1 As Long
     Dim owner2 As Long
@@ -249,6 +277,7 @@ Private Function PriceMissouri() As Long
     Dim remaining As Long
     Dim taxable As Long
     Dim factor As Double
+    Dim still As Boolean
     Dim percent As Long
     Dim firstTaxable As Long
     Dim primaryTax As Long
@@ -260,6 +289,16 @@ Private Function PriceMissouri() As Long
     End If
     gain = Max2(RULE_MISSOURI_GAIN_SUBTRACTION, SLOT_ZERO, mSlotCapital)
     joint = (EngineQuote.mF(QF_STATE_JOINT) <> 0)
+    excluded = (EngineQuote.mF(QF_STATE_EXEMPT_INTEREST) <> 0)
+    moved = LAdd(mSlotTraditional, mSlotConversion)
+    If excluded Then
+        ' The gain is not added either, for the same reason (KeptIncome). Capital then counts only as a loss, and the limit moves
+        ' down by what is left out.
+        kept = KeptIncome(LSub(mSlotCapital, gain))
+        leftOut = LAdd(ExemptInterest(), gain)
+        agi = Max2(RULE_MISSOURI_OWNER_AGI_FLOOR, LSub(SLOT_ZERO, leftOut), _
+                   LAdd(LAdd(LPlus(moved, EngineQuote.mF(QF_ORDINARY_INCOME)), kept), mSlotTaxableSs))
+    End If
     ' Taxable benefits belong to whoever receives them. Each person's part is exempt from that person's own 62.
     primaryExempt = (EngineQuote.mF(QF_STATE_PRIMARY_AGE) >= 62)
     If primaryExempt Then exempt = mSlotTaxableSs Else exempt = SLOT_ZERO
@@ -268,20 +307,30 @@ Private Function PriceMissouri() As Long
         If primaryExempt <> (EngineQuote.mF(QF_STATE_SPOUSE_AGE) >= 62) Then
             If primaryExempt Then exempt = ownBenefits Else exempt = LSub(mSlotTaxableSs, ownBenefits)
         End If
-        sharedHalf = LScale(0.5, LAdd(LAdd(LPlus( _
-            LScale(EngineQuote.mF(QF_INVESTMENT_INTEREST), mSlotShare), EngineQuote.mF(QF_HH_OTHER_INCOME)), LScale(EngineQuote.mF(QF_QUALIFIED_DIVIDENDS), mSlotShare)), _
-            mSlotCapital))
+        If excluded Then
+            sharedIncome = LPlus(kept, EngineQuote.mF(QF_HH_OTHER_INCOME))
+        Else
+            sharedIncome = LAdd(LAdd(LPlus(LScale(EngineQuote.mF(QF_INVESTMENT_INTEREST), mSlotShare), _
+                EngineQuote.mF(QF_HH_OTHER_INCOME)), LScale(EngineQuote.mF(QF_QUALIFIED_DIVIDENDS), mSlotShare)), mSlotCapital)
+        End If
         first = LConst(EngineQuote.mF(QF_HH_PRIMARY_WAGES) - EngineQuote.mF(QF_HH_PRIMARY_DEFERRAL) _
             - EngineQuote.mF(QF_HH_PRIMARY_HSA))
-        If EngineQuote.mF(QF_HH_ACCOUNT_OWNER) = 1 Then first = LAdd(first, LAdd(mSlotTraditional, mSlotConversion))
-        first = LAdd(LAdd(first, sharedHalf), ownBenefits)
-        owner2 = LSub(mSlotAgi, first)
-        owner1 = MissouriOwner(first, gain, 0.5)
-        owner2 = MissouriOwner(owner2, gain, 0.5)
-        agi = LAdd(owner1, owner2)
+        If EngineQuote.mF(QF_HH_ACCOUNT_OWNER) = 1 Then first = LAdd(first, moved)
+        first = LAdd(LAdd(first, LScale(0.5, sharedIncome)), ownBenefits)
+        If excluded Then
+            ' The brokerage account is shared, so each owner of a couple leaves out half. The first owner's income sets only the
+            ' percent of the split, which is held to 0 through 100, so it needs no limits of its own.
+            owner1 = first
+            owner2 = LSub(agi, owner1)
+        Else
+            part = LScale(0.5, gain)
+            owner1 = LSub(MissouriOwner(first, SLOT_ZERO, mSlotAgi), part)
+            owner2 = LSub(MissouriOwner(LSub(mSlotAgi, first), SLOT_ZERO, mSlotAgi), part)
+            agi = LAdd(owner1, owner2)
+        End If
     Else
-        owner1 = MissouriOwner(mSlotAgi, gain, 1)
-        agi = owner1
+        If Not excluded Then agi = LSub(MissouriOwner(mSlotAgi, SLOT_ZERO, mSlotAgi), gain)
+        owner1 = agi
     End If
     mNoteAgi = EngineSchedule.mV(agi)
     phaseOut = Max2(RULE_MISSOURI_PENSION_PHASE_OUT, SLOT_ZERO, _
@@ -302,7 +351,11 @@ Private Function PriceMissouri() As Long
         PriceMissouri = OwnerTax(3, taxable, factor)
         Exit Function
     End If
-    If EngineSchedule.mPlain Then
+    ' Two incomes that no sale moves can stay on a half percent, so a trace then reads the return's own rounding too.
+    still = EngineSchedule.mPlain
+    If Not still Then still = (EngineSchedule.mS(owner1) = 0 And EngineSchedule.mQ(owner1) = 0 And _
+                               EngineSchedule.mS(agi) = 0 And EngineSchedule.mQ(agi) = 0)
+    If still Then
         percent = LConst(CDbl(EngineDecimal_OwnerPercent(EngineSchedule.mV(owner1), EngineSchedule.mV(owner2))))
     ElseIf AboveZero(agi) Then
         percent = RatioLookup(2, owner1, agi)

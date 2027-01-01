@@ -50,7 +50,7 @@ def california(state: CaliforniaQuote, request: StateQuoteRequest, *, detail: bo
     """Price California AGI from income before Social Security, with its own loss carry (``CaliforniaQuote.price``)."""
     _no_kansas_facts(request)
     capital = max(-request.loss_limit, request.realized_gain - request.opening_state_loss)
-    agi = request.ordinary_before_ss + request.hsa_contribution + capital + request.qualified_dividends
+    agi = request.ordinary_before_ss + request.hsa_contribution + capital + request.qualified_dividends - request.state_exempt_interest
     taxable = max(0.0, agi - state.deduction)
     if state.exemption is None and state.policy == CALIFORNIA_POLICY_V1:
         reduction = state.credit_reduction * max(0.0, request.federal_agi - state.credit_threshold) / state.credit_step
@@ -92,7 +92,7 @@ def kansas(state: KansasQuote, request: StateQuoteRequest, *, detail: bool) -> S
                             tax_before_credit=quote.income_tax, kansas=quote)
 
 
-def shared(state: SharedStateQuote, request: StateQuoteRequest, *, detail: bool) -> StateQuoteResult:
+def shared(state: SharedStateQuote, request: StateQuoteRequest, *, detail: bool, ordinary_income: float | None = None) -> StateQuoteResult:
     """Price the candidate's state AGI, taxable income and income tax (``SharedStateQuote.price``)."""
     if request.kansas is not None:
         raise ValueError('Kansas income facts require the Kansas candidate policy.')
@@ -103,7 +103,7 @@ def shared(state: SharedStateQuote, request: StateQuoteRequest, *, detail: bool)
         found = kansas_shared_quote.price(kansas_shared_quote.KansasYearFacts(
             year=state.year, joint=state.joint, primary_age=state.primary_age, spouse_age=state.spouse_age,
             federal_agi=request.federal_agi, taxable_social_security=request.federal_taxable_social_security,
-        ))
+            state_exempt_interest=request.state_exempt_interest))
         agi, taxable, credit, tax = found.kansas_agi, found.taxable_income, 0.0, found.income_tax
     elif state.policy == OREGON_SHARED_POLICY:
         oregon = oregon_shared_quote.price(oregon_shared_quote.OregonYearFacts(
@@ -111,9 +111,11 @@ def shared(state: SharedStateQuote, request: StateQuoteRequest, *, detail: bool)
             tax_index=state.tax_index, federal_agi=request.federal_agi,
             taxable_social_security=request.federal_taxable_social_security,
             federal_tax=request.federal_tax_without_niit, premium_credit=request.premium_credit,
-        ))
+            state_exempt_interest=request.state_exempt_interest))
         agi, taxable, credit, tax = oregon.oregon_agi, oregon.taxable_income, oregon.exemption_credit, oregon.income_tax
     else:
+        if request.state_exempt_interest and ordinary_income is None:
+            raise ValueError('Missouri needs the income before the account in a year with exempt interest.')
         missouri = missouri_shared_quote.price(missouri_shared_quote.MissouriYearFacts(
             year=state.year, joint=state.joint, primary_age=state.primary_age, spouse_age=state.spouse_age,
             tax_index=state.tax_index, inflation=state.inflation, federal_agi=request.federal_agi,
@@ -125,13 +127,13 @@ def shared(state: SharedStateQuote, request: StateQuoteRequest, *, detail: bool)
             other_income=household.other_income, interest=request.interest,
             dividends=request.qualified_dividends, federal_income_tax=request.federal_tax_without_niit,
             premium_credit=request.premium_credit, standard_deduction=state.federal_deduction,
-        ))
+            state_exempt_interest=request.state_exempt_interest, ordinary_income=ordinary_income or 0.0))
         agi = sum(missouri.owner_adjusted_gross_income)
         taxable, credit, tax = sum(missouri.owner_taxable_income), 0.0, missouri.total_tax
     return StateQuoteResult(agi, 0.0, taxable, credit, tax, request.sdi, 0.0, tax_before_credit=tax + credit)
 
 
-def price(state: Any, request: StateQuoteRequest, *, detail: bool) -> StateQuoteResult:
+def price(state: Any, request: StateQuoteRequest, *, detail: bool, ordinary_income: float | None = None) -> StateQuoteResult:
     """Price one request with the plain class arithmetic of the state quote's kind."""
     if isinstance(state, NoStateIncomeTax):
         return no_state(state, request, detail=detail)
@@ -140,14 +142,14 @@ def price(state: Any, request: StateQuoteRequest, *, detail: bool) -> StateQuote
     if isinstance(state, KansasQuote):
         return kansas(state, request, detail=detail)
     if isinstance(state, SharedStateQuote):
-        return shared(state, request, detail=detail)
+        return shared(state, request, detail=detail, ordinary_income=ordinary_income)
     raise TypeError(f'No plain arithmetic prices {type(state).__name__}.')
 
 
 def plain_price_state(tax: Any, income: Any, request: StateQuoteRequest, share: float, *,
                       detail: bool) -> StateQuoteResult:
     """Price a request as the engine did before stage S3, in place of ``state_schedules.price_state``."""
-    return price(tax.state, request, detail=detail)
+    return price(tax.state, request, detail=detail, ordinary_income=income.ordinary_income)
 
 
 @contextmanager

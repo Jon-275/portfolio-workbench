@@ -156,8 +156,9 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None,
 # and state entries, and no other moved (it was 3cddc37e...).
 # The funds then took the place of the five asset classes in both, and gave the context two more chunks, B13:I13 (they were d0c67b18...
 # and aff49b8a...). test_cp6_scope and test_engine_context hold every other entry.
-IDENTITY = '90dcab676cdc1d1a0545f218beddcfec4740b9ce0497c2ba13931ce814cfd00d'
-CONTEXT = 'f25c80592376ed686c0ada1a771a4547dbde4b00966fdbbdf6a0e2917f17ebc2'
+# The 40 Treasury answers then joined both (they were 90dcab67... and f25c8059...).
+IDENTITY = '6ce3c73492c56992bdde7d62f0cde163b59dbb5155f18dc4932a0ffc46cdfaa9'
+CONTEXT = '276fd5efeeb2ed3ab24fe0b93133439916225daad9ab57bea5b6520d74a54ea5'
 # The last row of Inputs that a unit placed: every helper lies below it. Task cp4-l1a1 took 143 to 153
 # cp4-l1a2 took 154, cp5-h7-a took 155, cp5-c1 took 158, cp5-h4-4 took 157, cp5-h4-5 took 156 and 160 and cp5-h1-4
 # took 159, so no row between them is left.
@@ -613,7 +614,8 @@ class Built(unittest.TestCase):
         # Task cp5-h1-2 took out two: Engine_State N43 is shorter, and Summary B58 is now a split formula.
         # Task cp5-h1-4 added one: Summary B36 says why a year has no benefit, in 775 characters.
         # The funds added nine: the notes of six listed funds, two chunks of the context, and the note of a test that changes nothing.
-        self.assertEqual(len(middle), 1051 + 2 - 2 + 1 + 9)
+        # The Treasury answers added 34: the notes of the other 26 listed funds and of the eight own rows.
+        self.assertEqual(len(middle), 1051 + 2 - 2 + 1 + 9 + 26 + 8)
         long = 'LEN("' + 'x' * (LIMIT - 6) + '")'
         self.assertEqual(len(long), LIMIT + 1)
         part = self.view.parts['Summary']

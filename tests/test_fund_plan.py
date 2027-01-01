@@ -45,7 +45,7 @@ CLOSE = 1e-12
 CHECKS = ((ASSETS, layout.PROBLEM_CELL), (ASSETS, layout.WORKING_CHECK), (ASSETS, layout.RETIREMENT_CHECK), (ASSETS, layout.FUND_CHECK),
           ('Inputs', 'B70'))
 # Each figure of the plan by fund, beside the same figure of the engines.
-SHOWN = ('net', 'volatility', 'ordinary', 'qualified', 'early')
+SHOWN = ('net', 'volatility', 'ordinary', 'qualified', 'early', 'exempt')
 FIGURES = tuple((ASSETS, f'{column}{row}') for column in (*(layout.PLAN_USED[key] for key in SHOWN), *layout.WORKING_COLUMNS,
                                                           *layout.RETIREMENT_COLUMNS) for row in layout.PLAN_ROWS)
 TABLE = tuple((ASSETS, layout.shown_correlation(row, column)) for row in range(layout.PLAN_FUNDS) for column in range(layout.PLAN_FUNDS))
@@ -61,7 +61,8 @@ KEPT_BASE, KEPT_MARKET, SAME_BASE, SAME_MARKET = 'ZY1:AAF1', 'ZY2:ZY2', 'ZY3', '
 EXCEL_ONLY = ('your return is a truth value', 'share is a truth value')
 # An error typed or pasted into an entry cell of each kind.
 BROKEN = {'ticker': (ASSETS, 'A7'), 'share': (ASSETS, 'C25'), 'share that is not used': (ASSETS, 'B31'), 'your return': (LIST, 'I5'),
-          'your yield': (LIST, 'K5'), 'listed yield': (LIST, 'G5'), 'listed fee': (LIST, 'E5'), 'early-loss mark': (LIST, 'M5')}
+          'your yield': (LIST, 'K5'), 'listed yield': (LIST, 'G5'), 'listed fee': (LIST, 'E5'), 'early-loss mark': (LIST, 'M5'),
+          'state-tax answer': (LIST, 'P5'), 'your state-tax answer': (LIST, 'Q5')}
 
 
 def solve(edits: Edits, working: Cell = 1, retirement: Cell = 2) -> funds.Assets:
@@ -82,7 +83,7 @@ def plan_of(order: Sequence[str], shares: Mapping[str, float]) -> dict[tuple[str
 
 def with_assets(plan: Any, assets: funds.Assets) -> Any:
     """A plan or scenario with other funds. Its own yearly returns stay as they are."""
-    return replace(plan, early_loss=assets.early_loss, allocation=replace(
+    return replace(plan, early_loss=assets.early_loss, state_exempt=assets.state_exempt, allocation=replace(
         plan.allocation, asset_names=assets.names, means=assets.means, volatilities=assets.volatilities, correlation=assets.correlation,
         ordinary_yields=assets.ordinary, qualified_yields=assets.qualified, working=assets.working, retirement=assets.retirement))
 
@@ -108,7 +109,7 @@ def taken(assets: funds.Assets) -> list[float]:
 def figures(assets: funds.Assets) -> list[float]:
     """What the sheet must hold for ``FIGURES``. A row with no fund holds zeros."""
     rows = [assets.means, assets.volatilities, assets.ordinary, assets.qualified, [float(flag) for flag in assets.early_loss],
-            *assets.working, *assets.retirement]
+            [float(flag) for flag in assets.state_exempt], *assets.working, *assets.retirement]
     return [row[place] if place < len(row) else 0.0 for row in rows for place in range(layout.PLAN_FUNDS)]
 
 
@@ -261,7 +262,7 @@ class Authored(unittest.TestCase):
         roots = {name: etree.fromstring(self.view.archive.read(self.view.parts[name])) for name in (ASSETS, LIST)}
         hidden = {name: {column for item in root.iter(X + 'col') if item.get('hidden') == '1'
                          for column in range(int(item.get('min')), int(item.get('max')) + 1)} for name, root in roots.items()}
-        workings = {ASSETS: (layout.PLACE, layout.PRINTED), LIST: (layout.USED['entered'], layout.USED['tag'])}
+        workings = {ASSETS: (layout.PLACE, layout.PLAN_USED['exempt']), LIST: (layout.USED['entered'], layout.STATE_CHECK)}
         for name, (first, last) in workings.items():
             with self.subTest(name):
                 self.assertEqual(set(range(column_index_from_string(first), column_index_from_string(last) + 1)) - hidden[name], set())
@@ -273,7 +274,8 @@ class Authored(unittest.TestCase):
         self.assertEqual((pane.get('xSplit'), pane.get('topLeftCell')), ('1', f'B{layout.FUND_ROW}'))
         for name, row in zip(layout.MY_MIXES, layout.MIX_ROWS):
             self.assertIn(name, str(self.view.cell(ASSETS, f'B{row - 2}').value))
-        for text, cell in (('Your figure', f'I{fund_list.HEAD_ROW - 1}'), ('Your own funds', f'M{fund_list.HEAD_ROW - 1}')):
+        for text, cell in (('Your figure', f'I{fund_list.HEAD_ROW - 1}'), ('Your own funds', f'M{fund_list.HEAD_ROW - 1}'),
+                           ('Treasury interest', f'P{fund_list.HEAD_ROW}'), ('Your state-tax answer', f'Q{fund_list.HEAD_ROW}')):
             self.assertIn(text, str(self.view.cell(LIST, cell).value))
 
     def test_no_cell_is_written_twice(self) -> None:
@@ -352,7 +354,10 @@ class OnTheSheet(unittest.TestCase):
         yield from cls.state('unnoted', {}, (CHECKS[0], (ASSETS, layout.NOTE_CELL)))
         own_return = {**noted, (LIST, f'I{listed_row("VGSH")}'): .04}
         yield from cls.state('vgsh-return', own_return, (CHECKS[0], (ASSETS, layout.NOTE_CELL), (ASSETS, f'{layout.PRINTED}{layout.PLAN_ROW + 2}')))
-        yield from cls.state('number-ticker', own(A=2800.0), ((LIST, f'Q{layout.OWN_ROWS[0]}'),))
+        yield from cls.state('number-ticker', own(A=2800.0), ((LIST, f'{layout.STATUS_COLUMN}{layout.OWN_ROWS[0]}'),))
+        taxed = {**noted, (LIST, f'Q{listed_row("VBIL")}'): 'N', (LIST, f'Q{listed_row("BND")}'): 'Y', **own(H=0.0, P='Y')}
+        yield from cls.state('state-tax', taxed, (CHECKS[0], (ASSETS, layout.NOTE_CELL), *((ASSETS, f'{layout.PRINTED}{row}') for row in layout.PLAN_ROWS[:5]),
+                                                  *((LIST, f'{layout.STATUS_COLUMN}{row}') for row in (listed_row('VBIL'), listed_row('VGSH'), listed_row('BND'), layout.OWN_ROWS[0]))))
         test = (STATE, 'ZY5')
         yield enter(test, f'={layout.no_loss_held("Inputs!$B$10")}')
         yield from (enter(('Inputs', cell), value) for cell, value in (('B8', 60), ('B10', 60), ('B25', 1000), ('B26', 0), ('B27', 0), ('B31', 0)))
@@ -367,9 +372,9 @@ class OnTheSheet(unittest.TestCase):
     def edits(cls) -> dict[str, tuple[tuple[str, str], bool]]:
         """Cells to change by label, each with whether the results depend on it."""
         names = [(ASSETS, cell) for cell in layout.MIX_NAME_CELLS] + [(LIST, f'B{row}') for row in layout.OWN_ROWS]
-        history = [(LIST, f'{column}{row}') for row in layout.LISTED_ROWS for column in 'RSTUVWXYZ']
+        history = [(LIST, f'{column}{row}') for row in layout.LISTED_ROWS for column in ('S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'AA')]
         history += [(LIST, f'D{fund_list.HISTORY_ROW + offset}') for offset in (2, 3)]
-        listed = [(LIST, f'{column}{row}') for row in layout.LISTED_ROWS for column in 'ACDEFGHM']
+        listed = [(LIST, f'{column}{row}') for row in layout.LISTED_ROWS for column in 'ACDEFGHMP']
         starters = [(ASSETS, f'{column}{row}') for row in range(layout.STARTER_ROW, layout.STARTER_ROW + len(layout.STARTERS)) for column in 'ABCDEF']
         return {f'edit{number}': edit for number, edit in enumerate(
             [(place, True) for place in (*layout.context_cells(), *listed, *starters)] + [(place, False) for place in (*names, *history)])}
@@ -436,6 +441,19 @@ class OnTheSheet(unittest.TestCase):
         self.assertEqual(self.found['unnoted'], ('', ''))
         self.assertNotIn('T-bills', str(self.found['vgsh-return'][1]) + str(self.found['vgsh-return'][2]))
         self.assertEqual(self.found['number-ticker'][0], 'Type the ticker as text. Put an apostrophe before a number.')
+
+    def test_a_changed_state_tax_answer_is_named_on_the_sheet_and_in_print(self) -> None:
+        """T9: each answer that is not the listed one, and each own fund marked Y. The listed answer is said beside the fund alone."""
+        problem, note, *rest = self.found['state-tax']
+        self.assertEqual(problem, '')
+        left_out = 'In a taxable account its interest has no state tax.'
+        for text in ('VBIL: Your state-tax answer: N (listed: Y).', 'BND: Your state-tax answer: Y (listed: N). Y is only for a fund of US Treasuries.',
+                     f'Moves like VTI at 0.95. {left_out}'):
+            self.assertIn(text, str(note))
+        self.assertEqual(str(note).count(left_out), 1)
+        for line, tag in zip(rest[:5], ('your figures', 'your figures, borrowed history', 'return of T-bills', 'your own fund, state-tax exempt', 'your figures')):
+            self.assertTrue(str(line).rstrip().endswith(f', {tag})'), line)
+        self.assertEqual([left_out in str(status) for status in rest[5:]], [False, True, True, True])
 
     def test_the_note_on_the_loss_tests_counts_accounts_with_money(self) -> None:
         """R9: stocks in an account that never holds money change no test."""

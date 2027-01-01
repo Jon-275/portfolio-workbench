@@ -498,6 +498,7 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     Dim currentRequired As Double
     Dim required As Double
     Dim unsoldInterest As Double
+    Dim unsoldExempt As Double
     Dim unsoldDividends As Double
     Dim basisRatio As Double
     Dim sepp As Double
@@ -570,6 +571,7 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     If Not working Then offset = 1
     unsoldInterest = taxable * EngineFacts_Assume(ASSUME_YIELDS_WORKING_INTEREST + 2 * offset)
     unsoldDividends = taxable * EngineFacts_Assume(ASSUME_YIELDS_WORKING_QUALIFIED + 2 * offset)
+    unsoldExempt = taxable * EngineFacts_Assume(ASSUME_STATE_EXEMPT_YIELDS_WORKING + offset)
     basisRatio = 0
     If taxable > 0 Then basisRatio = mState(YS_BASIS) / taxable
     sepp = 0
@@ -613,6 +615,7 @@ Public Sub EngineYear_OpenRates(ByVal k As Long, ByVal taxableRate As Double, By
     v(QF_ORDINARY_INCOME) = taxableWages + EngineFacts.mFact(k, FACT_OTHER_INCOME)
     v(QF_QUALIFIED_DIVIDENDS) = unsoldDividends
     v(QF_INVESTMENT_INTEREST) = unsoldInterest
+    v(QF_STATE_EXEMPT_INTEREST) = unsoldExempt
     v(QF_HSA_CONTRIBUTION) = addback
     v(QF_PAYROLL_TAX) = payroll
     v(QF_SDI) = sdi

@@ -68,7 +68,8 @@ class PlanInputs:
     maps a ``Tax_Tables`` address to its literal; a formula cell never appears in it. ``sources``
     maps the address of each figure of the law source blocks to its number or ``None``. A layout
     without the blocks has none, and the facts refuse it by the first figure they need. ``early_loss`` marks the assets
-    the early-loss tests shock; it is ``None`` for a workbook with asset classes, whose first two are stocks.
+    the early-loss tests shock; it is ``None`` for a workbook with asset classes, whose first two are stocks. ``state_exempt``
+    marks the assets that pay Treasury interest; ``None`` is no asset.
     """
 
     values: Mapping[int, Cell]
@@ -81,6 +82,7 @@ class PlanInputs:
     digest: str
     sources: Mapping[str, Cell] = field(default_factory=lambda: MappingProxyType({}))
     early_loss: tuple[bool, ...] | None = None
+    state_exempt: tuple[bool, ...] | None = None
 
     def __post_init__(self) -> None:
         """Refuse a money input above the cap, or a NaN, for a caller that builds the inputs directly."""
@@ -265,6 +267,7 @@ def read_plan_inputs(book: Any) -> PlanInputs:
     assets = reader.fund_assets(book, values)
     allocation = reader._allocation(book, values, assets, reconcile_yields=False)
     early_loss = assets.early_loss if assets else None
+    state_exempt = assets.state_exempt if assets else None
     law, risk = _law(book), _risk(book)
     conventions = Conventions(False, True, basis_header == 'Basis added to retained investments')
     sources = reader.source_entries(book)
@@ -274,9 +277,9 @@ def read_plan_inputs(book: Any) -> PlanInputs:
         real_wage_growth=conventions.real_wage_growth, benefit_floor=conventions.benefit_floor,
         retained_basis=conventions.retained_basis, explicit_policy=policy, state_runtime=True, with_state_filing=True,
         california=reader._saved_california(book['Tax_Tables']), with_state_catalog=catalog,
-        staged=reader.staged_part(book, values), sources=sources, early_loss=early_loss)
+        staged=reader.staged_part(book, values), sources=sources, early_loss=early_loss, state_exempt=state_exempt)
     return PlanInputs(MappingProxyType(values), MappingProxyType(one_offs), allocation, MappingProxyType(law), risk,
-                      policy, conventions, digest, MappingProxyType(sources or {}), early_loss)
+                      policy, conventions, digest, MappingProxyType(sources or {}), early_loss, state_exempt)
 
 
 def load_plan_inputs(path: str | Path, *,

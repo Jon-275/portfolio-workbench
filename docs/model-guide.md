@@ -159,7 +159,7 @@ Under **Investment and cost assumptions** on **Plan Inputs**, choose a mix for w
 
 On **Asset_Allocation**, under **Funds in this plan**, choose up to ten funds from **Fund_List**. Then enter each account's share of each fund in **My mix 1**, **My mix 2** or **My mix 3**. Each account column must total 100%. A starter mix holds the same shares in every account, and its funds must be in your plan. If a fund or a mix cannot be used, the plan stops and says what to change.
 
-On **Fund_List**, each fund has a return, fund fee, volatility, two yields and its correlations with the other funds. To use another figure, enter it under **Your figure**. To add a fund that is not in the list, use **Your own funds**: enter its figures, the listed fund it moves most like, and how closely it follows that fund.
+On **Fund_List**, each fund has a return, fund fee, volatility, two yields and its correlations with the other funds. To use another figure, enter it under **Your figure**. Each fund is also marked Y or N for [Treasury interest that state tax leaves out](model-methods.md#treasury-interest-and-state-tax). To add a fund that is not in the list, use **Your own funds**: enter its figures, the listed fund it moves most like, and how closely it follows that fund.
 
 Use **On this sheet** to jump between the parts of the sheet. The same index on the other working tabs links to their main sections and back to Summary.
 

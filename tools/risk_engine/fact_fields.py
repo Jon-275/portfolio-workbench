@@ -41,9 +41,10 @@ MIX_ROW_VOLATILITIES = 3
 MIX_ROW_ORDINARY_YIELDS = 4
 MIX_ROW_QUALIFIED_YIELDS = 5
 MIX_ROW_EARLY_LOSS = 6
-MIX_ROW_CORRELATION = 7
+MIX_ROW_STATE_EXEMPT = 7
+MIX_ROW_CORRELATION = 8
 MIX_ACCOUNT_TOTAL = 4
-MIX_FIXED_ROWS = 14
+MIX_FIXED_ROWS = 15
 ONEOFF_COLUMN_YEAR = 1
 ONEOFF_COLUMN_AMOUNT = 2
 RULE_REAL_WAGE_GROWTH = 1
@@ -91,7 +92,7 @@ PAYROLL_COLUMN_PRIMARY_HSA = 22
 PAYROLL_COLUMN_PRIMARY_HSA_DEPOSIT = 23
 PAYROLL_OWNER_COLUMNS = 12
 PAYROLL_COLUMN_TOTAL = 35
-LAYOUT_MIX: tuple[str, ...] = ('asset_names', 'means', 'volatilities', 'ordinary_yields', 'qualified_yields', 'early_loss', 'correlation', 'working', 'retirement')
+LAYOUT_MIX: tuple[str, ...] = ('asset_names', 'means', 'volatilities', 'ordinary_yields', 'qualified_yields', 'early_loss', 'state_exempt', 'correlation', 'working', 'retirement')
 LAYOUT_ONEOFFS: tuple[str, ...] = ('year', 'amount')
 LAYOUT_RULES: tuple[str, ...] = ('real_wage_growth', 'benefit_floor', 'retained_basis', 'dated_history')
 LAYOUT_MARKET: tuple[str, ...] = ('stress_years', 'guardrail_1', 'guardrail_2', 'guardrail_3', 'return_basis', 'pairs', 'seed', 'volatility', 'vary_inflation', 'inflation_sd', 'persistence', 'inflation_lower', 'inflation_upper', 'stress_returns')
@@ -199,6 +200,7 @@ SPECS: dict[str, tuple[Spec, ...]] = {
         ('returns_retired', 'number', 'rate', ('taxable', 'traditional', 'roth', 'hsa'), False, ''),
         ('yields_working', 'number', 'rate', ('qualified', 'interest'), False, ''),
         ('yields_retired', 'number', 'rate', ('qualified', 'interest'), False, ''),
+        ('state_exempt_yields', 'number', 'rate', ('working', 'retired'), False, ''),
         ('years', 'whole', 'count', (), False, ''),
     ),
     'law': (
@@ -417,6 +419,8 @@ VALUES: dict[str, tuple[str, ...]] = {
         'yields_working_interest',
         'yields_retired_qualified',
         'yields_retired_interest',
+        'state_exempt_yields_working',
+        'state_exempt_yields_retired',
         'years',
     ),
     'law': (
@@ -477,7 +481,7 @@ VALUES: dict[str, tuple[str, ...]] = {
     ),
 }
 LISTS: dict[str, str] = {'year': 'Year', 'policy': 'Policy', 'opening': 'Opening', 'assumptions': 'Assume', 'law': 'Law', 'payroll': 'Pay'}
-BASES: dict[str, int] = {'year': 0, 'policy': 66, 'opening': 120, 'assumptions': 142, 'law': 155, 'payroll': 193}
+BASES: dict[str, int] = {'year': 0, 'policy': 66, 'opening': 120, 'assumptions': 142, 'law': 157, 'payroll': 195}
 FIELDS: tuple[str, ...] = tuple(f'{LISTS[group]}!{name}' for group, names in VALUES.items() for name in names)
 KINDS: dict[str, str] = {
     'Year!year': 'whole',
@@ -634,6 +638,8 @@ KINDS: dict[str, str] = {
     'Assume!yields_working_interest': 'number',
     'Assume!yields_retired_qualified': 'number',
     'Assume!yields_retired_interest': 'number',
+    'Assume!state_exempt_yields_working': 'number',
+    'Assume!state_exempt_yields_retired': 'number',
     'Assume!years': 'whole',
     'Law!D6': 'number',
     'Law!D7': 'number',
@@ -853,8 +859,10 @@ ASSUME_YIELDS_WORKING_QUALIFIED = 9
 ASSUME_YIELDS_WORKING_INTEREST = 10
 ASSUME_YIELDS_RETIRED_QUALIFIED = 11
 ASSUME_YIELDS_RETIRED_INTEREST = 12
-ASSUME_YEARS = 13
-ASSUME_TOTAL = 13
+ASSUME_STATE_EXEMPT_YIELDS_WORKING = 13
+ASSUME_STATE_EXEMPT_YIELDS_RETIRED = 14
+ASSUME_YEARS = 15
+ASSUME_TOTAL = 15
 
 # Law: risk_engine.facts.law_cells formula cells
 LAW_D6 = 1

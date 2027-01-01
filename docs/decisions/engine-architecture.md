@@ -1061,19 +1061,19 @@ S8 found these jumps on the real Python quote. The files are in `tools/risk_engi
 | Federal | Marketplace eligibility cliffs at 100% and 400% of the poverty line | `tax.py:193` | The jump at 100% is upward. |
 | Federal | First Marketplace contribution band | `tax.py:196` | The other bands are continuous only if the table's rates meet at each band edge. That depends on the table data, so the left-limit check must stay. |
 | California | Exemption-credit steps | `state_plain.py:59-60` for the forecast credit (the plain state arithmetic, a test-side oracle since stage S3), `california_exemption.py:70-90` for the dated credit | AGI is rounded half up to a dollar first. Step `k` therefore starts at the threshold plus `k` times the interval plus 0.50 dollars. The value at that amount belongs to the higher step. The steps are not at round multiples of 2,500. The spike reached this rule through a hand-written hook and logged it at the state call, `tax.py:349`. |
-| Missouri | Chart tax, rounded at each bracket floor | `missouri_shared_quote.py:72` | Jumps go both ways: −0.43 to +0.87 dollars in the S8 base years. |
-| Missouri | Whole-percent owner share on a combined return | `missouri_tax.py:123` | 749 jumps in walked years, of −0.47 to −15.98 dollars in the base years. |
-| Missouri | Federal-tax deduction tiers | `missouri_tax.py:147` | 69 jumps in walked years. |
-| Oregon | Exemption-credit cutoff | `oregon_shared_quote.py:144` | A whole-dollar limit on federal AGI. The value at the limit belongs to the lower side. |
-| Oregon | Cap tiers of the federal-tax subtraction | `oregon_shared_quote.py:137` | Whole-dollar limits on federal AGI, doubled on a joint return. |
-| Oregon | Chart floors, since unit OR-2 | `oregon_shared_quote.py:141-143` | The chart's bases are whole dollars, so the tax steps at a floor by the rounding of the band below it, at most half a dollar. The value at the floor belongs to the lower band. In 2026: -0.25 and +0.25 at the joint 9,100 and 22,800 floors, -0.125 and -0.375 at the Single 4,550 and 11,400 floors, none at the top floor. |
+| Missouri | Chart tax, rounded at each bracket floor | `missouri_shared_quote.py:74` | Jumps go both ways: −0.43 to +0.87 dollars in the S8 base years. |
+| Missouri | Whole-percent owner share on a combined return | `missouri_tax.py:125` | 749 jumps in walked years, of −0.47 to −15.98 dollars in the base years. |
+| Missouri | Federal-tax deduction tiers | `missouri_tax.py:149` | 69 jumps in walked years. |
+| Oregon | Exemption-credit cutoff | `oregon_shared_quote.py:145` | A whole-dollar limit on federal AGI. The value at the limit belongs to the lower side. |
+| Oregon | Cap tiers of the federal-tax subtraction | `oregon_shared_quote.py:138` | Whole-dollar limits on federal AGI, doubled on a joint return. |
+| Oregon | Chart floors, since unit OR-2 | `oregon_shared_quote.py:142-144` | The chart's bases are whole dollars, so the tax steps at a floor by the rounding of the band below it, at most half a dollar. The value at the floor belongs to the lower band. In 2026: -0.25 and +0.25 at the joint 9,100 and 22,800 floors, -0.125 and -0.375 at the Single 4,550 and 11,400 floors, none at the top floor. |
 | Kansas | None found | | This rests on 8 base years and the forced tests built from them. The Kansas cases ran no market paths. |
 | Texas | None found in state tax. Florida was skipped as identical to Texas. | | |
 
 Corrections to the spike's own list:
 
 - **The net investment income tax is not a jump source.** The spike attributed 72 walked-year jumps to `tax.py:333`, all in the scenario x/or-joint-o2-conv. That line is continuous: the tax is a rate times an amount that is zero at the threshold. The jumps are Oregon cap-tier jumps. On a joint return the federal threshold of 250,000 dollars equals Oregon's first joint cap tier, 125,000 times 2. The two knots coincide. The schedule must record them as coincident knots, each with its own rule name.
-- **Missouri's brackets are not a jump source.** The spike's notes labelled `missouri_tax.py:123` as the deduction tiers and `:147` as the brackets. Line 123 is the owner share and line 147 is the deduction tiers. The owner share was missing from the list.
+- **Missouri's brackets are not a jump source.** The spike's notes labelled `missouri_tax.py:125` as the deduction tiers and `:147` as the brackets. Line 123 is the owner share and line 147 is the deduction tiers. The owner share was missing from the list.
 
 The financial review also read the code for Kansas, the Medicare surcharge (which uses income from two years before), the Roth limit, the alternative minimum tax and Social Security, and found no further jump source. That is a reading of the code, not a run.
 
@@ -1299,12 +1299,17 @@ States and invariants:
   7 × 10^-14 percentage points. A zero numerator gives exactly zero.
   The proposed integer must be in 0 through 100 and strictly within `0.5 - 2e-9`
   percentage points of the computed share. That leaves more than 10^-9 points to either
-  rounding boundary even after rounding the distance and the guard. Otherwise one of two
-  routes below, or both original amounts go through the signed integer calculation. The traced
-  schedule is unchanged.
-- Two more routes of `EngineDecimal_OwnerPercent` give the same integer without that long
-  calculation (task cp6-speed). Missouri years meet both: one owner is often left with a
-  rounding remainder, and shares near a half percent are common.
+  rounding boundary even after rounding the distance and the guard. Otherwise one of three
+  routes below, or both original amounts go through the signed integer calculation. A traced
+  pass reads this same percent when no sale moves either income, and otherwise its schedule.
+- Three more routes of `EngineDecimal_OwnerPercent` give the same integer without that long
+  calculation (task cp6-speed, and the last one with Treasury interest). Missouri years meet all: one owner is often
+  left with a rounding remainder, shares near a half percent are common, and a year whose interest is exempt can leave one owner
+  a little below zero.
+  - **Opposite signs, or two zeros.** With amounts `A` and `B` of opposite signs, `A + B` has the sign of the larger one.
+    The share `100 A / (A + B)` is then above 100 when `|A| > |B|`, below 0 when `|A| < |B|`, and 0 by rule when they
+    are equal. It is held at 100 or 0. Different doubles have different shortest decimals in the same order, so comparing the
+    doubles decides it.
   - **One amount is tiny.** One amount `a` is 1 through 10^15 and the other, `b`, of either sign,
     is smaller in size than the computed `a / 10^9`. The shortest decimal `A` differs from `a` by at
     most `u` in relative terms, and two roundings make the limit. For a normal `b` the same holds of
@@ -1326,9 +1331,9 @@ States and invariants:
     below `2 * 10^9`, and a whole part times 199 is at most `1.99 * 10^11`. Both are exact. Each group's
     carry goes to the group before it, rounded down, so the sign of the whole part is the sign of
     the exact difference, and zero counts as at least a half.
-  `tests/test_engine_owner_share.py` checks both routes against exact fractions. It covers all 100 halves
-  with their neighbours, the first and last amounts each route takes, and both signs down to the
-  smallest double. It also makes the long calculation answer -1, so a route that never ran cannot pass.
+  `tests/test_engine_owner_share.py` checks the three routes against exact fractions. It covers all 100 halves
+  with their neighbours, the first and last amounts each route takes, both signs down to the
+  smallest double, amounts of opposite signs that are equal or one double apart, and the zeros. It also makes the long calculation answer -1, so a route that never ran cannot pass.
 - At one point the schedules are the return's own arithmetic. A chart band is read from its
   floor, `base + rate * (amount - floor)`, never as an intercept plus a slope. Missouri reads
   its 2027 chart on taxable income divided by the year's scale, against the unscaled floors,
@@ -1337,7 +1342,7 @@ States and invariants:
   steps) is priced by the return's formula, so a forecast table off whole dollars still prices;
   only the staircase and the trace refuse it. California, Kansas and Missouri then equal the
   plain arithmetic by hex at every recorded request.
-- Oregon is not made exact. Its return and the plain class (`oregon_shared_quote.py:141-143`, since unit
+- Oregon is not made exact. Its return and the plain class (`oregon_shared_quote.py:142-144`, since unit
   OR-2 with each band's whole-dollar rounding added above its floor) price the chart as the lower rate times
   taxable income plus, for each higher band, the step times the amount above its edge, as the workbook's
   formula did (`tools/oregon_shared_quote.py`, deleted with the formula model in unit K9-5). The
@@ -1574,7 +1579,7 @@ What stays open:
 
 - A person still reads whether the text is true of its procedure, and whether a law rule cites a `law:` or `table:` item. The lint's list of rules left to review does not name rule 21.
 - All seven source blocks have a rule, so any `table:` id can be cited: `rmd_start_age` and `uniform_lifetime` (task cp5-h7-a), `medicare_surcharge` (task cp5-h5a), `contribution_limits` (task cp5-h4-1), `social_security_claim_factors` (task cp5-h1-3), `earnings_test_exempt` (task cp5-h1-4) and `senior_deduction` (task cp5-m1). The ids are the seven blocks of `tools/law_sources.py`: `contribution_limits`, `medicare_surcharge`, `social_security_claim_factors`, `earnings_test_exempt`, `senior_deduction`, `rmd_start_age` and `uniform_lifetime`. `test_new_fields_inactive` refuses a header that cites any other.
-- Counts: the 42 linted modules hold 1013 procedures: 1013 have a `Rule:` line, 1013 a `Source:` line and 319 a `Python:` line. 319 are registered steps.
+- Counts: the 42 linted modules hold 1016 procedures: 1016 have a `Rule:` line, 1016 a `Source:` line and 322 a `Python:` line. 322 are registered steps.
 
 The old runner, `RunMarketRisk.bas`, was never held to this form. It was deleted with the trial model in cutover unit K9-4, and the lint now excludes no module.
 
@@ -2242,10 +2247,10 @@ One thing is held less closely since then. Each stage of the precision change (S
 | Figures in the blocks | 98 | `tools/law_sources.py` |
 | Figures that could not be confirmed | 0 | |
 | VBA modules that differ from CP3 | 6 | `MODULES` |
-| Formula cells | 15,084 | the authored workbook |
-| Formula cells allowed in `build` | 15,084 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `build` | 6,604,471 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `engine_candidate` | 5,630,500 | `tests/workbook_budget.json` |
+| Formula cells | 15,351 | the authored workbook |
+| Formula cells allowed in `build` | 15,351 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `build` | 6,673,758 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `engine_candidate` | 5,696,061 | `tests/workbook_budget.json` |
 
 Why the budget rose from CP3, measured on one Mac. In `build` the sheet XML grew by 241,602 bytes: 14,942 for the new input rows, 6,758 for their status and checks, 90,709 for the blank formatted cells of the 64 staged columns, 33,299 for the source blocks, and 95,894 for the live context, which gained a segment for each new input cell and each law figure, with their error checks. `engine_candidate` grew by the same amounts but for the input rows, 14,855 bytes, and the live context, 82,249. The input rows and their checks added 67 formula cells to each, and the live context 240: 44 for the input rows and 196 for the law figures.
 
@@ -2257,7 +2262,9 @@ The live market context then took the 11 entry rows and 98 law figures of v1.8.0
 
 The fund list adds the sheet `Fund_List`, the 27th, with no formula. It adds 89,696 bytes to each: 89,370 on the new sheet, 325 on `Appendix` for its link, and 1 on `Risk_Settings`, where a style number has one more digit. No figure on another sheet changes, and no rule reads the list. The published v1.8.0 file keeps limits of its own in `tests/workbook_budget.json`.
 
-The plan of funds then replaces the five asset classes. It adds 2,681 formulas, 656,590 bytes to `build` and 597,343 to `engine_candidate`. `Fund_List` now has 720 formulas and `Asset_Allocation` 921: they check each fund and mix in the words both engines use. The rest is mostly on `Engine_State`, where the run context and the market record hold each of the 330 entries and the 37 watched texts. The context is eight parts long, was six. The table above has the new limits.
+The plan of funds then replaces the five asset classes. It adds 2,681 formulas, 656,590 bytes to `build` and 597,343 to `engine_candidate`. `Fund_List` now has 720 formulas and `Asset_Allocation` 921: they check each fund and mix in the words both engines use. The rest is mostly on `Engine_State`, where the run context and the market record hold each of the 330 entries and the 37 watched texts. The context is eight parts long, was six.
+
+The Treasury answers then add 267 formulas, 69,287 bytes to `build` and 65,561 to `engine_candidate`. `Fund_List` has 88 of the formulas, `Asset_Allocation` 17 and `Engine_State` 162, where both contexts hold the 40 new entries. The table above has the new limits.
 
 What the gate holds equal to CP3:
 

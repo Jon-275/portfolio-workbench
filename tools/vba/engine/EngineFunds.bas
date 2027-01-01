@@ -20,7 +20,7 @@ Private Const MY_MIXES As Long = 3
 Private Const MIX_TOTAL As Long = 8
 Private Const STARTER_FUNDS As Long = 5
 Private Const ACCOUNTS As Long = 4
-' Fund_List holds the listed funds and then the person's own, in columns A to O.
+' Fund_List holds the listed funds and then the person's own, in columns A to Q.
 Private Const LISTED_FUNDS As Long = 32
 Private Const FUND_TOTAL As Long = 40
 Private Const COLUMN_TICKER As Long = 1
@@ -30,6 +30,8 @@ Private Const COLUMN_YOURS As Long = 9
 Private Const COLUMN_EARLY As Long = 13
 Private Const COLUMN_LIKE As Long = 14
 Private Const COLUMN_CLOSENESS As Long = 15
+Private Const COLUMN_STATE As Long = 16
+Private Const COLUMN_YOUR_STATE As Long = 17
 Private Const BINARY_COMPARE As Long = 0
 
 ' The funds of the plan by row: the figures used, the listed fund each takes its correlations from and how closely.
@@ -37,6 +39,7 @@ Private mUsed(1 To PLAN_FUNDS) As Boolean
 Private mName(1 To PLAN_FUNDS) As String
 Private mFigure(1 To PLAN_FUNDS, 1 To 5) As Double
 Private mEarly(1 To PLAN_FUNDS) As Double
+Private mExempt(1 To PLAN_FUNDS) As Double
 Private mBase(1 To PLAN_FUNDS) As Long
 Private mClose(1 To PLAN_FUNDS) As Double
 
@@ -227,6 +230,18 @@ Private Sub LoadFund(ByRef funds As Variant, ByVal r As Long, ByVal fund As Stri
         If x < 0 Or x > MostCloseness() Then Refuse "Enter how closely " & fund & " follows " & model & ", from 0 to 0.99."
         mClose(r) = x
     End If
+    held = funds(place, COLUMN_STATE)
+    If listed > 0 Then
+        If Not IsBlank(funds(place, COLUMN_YOUR_STATE)) Then held = funds(place, COLUMN_YOUR_STATE)
+    End If
+    If IsText(held, "Y") Then
+        mExempt(r) = 1
+        If mFigure(r, 5) <> 0 Then Refuse fund & " is marked as Treasury interest, so its qualified dividend yield must be 0%."
+    ElseIf IsText(held, "N") Then
+        mExempt(r) = 0
+    Else
+        Refuse fund & " needs Y or N for state tax."
+    End If
     If mFigure(r, 2) <> 0 Then mFigure(r, 1) = (1 + mFigure(r, 1)) * (1 - mFigure(r, 2)) - 1
     If IsText(funds(place, COLUMN_TYPE), "T-bills") Or IsText(funds(place, COLUMN_TYPE), "Short-term Treasuries") Then
         If mFigure(r, 4) - mFigure(r, 1) > IncomeTolerance() Then
@@ -262,6 +277,7 @@ Private Function LoadFunds(ByRef tickers As Variant, ByRef funds As Variant) As 
             mFigure(r, k) = 0
         Next k
         mEarly(r) = 0
+        mExempt(r) = 0
         mBase(r) = 1
         mClose(r) = 1
     Next r
@@ -419,7 +435,7 @@ Private Sub LoadCorrelations(ByRef funds As Variant, ByRef table As Variant, ByV
 End Sub
 
 ' The rows of the Mix block for the plan's funds and its two chosen mixes; returns how many funds there are.
-' tickers holds A6:A15, mixes B24:E69 and starters A78:F82 of Asset_Allocation; funds holds A5:O44 and table the
+' tickers holds A6:A15, mixes B24:E69 and starters A78:F82 of Asset_Allocation; funds holds A5:Q44 and table the
 ' correlations with their two rows of tickers, AE4:BK36, of Fund_List.
 ' Rule: the plan's assets come from the cells a person fills and the listed figures alone, checked in one order.
 ' Source: record:written-rows-close-the-display-boundary
@@ -458,6 +474,7 @@ Public Function EngineFunds_Resolve(ByRef tickers As Variant, ByRef mixes As Var
         rows(MIX_ROW_ORDINARY_YIELDS, r) = mFigure(r, 4)
         rows(MIX_ROW_QUALIFIED_YIELDS, r) = mFigure(r, 5)
         rows(MIX_ROW_EARLY_LOSS, r) = mEarly(r)
+        rows(MIX_ROW_STATE_EXEMPT, r) = mExempt(r)
     Next r
     held = rows
     EngineFunds_Resolve = last
