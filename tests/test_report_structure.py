@@ -1,6 +1,7 @@
 """Protect report sequencing and prevent content from being merged away."""
 from collections import defaultdict
 from datetime import datetime
+from math import ceil
 from pathlib import Path
 import subprocess
 import sys
@@ -72,6 +73,18 @@ class ReportStructureTests(unittest.TestCase):
         self.assertIn('sheet tabs', start_here.CONTENT['B19'][0])
         self.assertEqual(start_here.LINKS['B12'], 'Inputs!A1')
         self.assertEqual(start_here.LINKS['B16'], 'Summary!B3')
+
+    def test_each_start_here_text_has_a_row_tall_enough_for_it(self) -> None:
+        """About 85 characters fit across B:I, and a line of body text is 14.5 points high."""
+        root = etree.Element(X + 'worksheet')
+        for name in ('sheetPr', 'dimension', 'sheetViews', 'sheetData'):
+            etree.SubElement(root, X + name)
+        etree.SubElement(root.find(X + 'sheetViews'), X + 'sheetView')
+        report_layout.apply('README', root, {}, [], 0)
+        heights = {row.get('r'): float(row.get('ht', 0)) for row in root.iter(X + 'row')}
+        short = [address for address, (text, style) in start_here.CONTENT.items()
+                 if style == 'report_body' and heights[address[1:]] < 14.5 * ceil(len(text) / 85)]
+        self.assertEqual(short, [])
 
     def test_summary_prints_the_risk_status_and_uses_completed_counts(self) -> None:
         """Author a count-first result and also explain when there is no current batch."""
