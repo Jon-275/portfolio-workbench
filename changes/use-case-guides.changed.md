@@ -4,4 +4,4 @@ The calculation guide has the equations, a table of symbols and flow diagrams. T
 
 **Returns include inflation.** The guides and page 6 of the report said that the expected returns were before inflation. They are not: enter a return that includes inflation, such as 7.5%, and not a real return. The plan's results do not change.
 
-**Inputs that differ across scenarios** on **Planning Metrics** now also counts the state, the filing status and the past tax returns. Two of the example scenarios have clearer names, and **Start Here** gives the address of the guides.
+**Inputs that differ across scenarios** on **Planning Metrics** now also counts the state, the filing status, the past tax returns and the age at which the spouse's Marketplace credit starts. Two of the example scenarios have clearer names, and **Start Here** gives the address of the guides.
