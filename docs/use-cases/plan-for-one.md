@@ -10,6 +10,8 @@
 
 Use opening-year prices for every amount, unless the **Units** column shows only `$`.
 
+New to a term? See the [glossary](../glossary.md).
+
 ## Steps
 
 1. On **Plan Inputs**, keep **1** in **Scenario to view or edit (1–3)** and enter your figures in that column. Give it your own **Scenario name** (row 11).
@@ -31,12 +33,12 @@ Use opening-year prices for every amount, unless the **Units** column shows only
    | --- | --- |
    | 56 and 57 | The two investment mixes. [Choose funds and a mix](choose-funds.md) |
    | 58 to 62 | Wage growth, inflation, adviser fee, healthcare inflation and withdrawal rate |
-   | 75 to 77 | Roth account type, first Roth tax year and the Roth basis you can withdraw now |
-   | 78 | Cost basis of your taxable account |
+   | 75 to 77 | Roth account type, first Roth tax year and the Roth basis you can withdraw now. With no Roth savings, enter 0 in rows 30 and 77. |
+   | 78 | Cost basis of your taxable account. With no taxable account, enter 0 in rows 28 and 78. |
    | 73 and 80 to 82 | Shares and dates for a second person. A `Single` plan does not use them. |
    | 95 | Tax rate used only for after-tax net worth |
 
-9. Read the message at the top of the sheet. When it says **Ready to review**, open **Summary** and choose **Calculate plan**.
+9. Read the message at the top of the sheet. When it says **Ready to review**, or that an estimate is in use, open **Summary** and choose **Calculate plan**. An estimate does not stop the plan. Read the note beside the entry, and enter your own figure if you have it.
 
 ## What you should see
 

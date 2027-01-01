@@ -6,6 +6,8 @@
 
 There is no import. You type the plan again. Keep the old workbook and its report, and find out which version it is from the release you downloaded.
 
+New to a term? See the [glossary](../glossary.md).
+
 ## Steps
 
 1. Open both workbooks. Save a new private copy of the new one.
@@ -14,7 +16,8 @@ There is no import. You type the plan again. Keep the old workbook and its repor
 
    | Entry | What to do |
    | --- | --- |
-   | Funds | The five asset classes are gone. Choose funds that match what you hold. To keep a class's return, volatility and yields, add it as one of **Your own funds** with a fund fee of 0%, and keep your old yearly fee in **Adviser or account fee (not fund fees)**. Its correlations will differ, so market results change. |
+   | Funds | The five asset classes are gone. Choose funds that match what you hold. To keep a class's return, volatility and yields, add it as one of **Your own funds** with a fund fee of 0%, and keep your old yearly fee in **Adviser or account fee (not fund fees)**. Answer **Loses value in early-loss tests (Y or N)** too. Its correlations will differ, so market results change. |
+   | Returns | Returns include inflation. The v1.8.0 guide said to leave it out, which was wrong. If you did, [change the return first](choose-funds.md#steps). |
    | Mixes | Enter your shares again. The mixes numbered 1 to 3 are now **My mix 1** to **My mix 3**. |
    | **Adviser or account fee (not fund fees)** | Each listed fund's own fee now comes off its return. Enter only what you pay on top, or 0%. |
    | Correlations | You cannot enter them one by one. Use **Moves most like** and **How closely** for a fund of your own. |

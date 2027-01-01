@@ -6,6 +6,8 @@
 
 Read the whole message before you close it. The workbook does not store it.
 
+New to a term? See the [glossary](../glossary.md).
+
 ## Steps
 
 1. Look at the line under the title of **Summary** and find what you see here.
@@ -15,6 +17,8 @@ Read the whole message before you close it. The workbook does not store it.
    | The results are blank | An entry changed. Choose **Calculate plan**. |
    | **An entry needs attention. Choose Calculate plan to see which one.** | Choose the button. The message names the entry where it can. The top of **Plan Inputs** also says what most entries need. |
    | **Needs review from** and a year | [Read what a review means](#needs-review). Do not change entries to clear it. |
+   | **Check tax inputs** | The message covers several entries. First check that row 78 is 0 when row 28 is 0. |
+   | **Check cash and Roth inputs** | The message covers several entries. First check that row 77 is not more than row 30. |
    | The buttons do nothing | [Turn macros on](#macros-are-off). |
    | The page does not react to a change | Set Excel's calculation to **Automatic**. [Manual calculation](../macro-runner.md#manual-calculation) |
    | **Risk results are out of date. Run market risk to update them.** | Choose **Calculate plan**, then **Run market risk**. |

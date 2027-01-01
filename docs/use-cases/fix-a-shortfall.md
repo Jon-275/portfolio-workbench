@@ -8,6 +8,8 @@
 
 **Needs review** is something else. It means that the workbook could not confirm a result. [Fix a problem](fix-a-problem.md)
 
+New to a term? See the [glossary](../glossary.md).
+
 ## Steps
 
 1. On **Summary**, write down the age, year and amount of the first shortfall.
@@ -17,7 +19,9 @@
 
    ```mermaid
    flowchart TD
-     A["Open the year of the first shortfall"] --> B{"Is money left in any account?"}
+     A["Open the year of the first shortfall"] --> I{"Is it a year with wages?"}
+     I -- Yes --> J["Pay does not cover the bills"]
+     I -- No --> B{"Is money left in any account?"}
      B -- No --> C["Savings ran out"]
      B -- Yes --> D{"Is the owner under 60?"}
      D -- Yes --> E["Savings are not available yet"]
@@ -30,11 +34,12 @@
 
    | Cause | What you can test |
    | --- | --- |
+   | Pay does not cover the bills | Lower **Current annual spending** (row 41), or less saving (rows 32, 34 and 35). A later **Retirement age** does not help here. |
    | Savings ran out | A later **Retirement age** (row 16), lower **Retirement annual spending** (row 42), more saving (rows 32 to 35) or a later claim age (row 22) |
    | Savings are not available yet | More in the taxable account, a later **Retirement age**, or fixed yearly payments. [Retire before 60](retire-before-60.md) |
    | The HSA is left | The HSA shares in rows 45, 46 and 129, if that care is eligible |
    | Workplace Roth is left | The confirmed withdrawal age in row 85 or 86, and the first tax year in row 83 or 84 |
-   | A large bill or tax | A different year for a one-time expense (from row 133), or a smaller conversion (row 89) |
+   | A large bill or tax | A different year for a one-time expense (rows 132 to 139), or a smaller conversion (row 89) |
 
 ## What you should see
 

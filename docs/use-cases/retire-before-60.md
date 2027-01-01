@@ -18,6 +18,8 @@ The workbook counts whole years and uses age 60 for the age-59½ rule. Until the
 | Workplace Roth | No |
 | HSA | Only the share of healthcare you mark as eligible |
 
+New to a term? See the [glossary](../glossary.md).
+
 ## Steps
 
 1. On **Plan Inputs**, check **Taxable brokerage balance today** (row 28), **Cost basis in taxable account TODAY** (row 78) and **Opening Roth IRA basis accessible today** (row 77).

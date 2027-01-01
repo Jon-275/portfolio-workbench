@@ -11,6 +11,8 @@
 
 <a id="run-the-analysis"></a>
 
+New to a term? See the [glossary](glossary.md).
+
 ## Steps
 
 1. On **Risk_Settings**, set **Paired market paths** (B29) to **100** for a first run. Use **1,000** for a final report.

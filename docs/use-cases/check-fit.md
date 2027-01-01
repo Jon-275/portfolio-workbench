@@ -6,6 +6,8 @@
 
 Know your state, your filing status, each person's age and the year each person plans to stop work.
 
+New to a term? See the [glossary](../glossary.md).
+
 ## Steps
 
 1. Compare your case with this table.

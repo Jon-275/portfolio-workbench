@@ -14,6 +14,9 @@ Jump to: [Accounts and withdrawals](#accounts-and-withdrawals) · [Taxes and hea
 | <a id="sepp"></a>**SEPP** | Substantially Equal Periodic Payments: IRS rule 72(t) scheduled withdrawals from pre-tax accounts before age 59.5 without early-withdrawal penalty. |
 | <a id="qcd"></a>**QCD** | Qualified Charitable Distribution: a direct transfer from an IRA to charity after age 70.5 that can count toward an RMD. The workbook does not model it. |
 | <a id="cost-basis"></a>**Cost basis** | What you paid for an investment, plus income you were already taxed on. Only the value above it is a gain. |
+| <a id="taxable-account"></a>**Taxable account** | An ordinary brokerage account. You pay tax each year on its interest and dividends, and on the gain when you sell. |
+| <a id="workplace-roth"></a>**Workplace Roth** | A Roth account in an employer plan, such as a Roth 401(k). Its rules for withdrawals differ from those of a Roth IRA. |
+| <a id="capital-loss-carryforward"></a>**Capital loss carryforward** | Losses on sales that were larger than you could use. They lower the tax on later gains. |
 | <a id="traditional-savings"></a>**Traditional savings** | Pre-tax IRA and 401(k) savings. Withdrawals are taxed as income. |
 | <a id="roth-conversion"></a>**Roth conversion** | A move of traditional savings to a Roth IRA. The amount is taxed as income in that year. |
 | <a id="hsa"></a>**HSA** | Health Savings Account: a tax-advantaged account paired with an eligible high-deductible health plan for medical costs. |
@@ -34,6 +37,7 @@ Jump to: [Accounts and withdrawals](#accounts-and-withdrawals) · [Taxes and hea
 | <a id="cobra"></a>**COBRA** | Federal continuation coverage allowing temporary retention of an employer health plan after leaving work. |
 | <a id="irmaa"></a>**IRMAA** | Income-Related Monthly Adjustment Amount: the Medicare income surcharge on Part B and Part D premiums. It depends on the income of two years earlier. |
 | <a id="benchmark-plan"></a>**Benchmark plan** | The second-lowest-cost silver Marketplace plan. Its price sets the size of the credit. |
+| <a id="marketplace-credit"></a>**Marketplace credit** | A federal tax credit that lowers the price of health insurance bought on the Marketplace. It depends on income. |
 | <a id="medigap"></a>**Medigap** | Insurance that pays costs that basic Medicare leaves to you. |
 
 ## Investments and market risk
@@ -63,6 +67,8 @@ Jump to: [Accounts and withdrawals](#accounts-and-withdrawals) · [Taxes and hea
 | <a id="scenario"></a>**Scenario** | One of the three columns of entries on Plan Inputs. |
 | <a id="market-trial"></a>**Market trial** or **path** | One random sequence of yearly returns for the whole plan. |
 | <a id="stress-test"></a>**Stress test** | A fixed case, such as high inflation, that is tested apart from the random paths. |
+| <a id="percentile"></a>**Percentile** | A place in a sorted list. At the 10th percentile, about 10% of results are lower. |
+| <a id="random-seed"></a>**Random seed** | A number that fixes the random draws. The same seed gives the same paths again. |
 | <a id="primary"></a>**Primary** | The workbook's word for you, the first person of the plan. |
 | <a id="first-shortfall"></a>**First shortfall** | The first year of a plan or market path in which any amount of spending or tax is unpaid when due. |
 | <a id="needs-review"></a>**Needs review** | The plan could not confirm its own result for a year and stopped there. It is not a shortfall. |

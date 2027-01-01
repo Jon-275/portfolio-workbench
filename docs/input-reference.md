@@ -50,7 +50,7 @@ A note that ends in **Shared by all scenarios** marks an entry for every scenari
 | 33 | **Employer match / profit share** | today's $ | For the whole household. [Yearly limits](#savings-and-yearly-limits) |
 | 34 | **HSA contribution** | today's $ | For the household. [Yearly limits](#savings-and-yearly-limits) |
 | 35 | **Annual Roth IRA savings target (combined)** | today's $ | For the people in the plan together. Cash, wages and income rules can reduce it. |
-| 36 | **HSA account owner** | 1 or 2 | 1 if you own it, 2 if your spouse does. |
+| 36 | **HSA account owner** | 1 or 2 | 1 if you own it, 2 if your spouse does. Enter 1 for `Single`. |
 | 37 | **Health plan coverage for HSA savings** | 1 or 2 | 1 for self-only, 2 for family. Blank is an estimate. [Yearly limits](#savings-and-yearly-limits) |
 | 38 | **Primary opening-year Social Security wages from this employer (W-2 box 3)** | $ | Only from age 50. Blank is estimated from this year's salary. [Wages of the year before](#savings-and-yearly-limits) |
 | 39 | **Spouse opening-year Social Security wages from this employer (W-2 box 3)** | $ | As row 38, for your spouse. |
@@ -109,7 +109,7 @@ Leave row 41 blank if the plan starts in retirement. Leave row 42 blank if the p
 | 76 | **Primary first Roth IRA tax year** | year | The first tax year of your Roth IRA. 0 if unknown. |
 | 77 | **Opening Roth IRA basis accessible today** | $ | Roth IRA contributions and conversions you could withdraw now. |
 | 78 | **Cost basis in taxable account TODAY** | $ | What you paid for the investments in row 28, from your brokerage records. |
-| 79 | **Traditional account owner** | 1 or 2 | 1 for you, 2 for your spouse. This person's age sets access, required withdrawals and the last conversion. |
+| 79 | **Traditional account owner** | 1 or 2 | 1 for you, 2 for your spouse. Enter 1 for `Single`. This person's age sets access, required withdrawals and the last conversion. |
 | 80 | **Primary share of opening Roth** | % | Your part of rows 30 and 77. Not used for `Single`. |
 | 81 | **Primary share of Roth IRA savings** | % | Your part of row 35. Not used for `Single`. |
 | 82 | **Spouse first Roth IRA tax year** | year | The first tax year of your spouse's Roth IRA. 0 if unknown. |
@@ -191,7 +191,7 @@ The plan treats you as the survivor, from the year after the first death. To tes
 | --- | ---: | ---: |
 | Roof replacement | 2032 | $12,000 |
 
-Enter each expense once, from row 133. The plan adds costs in the same year and raises them with inflation. A cost applies to every scenario that includes that year. Use the yearly budget for ongoing home expenses.
+Enter each expense once, in rows 132 to 139. The plan adds costs in the same year and raises them with inflation. A cost applies to every scenario that includes that year. Use the yearly budget for ongoing home expenses.
 
 ## Social Security entries
 

@@ -81,7 +81,7 @@ TEN_FUNDS = 'Market run times with ten funds'
 HAND = {
     'deposit': 1000, 'rate': .05, 'other_rate': .03, 'at_25': 1000 * 1.05 ** 40, 'at_35': 1000 * 1.05 ** 30, 'apart': 1000 * (1.05 ** 40 - 1.05 ** 30),
     'raised': 6000, 'above': 1 - .9, 'pay': 80_000, 'raised_pay': 80_000 * 1.05, 'outcomes_100': 2 * 100 + 33, 'outcomes_1000': 2 * 1000 + 33,
-    'none': 0, 'real': .04, 'inflation': .025, 'nominal': 1.04 * 1.025 - 1, 'conversion': 10_000, 'conversion_today': 10_000 / 1.025 ** 20}
+    'none': 0, 'whole': 1, 'fixed_pension': sum(1.025 ** -year for year in range(1, 26)) / 25, 'real': .04, 'inflation': .025, 'nominal': 1.04 * 1.025 - 1, 'conversion': 10_000, 'conversion_today': 10_000 / 1.025 ** 20}
 PAIRS = 1000
 # The cells of the workbook that hold the educational statement.
 STATED = (('Start Here', 'B23'), ('Fund_List', 'A2'), ('Summary', 'B32'))

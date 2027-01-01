@@ -6,10 +6,12 @@
 
 List your funds and how much of each account is in each one. The workbook lists 32 US funds as examples, not recommendations. You can use up to ten in a plan and add up to eight of your own.
 
+New to a term? See the [glossary](../glossary.md).
+
 ## Steps
 
 1. On **Asset_Allocation**, under **Funds in this plan**, choose your funds in rows 6 to 15. Leave the other rows empty.
-2. If a fund is not in the list, add it on **Fund_List** under **Your own funds** first. Enter its return, fee, volatility, yields, the listed fund that **Moves most like** it and **How closely (0 to 0.99)**. [Your own funds](../input-reference.md#your-own-funds)
+2. If a fund is not in the list, add it on **Fund_List** under **Your own funds** first. Enter its ticker, name, return, fee, volatility and both yields. Answer **Loses value in early-loss tests (Y or N)**: **Y** for a stock or property fund. Then choose the listed fund that **Moves most like** it, and **How closely (0 to 0.99)**. **Status** must say **Ready to use.** [Your own funds](../input-reference.md#your-own-funds)
 3. Check the **Expected return before fees** of each fund. These are assumptions by type of fund, not forecasts. Enter a return that includes inflation. To change one, use **Your return before fees**.
 
    If you have a real return $`r`$, which leaves out inflation $`\pi`$, enter $`(1+r)(1+\pi)-1`$. With 4% real and 2.5% inflation, enter 6.6%.
@@ -23,7 +25,7 @@ To try a ready-made mix, choose one that starts with the word Starter in step 5.
 
 ## What you should see
 
-On **Asset_Allocation**, **Investment assumptions used by the plan** shows each account's return after all fees. Page 1 of the report names the funds.
+On **Asset_Allocation**, **Investment assumptions used by the plan** shows each account's return after all fees. Page 5 of the report names the funds.
 
 ## If it differs
 

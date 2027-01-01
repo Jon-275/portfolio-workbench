@@ -59,6 +59,12 @@
   {"guide": "docs/use-cases/plan-for-a-couple.md", "text": "0%", "words": "| 2 | 0% |", "value": "0.00", "source": "hand.none"},
   {"guide": "docs/use-cases/test-a-conversion.md", "text": "2.5%", "words": "With 2.5% inflation", "value": "0.025", "source": "hand.inflation"},
   {"guide": "docs/use-cases/test-a-conversion.md", "text": "$10,000", "words": "$10,000 in year 20", "value": "10000", "source": "hand.conversion"},
-  {"guide": "docs/use-cases/test-a-conversion.md", "text": "$6,103", "words": "is $6,103 today", "value": "6102.71", "source": "hand.conversion_today"}
+  {"guide": "docs/use-cases/test-a-conversion.md", "text": "$6,103", "words": "is $6,103 today", "value": "6102.71", "source": "hand.conversion_today"},
+  {"guide": "docs/use-cases/already-retired.md", "text": "2.5%", "words": "at 2.5% inflation", "value": "0.025", "source": "hand.inflation"},
+  {"guide": "docs/use-cases/already-retired.md", "text": "74%", "words": "is worth about 74%", "value": "0.74", "source": "hand.fixed_pension"},
+  {"guide": "docs/use-cases/already-retired.md", "text": "74%", "words": "With 74% entered", "value": "0.74", "source": "hand.fixed_pension"},
+  {"guide": "docs/use-cases/plan-for-a-couple.md", "text": "100%", "words": "Enter 100% minus", "value": "1.00", "source": "hand.whole"},
+  {"guide": "docs/use-cases/plan-for-a-couple.md", "text": "0%", "words": "Enter 2 and 0%", "value": "0.00", "source": "hand.none"},
+  {"guide": "docs/use-cases/test-a-conversion.md", "text": "$0", "words": "which starts at $0", "value": "0.00", "source": "hand.none"}
  ]
 }

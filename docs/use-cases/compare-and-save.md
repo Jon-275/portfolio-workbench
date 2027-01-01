@@ -6,15 +6,18 @@
 
 Your plan is up to date. Decide on one thing to change, such as the retirement age, spending or saving.
 
+New to a term? See the [glossary](../glossary.md).
+
 ## Steps
 
-1. On **Summary**, choose a **Dollar view**. **Today’s dollars** are at opening-year prices, so you can compare with your present budget. **Future dollars** are at each year's prices.
-2. Select only the **Summary** sheet. Choose **File → Print → Active Sheets** and check that the preview has six pages.
-3. Save it as a PDF. The next calculation replaces these results.
-4. On **Plan Inputs**, change one entry in the same scenario.
-5. Choose **Calculate plan**, save the new report, and compare page 1 of both.
-6. If you use market results, choose **Run market risk** for each version. Keep the seed and the number of paths the same.
-7. Save the workbook under a new name for each version you want to keep.
+1. If you use market results, choose **Run market risk** and wait for it to end.
+2. On **Summary**, choose a **Dollar view**. **Today’s dollars** are at opening-year prices, so you can compare with your present budget. **Future dollars** are at each year's prices.
+3. Select only the **Summary** sheet. Choose **File → Print → Active Sheets** and check that the preview has six pages.
+4. Save it as a PDF. The next calculation replaces these results.
+5. On **Plan Inputs**, change one entry in the same scenario.
+6. Choose **Calculate plan**. If you use market results, choose **Run market risk** too, with the same seed and number of paths.
+7. Save the new report, and compare page 1 of both.
+8. Save the workbook under a new name for each version you want to keep.
 
 To keep two versions in one workbook, copy all entries of one scenario to another column and change one of them there. Change **Scenario to view or edit (1–3)** and calculate to switch. Scenarios 2 and 3 of the download are a fictional California couple. They differ from the first scenario in state and filing status too, so do not read them as a change of one entry.
 

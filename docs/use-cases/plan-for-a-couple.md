@@ -10,7 +10,9 @@ Decide who is "you". The workbook calls this person *primary* in some labels. Th
 
 - sets **Retirement age** and **Plan through age**, which are your ages
 - is the survivor if you test a first death
-- is the wage earner if only one person works.
+- is the wage earner if you enter 1 in **Number of wage earners**.
+
+New to a term? See the [glossary](../glossary.md).
 
 ## Steps
 
@@ -30,11 +32,21 @@ Decide who is "you". The workbook calls this person *primary* in some labels. Th
 6. Say who owns what: **HSA account owner** (row 36), **Traditional account owner** (row 79), **Primary share of opening Roth** (row 80) and **Primary share of Roth IRA savings** (row 81). If you both have traditional savings, choose the person with the larger balance. That person's age then sets access and required withdrawals for all of it.
 7. Choose **Calculate plan** and read **Summary**.
 8. To test a first death, enter your age at that time in **SURVIVORSHIP: your age at first death (999 = off)** (row 122). Set the survivor's shares in rows 123 to 125 and calculate again.
-9. To test the other person as the survivor, swap the two people in a second scenario. Every row that names you or your spouse changes places, and **Retirement age** and **Plan through age** become the other person's ages.
+9. To test the other person as the survivor, swap the two people in a second scenario. Work through this list, because a missed row gives no message:
+
+   | Rows | What to do |
+   | --- | --- |
+   | Rows that name you or your spouse, such as 12 and 14, or 21 and 23 | Change places |
+   | 16, 17, 66, 67, 122 and 126 | Enter the other person's age in the same year |
+   | 36 and 79 | Change 1 to 2, or 2 to 1 |
+   | 73, 80 and 81 | Enter 100% minus the old share |
+   | 19 and 73, if you were the only earner | Enter 2 and 0% |
+
+   To check, set row 122 to 999 in both scenarios. The last balance must be the same.
 
 ## What you should see
 
-Page 1 of **Summary** shows `Joint` and both ages. With a first death entered, tax uses the Single rules from the next year, and spending, healthcare and Social Security fall to the shares you set.
+Page 1 of **Summary** gives the opening filing as Married Filing Jointly. Page 5 lists both ages. With a first death entered, tax uses the Single rules from the next year, and spending, healthcare and Social Security fall to the shares you set.
 
 ## If it differs
 
