@@ -37,9 +37,7 @@ The example report's chart shows a simulated median of **$2,784,481** at age 95.
 
 The success rate is a share of random paths, not the chance that your plan works. With $`n`$ paths, of which $`m`$ pay every bill, the rate is
 
-```math
-\hat p = \frac{m}{n}
-```
+$`\hat p = \dfrac{m}{n}`$
 
 The number of paths limits how exact it is. A rough measure of that random error is $`\sqrt{\hat p\,(1-\hat p)/n}`$. For 950 of 1,000 paths it is about 0.7 percentage points. The workbook does not show this figure. More paths reduce this error only. They do not test whether the returns, volatility and other assumptions are right.
 
@@ -76,7 +74,7 @@ Each run also includes 33 stress outcomes: 100 pairs give 233 outcomes, and 1,00
 
 ### Spending flexibility
 
-A 15% cut to a 30% flexible share reduces eligible living costs by **4.5%** when the rule applies. Mortgage payments, healthcare and one-time bills remain due. The rule is checked in each retirement year, so cuts can recur. It compares balances in the dollars of that year, with all four kinds of account included.
+A 15% cut to a 30% flexible share reduces eligible living costs by **4.5%** when the rule applies. Mortgage payments, healthcare and one-time bills remain due. The rule is checked in each retirement year, so cuts can recur. It compares the path's balance with the base plan's for the same year, with all four kinds of account included. [How the balances compare](model-methods.md#market-returns-and-inflation)
 
 Use a cut you could sustain. Read the number of paths and years that need cuts together with the success rate. The median number of years includes paths with no cuts.
 

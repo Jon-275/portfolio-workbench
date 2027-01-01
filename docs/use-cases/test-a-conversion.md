@@ -20,9 +20,7 @@ Your plan must be up to date, with at least one retirement year and some traditi
 
 6. Change the amount to today's dollars. Divide by the price index of that year:
 
-   ```math
-   C_{\text{today}} = \frac{C_t}{(1+\pi)^{\,t}}
-   ```
+   $`C_{\text{today}} = \dfrac{C_t}{(1+\pi)^{\,t}}`$
 
    Here $`C_t`$ is the amount you tested, $`\pi`$ is your inflation rate and $`t`$ is the number of years after the opening year. With 2.5% inflation, $10,000 in year 20 is $6,103 today.
 7. On **Plan Inputs**, enter it in **Annual Roth conversion once retired** (row 89). The plan converts this amount every year from retirement to **Last conversion age (traditional owner)** (row 91), and raises it with inflation.

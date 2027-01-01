@@ -203,8 +203,8 @@ GREEK = re.compile(r'\\(alpha|beta|gamma|delta|theta|kappa|lambda|mu|nu|pi|rho|s
 
 
 def _equations(text: str) -> list[str]:
-    """Return the equations of a page: the blocks marked ``math`` and the inline ones between ``$`` and a backtick."""
-    return re.findall(r'^ *```math\n(.*?)^ *```', text, re.M | re.S) + re.findall(r'\$`([^`\n]+)`\$', text)
+    """Return the equations of a page: what stands between ``$`` and a backtick."""
+    return re.findall(r'\$`([^`\n]+)`\$', text)
 
 
 class TestPageForm(unittest.TestCase):
@@ -240,7 +240,7 @@ class TestPageForm(unittest.TestCase):
                     self.assertEqual([match[0] for match in rule.finditer(text)], [])
 
     def test_equations_are_closed_and_their_letters_are_explained(self) -> None:
-        """Equations use the two forms GitHub shows safely beside dollar amounts, and each Greek letter is in the table of symbols."""
+        """Equations stand in the line like text, in the form GitHub shows safely beside dollar amounts. Each Greek letter is in the table of symbols."""
         table = (ROOT / 'docs/model-methods.md').read_text(encoding='utf-8').partition('\n## Symbols\n')[2].partition('\n## ')[0]
         explained = {letter for row in table.splitlines() if row.startswith('| $`') for letter in GREEK.findall(row.split(' | ')[0])}
         self.assertTrue(explained)
@@ -250,6 +250,7 @@ class TestPageForm(unittest.TestCase):
             with self.subTest(page=page):
                 self.assertEqual(text.count('$`'), text.count('`$'))
                 self.assertNotIn('$$', text)
+                self.assertNotIn('```math', text, 'a block is centered')
                 for equation in found:
                     self.assertEqual(equation.count('{'), equation.count('}'), equation)
                     self.assertEqual(equation.count(r'\left'), equation.count(r'\right'), equation)

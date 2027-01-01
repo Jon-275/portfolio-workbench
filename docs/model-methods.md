@@ -13,7 +13,7 @@ The base plan and every market trial use the same yearly rules. Each rule is giv
 
 ## Symbols
 
-Amounts are in dollars of the year, unless a section says otherwise. Rates are per year.
+Amounts are in dollars of the year, unless a section says otherwise. Rates are per year. A few more symbols are explained where they are used.
 
 | Symbol | Meaning | Where to find it |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Amounts are in dollars of the year, unless a section says otherwise. Rates are p
 | $`I,\ Q`$ | Cash income and this year's bills | **Cash_Flow** |
 | $`U`$ | Bills and tax left unpaid in earlier years | **Cash_Flow** |
 | $`A`$ | HSA payment | **Cash_Flow** |
-| $`b,\ W`$ | Social Security benefit and wages of one person or household | **Projection** |
+| $`b,\ W`$ | Social Security benefit received, and wages | **Projection** |
 | $`\sigma_i`$ | Volatility of fund $`i`$ | **Fund_List** |
 | $`\gamma_i,\ \rho_{ij}`$ | How closely an own fund follows a listed one, and the correlation of two funds | **Fund_List** |
 | $`\kappa`$ | Market variation multiplier | **Risk_Settings**, B31 |
@@ -43,11 +43,13 @@ Amounts are in dollars of the year, unless a section says otherwise. Rates are p
 | $`\theta,\ c,\ g`$ | Trigger, cut and flexible share of the spending rule | **Risk_Settings**, B6 to B8 |
 | $`n`$ | Number of random paths | **Risk_Settings**, B29 |
 
-The indexes start at 1 in the opening year. Each year they grow by that year's inflation:
+The price and healthcare indexes start at 1 in the opening year. The tax index is 1 in 2026 and uses your entered inflation up to the opening year. After that, each grows by that year's inflation:
 
-```math
-P_t = P_{t-1}(1+\pi_t), \qquad H_t = H_{t-1}\,\frac{(1+h)(1+\pi_t)}{1+\pi}
-```
+$`P_t = P_{t-1}(1+\pi_t)`$
+
+$`X_t = X_{t-1}(1+\pi_t)`$
+
+$`H_t = H_{t-1}\,\dfrac{(1+h)(1+\pi_t)}{1+\pi}`$
 
 In the base plan $`\pi_t=\pi`$, so $`P_t=(1+\pi)^t`$. An amount in today's dollars is the future amount divided by $`P_t`$.
 
@@ -57,9 +59,9 @@ Each year runs in this order:
 
 ```mermaid
 flowchart TD
-  A["Medicare surcharge from income two years earlier"] --> B["Healthcare cost and HSA payment"]
+  A["In retired years, Medicare surcharge from income two years earlier"] --> B["Healthcare cost and HSA payment"]
   B --> C["Required withdrawal"]
-  C --> D["Smallest withdrawal that pays tax and bills"]
+  C --> D["Smallest withdrawal that pays tax and bills, with any Roth conversion"]
   D --> E["Pay tax, then overdue bills, then this year's bills"]
   E --> F{"Is cash left?"}
   F -- Yes --> G["Roth IRA saving in working years, then the taxable account"]
@@ -72,7 +74,7 @@ flowchart TD
 
 **What counts as a shortfall.** The first year with any unpaid amount is the first shortfall, even if later income repays it. On **Cash_Flow**, columns AH–AM separate the opening unpaid bills, repayments, current payments and newly unpaid costs. **Cumulative newly unpaid spending** counts each new bill once.
 
-**Living costs.** With yearly spending $`G`$ and a fixed mortgage payment $`F_t`$ inside it, living costs are $`\max(0,\,G-F)\,P_t+F_t`$. Here $`F`$ is the full yearly payment. After a first death the whole amount is multiplied by the survivor's share.
+**Living costs.** With yearly spending $`G`$ and a fixed mortgage payment $`F_t`$ inside it, living costs are $`\max(0,\,G-F)\,P_t+F_t`$. Here $`F`$ is the full yearly payment. $`F_t`$ is the same until the payoff year, the share of months still paid in that year, and 0 after it. After a first death the whole amount is multiplied by the survivor's share.
 
 ### Withdrawal order
 
@@ -93,24 +95,20 @@ Traditional savings beyond the required amount are allowed only when the househo
 
 **The room under order 2.** It is the **Ordinary TAXABLE income ceiling (today's $)** (row 90) plus the standard deduction $`D`$, less income that is already there:
 
-```math
-\text{room} = \max\bigl(0,\ \text{ceiling}\cdot P_t + D - (M + O + y_o V + 0.85\,b)\bigr)
-```
+$`\text{room} = \max\bigl(0,\ \text{ceiling}\cdot P_t + D - (M + O + y_o V + 0.85\,b)\bigr)`$
 
-$`O`$ is other taxable income and $`y_o V`$ is the interest of the taxable account as if nothing were sold. The room counts 85% of Social Security. It leaves out qualified dividends, gains and the [deduction for people of 65 or over](#senior-deduction). So it is a planning limit, and the tax itself is worked out in full afterwards.
+$`O`$ is other taxable income, $`b`$ is the Social Security the household receives, and $`y_o V`$ is the interest of the taxable account as if nothing were sold. The room counts 85% of Social Security. It leaves out qualified dividends, gains and the [deduction for people of 65 or over](#senior-deduction). So it is a planning limit, and the tax itself is worked out in full afterwards. The plan withdraws only what bills and tax need, up to the room. Only a conversion can use the rest.
 
-**Conversions.** With order 2 a Roth conversion uses the room that withdrawals leave. With order 1 the ceiling does not limit a conversion. The plan skips a conversion when it cannot pay that year's costs with it.
+**Conversions.** The plan converts the amount in row 89, raised with prices, in each retired year up to the owner's age in row 91. It never converts more than the traditional savings left after withdrawals. With order 2 a Roth conversion uses the room that withdrawals leave. With order 1 the ceiling does not limit a conversion. The plan skips a conversion when it cannot pay that year's costs with it.
 
 ### Required and fixed withdrawals
 
 The required withdrawal is the larger of the IRS minimum and the fixed payment, and never more than the balance:
 
-```math
-M = \min\Bigl(T,\ \max\bigl(T/\ell(\text{age}),\ \text{fixed payment}\bigr)\Bigr)
-```
+$`M = \min\Bigl(T,\ \max\bigl(T/\ell(\text{age}),\ \text{fixed payment}\bigr)\Bigr)`$
 
-- **IRS minimum.** It starts at the age the law sets for the owner's birth year (72, 73 or 75), or at **RMD start age** (row 92) if you enter one. After the owner dies in a two-person plan, withdrawals continue on the owner's schedule.
-- **Fixed payment.** With **Use a 72(t)/SEPP election? 1 = yes, 0 = no** (row 93) at 1, it is the traditional balance at the start times the rate in row 94. It stays the same for at least five years or until age 60, whichever is later. Conversions pause during that time. The workbook does not check the rate. Get it from an [IRS method](https://www.irs.gov/retirement-plans/substantially-equal-periodic-payments) or an adviser.
+- **IRS minimum.** It is the balance divided by $`\ell`$, and 0 before the start age. It starts at the age the law sets for the owner's birth year (72, 73 or 75), or at **RMD start age** (row 92) if you enter one. After the owner dies in a two-person plan, withdrawals continue on the owner's schedule.
+- **Fixed payment.** With **Use a 72(t)/SEPP election? 1 = yes, 0 = no** (row 93) at 1, it is the traditional balance at the start of the first retired year times the rate in row 94. It applies only if the account owner is under 60 in that year. It stays the same for five years or through age 59, whichever is longer. Conversions pause during that time. The workbook does not check the rate. Get it from an [IRS method](https://www.irs.gov/retirement-plans/substantially-equal-periodic-payments) or an adviser.
 - **Left out.** The delay of the first withdrawal to April 1, the exception for people who still work, and the separate table for a spouse more than 10 years younger. The plan assumes that withdrawals due by the opening year were taken.
 
 Amounts the plan does not spend go into the taxable account.
@@ -211,13 +209,9 @@ A withdrawal can raise the tax, and a higher tax raises the need. The plan looks
 
 Let $`S(w)`$ be the cash left after a withdrawal $`w`$, with $`C(w)`$ the Marketplace credit:
 
-```math
-S(w) = I + w + C(w) + A - Q - U - \text{tax}(w)
-```
+$`S(w) = I + w + C(w) + A - Q - U - \text{tax}(w)`$
 
-```math
-w^{*} = \min\lbrace\, w : S(w) \ge 0 \,\rbrace
-```
+$`w^{*} = \min\lbrace\, w : S(w) \ge 0 \,\rbrace`$
 
 ```mermaid
 flowchart TD
@@ -225,9 +219,11 @@ flowchart TD
   B -- Yes --> C["Use this amount"]
   B -- No --> D{"Is there a next amount that could pay?"}
   D -- Yes --> E["Calculate the whole year for it and for the next smaller amount"]
-  E --> F{"Is it the smallest that pays?"}
-  F -- Yes --> C
+  E --> F{"Does the full calculation match?"}
   F -- No --> G["Needs review"]
+  F -- Yes --> K{"Does it pay, and the smaller one not?"}
+  K -- Yes --> C
+  K -- "No, it does not pay" --> D
   D -- No --> H{"Is a conversion planned?"}
   H -- Yes --> I["Repeat without the conversion"]
   I --> A
@@ -245,7 +241,7 @@ flowchart TD
 1. The plan first tests the year with only the required withdrawal, or none.
 2. If that does not pay, it goes up from there, from one point to the next, and solves each stretch for the first amount that pays.
 3. It then calculates the whole year for that amount, with every tax and credit the plan includes. It does the same for the next smaller amount it can ask for.
-4. It accepts the amount if it pays and the smaller one does not.
+4. It accepts the amount if it pays and the smaller one does not. If it does not pay, the search goes on upward.
 
 In 2051 no tax is due, so each dollar withdrawn pays one dollar of bills. The line reaches the need at $100,112.9813, and the next whole dollar is $100,113.
 
@@ -265,18 +261,16 @@ Workplace Roth requires verified plan access and a qualified withdrawal. Use a s
 
 ## How income affects Social Security taxes
 
-Up to 85% of the benefit can count as taxable income. The test uses $`Z`$: other income, gains, dividends and tax-exempt interest, plus half of the benefit $`b`$. Two limits apply, $`a_1`$ and $`a_2`$. They do not rise with inflation.
+Up to 85% of the benefit can count as taxable income. The test uses $`Z`$: other income, gains after capital losses, dividends and tax-exempt interest, plus half of the benefit $`b`$ the household receives. Two limits apply, $`a_1`$ and $`a_2`$. They do not rise with inflation.
 
 | Return | $`a_1`$ | $`a_2`$ |
 | --- | ---: | ---: |
 | Single | $25,000 | $34,000 |
 | Joint | $32,000 | $44,000 |
 
-```math
-\text{taxable benefit} = \min\Bigl(0.85\,b,\ \min\bigl[\,0.5\min(\max(0,Z-a_1),\,a_2-a_1),\ 0.5\,b\,\bigr] + 0.85\max(0,Z-a_2)\Bigr)
-```
+$`\text{taxable benefit} = \min\Bigl(0.85\,b,\ \min\bigl[\,0.5\min(\max(0,Z-a_1),\,a_2-a_1),\ 0.5\,b\,\bigr] + 0.85\max(0,Z-a_2)\Bigr)`$
 
- Tax-exempt municipal interest also counts in the income tests for Marketplace credits and Medicare surcharges.
+Tax-exempt municipal interest also counts in the income tests for Marketplace credits and Medicare surcharges.
 
 For plans that include a survivor, the workbook uses single-filer rules starting the year after the first death. Under **Survivor and long-term care**, enter the survivor’s shares of combined Social Security, spending and healthcare. A `Single` scenario starts with one person and uses that person’s amounts from the opening year. [State choices](model-guide.md#state-choices)
 
@@ -307,15 +301,11 @@ If you work while you receive a benefit that you claimed before 67, Social Secur
 | The year of 67 | $1 for each $3 above **$67,920** in 2027. Only the months before the birthday month count, for the wages, the benefit and the limit on what is withheld. |
 | After that, or with a claim at 67 or later | Nothing |
 
-Let $`e_1`$ and $`e_2`$ be the two yearly amounts in the table, and $`m`$ the birth month. The plan withholds:
+Let $`e_1`$ and $`e_2`$ be the two yearly amounts in the table, and $`m`$ the birth month. Here $`b`$ and $`W`$ are one person's benefit before withholding and wages. The plan withholds:
 
-```math
-\text{before the year of 67:}\quad \min\bigl(b,\ \lfloor \max(0,W-e_1)/2 \rfloor\bigr)
-```
+$`\text{before the year of 67:}\quad \min\bigl(b,\ \lfloor \max(0,W-e_1)/2 \rfloor\bigr)`$
 
-```math
-\text{in the year of 67:}\quad \min\Bigl(b\,\tfrac{m-1}{12},\ \bigl\lfloor \max\bigl(0,\,W\tfrac{m-1}{12}-e_2\bigr)/3 \bigr\rfloor\Bigr)
-```
+$`\text{in the year of 67:}\quad \min\Bigl(b\,\tfrac{m-1}{12},\ \bigl\lfloor \max\bigl(0,\,W\tfrac{m-1}{12}-e_2\bigr)/3 \bigr\rfloor\Bigr)`$
 
 It rounds down to a whole dollar and never withholds more than the benefit. For example, someone of 62 with a benefit of $40,000 and wages of $95,000 in 2027 has $34,720 withheld and receives $5,280.
 
@@ -351,13 +341,11 @@ Your other shared income, such as interest and dividends, is still split in half
 
 **Age 65.** The federal estimate includes the additional standard deduction and the [temporary deduction for people of 65 or over](#senior-deduction).
 
-**Marketplace credit.** Let $`q`$ be the income for the credit divided by the poverty guideline. The rate $`\text{rate}(q)`$ is the share of income a household pays itself. Both 100% and 400% still qualify.
+**Marketplace credit.** It applies only with detailed healthcare (row 99 at 1), in retired years, for people with Marketplace coverage whom you mark as eligible (rows 114 and 115). Premium and benchmark are those of the eligible people. Let $`q`$ be the income for the credit divided by the poverty guideline. The rate $`\text{rate}(q)`$ is the share of income a household pays itself. Both 100% and 400% still qualify.
 
-```math
-C = \begin{cases} \min\bigl(\text{premium},\ \max(0,\ \text{benchmark}-\text{income}\times\text{rate}(q))\bigr) & 1 \le q \le 4 \\ 0 & \text{otherwise} \end{cases}
-```
+$`C = \min\bigl(\text{premium},\ \max(0,\ \text{benchmark}-\text{income}\times\text{rate}(q))\bigr)`$ when $`1 \le q \le 4`$. Otherwise the credit is 0.
 
-The plan uses the published rates for 2026 and 2027 and keeps the 2027 rates for later years. Income for the credit includes items such as traditional withdrawals, Roth conversions, investment gains and tax-exempt interest. A gain can raise that income even when its federal tax rate is zero.
+The plan uses the published rates for 2026 and 2027 and keeps the 2027 rates for later years. Income for the credit is adjusted gross income plus tax-exempt interest plus the part of Social Security that is not taxed. So it includes the whole benefit received, traditional withdrawals, Roth conversions and investment gains. A gain can raise that income even when its federal tax rate is zero.
 
 For each coverage year, the Marketplace uses the poverty guideline available when enrollment opens. The workbook uses the published guidelines for 2026 and 2027 coverage. It estimates later guidelines using inflation through the previous year. A price increase during the coverage year first affects the following year’s estimate. [IRS eligibility rules](https://www.irs.gov/affordable-care-act/individuals-and-families/eligibility-for-the-premium-tax-credit)
 
@@ -476,13 +464,11 @@ If you ask to save $6,000 with self-only coverage at age 40, the plan saves $4,5
 
 People with Medicare pay more when their income of two years earlier is high. The plan assumes each of them has both Part B and Part D. The yearly surcharge is
 
-```math
-\text{surcharge}_t = N_t \times 12 \times \bigl(\text{Part B}_j + \text{Part D}_j\bigr)
-```
+$`\text{surcharge}_t = N_t \times 12 \times \bigl(\text{Part B}_j + \text{Part D}_j\bigr)`$
 
-$`N_t`$ is the number of people on Medicare and $`j`$ is the tier of the income of year $`t-2`$. The plan uses the published 2027 table for 2027. A tier starts just above its income limit: at exactly $112,000 a single person pays no surcharge, and one cent more puts that person in tier 1. The last tier is the exception and starts at its limit, $500,000 for a single person.
+$`N_t`$ is the number of people on Medicare in a retired year. In a working year the plan adds no surcharge. $`j`$ is the tier of the income of year $`t-2`$. The plan uses the published 2027 table for 2027. A tier starts just above its income limit: at exactly $112,000 a single person pays no surcharge, and one cent more puts that person in tier 1. The last tier is the exception and starts at its limit, $500,000 for a single person.
 
-**From 2028 the surcharges are an estimate.** The plan raises the 2027 income limits and amounts by your inflation rate. It rounds each limit to the nearest $1,000, keeps the first four at or above the minimum in the law and never lowers the last one. For a couple, the first four limits are twice the single limits and the last is 1.5 times. Actual figures are published each fall for the next year. Surcharge amounts usually grow faster than prices, so later surcharges may be too low.
+**From 2028 the surcharges are an estimate.** The plan raises the 2027 income limits and amounts by your inflation rate, or by the inflation of each market trial. It rounds each limit to the nearest $1,000, keeps the first four at or above the minimum in the law and never lowers the last one. For a couple, the first four limits are twice the single limits and the last is 1.5 times. Actual figures are published each fall for the next year. Surcharge amounts usually grow faster than prices, so later surcharges may be too low.
 
 Each year tests the income and filing status of the tax return two years earlier. For the first two plan years you enter those returns. From the third year on, the plan uses its own adjusted gross income plus tax-exempt interest. After a first death the survivor is therefore tested on the couple's limits for two more years. With yearly healthcare budgets, everyone who is retired and 65 or over counts as having Medicare.
 
@@ -492,11 +478,9 @@ A past return that is needed and missing is never estimated. The plan has no res
 
 In a retired year the health savings account (HSA) pays only the care that is eligible, up to its balance:
 
-```math
-A = \min(\text{HSA balance},\ \text{healthcare cost},\ \text{eligible cost})
-```
+$`A = \min(\text{HSA balance},\ \text{healthcare cost},\ \text{eligible cost})`$
 
-The rest is paid from income and other withdrawals. In a working year your spending already includes healthcare, so the HSA pays nothing.
+The rest is paid from income and other withdrawals. In a working year your spending already includes healthcare, so the HSA pays nothing. A long-term care cost in a working year is added to spending, and the HSA does not pay it.
 
 With yearly household budgets, the eligible amount has three parts:
 
@@ -523,9 +507,9 @@ If the spouse who owns the HSA dies first, the account becomes the survivor's. F
 
 **From an entered return to the plan's return.** The fund's own fee comes off first. The mix then weights the funds, and the adviser or account fee comes off once:
 
-```math
-\mu_i = (1+R_i)(1-f_i)-1, \qquad r_a = \Bigl(1+\sum_i \omega_{a,i}\,\mu_i\Bigr)(1-\varphi)-1
-```
+$`\mu_i = (1+R_i)(1-f_i)-1`$
+
+$`r_a = \Bigl(1+\sum\nolimits_i \omega_{a,i}\,\mu_i\Bigr)(1-\varphi)-1`$
 
 For example, a fund with a return of 7.5% and a fee of 0.03% returns 7.46775%.
 
@@ -545,25 +529,27 @@ Each account uses the mix chosen for working years or for retirement. [Review th
 
 **When returns apply.** They apply after deposits and withdrawals. For traditional savings:
 
-```math
-T_{\text{end}} = (T + \text{saving} + \text{match} - \text{withdrawal} - \text{conversion})(1+r)
-```
+$`T_{\text{end}} = (T + \text{saving} + \text{match} - \text{withdrawal} - \text{conversion})(1+r)`$
 
 Roth savings and the HSA follow the same pattern.
 
 **Selling in the taxable account.** A sale of $`s`$ takes the same share of the cost basis as of the account. With $`V`$ and $`B`$ at the start of the year:
 
-```math
-\text{basis sold} = B\,\frac{s}{V}, \qquad \text{gain} = s\Bigl(1-\frac{B}{V}\Bigr), \qquad k = \frac{V-s}{V}
-```
+$`\text{basis sold} = B\,\dfrac{s}{V}`$
 
-Interest and qualified dividends are the yields times what is kept, $`kV`$. They are taxed each year and stay in the account.
+$`\text{gain} = s\Bigl(1-\dfrac{B}{V}\Bigr)`$
+
+$`k = \dfrac{V-s}{V}`$
+
+Interest and qualified dividends are the yields times what is kept, $`kV`$. Interest here includes dividends that are not qualified. Both are taxed each year and stay in the account.
+
+Tax uses the gain less any capital loss carried from earlier years (**Opening federal capital loss carryforward**, row 96, at the start). A net loss lowers other income by at most $3,000 a year, and the rest carries forward.
 
 **Closing the taxable account.** With a deposit $`d`$:
 
-```math
-V_{\text{end}} = (V-s+d)(1+r), \qquad B_{\text{end}} = B - \text{basis sold} + d + \text{interest} + \text{dividends}
-```
+$`V_{\text{end}} = (V-s+d)(1+r)`$
+
+$`B_{\text{end}} = B - \text{basis sold} + d + \text{interest} + \text{dividends}`$
 
 Interest and dividends are already part of $`r`$. They raise the basis, and they are not added to the value again. An account that ends at zero has no basis left.
 
@@ -629,19 +615,17 @@ flowchart TD
 
 ### How the success rate is calculated
 
-```math
-\hat p = \frac{\text{random fixed-spending paths that pay every bill}}{n}
-```
+$`\hat p = \dfrac{\text{random fixed-spending paths that pay every bill}}{n}`$
 
 For example, 950 of 1,000 paths give **95%**. This is an illustration, not the example plan's result. Success means every bill and tax was paid on time through the end age. Any unpaid amount counts as a shortfall, including a bill repaid later. Flexible spending has its own success rate. The 33 stress outcomes are separate from these rates.
 
-**Percentiles of the chart.** At each age the balances are sorted, $`x_1`$ to $`x_n`$. For a share $`p`$, let $`j=p(n-1)`$. The value lies between two neighbors:
+**Percentiles of the chart.** At each age the balances are sorted, $`x_1`$ to $`x_n`$. For a share $`p`$, let $`u=p(n-1)`$. The value lies between two neighbors:
 
-```math
-x_{\lfloor j\rfloor+1} + (j-\lfloor j\rfloor)\bigl(x_{\lfloor j\rfloor+2}-x_{\lfloor j\rfloor+1}\bigr)
-```
+$`x_{\lfloor u\rfloor+1} + (u-\lfloor u\rfloor)\bigl(x_{\lfloor u\rfloor+2}-x_{\lfloor u\rfloor+1}\bigr)`$
 
-The band can use different paths at different ages. **Low, median and high paths.** These follow three complete fixed-spending paths, ranked by ending balance in today's dollars. Their rank is $`1+\lfloor p(n-1)+\tfrac12\rfloor`$ for $`p`$ of 10%, 50% and 90%. [Result definitions](risk-analysis.md#read-the-summary)
+The band can use different paths at different ages.
+
+**Low, median and high paths.** These follow three complete fixed-spending paths, ranked by ending balance in today's dollars. Their rank is $`1+\lfloor p(n-1)+\tfrac12\rfloor`$ for $`p`$ of 10%, 50% and 90%. [Result definitions](risk-analysis.md#read-the-summary)
 
 ### Trace one path in the workbook
 
@@ -656,15 +640,13 @@ The run uses the `xoshiro128**` generator, with each trial's starting state deri
 
 **Correlation.** Two listed funds use their measured correlation. An own fund takes the correlations of the listed fund it moves most like, times how closely it follows that fund. Two own funds are multiplied by both figures. With $`\gamma=1`$ for a listed fund:
 
-```math
-\rho_{ij} = \gamma_i\,\gamma_j\,\rho^{\text{listed}}_{ij} \quad (i \ne j), \qquad \rho_{ii} = 1
-```
+$`\rho_{ij} = \gamma_i\,\gamma_j\,\rho^{\text{listed}}_{ij} \quad (i \ne j)`$
+
+$`\rho_{ii} = 1`$
 
 **Return of a fund.** The draws are linked with a Cholesky factor of the correlations. Let $`z_i`$ be the linked draw of fund $`i`$:
 
-```math
-1+\tilde r_i = (1+\mu_i)\,\exp(\delta_i + \lambda_i z_i)
-```
+$`1+\tilde r_i = (1+\mu_i)\,\exp(\delta_i + \lambda_i z_i)`$
 
 The scale comes from the volatility, entered as a yearly standard deviation. With $`\nu_i = \kappa\,\sigma_i/(1+\mu_i)`$:
 
@@ -673,13 +655,11 @@ The scale comes from the volatility, entered as a yearly standard deviation. Wit
 | 1, compound growth | $`\ln\bigl(\tfrac12+\sqrt{\tfrac14+\nu_i^2}\bigr)`$ | 0 | The median |
 | 2, simple yearly average | $`\ln(1+\nu_i^2)`$ | $`-\lambda_i^2/2`$ | The mean |
 
-Both keep the entered standard deviation.
+Both give a yearly standard deviation of $`\kappa\,\sigma_i`$, the entered volatility times the multiplier.
 
 **Return of an account.** The base return of the account changes by the same factor as its mix:
 
-```math
-1+\tilde r_a = (1+r_a)\,\frac{\sum_i \omega_{a,i}(1+\tilde r_i)}{\sum_i \omega_{a,i}(1+\mu_i)}
-```
+$`1+\tilde r_a = (1+r_a)\,\dfrac{\sum\nolimits_i \omega_{a,i}(1+\tilde r_i)}{\sum\nolimits_i \omega_{a,i}(1+\mu_i)}`$
 
 The source has the exact calculations: [random draws](../tools/risk_engine/generator.py), [independent comparison](../tools/risk_engine/native_paths.py), [return parameters](../tools/risk_engine/paths.py) and the [workbook's VBA](../tools/vba/engine/EnginePaths.bas).
 
@@ -689,9 +669,7 @@ The source has the exact calculations: [random draws](../tools/risk_engine/gener
 
 **Enter returns that include inflation.** They are nominal: the yearly growth in dollars, before fees. The plan removes inflation only when it shows today's dollars. The growth in buying power is
 
-```math
-r_{\text{real}} = \frac{1+r}{1+\pi} - 1
-```
+$`r_{\text{real}} = \dfrac{1+r}{1+\pi} - 1`$
 
 With a return of 7.5% and inflation of 2.5% it is 4.9%. If you enter a real return by mistake, the plan grows too slowly by about the inflation rate every year. Enter wage growth including inflation too.
 
@@ -699,9 +677,7 @@ The **Investment return convention** on **Risk_Settings** selects compound growt
 
 Choose **Vary annual inflation?** to let inflation change around your expected rate. You can set how much it varies, how long a change tends to last and its upper and lower limits. Inflation varies independently of investment returns:
 
-```math
-\pi_t = \min\Bigl(\text{highest},\ \max\bigl[\text{lowest},\ \pi + \psi(\pi_{t-1}-\pi) + \sigma_\pi\sqrt{1-\psi^2}\;z_t\bigr]\Bigr)
-```
+$`\pi_t = \min\Bigl(\text{highest},\ \max\bigl[\text{lowest},\ \pi + \psi(\pi_{t-1}-\pi) + \sigma_\pi\sqrt{1-\psi^2}\;z_t\bigr]\Bigr)`$
 
 Here $`z_t`$ is a random draw and $`\pi_0=\pi`$. The bounded value carries into the next year.
 
@@ -709,8 +685,8 @@ Each path updates living costs, medical prices, indexed tax parameters, Social S
 
 In the future-dollar view, the balance band uses separately calculated nominal percentiles. A representative path’s amounts use that path’s prices at the relevant age. The base plan continues to use its expected inflation rate.
 
-**The spending cut.** In a retirement year whose opening portfolio is below $`\theta`$ times the base plan's opening balance of that year, living costs without the mortgage fall by $`c\times g`$. Both balances are in that year's dollars and include the HSA.
+**The spending cut.** In a retirement year whose opening portfolio is below $`\theta`$ times the base plan's opening balance of that year, living costs without the mortgage fall by $`c\times g`$. Both balances include the HSA. They are compared without a price adjustment: the path's balance is in the path's own dollars, and the base plan's is in dollars at your entered inflation. So with variable inflation, low inflation on a path makes a cut more likely, and high inflation makes it less likely.
 
 ## Longer-retirement comparisons
 
-The tests through age 100 and 105 keep spending fixed in every year, so the spending cut stays at zero. They add years after the end age of your plan.
+The tests through age 100 and 105 keep spending fixed in every year, so the spending cut stays at zero. They add years after the end age of your plan. A plan that already ends later keeps its own end age. One of the two tests to age 105 also uses 5% inflation and returns two percentage points lower.
