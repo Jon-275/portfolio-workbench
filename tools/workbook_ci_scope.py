@@ -20,11 +20,11 @@ GUIDES = frozenset({
     b'docs/risk-analysis.md', b'docs/workbook-schedules.md',
 })
 # Markdown directly inside these folders changes no workbook, test, site or published file:
-# development notes, decision records and changelog fragments. Release notes, the example PDF
+# development notes, decision records, the pages of one goal each and changelog fragments. Release notes, the example PDF
 # in docs/examples/, images, JSON evidence and CHANGELOG.md stay outside the docs route.
-# tests/test_docs_and_glossary.py reads every page in the two docs folders; no documentation
+# tests/test_docs_and_glossary.py reads every page in the docs folders; no documentation
 # test reads changelog fragments, which `devloop changelog check` validates.
-NOTE_FOLDERS = (b'docs/development', b'docs/decisions', b'changes')
+NOTE_FOLDERS = (b'docs/development', b'docs/decisions', b'docs/use-cases', b'changes')
 _NOTE = re.compile(rb'(?:' + rb'|'.join(map(re.escape, NOTE_FOLDERS)) + rb')/[a-z0-9][a-z0-9._-]*\.md')
 # Law fixtures in tests/reference/law.json cite these notes by line number, and
 # test_reference_tables reads the cited lines. That test runs in the workbook jobs, so a

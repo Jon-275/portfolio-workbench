@@ -1,4 +1,8 @@
-# The buttons on Summary
+# Buttons and messages
+
+Look up what a button on **Summary** does, or what a message means. To get from a problem to a result, start from [fix a problem](use-cases/fix-a-problem.md).
+
+## The four buttons
 
 Four buttons on the right of **Summary** do the calculating. They need desktop Excel for Mac with macros on. Nothing is calculated until you choose one.
 
@@ -9,7 +13,7 @@ Four buttons on the right of **Summary** do the calculating. They need desktop E
 | **Cancel** | Asks a running calculation to stop. | A calculation that is running. |
 | **View path** | Shows one market path year by year on **Path_Ledger**. | Market results that are up to date. |
 
-Choose **Calculate plan** after any change to your entries. The market results are then out of date too, so choose **Run market risk** if you use them. [Market risk guide](risk-analysis.md)
+Choose **Calculate plan** after any change to your entries. The market results are then out of date too, so choose **Run market risk** if you use them. [Test market risk](risk-analysis.md)
 
 A run shows its progress in the status bar at the bottom of the window. The page does not redraw until the run ends. After a run, Excel can show the word **Calculate** there: the results are already calculated, and nothing is left for you to do. If a plan run ends with nothing to report, no message appears and the line under the title of **Summary** says **Up to date with the inputs.**
 
@@ -33,20 +37,23 @@ A run that stops shows a message. Read it before you close it, because the workb
 | --- | --- |
 | **Calculation stopped.** and the name of an entry | Correct that entry and choose **Calculate plan** again. |
 | **Calculate the plan before the market results.** | Choose **Calculate plan**, then **Run market risk**. |
-| **Calculate the plan and market results before requesting a path.** | Choose **Run market risk**, then **View path**. |
+| **Calculate the plan and market results before requesting a path.** | Choose **Calculate plan** if the plan is out of date. Then choose **Run market risk**, then **View path**. |
+| **Choose a plan with at least one projected year through age 125.** | Set **Plan through age** to a later year than the opening year. |
 | **The inputs changed during the run. Calculate again.** | Choose **Calculate plan** again and do not edit while it runs. |
 | **The plan changed.** or **The market assumptions changed.** | An entry changed during a market run. Choose **Calculate plan**, then **Run market risk**. |
-| **First review on path** or **Failed on** a path, with its number | The market run stopped at that path and kept the results you had. [Report it](https://github.com/Jon-275/portfolio-workbench/issues/new/choose) with the whole message. Leave your own figures out. |
+| **First review on path** or **Failed on** a path, with its number | The market run stopped and kept the results you had. [Report it](https://github.com/Jon-275/portfolio-workbench/issues/new/choose) with the whole message. Leave your own figures out. |
+| **Comparison stopped.** and a reason | The new plan is kept. Only the Roth conversion comparison is not updated. Correct what the reason names and choose **Calculate plan** again. |
 | **The results could not be written** | Choose the button again. Do not use results that are marked as not current. |
 | **A calculation is already running. Use Cancel to stop it.** | Wait, or choose **Cancel**. |
-| **The plan needs review.** | [Read what a review means](model-guide.md#needs-review). |
+| **The workbook cannot calculate this case.** | The market run met a path it has no rule for and kept the results you had. Report it as in the row above. |
+| **The plan needs review.** | [Read what a review means](use-cases/fix-a-problem.md#needs-review). |
 | **This is a fault in the workbook, not in your entries.** | No results were changed. [Report it](https://github.com/Jon-275/portfolio-workbench/issues/new/choose) with the code in the message. Leave your own figures out. |
 
 A run that stops before it writes changes no result.
 
 ## Macros off
 
-With macros off you can read and print the saved results. If you change an entry, the results on **Summary** go blank and stay blank, because the buttons do not run. Put the old entry back, or open the workbook again and choose **Enable Macros**.
+The buttons do not run. You can read and print saved results only. [Turn macros on](use-cases/fix-a-problem.md#macros-are-off)
 
 ## Manual calculation
 
@@ -68,28 +75,8 @@ Both paired records are saved even when their outcomes match. On **Risk_Trials**
 
 Each random path has a fixed-spending result and a flexible-spending result. The two use the same returns and inflation. If the balance is never low enough to trigger a cut, Excel uses the fixed result for both. Otherwise it calculates the flexible result separately.
 
-A trial that needs review stops the run before the report is updated. After the last trial, Excel calculates the three ranked funding paths again and compares each with its saved record. **View path** recalculates the selected path from the current inputs and shows it only when it matches the saved trial. [Workbook schedules](workbook-schedules.md)
+A trial that needs review stops the run before the report is updated. After the last trial, Excel calculates the three ranked funding paths again and compares each with its saved record. **View path** recalculates the selected path from the current inputs and shows it only when it matches the saved trial. [Yearly and detail sheets](workbook-schedules.md)
 
 Excel ranks the fixed random paths by ending portfolio in today's dollars. It breaks ties by first shortfall age, largest unpaid balance and trial number. It selects complete funding histories at the 10th, 50th and 90th percentiles. At one pair, all three examples use the same path.
 
 The runner checks that the assumptions still match before it replaces the saved results. It keeps the earlier batch until the workbook accepts the complete new one. It restores sheet protection and Excel's calculation, event, display and cancellation settings when the run ends. [VBA source](../tools/vba/engine/EngineRunner.bas)
-
-## Saved results and maintainer checks
-
-The trial ranges below belong to **Risk_Trials**. The funding ranges point to **Funding_Path_Data**. Both sheets are hidden, and so is **Risk_Data**.
-
-| Data | Saved values | Saved IDs |
-| --- | --- | --- |
-| Trial outcomes and annual balances | `RiskTrialResults` | `RiskTrialIDs` |
-| Three ranked funding histories | `RiskPathResults` | `RiskPathTrials` |
-
-On **Risk_Data**, Z1 gives the report status. Z6 through Z11 hold the run state, completion time, assumptions, message, pair count and seed. Each saved trial includes up to 126 annual balances in each dollar view. Each of the three funding examples stores 38 values per year, including the opening year.
-
-The release workbook ships with empty market results. From the repository root, use these commands to run the market analysis on it with the independent runner, compare representative saved trials with the independent calculation and check how the report handles incomplete results. They require the project dependencies and LibreOffice. Desktop Excel checks cover the macro itself, including refresh, cancellation and recovery. [Test instructions](../tests/README.md)
-
-```sh
-run=$(mktemp -d)/release-run.xlsx
-python3 tests/release_example_run.py workbook/portfolioworkbench-model.xlsm "$run"
-python3 tests/native_capture_acceptance.py "$run" --codes pairs
-python3 tests/native_integrity_acceptance.py
-```

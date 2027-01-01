@@ -1775,6 +1775,26 @@ the first completed run, the state after restoring the inputs, and the
 reopened result. Check that restoring inputs withholds stale figures until
 both the plan and market calculations finish.
 
+## Check saved market results
+
+The trial ranges below belong to **Risk_Trials**. The funding ranges point to **Funding_Path_Data**. Both sheets are hidden, and so is **Risk_Data**.
+
+| Data | Saved values | Saved IDs |
+| --- | --- | --- |
+| Trial outcomes and annual balances | `RiskTrialResults` | `RiskTrialIDs` |
+| Three ranked funding histories | `RiskPathResults` | `RiskPathTrials` |
+
+On **Risk_Data**, Z1 gives the report status. Z6 through Z11 hold the run state, completion time, assumptions, message, pair count and seed. Each saved trial includes up to 126 annual balances in each dollar view. Each of the three funding examples stores 38 values per year, including the opening year.
+
+The release workbook ships with empty market results. From the repository root, use these commands to run the market analysis on it with the independent runner, compare representative saved trials with the independent calculation and check how the report handles incomplete results. They require the project dependencies and LibreOffice. Desktop Excel checks cover the macro itself, including refresh, cancellation and recovery.
+
+```sh
+run=$(mktemp -d)/release-run.xlsx
+python3 tests/release_example_run.py workbook/portfolioworkbench-model.xlsm "$run"
+python3 tests/native_capture_acceptance.py "$run" --codes pairs
+python3 tests/native_integrity_acceptance.py
+```
+
 ## Share an updated workbook
 
 ### Capture the release example on the owner Mac

@@ -46,7 +46,19 @@
   {"guide": "docs/risk-analysis.md", "text": "$18,000", "words": "budget of $18,000", "value": "18000", "source": "medical.2206"},
   {"guide": "docs/risk-analysis.md", "text": "$25,000", "words": "or $25,000", "value": "25000", "source": "medical.2207"},
   {"guide": "docs/input-reference.md", "text": "0%", "words": "0%", "value": "0% means the HSA pays none", "source": "workbook", "everywhere": true},
-  {"guide": "docs/model-guide.md", "text": "100%", "words": "100%", "value": "Total (must be 100%)", "source": "workbook", "everywhere": true},
-  {"guide": "docs/input-reference.md", "text": "100%", "words": "100%", "value": "Total (must be 100%)", "source": "workbook", "everywhere": true}
+  {"guide": "docs/input-reference.md", "text": "100%", "words": "100%", "value": "Total (must be 100%)", "source": "workbook", "everywhere": true},
+  {"guide": "docs/input-reference.md", "text": "50%", "words": "It starts at 50%", "value": "0.5", "source": "start.73"},
+  {"guide": "docs/input-reference.md", "text": "400%", "words": "above 400% of the poverty guideline", "value": "when income exceeds 400% FPL", "source": "workbook"},
+  {"guide": "docs/use-cases/choose-funds.md", "text": "4%", "words": "With 4% real", "value": "0.04", "source": "hand.real"},
+  {"guide": "docs/use-cases/choose-funds.md", "text": "2.5%", "words": "and 2.5% inflation", "value": "0.025", "source": "hand.inflation"},
+  {"guide": "docs/use-cases/choose-funds.md", "text": "6.6%", "words": "enter 6.6%", "value": "0.066", "source": "hand.nominal"},
+  {"guide": "docs/use-cases/choose-funds.md", "text": "100%", "words": "adds to 100%", "value": "Total (must be 100%)", "source": "workbook"},
+  {"guide": "docs/use-cases/choose-funds.md", "text": "0%", "words": "or 0%", "value": "0.00", "source": "hand.none"},
+  {"guide": "docs/use-cases/move-a-plan.md", "text": "0%", "words": "0%", "value": "0.00", "source": "hand.none", "everywhere": true},
+  {"guide": "docs/use-cases/plan-for-a-couple.md", "text": "50%", "words": "It starts at 50%", "value": "0.5", "source": "start.73"},
+  {"guide": "docs/use-cases/plan-for-a-couple.md", "text": "0%", "words": "| 2 | 0% |", "value": "0.00", "source": "hand.none"},
+  {"guide": "docs/use-cases/test-a-conversion.md", "text": "2.5%", "words": "With 2.5% inflation", "value": "0.025", "source": "hand.inflation"},
+  {"guide": "docs/use-cases/test-a-conversion.md", "text": "$10,000", "words": "$10,000 in year 20", "value": "10000", "source": "hand.conversion"},
+  {"guide": "docs/use-cases/test-a-conversion.md", "text": "$6,103", "words": "is $6,103 today", "value": "6102.71", "source": "hand.conversion_today"}
  ]
 }

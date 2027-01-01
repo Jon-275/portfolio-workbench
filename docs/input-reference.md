@@ -1,28 +1,199 @@
-# Inputs reference
+# Inputs
 
-Find your input by the section title in [Plan Inputs](#plan-inputs). Use opening-year prices unless a cell says otherwise. After you change an entry, choose **Calculate plan** on **Summary**.
-
-[Workbook guide](model-guide.md#inputs) · [Calculation rules](model-methods.md)
+Look up an entry of **Plan Inputs** by its row, or an entry for funds and mixes. To enter a whole plan, follow the steps for [one person](use-cases/plan-for-one.md) or [a couple](use-cases/plan-for-a-couple.md).
 
 <a id="plan-inputs-in-v140"></a>
 
 ## Plan Inputs
 
-Choose the scenario before entering figures. Check the active values as you work. A note that ends in **Shared by all scenarios** marks an entry that applies to every scenario. The **Units** column says what each number is. The **Status** column shows the age behind a birth year. While the results are up to date, it also shows the savings limits of the first plan year. Limits for years after 2027 are the plan's estimates.
+In the **Units** column, **today's $** means opening-year prices. The plan raises these amounts with inflation. **$** means a balance or an amount of one year as it stands. "You" are the person the workbook also calls primary.
 
-| Section | What to enter or review |
+A note that ends in **Shared by all scenarios** marks an entry for every scenario. The **Status** column shows the age behind a birth year and, while the results are up to date, the savings limits of the first plan year. After you change an entry, choose **Calculate plan** on **Summary**.
+
+### Household and plan dates
+
+| Row | Entry | Unit | What to enter |
+| ---: | --- | --- | --- |
+| 8 | **Opening year** | year | The year your ages and balances belong to. The forecast starts the next year. Used by all scenarios. |
+| 9 | **State tax jurisdiction** |  | The state where everyone lives all year. [State choices](model-guide.md#state-choices) |
+| 10 | **Household filing profile** |  | `Single` for one person or `Joint` for Married Filing Jointly. |
+| 11 | **Scenario name** |  | Your own name for this set of entries. |
+| 12 | **Your birth year** | year | The year you were born. The plan uses the age you reach in the opening year. |
+| 13 | **Your birth month** | month | Only if the plan asks. [Birth month](#birth-month) |
+| 14 | **Spouse birth year (Joint only)** | year | As row 12, for your spouse. |
+| 15 | **Spouse birth month (Joint only)** | month | Only if the plan asks. [Birth month](#birth-month) |
+| 16 | **Retirement age** | age | Your age in the first year without wages. It ends all pay in the household. If you are already retired, enter your age in the opening year or lower. |
+| 17 | **Plan through age** | age | Your age in the last year of the plan, up to 125. For a couple, allow for the younger person. |
+
+### Pay and retirement income
+
+| Row | Entry | Unit | What to enter |
+| ---: | --- | --- | --- |
+| 19 | **Number of wage earners** | 1 or 2 | 1 or 2. If only your spouse works, enter 2 and set row 73 to 0%. |
+| 20 | **Household gross wages** | today's $ | Yearly pay of everyone before taxes and deductions. Leave it blank if nobody works. |
+| 21 | **Your Social Security, annual benefit** | today's $ | Before tax, before the next January increase and before anything is withheld for wages. [Each benefit](#each-persons-benefit) |
+| 22 | **Social Security claim age** | age | A whole number from 62 to 70. [Claim age](#social-security-claim-age) |
+| 23 | **Spouse Social Security benefit in opening-year dollars** | today's $ | As row 21, for your spouse. Enter 0 for no benefit. |
+| 24 | **Spouse Social Security claim age** | age | As row 22, for your spouse. |
+| 25 | **Primary Social Security benefit basis** | 1 or 2 | 1 for the amount at the claim age, 2 for the amount at full retirement age. [Which age](#which-age-the-amount-is-for) |
+| 26 | **Spouse Social Security benefit basis** | 1 or 2 | As row 25, for your spouse. |
+
+### Savings and contributions
+
+| Row | Entry | Unit | What to enter |
+| ---: | --- | --- | --- |
+| 28 | **Taxable brokerage balance today** | $ | Value of investments in taxable accounts. |
+| 29 | **Opening pre-tax IRA or 401(k) balance** | $ | All traditional IRA and 401(k) savings. The plan gives them one owner, in row 79. |
+| 30 | **Opening Roth balance** | $ | All Roth savings. The type is in row 75. |
+| 31 | **HSA balance today** | $ | Balance of the health savings account (HSA). |
+| 32 | **Annual pre-tax 401(k) contributions** | today's $ | For the whole household. [Yearly limits](#savings-and-yearly-limits) |
+| 33 | **Employer match / profit share** | today's $ | For the whole household. [Yearly limits](#savings-and-yearly-limits) |
+| 34 | **HSA contribution** | today's $ | For the household. [Yearly limits](#savings-and-yearly-limits) |
+| 35 | **Annual Roth IRA savings target (combined)** | today's $ | For the people in the plan together. Cash, wages and income rules can reduce it. |
+| 36 | **HSA account owner** | 1 or 2 | 1 if you own it, 2 if your spouse does. |
+| 37 | **Health plan coverage for HSA savings** | 1 or 2 | 1 for self-only, 2 for family. Blank is an estimate. [Yearly limits](#savings-and-yearly-limits) |
+| 38 | **Primary opening-year Social Security wages from this employer (W-2 box 3)** | $ | Only from age 50. Blank is estimated from this year's salary. [Wages of the year before](#savings-and-yearly-limits) |
+| 39 | **Spouse opening-year Social Security wages from this employer (W-2 box 3)** | $ | As row 38, for your spouse. |
+
+### Spending and healthcare
+
+| Row | Entry | Unit | What to enter |
+| ---: | --- | --- | --- |
+| 41 | **Current annual spending** | today's $ | Living costs in working years, with healthcare and mortgage included. |
+| 42 | **Retirement annual spending** | today's $ | Living costs in retirement, with a mortgage included and healthcare left out. |
+| 43 | **Healthcare cost, pre-Medicare** | today's $ | Yearly premiums and care costs before 65, for the household. |
+| 44 | **Healthcare cost, age 65+** | today's $ | Yearly Medicare, supplemental and out-of-pocket costs. The income surcharge is added for you. |
+| 45 | **HSA-qualified share of healthcare cost, pre-Medicare** | % | The part of row 43 that your HSA can pay. At 0% it pays none. |
+| 46 | **HSA-qualified share of healthcare cost, age 65+** | % | The part of row 44 that your HSA can pay. At 0% it pays none. |
+| 47 | **Filing status for the return before the opening year** |  | `MFJ` or `Single`, as on that return. [Past returns](#detailed-healthcare-and-medicare-returns) |
+| 48 | **Tax year of the return before the opening year** | year | The year on that return. |
+| 49 | **Medicare income from the return before the opening year** | $ | Adjusted gross income plus tax-exempt interest. **-1** means not entered. |
+| 50 | **Filing status for the opening-year return** |  | `MFJ` or `Single`, as on that return. |
+| 51 | **Tax year of the opening-year return** | year | The year on that return. |
+| 52 | **Medicare income from the opening-year return** | $ | Adjusted gross income plus tax-exempt interest. **-1** means not entered. |
+
+Leave row 41 blank if the plan starts in retirement. Leave row 42 blank if the plan ends before retirement. Tests through age 100 or 105 still need it if they reach retirement.
+
+### Investment and cost assumptions
+
+| Row | Entry | Unit | What to enter |
+| ---: | --- | --- | --- |
+| 56 | **Investment mix during working years** |  | One of your three mixes or a starter mix. [Funds and mixes](#funds-and-mixes) |
+| 57 | **Investment mix in retirement** |  | As row 56, from the first retirement year. |
+| 58 | **Annual wage growth** | % | The full yearly raise, including inflation. 5% takes $80,000 to $84,000 in the next year. |
+| 59 | **Inflation (CPI)** | % | Yearly rise in general prices. It also raises tax limits and Social Security. |
+| 60 | **Adviser or account fee (not fund fees)** | % | What an adviser or the account charges. Leave fund fees out. Used by all scenarios. |
+| 61 | **Annual healthcare inflation** | % | Yearly rise in healthcare budgets, premiums and long-term care. Blank uses row 59. Used by all scenarios. |
+| 62 | **Safe withdrawal rate** | % | Used only for the spending benchmark on **Planning Metrics**. It does not change whether bills are paid. |
+
+### Other income and housing details
+
+| Row | Entry | Unit | What to enter |
+| ---: | --- | --- | --- |
+| 64 | **Other taxable income** | today's $ | Yearly taxable income apart from wages, such as a pension or rent. It rises with inflation, so a fixed pension is overstated. |
+| 65 | **Cash share of other taxable income** | % | The part you can spend. 100% for a pension. |
+| 66 | **Other taxable income starts at age** | age | Your age when it starts. 0 means from the first year. |
+| 67 | **Other taxable income ends at age** | age | Your age in its last year. For one payment, use the same start and end age. |
+| 68 | **Tax-exempt (municipal) interest** | today's $ | Interest from outside the accounts in this plan. Count it once. |
+| 69 | **Cash share of tax-exempt interest** | % | The part paid to you in cash. |
+| 70 | **Fixed non-inflating spending (mortgage P&I)** | $ per year | Mortgage principal and interest that is already in rows 41 and 42. It stays fixed until it ends. Keep property tax and insurance in spending. |
+| 71 | **Final calendar year of that payment** | year | The year of the last payment. |
+| 72 | **Months paid in that final year** | months | 1 to 12. January counts as 1. |
+| 73 | **Primary share of combined wages** | % | Your part of the pay when two people work. It starts at 50%. It also splits 401(k) saving and the match. |
+
+### Account access, withdrawals and taxes
+
+| Row | Entry | Unit | What to enter |
+| ---: | --- | --- | --- |
+| 75 | **Opening Roth type: 1 = Roth IRA, 2 = workplace Roth** | 1 or 2 | One type for the whole opening balance. |
+| 76 | **Primary first Roth IRA tax year** | year | The first tax year of your Roth IRA. 0 if unknown. |
+| 77 | **Opening Roth IRA basis accessible today** | $ | Roth IRA contributions and conversions you could withdraw now. |
+| 78 | **Cost basis in taxable account TODAY** | $ | What you paid for the investments in row 28, from your brokerage records. |
+| 79 | **Traditional account owner** | 1 or 2 | 1 for you, 2 for your spouse. This person's age sets access, required withdrawals and the last conversion. |
+| 80 | **Primary share of opening Roth** | % | Your part of rows 30 and 77. Not used for `Single`. |
+| 81 | **Primary share of Roth IRA savings** | % | Your part of row 35. Not used for `Single`. |
+| 82 | **Spouse first Roth IRA tax year** | year | The first tax year of your spouse's Roth IRA. 0 if unknown. |
+| 83 | **Primary workplace Roth first tax year** | year | 0 if unknown. Then the plan cannot use this money. |
+| 84 | **Spouse workplace Roth first tax year** | year | 0 if unknown. Then the plan cannot use this money. |
+| 85 | **Primary first workplace distribution age** | age | The age your plan confirms for withdrawals. 126 if unconfirmed. |
+| 86 | **Spouse first workplace distribution age** | age | As row 85, for your spouse. |
+| 87 | **Include eligible Roth IRA savings?** | 0 or 1 | 1 to add new Roth IRA savings, 0 to leave them out. |
+| 88 | **Withdrawal order: 1 = taxable first, 2 = fill brackets** | 1 or 2 | 1 or 2. [Withdrawal order](model-methods.md#withdrawals-and-taxes) |
+| 89 | **Annual Roth conversion once retired** | today's $ | Moved every year from retirement to the age in row 91. [Test a Roth conversion](use-cases/test-a-conversion.md) |
+| 90 | **Ordinary TAXABLE income ceiling (today's $)** | today's $ | Used with order 2 only. Income after the standard deduction. |
+| 91 | **Last conversion age (traditional owner)** | age | The owner's age in the last conversion year. |
+| 92 | **RMD start age** | age | Leave it blank for the age the law sets. [Start age](#account-access-withdrawals-and-taxes) |
+| 93 | **Use a 72(t)/SEPP election? 1 = yes, 0 = no** | 0 or 1 | 1 for fixed yearly payments before 60. [Retire before 60](use-cases/retire-before-60.md) |
+| 94 | **72(t) payment as % of traditional balance** | % | The payment as a share of the balance. The workbook does not check it. Use a rate from an IRS method. |
+| 95 | **Effective tax rate on the traditional balance** | % | Used only to estimate after-tax net worth. |
+| 96 | **Opening federal capital loss carryforward** | $ | Unused loss from your last federal return, as a positive amount. |
+| 97 | **Opening California capital loss carryforward** | $ | Only a `CA` scenario uses it. |
+
+**RMD start age.** Blank uses the age the law sets for the owner's birth year: 72 if born in 1950 or earlier, 73 if born from 1951 to 1959, and 75 if born in 1960 or later. The age for people born in 1959 is an estimate until the IRS rules are final. Enter a whole age from 72 to 120 only to test another start age.
+
+The plan uses whole years and age **60** for the age-59½ rule. [Account-access rules](model-methods.md#when-roth-savings-become-available)
+
+### Detailed healthcare
+
+| Row | Entry | Unit | What to enter |
+| ---: | --- | --- | --- |
+| 99 | **Detailed healthcare model?** | 0 or 1 | 0 for the two yearly budgets in rows 43 and 44, 1 for costs by person. |
+| 100 | **Primary pre-Medicare coverage** | code | A [coverage code](#detailed-healthcare). |
+| 101 | **Spouse pre-Medicare coverage** | code | A [coverage code](#detailed-healthcare). |
+| 102 | **Primary Medicare starts at age** | age | The confirmed age. 126 for someone who will not enroll. |
+| 103 | **Spouse Medicare starts at age** | age | The confirmed age. 126 for someone who will not enroll. |
+| 104 | **Primary pre-Medicare gross premium** | today's $ | Before credits. Use each person's share of a joint policy. |
+| 105 | **Spouse pre-Medicare gross premium** | today's $ | Before credits. Use each person's share of a joint policy. |
+| 106 | **Primary Medicare basic premium** | today's $ | Basic Medicare or Medicare Advantage premiums. Leave out the income surcharge. |
+| 107 | **Spouse Medicare basic premium** | today's $ | As row 106, for your spouse. |
+| 108 | **Primary Medigap and other premiums** | today's $ | Medigap and other supplemental premiums. |
+| 109 | **Spouse Medigap and other premiums** | today's $ | As row 108, for your spouse. |
+| 110 | **Primary qualified out-of-pocket costs** | today's $ | Costs after insurance that an HSA can pay. Leave premiums out. |
+| 111 | **Spouse qualified out-of-pocket costs** | today's $ | As row 110, for your spouse. |
+| 112 | **Primary other out-of-pocket costs** | today's $ | Costs after insurance that an HSA cannot pay. |
+| 113 | **Spouse other out-of-pocket costs** | today's $ | As row 112, for your spouse. |
+| 114 | **Primary eligible for Marketplace credit?** | 0 or 1 | 1 after you confirm it, 0 otherwise. Check employer, Medicaid and Medicare coverage. |
+| 115 | **Spouse eligible for Marketplace credit?** | 0 or 1 | As row 114, for your spouse. |
+| 116 | **Marketplace benchmark: both eligible** | today's $ | Yearly price of the second-lowest-cost silver plan for both of you. |
+| 117 | **Marketplace benchmark: primary only** | today's $ | The same price for you alone. |
+| 118 | **Marketplace benchmark: spouse only** | today's $ | The same price for your spouse alone. |
+| 119 | **Legacy Marketplace income reference** | today's $ | Keep it above 0. It sets only a reference ratio on **Projection** and changes no other result. |
+| 120 | **Spouse Marketplace credit starts at age** | age | Your spouse's age in the first year of their credit. Blank or 0 starts it at retirement. |
+
+| Coverage code | Meaning |
 | --- | --- |
-| Household and plan dates | Set the opening year, your birth year, retirement age and **Plan through age**. Enter a spouse's birth year for **Joint**. The plan uses the age each person reaches in the opening year, so the ages change when you change that year. Enter a [birth month](#birth-month) only if the plan asks for it. In each scenario, use the **State tax jurisdiction** and **Household filing profile** dropdowns. [Available states](model-guide.md#state-choices). |
-| Pay and retirement income | Enter wages before taxes and deductions. Set the number of earners for a Joint plan. Enter your own yearly Social Security, your claim age, a whole number from **62 to 70**, and [which age the amount is for](#which-age-the-amount-is-for). In a Joint plan enter the same three for the spouse. For a plan that starts in retirement, leave pay blank. Use one earner for a Single plan and enter spouse information for Joint. |
-| Savings and contributions | Enter account balances at the start of the plan. Enter annual contributions and any employer match separately. Choose the health savings account (HSA) owner here. For each person who saves in a 401(k) and is 50 or over in the first plan year, enter their opening-year wages from that employer. Enter your HSA coverage: **1** for self-only or **2** for family. It sets the [yearly HSA limit](model-methods.md#yearly-hsa-limits). |
-| Spending and healthcare | Include healthcare in working-year spending. Enter retirement living costs and retirement healthcare budgets separately. Use **0** for a period you model with no spending. Enter past-return information here when someone has Medicare in the first two plan years. Then enter the share of each healthcare budget your HSA can cover, before Medicare and at age 65 or older. At **0%** the HSA pays none of that budget. [How the HSA pays](model-methods.md#what-an-hsa-pays). |
-| Review your plan | Resolve any input message, open **Summary** and choose **Calculate plan**. |
-| Investment and cost assumptions | Choose the mix for working years and for retirement. [Funds and mixes](#funds-and-mixes). Review growth, inflation, the adviser or account fee and the withdrawal rate used for the spending benchmark. |
-| Other income and housing details | Enter other taxable income, tax-exempt interest and the portion paid in cash. For mortgage principal and interest already included in spending, enter the payment, final calendar year and months paid in that year. |
-| Account access, withdrawals and taxes | Enter ownership, Roth access, brokerage cost basis, planned Roth conversions, withdrawal order, and relevant loss carryforwards. |
-| Detailed healthcare | Enter coverage, Medicare dates, premiums, out-of-pocket costs and applicable Marketplace details. |
-| Survivor and long-term care | Review survivor assumptions for `Joint` and enter any care costs and the share an HSA can cover. Use the notes beside each field for how to leave these assumptions out. |
-| One-time expenses | Enter an expense, calendar year and cost in the final section. A cost applies to every scenario that includes that year. |
+| 0 | No coverage entered |
+| 1 | Marketplace |
+| 2 | Other coverage |
+| 3 | COBRA |
+| 4 | Marketplace with confirmed Medicare ineligibility after 65 |
+
+**The Marketplace credit needs three things:** row 99 at 1, coverage code 1 or 4, and 1 in row 114 or 115. The credit is zero when income is below 100% or above 400% of the poverty guideline. [Tax rates and healthcare credits](model-methods.md#tax-rates-and-healthcare-credits)
+
+### Survivor and long-term care
+
+| Row | Entry | Unit | What to enter |
+| ---: | --- | --- | --- |
+| 122 | **SURVIVORSHIP: your age at first death (999 = off)** | age | Your age when the first person dies, or 999 for never. You are the survivor. |
+| 123 | **Survivor’s share of combined Social Security** | % | The survivor's part of both benefits together. |
+| 124 | **Survivor spending as % of the couple's** | % | The survivor's part of living costs. It also applies to the mortgage payment in row 70. |
+| 125 | **Survivor healthcare as % of the couple's** | % | The survivor's part of healthcare. |
+| 126 | **LONG-TERM CARE: start age (999 = off)** | age | Your age when care starts, or 999 for none. |
+| 127 | **Long-term care annual cost (today's $)** | today's $ | One yearly cost. It rises with healthcare inflation. |
+| 128 | **Long-term care duration (years)** | years | One period of care. |
+| 129 | **HSA-qualified share of long-term care** | % | The part of this care that your HSA can pay. At 0% it pays none. |
+
+The plan treats you as the survivor, from the year after the first death. To test the other person, swap the two people in a second scenario. [Plan for a couple](use-cases/plan-for-a-couple.md)
+
+### One-time expenses
+
+| Expense | Year | Cost in opening-year dollars |
+| --- | ---: | ---: |
+| Roof replacement | 2032 | $12,000 |
+
+Enter each expense once, from row 133. The plan adds costs in the same year and raises them with inflation. A cost applies to every scenario that includes that year. Use the yearly budget for ongoing home expenses.
+
+## Social Security entries
 
 ### Social Security claim age
 
@@ -33,7 +204,7 @@ Choose the scenario before entering figures. Check the active values as you work
 | You have not claimed | The age at which you plan to claim. |
 | You already receive benefits | The age when you claimed, or **70** if you claimed after 70. |
 | You are over 70 and have not claimed | **70**. |
-| You will have no benefit | **0** for the benefit, and any age from 62 to 70. In a Joint plan it still sets when a survivor's benefit starts. An age such as 99 no longer means "never". |
+| You will have no benefit | **0** for the benefit, and any age from 62 to 70. In a Joint plan it still sets when a survivor's benefit starts. |
 
 Any other entry stops the plan. **Calculate plan** gives no new result, and the message at the top of **Plan Inputs** names the row. The plan never picks an age for you. In a **Joint** plan the spouse's claim age has the same limits, and **0** in the spouse's benefit row means no benefit.
 
@@ -43,7 +214,6 @@ Enter one yearly amount for each person, before tax and in opening-year prices, 
 
 - **Joint:** enter the spouse's own benefit in **Spouse Social Security benefit in opening-year dollars**. If the spouse has none, enter **0** there and any age from 62 to 70. Both rows need a number.
 - **Single:** the plan does not read the spouse rows.
-- **From an earlier version:** earlier workbooks had one amount for the household. If yours held both people's benefits, split it: your part in your row and the spouse's part in the spouse's row. Until you do, the whole amount starts at your claim age. Enter **1** in the basis row of each part that is the amount at the claim age.
 
 The amount after a first death is a share of both benefits together. The share also counts a spouse's benefit that they had not claimed yet. If the first death comes before your claim age, benefits stop until you reach that age. **Summary** then says when benefits stop and when they start again. See [Social Security for two people](model-methods.md#social-security-for-two-people).
 
@@ -72,7 +242,9 @@ Enter a whole month from **1** to **12** in **Your birth month** or **Spouse bir
 
 Otherwise leave the row blank. If the plan needs a month that is not there, it has no result, and the message at the top of **Plan Inputs** names the row. The plan never assumes a month. A market test can run to a later age than your plan and reach the year you turn 67. The plan then keeps its result, and only the market run stops and asks for the month. A `Single` plan does not read the spouse row. [How wages reduce a benefit](model-methods.md#wages-before-full-retirement-age).
 
-### Savings and yearly limits
+<a id="savings-and-yearly-limits"></a>
+
+## Savings limits
 
 Enter yearly amounts at opening-year prices. They rise with inflation. The law limits what a person can save, and the plan stops at the limit. What you ask for above it stays in pay and is taxed.
 
@@ -92,90 +264,17 @@ While the results are up to date, **Plan Inputs** shows the limits of the first 
 
 **Roth IRA savings.** Enter **Annual Roth IRA savings target (combined)** for the people in the plan. Available cash, wages, contribution limits and income rules can reduce the amount saved. The model assumes these are the only IRA contributions. Estimate backdoor Roth contributions and tax separately.
 
-### Spending, housing and other income
+<a id="detailed-healthcare-and-medicare-returns"></a>
 
-| Input | What to enter |
-| --- | --- |
-| **Current annual spending** | Working-year living costs, including healthcare. |
-| **Retirement annual spending** | Living costs. Enter retirement healthcare separately. |
-| **Fixed non-inflating spending (mortgage P&I)** | Mortgage principal and interest that is already in your spending. The payment stays fixed until it ends. Enter its last year and the months paid in that year in the next two rows. Keep property tax and insurance in ongoing spending. |
-| **Safe withdrawal rate** | Used for the spending benchmark on **Planning Metrics**. It does not say whether each year's bills are paid. |
-| **Annual wage growth** | The full yearly raise, including inflation: 5% takes $80,000 to $84,000 in the next year. |
-| **Other taxable income** | Yearly taxable income apart from wages. The next rows set its cash share and its start and end age. For a one-time payment use the same start and end age. |
-| **Tax-exempt (municipal) interest** | Interest from outside the accounts in this plan. Count it once. |
-
-Leave pay and current spending blank if the plan starts in retirement. Leave retirement spending blank if the plan ends before retirement. Tests through age 100 or 105 still need retirement spending if they reach retirement.
-
-### Account access, withdrawals and taxes
-
-Choose the opening Roth account type and identify who owns the balances. Enter the first contribution tax year and any amounts already available for withdrawal. For a workplace plan, enter its confirmed withdrawal age. Use **126** for unconfirmed access. For `Single`, assign the traditional account and health savings account to yourself.
-
-| Input | What to enter |
-| --- | --- |
-| **Opening Roth type: 1 = Roth IRA, 2 = workplace Roth** | One type for the whole opening balance. Use a separate estimate for a mix of both types or for inherited accounts. |
-| **Primary first Roth IRA tax year** and the other first tax years | The first tax year of each owner's Roth account. Use **0** if unknown. |
-| **Opening Roth IRA basis accessible today** | Roth IRA contributions and conversions you could withdraw now. |
-| **Primary share of opening Roth** and **Primary share of Roth IRA savings** | Your part. The rest belongs to your spouse. |
-| **Traditional account owner** | The owner of the combined pre-tax IRA and 401(k) balance. This person's age sets the withdrawal rules, required withdrawals and last conversion age. Conversions go to this person's Roth IRA. |
-| **RMD start age** | Leave it blank for the age the law sets for the owner's birth year: 72 if born in 1950 or earlier, 73 if born from 1951 to 1959, and 75 if born in 1960 or later. The age for people born in 1959 is an estimate until the IRS rules are final. Enter a whole age from 72 to 120 only to test another start age. |
-| **Use a 72(t)/SEPP election? 1 = yes, 0 = no** | **1** for fixed early withdrawals. Read the [withdrawal rules](model-methods.md#withdrawals-and-taxes) first. |
-| **Effective tax rate on the traditional balance** | The rate used only to estimate after-tax net worth. |
-| **Opening federal capital loss carryforward** and **Opening California capital loss carryforward** | Unused losses from prior returns, as positive amounts. Only a `CA` scenario uses the California loss. |
-
-The model projects whole years and uses age **60** for the age-59½ rule. [Account-access rules and limits](model-methods.md#when-roth-savings-become-available)
-
-### Detailed healthcare and Medicare returns
-
-Use the annual retirement healthcare budgets for an estimate before and after Medicare. This mode also includes a Medicare income surcharge when applicable, by the same table as detailed healthcare. It counts everyone who is retired and 65 or over as having Medicare. For coverage and costs by person, use **Detailed healthcare** and resolve any missing coverage or return information.
+## Past tax returns for Medicare
 
 The surcharge of a year follows the tax return of two years earlier. If someone has Medicare in the first or second plan year, enter the filing status, tax year and income of the past return that year uses, in either healthcare mode. The rows are at the end of **Spending and healthcare**. A plan that opens in 2026 needs the 2025 return for 2027 and the 2026 return for 2028. Use the status on each return. The household filing profile applies to the opening year of the plan. A plan with a past return missing has no result, and the message at the top of the sheet names the row to fill in. Enter **0** only if the income was 0. In the two income rows **-1** means not entered. Leave it when no return is needed.
 
-### Detailed healthcare
-
-Keep **Detailed healthcare model?** at **0** to use the two yearly budgets. Set it to **1** to enter costs for each person, at opening-year prices.
-
-| Coverage code | Meaning |
-| --- | --- |
-| 0 | No coverage entered |
-| 1 | Marketplace |
-| 2 | Other coverage |
-| 3 | COBRA |
-| 4 | Marketplace with confirmed Medicare ineligibility after 65 |
-
-| Inputs | What to enter for each person |
-| --- | --- |
-| Medicare start age | The confirmed age. Use **126** for someone who will not enroll in the model. |
-| Premium before Medicare | The premium before credits, with each person's share of a joint policy. |
-| Medicare premiums | Basic Medicare or Medicare Advantage premiums. Enter Medigap and other supplemental premiums in their own rows. Income surcharges are calculated separately. |
-| Out-of-pocket costs | Costs after insurance, split into those an HSA can pay and the others. Do not repeat premiums here. |
-| Marketplace credit | **1** after you confirm eligibility, **0** otherwise. Check employer and government coverage, including Medicaid and Medicare. |
-| Marketplace benchmark | Yearly second-lowest-cost silver-plan quotes for both people, you only and your spouse only. |
-| **Spouse Marketplace credit starts at age** | Your spouse's age in the first year of their credit, for example after employer coverage ends. Leave it blank or **0** to start at retirement. |
-
-### Survivor and long-term care
-
-- **After a first death.** In a `Joint` plan enter your age at the first death, or **999** to keep both people. The plan treats you as the survivor, from the next year. Set the survivor's shares of both Social Security benefits, spending and healthcare.
-- **Long-term care.** Enter the start age, yearly cost and number of years. Use **999** as the start age to leave it out. The plan adds one period of care and adjusts its cost for inflation.
-- **HSA-qualified share of long-term care** is the part of this care your HSA can pay. At **0%** it pays none.
-
-### One-time expense example
-
-| Expense | Year | Cost in opening-year dollars |
-| --- | ---: | ---: |
-| Roof replacement | 2032 | $12,000 |
-
-Enter each expense once. The planner adds costs in the same year and adjusts them for inflation. Use the annual budget for ongoing home expenses.
+With yearly budgets, everyone who is retired and 65 or over counts as having Medicare. With detailed healthcare, the start ages in rows 102 and 103 decide.
 
 ## Funds and mixes
 
-The plan invests in funds you choose. Work in this order:
-
-1. On **Asset_Allocation**, choose the funds under **Funds in this plan**.
-2. Enter your mixes below them, or plan to use a starter mix.
-3. On **Plan Inputs**, choose **Investment mix during working years** and **Investment mix in retirement**.
-4. On **Summary**, choose **Calculate plan**.
-
-The funds are examples, not recommendations. [What each fund figure does](model-guide.md#fund_list) · [Where the figures come from](model-methods.md#where-the-fund-figures-come-from)
+The plan invests in the funds you choose. They are examples, not recommendations. [The steps](use-cases/choose-funds.md) · [What each fund figure does](model-guide.md#fund_list) · [Where the figures come from](model-methods.md#where-the-fund-figures-come-from)
 
 ### Asset_Allocation entries
 
@@ -195,13 +294,13 @@ On **Fund_List**, columns I to L replace a listed figure. Leave a cell empty to 
 
 | Entry | What to enter |
 | --- | --- |
-| **Your return before fees** | A yearly return before the fund's fee and before inflation. |
+| **Your return before fees** | The yearly growth in dollars, before the fund's fee and including inflation. |
 | **Your volatility** | How much yearly returns vary. |
 | **Your ordinary income yield** | Interest and other income taxed at ordinary rates, as a share of the price. |
 | **Your qualified dividend yield** | Dividends taxed at long-term rates. |
 | **Your state-tax answer (Y or N)** | Column Q. **Y** only for a fund of US Treasuries. [Treasury interest and state tax](model-methods.md#treasury-interest-and-state-tax) |
 
-The fund fee and the correlations of a listed fund are fixed. To use a higher fee, enter the listed return less the difference under **Your return before fees**. For a lower fee, add the difference. If you lower the return of `SGOV`, `VBIL` or `VGSH`, enter a yield that is lower by the same amount under **Your ordinary income yield**.
+The fund fee and the correlations of a listed fund are fixed. To use a higher fee, enter the listed return less the difference under **Your return before fees**. For a lower fee, add the difference. This is close, not exact. If you lower the return of `SGOV`, `VBIL` or `VGSH`, enter a yield that is lower by the same amount under **Your ordinary income yield**.
 
 ### Your own funds
 
@@ -243,38 +342,6 @@ The plan gives no result until you correct the entry. The message is on **Plan I
 | **Use an original copy of the workbook.** | A locked correlation, starter mix or ticker was changed. Copy your entries into a new download. |
 
 <a id="earlier-v130-workbook"></a>
+<a id="move-a-plan-from-an-earlier-version"></a>
 
-## Move a plan from an earlier version
-
-There is no import. Open both workbooks and enter your plan again by hand in the new one. Then choose **Calculate plan**.
-
-These entries are new or different since v1.7.0:
-
-| Entry | What to do |
-| --- | --- |
-| Birth years | Enter the year each person was born. Earlier versions asked for the age at the start of the opening year. The plan now uses the age reached in that year, so it can be one year higher. |
-| Birth month | Enter it only if the plan asks: a claim before 67 with wages in the year of 67. |
-| One earner who is your spouse | Enter 2 earners and a primary share of 0%. |
-| Social Security | Each person has a benefit, a claim age and a basis row. Split one household amount into two. Enter **1** as the basis for an amount at the claim age. |
-| Claim age | Use a whole number from **62 to 70**. Any other age stops the plan. |
-| **RMD start age** | Leave it blank. Do not copy the 75 of an earlier version. |
-| Wages of the year before | From age 50, enter each person's wages of the opening year. A blank is estimated from this year's salary. |
-| Shares the HSA can pay | Enter the three HSA-qualified shares. They start at **0%**, and then the HSA pays nothing toward these costs. |
-| **Health plan coverage for HSA savings** | Enter **1** for self-only or **2** for family. |
-| Past tax returns | Enter them if someone is retired and 65 or over in the first two plan years. |
-
-These entries are new or different since v1.8.0:
-
-| Entry | What to do |
-| --- | --- |
-| Funds | The five asset classes are gone. Choose funds that match what you hold. To keep a class's return, volatility and yields, add it as one of **Your own funds** with a fund fee of 0%, and keep your old yearly fee under **Adviser or account fee (not fund fees)**. Its correlations will differ, so market results change. |
-| Mixes | Enter your shares again in the three mixes. The mixes that earlier versions numbered 1 to 3 are now **My mix 1** to **My mix 3**. |
-| **Adviser or account fee (not fund fees)** | Each listed fund's own fee now comes off its return. Enter only what you pay on top, or 0%. |
-| Correlations | You can no longer enter them one by one. Use **Moves most like** and **How closely** for a fund of your own. |
-| Treasury interest | Check the **Y** or **N** of each fund you hold in a taxable account. |
-
-Copy the settings you changed on **Income_Targeting** and **Risk_Settings** too. Do not copy **Tax_Tables**, because the new workbook has its own figures. Then run market risk again if you use it.
-
-The results can differ from the earlier ones, because the plan now applies more rules. Keep the old workbook and its report.
-
-Guides for old workbooks stay with their release, for example [v1.3.0](https://github.com/Jon-275/portfolio-workbench/blob/v1.3.0/docs/input-reference.md) and [v1.7.0](https://github.com/Jon-275/portfolio-workbench/blob/v1.7.0/docs/input-reference.md).
+To bring figures from an older workbook, see [move a plan to a new version](use-cases/move-a-plan.md).

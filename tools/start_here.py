@@ -24,7 +24,8 @@ CONTENT = {
             'Print the Summary after updating.', 'report_body'),
     'B16': ('Open Summary', 'report_link'),
     'B18': ('Save a private copy before entering your figures', 'report_section'),
-    'B19': ('Keep the .xlsm format. Use the sheet tabs if a link is unavailable. Appendix opens the detailed schedules and explains the tab colors.', 'report_body'),
+    'B19': ('Keep the .xlsm format. Use the sheet tabs if a link is unavailable. Appendix opens the detailed schedules and explains the tab colors. '
+            'The guides are at https://jon-275.github.io/portfolio-workbench/.', 'report_body'),
     'B20': ('Open Appendix', 'report_link'),
     'B22': ('For education only', 'report_section'),
     'B23': (EDUCATIONAL, 'report_body'),

@@ -47,7 +47,8 @@ def configure(put):
         'A32': ('After-tax net worth at end (future dollars)', None),
         'A49': ('SCENARIO COMPARISON', 'band'),
         'A50': ('Inputs that differ across scenarios', 'label'),
-        'B50': ('=COUNTIF(Inputs!$H$8:$H$69,"VARIES")+COUNTIF(Inputs!$H$86:$H$98,"VARIES")+COUNTIF(Inputs!$H$101:$H$124,"VARIES")+COUNTIF(Inputs!$H$126:$H$128,"VARIES")+COUNTIF(Inputs!$H$143:$H$153,"VARIES")', 'whole'),
+        'B50': ('=COUNTIF(Inputs!$H$8:$H$69,"VARIES")+COUNTIF(Inputs!$H$86:$H$98,"VARIES")+COUNTIF(Inputs!$H$101:$H$124,"VARIES")+COUNTIF(Inputs!$H$126:$H$128,"VARIES")+COUNTIF(Inputs!$H$143:$H$153,"VARIES")'
+                '+SUMPRODUCT(1-(Inputs!$D$136:$D$141=Inputs!$E$136:$E$141)*(Inputs!$E$136:$E$141=Inputs!$F$136:$F$141))', 'whole'),
         'C50': ('Change one assumption at a time to see what drives the result.', 'note'),
     }
     for cell, (value, style) in labels.items():

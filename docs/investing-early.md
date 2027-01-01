@@ -40,4 +40,4 @@ Why do the two deposits finish at different values? Which planner input did you
 change, and where did the effect show up? Keep your answers and any reports
 with your private workbook.
 
-[Next lesson. Set up a plan](model-guide.md#inputs) · [All lessons](README.md#learn-by-doing)
+[Next: enter your own plan](use-cases/plan-for-one.md) · [All guides](README.md)

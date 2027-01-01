@@ -2082,6 +2082,16 @@ FUND_GUIDES = TaskCount('fund-guides', added=5, tests=(
     'test_summary_assumptions.Reading.test_each_page_of_the_report_fits_on_its_sheet',
     'test_summary_assumptions.Reading.test_each_printed_page_says_it_is_an_estimate_and_not_advice'))
 
+USE_CASE_GUIDES = TaskCount('use-case-guides', added=8, tests=(
+    'test_docs_and_glossary.TestPageForm.test_each_goal_has_one_page_of_one_form',
+    'test_docs_and_glossary.TestPageForm.test_the_index_and_the_front_page_lead_to_each_goal',
+    'test_docs_and_glossary.TestPageForm.test_the_guides_describe_the_present_workbook_only',
+    'test_docs_and_glossary.TestPageForm.test_equations_are_closed_and_their_letters_are_explained',
+    'test_docs_and_glossary.TestPageForm.test_diagrams_have_a_label_at_each_step',
+    'test_docs_guides.Entries.test_each_entry_stands_once_with_its_row_and_unit',
+    'test_docs_guides.Entries.test_the_two_examples_of_a_return',
+    'test_policy_h7_a.Notices.test_every_input_of_a_scenario_is_counted_once'))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
@@ -2090,7 +2100,7 @@ LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_
                                        CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_LOOK_FIXES,
                                        CP6_SPEED, CP6_STATUS_BAR, CP6_SHOWN_SHEET,
                                        CP6_GATE, CP7_MAC, CP7_R1, PRODUCT_NAME, TAB_CLEANUP_LEDGER, TAB_CLEANUP, MARKET_KEY, FUND_WIDTH,
-                                       FUND_LIST, FUND_PLAN, TREASURY_TAX, FUND_GUIDES)
+                                       FUND_LIST, FUND_PLAN, TREASURY_TAX, FUND_GUIDES, USE_CASE_GUIDES)
 
 
 def tests_now() -> int:

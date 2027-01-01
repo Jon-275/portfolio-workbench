@@ -1,26 +1,125 @@
-# How the model calculates the plan
+# How the plan is calculated
 
-[Workbook guide](model-guide.md) · [Input reference](input-reference.md) · [Calculation sheets](workbook-schedules.md)
+This page holds the rules, the equations and a worked year. To do something in the workbook, start from [what you want to do](README.md).
 
-Use this reference to understand a calculation. For steps to use the workbook, follow the workbook guide.
+The base plan and every market trial use the same yearly rules. Each rule is given in words first. You can skip the equations.
+
+| Part | Sections |
+| --- | --- |
+| A year of the plan | [Withdrawals and taxes](#withdrawals-and-taxes) · [A worked year](#one-year-step-by-step) · [How a withdrawal is found](#how-a-withdrawal-is-found) |
+| Accounts | [Roth savings](#when-roth-savings-become-available) · [HSA](#what-an-hsa-pays) · [Investments](#investment-mix-and-account-values) |
+| Benefits, tax and limits | [Social Security](#social-security-for-two-people) · [Tax and healthcare credits](#tax-rates-and-healthcare-credits) · [401(k) limits](#yearly-401k-limits) · [HSA limits](#yearly-hsa-limits) · [Medicare surcharges](#medicare-income-surcharges) |
+| Market trials | [Simulation](#how-the-monte-carlo-simulation-works) · [Returns and inflation](#market-returns-and-inflation) |
+
+## Symbols
+
+Amounts are in dollars of the year, unless a section says otherwise. Rates are per year.
+
+| Symbol | Meaning | Where to find it |
+| --- | --- | --- |
+| $`t`$ | Years after the opening year | **Projection** |
+| $`R_i,\ f_i,\ \mu_i`$ | Entered return of fund $`i`$, its fee, and its return after the fee | **Fund_List** |
+| $`\omega_{a,i}`$ | Share of fund $`i`$ in account $`a`$ | **Asset_Allocation** |
+| $`\varphi`$ | Adviser or account fee | **Plan Inputs**, row 60 |
+| $`r`$ | Return of an account after all fees | **Asset_Allocation** |
+| $`\pi,\ \pi_t`$ | Entered inflation, and inflation of one year on a path | **Plan Inputs**, row 59 |
+| $`h`$ | Healthcare inflation | **Plan Inputs**, row 61 |
+| $`P_t,\ H_t,\ X_t`$ | Price, healthcare and tax index | **Projection** |
+| $`V,\ B`$ | Taxable account and its cost basis at the start of the year | **Projection** |
+| $`T`$ | Traditional savings at the start of the year | **Projection** |
+| $`M`$ | Required withdrawal | **Projection** |
+| $`\ell`$ | Divisor of the IRS Uniform Lifetime Table | **Tax_Tables** |
+| $`w,\ w^{*}`$ | A withdrawal tried, and the one chosen | **Funding_Detail** |
+| $`s,\ d,\ k`$ | Amount sold, amount added, and share of the taxable account kept | **Projection** |
+| $`I,\ Q`$ | Cash income and this year's bills | **Cash_Flow** |
+| $`U`$ | Bills and tax left unpaid in earlier years | **Cash_Flow** |
+| $`A`$ | HSA payment | **Cash_Flow** |
+| $`b,\ W`$ | Social Security benefit and wages of one person or household | **Projection** |
+| $`\sigma_i`$ | Volatility of fund $`i`$ | **Fund_List** |
+| $`\gamma_i,\ \rho_{ij}`$ | How closely an own fund follows a listed one, and the correlation of two funds | **Fund_List** |
+| $`\kappa`$ | Market variation multiplier | **Risk_Settings**, B31 |
+| $`\lambda_i,\ \delta_i,\ \nu_i`$ | Scale and shift of the random return of fund $`i`$, and its volatility relative to its return | Not shown |
+| $`\sigma_\pi,\ \psi`$ | Variation and persistence of inflation | **Risk_Settings**, B33 and B34 |
+| $`\theta,\ c,\ g`$ | Trigger, cut and flexible share of the spending rule | **Risk_Settings**, B6 to B8 |
+| $`n`$ | Number of random paths | **Risk_Settings**, B29 |
+
+The indexes start at 1 in the opening year. Each year they grow by that year's inflation:
+
+```math
+P_t = P_{t-1}(1+\pi_t), \qquad H_t = H_{t-1}\,\frac{(1+h)(1+\pi_t)}{1+\pi}
+```
+
+In the base plan $`\pi_t=\pi`$, so $`P_t=(1+\pi)^t`$. An amount in today's dollars is the future amount divided by $`P_t`$.
 
 ## Withdrawals and taxes
 
-Cash pays taxes first, including prior years’ unpaid tax. It then pays overdue spending and current bills. Remaining cash can fund Roth IRA contributions. Unpaid taxes and bills carry forward and reduce what the household has left after tax. The model assumes zero financing interest on unpaid spending.
+Each year runs in this order:
 
-On **Cash_Flow**, columns AH–AM separate the opening unpaid bills, repayments, current payments and newly unpaid costs. **Cumulative newly unpaid spending** counts each new bill once. The funding result records the first shortfall even if later income repays it.
+```mermaid
+flowchart TD
+  A["Medicare surcharge from income two years earlier"] --> B["Healthcare cost and HSA payment"]
+  B --> C["Required withdrawal"]
+  C --> D["Smallest withdrawal that pays tax and bills"]
+  D --> E["Pay tax, then overdue bills, then this year's bills"]
+  E --> F{"Is cash left?"}
+  F -- Yes --> G["Roth IRA saving in working years, then the taxable account"]
+  F -- No --> H["Carry unpaid amounts forward"]
+  G --> I["Apply each account's return"]
+  H --> I
+```
 
-Eligible Roth funds can cover a cash need during working years. The model applies each owner's account-access rules and updates the remaining contribution and conversion basis. It tests withdrawals against the available balance and skips a planned conversion when eligible savings cannot cover its costs.
+**What cash pays.** Cash pays taxes first, including unpaid tax of earlier years. It then pays overdue spending and current bills. Unpaid taxes and bills carry forward without interest and reduce what the household has left after tax.
 
-Under **Account access, withdrawals and taxes** on **Plan Inputs**, withdrawal order **1** uses taxable investments first. Order **2** uses traditional savings up to the **Ordinary taxable income ceiling**, then taxable investments. With order **2**, Roth conversions use any room left under that limit. Enter the limit after the standard deduction. The limit does not count the [deduction for people of 65 or over](#senior-deduction), so in 2027 and 2028 a withdrawal or conversion can stop short of it. It rises with inflation. The model counts 85% of Social Security for this withdrawal limit and calculates actual tax from the benefit tax formula.
+**What counts as a shortfall.** The first year with any unpaid amount is the first shortfall, even if later income repays it. On **Cash_Flow**, columns AH–AM separate the opening unpaid bills, repayments, current payments and newly unpaid costs. **Cumulative newly unpaid spending** counts each new bill once.
 
-In the same section, leave **RMD start age** blank to use the age the law sets for the account owner's birth year (72, 73 or 75), or enter an age to test another one. Each required withdrawal is the opening traditional balance divided by the figure for the owner's age in the IRS Uniform Lifetime Table. After the owner dies in a two-person plan, withdrawals continue on the owner's schedule. The workbook does not model the option to delay the first withdrawal to April 1 of the next year, the exception for people who are still working, or the separate table for a spouse more than 10 years younger. It assumes that withdrawals due by the opening year were taken. Amounts the plan does not spend go into the taxable account. To model fixed early withdrawals, use the **72(t)/SEPP election** and set **72(t) payment as % of traditional balance**. The payment stays fixed for at least five years or until age 60, whichever is later. The workbook uses whole ages for the age-59½ rule and pauses Roth conversions during that period.
+**Living costs.** With yearly spending $`G`$ and a fixed mortgage payment $`F_t`$ inside it, living costs are $`\max(0,\,G-F)\,P_t+F_t`$. Here $`F`$ is the full yearly payment. After a first death the whole amount is multiplied by the survivor's share.
+
+### Withdrawal order
+
+The required withdrawal always comes first. The rest follows **Withdrawal order: 1 = taxable first, 2 = fill brackets** (row 88).
+
+```mermaid
+flowchart TD
+  A["Required withdrawal"] --> B{"Withdrawal order"}
+  B -- 1 --> C["Taxable account"]
+  C --> D["Rest of traditional savings, if allowed"]
+  B -- 2 --> E["Traditional savings up to the room, if allowed"]
+  E --> F["Taxable account"]
+  F --> D
+  D --> G["Available Roth savings"]
+```
+
+Traditional savings beyond the required amount are allowed only when the household is retired, the owner is 60 or older and no fixed payment applies. Roth savings are used in this order: your Roth IRA, your spouse's Roth IRA, your workplace Roth, your spouse's workplace Roth.
+
+**The room under order 2.** It is the **Ordinary TAXABLE income ceiling (today's $)** (row 90) plus the standard deduction $`D`$, less income that is already there:
+
+```math
+\text{room} = \max\bigl(0,\ \text{ceiling}\cdot P_t + D - (M + O + y_o V + 0.85\,b)\bigr)
+```
+
+$`O`$ is other taxable income and $`y_o V`$ is the interest of the taxable account as if nothing were sold. The room counts 85% of Social Security. It leaves out qualified dividends, gains and the [deduction for people of 65 or over](#senior-deduction). So it is a planning limit, and the tax itself is worked out in full afterwards.
+
+**Conversions.** With order 2 a Roth conversion uses the room that withdrawals leave. With order 1 the ceiling does not limit a conversion. The plan skips a conversion when it cannot pay that year's costs with it.
+
+### Required and fixed withdrawals
+
+The required withdrawal is the larger of the IRS minimum and the fixed payment, and never more than the balance:
+
+```math
+M = \min\Bigl(T,\ \max\bigl(T/\ell(\text{age}),\ \text{fixed payment}\bigr)\Bigr)
+```
+
+- **IRS minimum.** It starts at the age the law sets for the owner's birth year (72, 73 or 75), or at **RMD start age** (row 92) if you enter one. After the owner dies in a two-person plan, withdrawals continue on the owner's schedule.
+- **Fixed payment.** With **Use a 72(t)/SEPP election? 1 = yes, 0 = no** (row 93) at 1, it is the traditional balance at the start times the rate in row 94. It stays the same for at least five years or until age 60, whichever is later. Conversions pause during that time. The workbook does not check the rate. Get it from an [IRS method](https://www.irs.gov/retirement-plans/substantially-equal-periodic-payments) or an adviser.
+- **Left out.** The delay of the first withdrawal to April 1, the exception for people who still work, and the separate table for a spouse more than 10 years younger. The plan assumes that withdrawals due by the opening year were taken.
+
+Amounts the plan does not spend go into the taxable account.
 
 ### Traditional savings before age 60
 
-The workbook uses whole ages. Ordinary withdrawals from traditional savings require the account owner to be at least 60, the plan to be in retirement and any fixed early-withdrawal period to have ended. The model uses its scheduled withdrawals before those conditions are met. Estimate other early distributions and their penalties separately.
+The workbook uses whole ages, and 60 for the age-59½ rule. Before that age it pays only a fixed payment from traditional savings. Estimate other early withdrawals and their penalties separately. [Retire before 60](use-cases/retire-before-60.md)
 
-A shortfall records spending or taxes the plan could not pay when due. A plan can show a shortfall while traditional savings are still unavailable. [Read the first-shortfall result](model-guide.md#first-shortfall)
+A plan can show a shortfall while it still has traditional savings that it cannot use yet.
 
 ## One year, step by step
 
@@ -42,7 +141,7 @@ Do not use these rules as they stand for a year with other income. Wages, benefi
 | --- | --- | --- |
 | Price index | 1.8539440983 | Prices rise 2.5% a year. Start with 1 and multiply by 1.025, 25 times. |
 | Spending | $77,865.65 | The retirement spending you enter, $42,000, × the price index |
-| Healthcare | $22,247.33 | The yearly budget before Medicare, $12,000, × the price index |
+| Healthcare | $22,247.33 | The yearly budget before Medicare, $12,000, × the healthcare price index, which equals the price index here |
 | Need before tax | $100,112.9813 | Spending + healthcare, or $54,000 × the price index. Step 5 needs the four decimals. |
 
 ### 2. Choose the withdrawal
@@ -68,7 +167,7 @@ The withdrawal is a sale of investments. Part of each dollar sold is money you p
 | Qualified dividends | $9,800.44 | 0.8275% of what stays invested |
 | Adjusted gross income | $66,755.39 | Gain + interest + qualified dividends |
 
-The two rates are the yields of the five funds on **Fund_List**, each times the fund’s share of the retirement mix on **Asset_Allocation**. Interest and dividends count as income, but the model leaves them in the account. They do not pay the bills.
+The two rates are the yields of the five funds on **Fund_List**, each times the fund’s share of the retirement mix on **Asset_Allocation**. Interest and dividends count as income, but the plan leaves them in the account. They do not pay the bills.
 
 ### 4. Work out the tax
 
@@ -110,6 +209,31 @@ Other years add more lines, such as wages, benefits, required withdrawals and ta
 
 A withdrawal can raise the tax, and a higher tax raises the need. The plan looks for the smallest withdrawal that pays every bill and tax of the year.
 
+Let $`S(w)`$ be the cash left after a withdrawal $`w`$, with $`C(w)`$ the Marketplace credit:
+
+```math
+S(w) = I + w + C(w) + A - Q - U - \text{tax}(w)
+```
+
+```math
+w^{*} = \min\lbrace\, w : S(w) \ge 0 \,\rbrace
+```
+
+```mermaid
+flowchart TD
+  A["Try the required withdrawal"] --> B{"Does it pay everything?"}
+  B -- Yes --> C["Use this amount"]
+  B -- No --> D{"Is there a next amount that could pay?"}
+  D -- Yes --> E["Calculate the whole year for it and for the next smaller amount"]
+  E --> F{"Is it the smallest that pays?"}
+  F -- Yes --> C
+  F -- No --> G["Needs review"]
+  D -- No --> H{"Is a conversion planned?"}
+  H -- Yes --> I["Repeat without the conversion"]
+  I --> A
+  H -- No --> J["Record a shortfall"]
+```
+
 **What it can ask for.** Any withdrawal you are required to take comes first, at its exact amount. Above that the plan can ask for:
 
 - a whole dollar, counting the required withdrawal;
@@ -120,7 +244,7 @@ A withdrawal can raise the tax, and a higher tax raises the need. The plan looks
 
 1. The plan first tests the year with only the required withdrawal, or none.
 2. If that does not pay, it goes up from there, from one point to the next, and solves each stretch for the first amount that pays.
-3. It then calculates the whole year for that amount, with every tax and credit the model includes. It does the same for the next smaller amount it can ask for.
+3. It then calculates the whole year for that amount, with every tax and credit the plan includes. It does the same for the next smaller amount it can ask for.
 4. It accepts the amount if it pays and the smaller one does not.
 
 In 2051 no tax is due, so each dollar withdrawn pays one dollar of bills. The line reaches the need at $100,112.9813, and the next whole dollar is $100,113.
@@ -131,17 +255,28 @@ In 2051 no tax is due, so each dollar withdrawn pays one dollar of bills. The li
 
 **What "Needs review" means.** The full calculation did not match the line, or the search could not go on. The plan does not guess. It keeps the years before and shows no results from that year on. A message names the year and the check that failed, and **Funding_Detail** holds the details. If this happens in a market run, the run is not saved and the results you had stay in place.
 
-It does not mean that your money runs out. Do not try other inputs just to make the message go away: the result would be for a different plan. [Report the problem](https://github.com/Jon-275/portfolio-workbench/issues/new/choose) with the year and the name of the check, and leave your own figures out. [How the search is built](decisions/engine-architecture.md#the-walk-as-built-p-5)
+It does not mean that your money runs out. Do not try other inputs just to make the message go away: the result would be for a different plan. [Report the problem](https://github.com/Jon-275/portfolio-workbench/issues/new/choose) with the year and the name of the check, and leave your own figures out.
 
 ## When Roth savings become available
 
-The workbook tracks regular Roth IRA contributions, conversion principal and earnings separately for each owner. Conversion principal generally becomes available in the model after five tax years or at age 60. Earnings require the five-year account period and age 60. The workbook uses age 60 for the age-59½ rule because it projects whole years.
+The workbook tracks regular Roth IRA contributions, conversion principal and earnings separately for each owner. Conversion principal generally becomes available in the plan after five tax years or at age 60. Earnings require the five-year account period and age 60. The workbook uses age 60 for the age-59½ rule because it projects whole years.
 
 Workplace Roth requires verified plan access and a qualified withdrawal. Use a separate estimate for rollovers, an age-55 separation exception or early nonqualified workplace Roth withdrawals. [IRS Roth account comparison](https://www.irs.gov/retirement-plans/ten-differences-between-a-roth-ira-and-a-designated-roth-account) · [IRS IRA distribution guidance](https://www.irs.gov/publications/p590b)
 
 ## How income affects Social Security taxes
 
-The workbook uses other adjusted gross income, tax-exempt interest and half of Social Security benefits to estimate how much of the benefit is taxable. Up to 85% of the benefit can count as taxable income. Tax-exempt municipal interest also counts in the income tests for Marketplace credits and Medicare surcharges.
+Up to 85% of the benefit can count as taxable income. The test uses $`Z`$: other income, gains, dividends and tax-exempt interest, plus half of the benefit $`b`$. Two limits apply, $`a_1`$ and $`a_2`$. They do not rise with inflation.
+
+| Return | $`a_1`$ | $`a_2`$ |
+| --- | ---: | ---: |
+| Single | $25,000 | $34,000 |
+| Joint | $32,000 | $44,000 |
+
+```math
+\text{taxable benefit} = \min\Bigl(0.85\,b,\ \min\bigl[\,0.5\min(\max(0,Z-a_1),\,a_2-a_1),\ 0.5\,b\,\bigr] + 0.85\max(0,Z-a_2)\Bigr)
+```
+
+ Tax-exempt municipal interest also counts in the income tests for Marketplace credits and Medicare surcharges.
 
 For plans that include a survivor, the workbook uses single-filer rules starting the year after the first death. Under **Survivor and long-term care**, enter the survivor’s shares of combined Social Security, spending and healthcare. A `Single` scenario starts with one person and uses that person’s amounts from the opening year. [State choices](model-guide.md#state-choices)
 
@@ -149,7 +284,7 @@ For plans that include a survivor, the workbook uses single-filer rules starting
 
 ## Social Security for two people
 
-Each person has their own benefit. It starts in the year that person reaches their own claim age, or in the first plan year if they are already past it. The model counts a full year of benefits in that year.
+Each person has their own benefit. It starts in the year that person reaches their own claim age, or in the first plan year if they are already past it. The plan counts a full year of benefits in that year.
 
 - **Yearly increases.** From the claim year the benefit follows prices and stays at its previous high if prices fall. Before the claim year the entered amount rises with prices.
 - **An amount at full retirement age.** If you say that an amount is for full retirement age, the plan changes it once for the claim age. It falls by 5/9 of 1% for each of the first 36 months before full retirement age and by 5/12 of 1% for each month before those. It rises by 2/3 of 1% for each month after, up to age 70. For someone born in 1960 or later, $40,000 at 67 is $28,000 from 62 and $49,600 from 70. An amount at the claim age is used as entered. [Early and late retirement](https://www.ssa.gov/oact/quickcalc/early_late.html)
@@ -172,7 +307,17 @@ If you work while you receive a benefit that you claimed before 67, Social Secur
 | The year of 67 | $1 for each $3 above **$67,920** in 2027. Only the months before the birthday month count, for the wages, the benefit and the limit on what is withheld. |
 | After that, or with a claim at 67 or later | Nothing |
 
-The plan rounds the amount down to a whole dollar and never withholds more than the benefit. For example, someone of 62 with a benefit of $40,000 and wages of $95,000 in 2027 has $34,720 withheld and receives $5,280.
+Let $`e_1`$ and $`e_2`$ be the two yearly amounts in the table, and $`m`$ the birth month. The plan withholds:
+
+```math
+\text{before the year of 67:}\quad \min\bigl(b,\ \lfloor \max(0,W-e_1)/2 \rfloor\bigr)
+```
+
+```math
+\text{in the year of 67:}\quad \min\Bigl(b\,\tfrac{m-1}{12},\ \bigl\lfloor \max\bigl(0,\,W\tfrac{m-1}{12}-e_2\bigr)/3 \bigr\rfloor\Bigr)
+```
+
+It rounds down to a whole dollar and never withholds more than the benefit. For example, someone of 62 with a benefit of $40,000 and wages of $95,000 in 2027 has $34,720 withheld and receives $5,280.
 
 - **What the plan uses.** Cash, taxes, Marketplace credits, the Medicare surcharge and the market tests all use the benefit received. **Projection** shows the benefit, the amount withheld and the amount received for each person.
 - **Later years.** The two amounts follow the plan's own inflation from 2027, rounded to the nearest $10 a month, and never fall. The law follows national average wages, so later amounts are estimates.
@@ -198,29 +343,43 @@ Your other shared income, such as interest and dividends, is still split in half
 
 ## Tax rates and healthcare credits
 
-**Tax_Tables** lists published rates and the years they apply. The model estimates later amounts where applicable. The calculation includes federal income tax, payroll tax, the alternative minimum tax and the net investment income tax. The active state selection determines the state tax estimate. The federal estimate includes the additional standard deduction at age 65 and the [temporary deduction for people of 65 or over](#senior-deduction). See the [annual tax review](annual-tax-review.md) for sources and updates. For higher-income Medicare enrollees, the workbook calculates the income surcharge using income from two years earlier. A Roth conversion can raise future Medicare costs.
+**Tax_Tables** lists published rates and the years they apply. The plan includes federal income tax, payroll tax, the alternative minimum tax, the net investment income tax and the income tax of the chosen state. [Sources and yearly updates](annual-tax-review.md)
 
-The household filing profile sets the opening federal filing logic. `Joint` starts with Married Filing Jointly. `Single` starts with one person’s tax, income and account rules. If someone has Medicare in the first two plan years, enter the applicable past return income, tax year and filed status. The opening profile and those past returns are stored separately. [Medicare return inputs](input-reference.md#detailed-healthcare-and-medicare-returns)
+**Later years.** The newest federal amounts are for 2027. An amount that the law indexes rises with the plan's inflation, $`\text{amount}_{2027}\times X_t/X_{2027}`$. Other amounts stay the same.
 
-The Marketplace estimate uses published 2026 and 2027 contribution percentages and keeps the 2027 percentages for later years. Income for the credit includes items such as traditional withdrawals, Roth conversions, investment gains and tax-exempt interest. A gain can raise that income even when its federal tax rate is zero.
+**Filing status.** `Joint` starts with Married Filing Jointly. `Single` starts with one person's tax, income and account rules. After a first death the plan uses the Single rules from the next year. Past returns that you enter for Medicare have a status of their own. [Medicare return inputs](input-reference.md#detailed-healthcare-and-medicare-returns)
+
+**Age 65.** The federal estimate includes the additional standard deduction and the [temporary deduction for people of 65 or over](#senior-deduction).
+
+**Marketplace credit.** Let $`q`$ be the income for the credit divided by the poverty guideline. The rate $`\text{rate}(q)`$ is the share of income a household pays itself. Both 100% and 400% still qualify.
+
+```math
+C = \begin{cases} \min\bigl(\text{premium},\ \max(0,\ \text{benchmark}-\text{income}\times\text{rate}(q))\bigr) & 1 \le q \le 4 \\ 0 & \text{otherwise} \end{cases}
+```
+
+The plan uses the published rates for 2026 and 2027 and keeps the 2027 rates for later years. Income for the credit includes items such as traditional withdrawals, Roth conversions, investment gains and tax-exempt interest. A gain can raise that income even when its federal tax rate is zero.
 
 For each coverage year, the Marketplace uses the poverty guideline available when enrollment opens. The workbook uses the published guidelines for 2026 and 2027 coverage. It estimates later guidelines using inflation through the previous year. A price increase during the coverage year first affects the following year’s estimate. [IRS eligibility rules](https://www.irs.gov/affordable-care-act/individuals-and-families/eligibility-for-the-premium-tax-credit)
 
-The direct Roth IRA calculation uses published 2026 and 2027 amounts and estimates later amounts with inflation. [IRS 2026 retirement limits](https://www.irs.gov/pub/irs-drop/n-25-67.pdf) · [IRS 2027 retirement limits](https://www.irs.gov/pub/irs-drop/n-26-66.pdf)
+Roth IRA saving uses published 2026 and 2027 amounts and estimates later amounts with inflation. [IRS 2026 retirement limits](https://www.irs.gov/pub/irs-drop/n-25-67.pdf) · [IRS 2027 retirement limits](https://www.irs.gov/pub/irs-drop/n-26-66.pdf)
 
-The model treats qualified dividends and capital gains as ordinary income for California tax. It excludes Social Security from California taxable income, adds back HSA contributions, and applies the California exemption credit to tax. It includes the additional state tax on taxable income over $1 million and lists published disability insurance rates on **Tax_Tables**.
+**California.** The plan taxes qualified dividends and capital gains as ordinary income. It excludes Social Security from California taxable income, adds back HSA contributions, and applies the California exemption credit to tax. It includes the additional state tax on taxable income over $1 million and lists published disability insurance rates on **Tax_Tables**.
 
-For full-year Florida and Texas residents, the model sets state individual income tax and employee state payroll tax to zero. Federal taxes and the federal capital loss carryforward still apply. The California carryforward applies only to California scenarios. Each state has its own policy identifier in the saved results.
+**Florida and Texas.** State income tax and employee state payroll tax are zero. Federal taxes and the federal capital loss carryforward still apply. The California carryforward applies only to California scenarios.
 
-Kansas uses its 2026 amounts and rates, which are unchanged for 2027, and does not index them in later years. Oregon indexes its 2026 brackets, standard deduction and exemption credit, and the caps on its subtraction for federal income tax, in later years. Missouri uses its 2027 chart forecast, indexed in later years. Each state's rates and thresholds are in one table on **Tax_Tables**, and every state uses the same inputs. [State choices](model-guide.md#state-choices)
+**Kansas.** The plan uses the 2026 amounts and rates, which are unchanged for 2027, and does not index them in later years.
 
-Payroll taxes use wages by earner. Confirm **Primary share of combined wages** under **Other income and housing details**. Under **Account access, withdrawals and taxes**, enter unused federal and California capital losses separately as positive amounts.
+**Oregon.** The plan indexes the 2026 brackets, standard deduction and exemption credit, and the caps on the subtraction for federal income tax. It does not index the start of the top bracket or the additions for age.
+
+**Missouri.** The plan uses its 2027 chart forecast, indexed in later years.
+
+**Payroll tax** uses the wages of each person. For a couple, **Primary share of combined wages** (row 73) splits them.
 
 ### Treasury interest and state tax
 
 States may not tax the interest on US Treasury bills, notes and bonds. **Fund_List** marks each fund **Y** or **N** in **Treasury interest, exempt from state tax?** The two T-bill funds and the short-term Treasury fund are marked Y, because each follows an index of Treasury securities. To change a listed fund's answer, use **Your state-tax answer**. A fund of your own starts at N.
 
-For the funds marked Y in the taxable account, the model leaves their interest out of state income. Selling part of the account lowers that interest in the same proportion as all other interest. Federal tax, the taxation of Social Security, Medicare surcharges and Marketplace credits still count it.
+For the funds marked Y in the taxable account, the plan leaves their interest out of state income. Selling part of the account lowers that interest in the same proportion as all other interest. Federal tax, the taxation of Social Security, Medicare surcharges and Marketplace credits still count it.
 
 | State | Where the interest is left out | What still uses federal income |
 |---|---|---|
@@ -230,9 +389,16 @@ For the funds marked Y in the taxable account, the model leaves their interest o
 | Missouri | Each person's Missouri income, half each for a couple | Each person's lowest and highest share of federal income |
 | Florida, Texas | No income tax | Not applicable |
 
-Missouri's federal tax deduction and pension limits then read the lower Missouri income. Missouri splits a couple's tax by whole percents of their income. The exempt interest can move that split and then raise the tax a little. In 3,000 fictional years this happened four times, by $29 at most.
+Missouri's federal tax deduction and pension limits then read the lower Missouri income. Missouri splits a couple's tax by whole percents of their income. The exempt interest can move that split and then raise the tax a little. In 3,000 fictional years this happened four times, by about $29 at most.
 
-The mark is all or nothing. Y leaves out all of a fund's interest, but the iShares T-bill fund reported 95.14% for 2025. N leaves out none, so state tax is too high for a bond fund that holds some Treasuries, such as a total bond market fund in Kansas, Oregon or Missouri. California allows the exemption only if at least half of a fund's assets qualify at the end of every quarter. In Missouri, expenses of $500 or more that the federal return deducts against the interest reduce the exempt amount. The model leaves that out. Check the fund's yearly tax report.
+**Limits of the mark.** It is all or nothing:
+
+- Y leaves out all of a fund's interest, but the iShares T-bill fund reported 95.14% for 2025.
+- N leaves out none. State tax is then too high for a bond fund that holds some Treasuries, such as a total bond market fund in Kansas, Oregon or Missouri.
+- California allows the exemption only if at least half of a fund's assets qualify at the end of every quarter.
+- In Missouri, expenses of $500 or more that the federal return deducts against the interest reduce the exempt amount. The plan leaves that out.
+
+Check the fund's yearly tax report.
 
 Sources: [iShares 2025 U.S. government source income](https://www.ishares.com/us/literature/tax-information/2025-ishares-us-government-source-income-information-stamped.pdf), [Kansas 2025 income tax booklet](https://www.ksrevenue.gov/pdf/ip25.pdf), [Oregon Publication 17](https://www.oregon.gov/dor/forms/FormsPubs/publication-or-17_101-431_2025.pdf), [Missouri rule 10-2.155](https://www.law.cornell.edu/regulations/missouri/12-CSR-10-2-155) and [California Revenue and Taxation Code section 17145](https://codes.findlaw.com/ca/revenue-and-taxation-code/rtc-sect-17145/), with [California decision 96-006](https://ota.ca.gov/wp-content/uploads/sites/54/2022/03/96sbe006.pdf).
 
@@ -308,7 +474,13 @@ If you ask to save $6,000 with self-only coverage at age 40, the plan saves $4,5
 
 ### Medicare income surcharges
 
-People with Medicare pay more when their income of two years earlier is high. The plan assumes each of them has both Part B and Part D. The plan uses the published 2027 table for 2027. A tier starts just above its income limit: at exactly $112,000 a single person pays no surcharge, and one cent more puts that person in tier 1. The last tier is the exception and starts at its limit, $500,000 for a single person.
+People with Medicare pay more when their income of two years earlier is high. The plan assumes each of them has both Part B and Part D. The yearly surcharge is
+
+```math
+\text{surcharge}_t = N_t \times 12 \times \bigl(\text{Part B}_j + \text{Part D}_j\bigr)
+```
+
+$`N_t`$ is the number of people on Medicare and $`j`$ is the tier of the income of year $`t-2`$. The plan uses the published 2027 table for 2027. A tier starts just above its income limit: at exactly $112,000 a single person pays no surcharge, and one cent more puts that person in tier 1. The last tier is the exception and starts at its limit, $500,000 for a single person.
 
 **From 2028 the surcharges are an estimate.** The plan raises the 2027 income limits and amounts by your inflation rate. It rounds each limit to the nearest $1,000, keeps the first four at or above the minimum in the law and never lowers the last one. For a couple, the first four limits are twice the single limits and the last is 1.5 times. Actual figures are published each fall for the next year. Surcharge amounts usually grow faster than prices, so later surcharges may be too low.
 
@@ -318,7 +490,13 @@ A past return that is needed and missing is never estimated. The plan has no res
 
 ### What an HSA pays
 
-In a retired year the health savings account (HSA) pays only the care that you mark as eligible, up to its balance. The rest is paid from income and other withdrawals. In a working year your spending already includes healthcare, so the HSA pays nothing.
+In a retired year the health savings account (HSA) pays only the care that is eligible, up to its balance:
+
+```math
+A = \min(\text{HSA balance},\ \text{healthcare cost},\ \text{eligible cost})
+```
+
+The rest is paid from income and other withdrawals. In a working year your spending already includes healthcare, so the HSA pays nothing.
 
 With yearly household budgets, the eligible amount has three parts:
 
@@ -326,21 +504,74 @@ With yearly household budgets, the eligible amount has three parts:
 - **Long-term care.** The year's care cost times the HSA-qualified share of long-term care.
 - **Medicare income surcharges**, in full, from the year the HSA owner turns 65.
 
-**At 0% the HSA pays none of that cost.** The shares start at 0%, so enter them if you plan to use an HSA. A note beside the shares and on the reports tells you when your plan has HSA money and all three are 0%. Detailed healthcare uses the eligible costs you enter for each person instead of the two budget shares.
+**At 0% the HSA pays none of that cost.** The shares start at 0%, so enter them if you plan to use an HSA. A note beside the shares and on the reports tells you when your plan has HSA money and all three are 0%.
 
-If the spouse who owns the HSA dies first, the account becomes the survivor's. From the next year the survivor's age decides whether it can pay Medicare costs. **Healthcare** then shows **HSA treated as the surviving spouse's** while the account holds money. The model assumes the spouse is the account's beneficiary. The extra medical reserve in the market tests is never eligible. [IRS Publication 969](https://www.irs.gov/publications/p969)
+With detailed healthcare the two budget shares are not used. The eligible amount is then:
+
+| Cost | Does the HSA pay it? |
+| --- | --- |
+| Qualified out-of-pocket costs (rows 110 and 111) | Yes |
+| COBRA premiums (rows 104 and 105 with coverage code 3) | Yes |
+| Long-term care | The share in row 129 |
+| Basic Medicare premiums (rows 106 and 107) and the income surcharge | From the year the HSA owner turns 65 |
+| Marketplace and other premiums, and Medigap (rows 108 and 109) | No |
+| Other out-of-pocket costs (rows 112 and 113) | No |
+
+If the spouse who owns the HSA dies first, the account becomes the survivor's. From the next year the survivor's age decides whether it can pay Medicare costs. **Healthcare** then shows **HSA treated as the surviving spouse's** while the account holds money. The plan assumes the spouse is the account's beneficiary. The extra medical reserve in the market tests is never eligible. [IRS Publication 969](https://www.irs.gov/publications/p969)
 
 ## Investment mix and account values
 
-Each account uses the mix chosen for working years or retirement. A fund's return is the entered return less its fund fee. Your own fund takes its correlations from the listed fund it moves most like, multiplied by how closely it follows that fund. The portfolio return weights accounts by their opening balances. Taxable returns include interest and qualified dividends; their yields also determine taxable income. The market trials use the volatility and correlations shown on **Asset_Allocation**. [Review investment assumptions](model-guide.md#asset_allocation)
+**From an entered return to the plan's return.** The fund's own fee comes off first. The mix then weights the funds, and the adviser or account fee comes off once:
 
-For taxable investments, enter the cost basis from your brokerage records. When the model sells part of the account, it assigns that same share of the opening basis to the sale. New deposits and reinvested income on the remaining investments add to the closing basis. If it sells the entire account and deposits new money that year, the new deposit starts with its own cost basis.
+```math
+\mu_i = (1+R_i)(1-f_i)-1, \qquad r_a = \Bigl(1+\sum_i \omega_{a,i}\,\mu_i\Bigr)(1-\varphi)-1
+```
 
-The workbook applies investment returns after deposits and withdrawals. It uses **Effective tax rate on the traditional balance** under **Account access, withdrawals and taxes** to estimate after-tax net worth.
+For example, a fund with a return of 7.5% and a fee of 0.03% returns 7.46775%.
+
+```mermaid
+flowchart LR
+  A["Entered return"] --> B["Take off the fund fee"]
+  B --> C["Apply the account's mix"]
+  C --> D["Take off the adviser fee"]
+  D --> E["Return in the base plan"]
+  B --> F["Random return of each fund"]
+  F --> G["Change in the account's mix"]
+  E --> H["Return in a market trial"]
+  G --> H
+```
+
+Each account uses the mix chosen for working years or for retirement. [Review the returns](model-guide.md#asset_allocation)
+
+**When returns apply.** They apply after deposits and withdrawals. For traditional savings:
+
+```math
+T_{\text{end}} = (T + \text{saving} + \text{match} - \text{withdrawal} - \text{conversion})(1+r)
+```
+
+Roth savings and the HSA follow the same pattern.
+
+**Selling in the taxable account.** A sale of $`s`$ takes the same share of the cost basis as of the account. With $`V`$ and $`B`$ at the start of the year:
+
+```math
+\text{basis sold} = B\,\frac{s}{V}, \qquad \text{gain} = s\Bigl(1-\frac{B}{V}\Bigr), \qquad k = \frac{V-s}{V}
+```
+
+Interest and qualified dividends are the yields times what is kept, $`kV`$. They are taxed each year and stay in the account.
+
+**Closing the taxable account.** With a deposit $`d`$:
+
+```math
+V_{\text{end}} = (V-s+d)(1+r), \qquad B_{\text{end}} = B - \text{basis sold} + d + \text{interest} + \text{dividends}
+```
+
+Interest and dividends are already part of $`r`$. They raise the basis, and they are not added to the value again. An account that ends at zero has no basis left.
+
+**After-tax net worth** is the total balance, less traditional savings times **Effective tax rate on the traditional balance** (row 95), less unpaid tax and bills.
 
 ### Where the fund figures come from
 
-**Expected returns are assumptions.** They are set by type of fund, before the fund's fee, and no source stands behind them. They are not forecasts or measured averages. Replace them if you disagree.
+**Expected returns are assumptions.** They are set by type of fund, include inflation, and are before the fund's fee. No source stands behind them. They are not forecasts or measured averages. Replace them if you disagree.
 
 | Type of fund | Starting return a year |
 | --- | ---: |
@@ -348,8 +579,6 @@ The workbook applies investment returns after deposits and withdrawals. It uses 
 | US property (real estate investment trusts) | 6.5% |
 | US bonds and hedged global bonds | 4.75% |
 | Treasury bills and short-term Treasuries | 3.5% |
-
-The return the plan uses is `(1 + return) × (1 − fund fee) − 1`. The adviser or account fee then comes off once for each account.
 
 **Most other figures are measured.** They come from each fund's filings with the US Securities and Exchange Commission. **Fund_List** gives the address of each fund's annual report and prospectus.
 
@@ -379,6 +608,17 @@ Monte Carlo means running the same plan through many different sequences of mark
 
 ### From inputs to results
 
+```mermaid
+flowchart TD
+  A["Check the inputs and the base plan"] --> B["Each random path, with fixed spending"]
+  B --> C["The same path, with the spending-cut rule"]
+  C --> D["13 early-loss tests, with fixed and flexible spending"]
+  D --> E["7 inflation, longevity and medical tests"]
+  E --> F{"Are all complete?"}
+  F -- Yes --> G["Save the results"]
+  F -- No --> H["Keep the earlier results"]
+```
+
 1. **Read the assumptions.** The workbook uses the selected scenario, each account's investment mix, asset returns, volatility and correlations. Risk_Settings sets the path count, seed, spending cuts and inflation options.
 2. **Generate repeatable random draws.** The seed and trial number set the random-number sequence. The same version, inputs and settings reproduce the same sampled markets.
 3. **Build annual asset returns.** The run turns the draws into yearly returns for each fund in the plan. The correlations link their movements. Asset growth uses a lognormal distribution. Each account uses its working-year or retirement mix and the plan's fee assumptions.
@@ -389,13 +629,19 @@ Monte Carlo means running the same plan through many different sequences of mark
 
 ### How the success rate is calculated
 
-```text
-Fixed-spending success rate = successful random fixed-spending paths / random path count
+```math
+\hat p = \frac{\text{random fixed-spending paths that pay every bill}}{n}
 ```
 
-For example, 950 successful paths out of 1,000 gives **95%**. This is an illustration, not the example plan's result. Success means every bill and tax was paid on time through the end age. Even one cent unpaid counts as a shortfall, including a bill repaid later. Flexible spending has its own success rate. The 33 stress outcomes are separate from these rates.
+For example, 950 of 1,000 paths give **95%**. This is an illustration, not the example plan's result. Success means every bill and tax was paid on time through the end age. Any unpaid amount counts as a shortfall, including a bill repaid later. Flexible spending has its own success rate. The 33 stress outcomes are separate from these rates.
 
-The balance chart calculates percentiles at each age. Its shaded band can use different paths at different ages. The low, median and high funding examples instead follow three complete fixed-spending paths, ranked by ending balance in today's dollars. [Result definitions](risk-analysis.md#read-the-summary)
+**Percentiles of the chart.** At each age the balances are sorted, $`x_1`$ to $`x_n`$. For a share $`p`$, let $`j=p(n-1)`$. The value lies between two neighbors:
+
+```math
+x_{\lfloor j\rfloor+1} + (j-\lfloor j\rfloor)\bigl(x_{\lfloor j\rfloor+2}-x_{\lfloor j\rfloor+1}\bigr)
+```
+
+The band can use different paths at different ages. **Low, median and high paths.** These follow three complete fixed-spending paths, ranked by ending balance in today's dollars. Their rank is $`1+\lfloor p(n-1)+\tfrac12\rfloor`$ for $`p`$ of 10%, 50% and 90%. [Result definitions](risk-analysis.md#read-the-summary)
 
 ### Trace one path in the workbook
 
@@ -406,33 +652,65 @@ The simulation uses fixed return, volatility and correlation assumptions rather 
 <details>
 <summary>Random-number and return formulas</summary>
 
-The run uses the `xoshiro128**` generator, with each trial's starting state derived from the seed and trial number. Each projected year uses six independent normal draws, generated from uniform draws by the Box–Muller method. Five feed the funds in rows 6 to 10 of **Asset_Allocation**; the sixth feeds optional inflation variation. A plan with funds in rows 11 to 15 takes five more from a second stream.
+The run uses the `xoshiro128**` generator, with each trial's starting state derived from the seed and trial number. Each projected year uses six independent normal draws, generated from uniform draws by the Box–Muller method. Five feed the funds in rows 6 to 10 of **Asset_Allocation**; the sixth feeds optional inflation variation. A plan with funds in rows 11 to 15 takes five more from a second stream, whose sixth draw is not used.
 
-The run applies a Cholesky factor of the correlation matrix to the draws of the funds. It then calculates each asset return as:
+**Correlation.** Two listed funds use their measured correlation. An own fund takes the correlations of the listed fund it moves most like, times how closely it follows that fund. Two own funds are multiplied by both figures. With $`\gamma=1`$ for a listed fund:
 
-```text
-return = (1 + entered return) × exp(log shift + log scale × correlated draw) − 1
+```math
+\rho_{ij} = \gamma_i\,\gamma_j\,\rho^{\text{listed}}_{ij} \quad (i \ne j), \qquad \rho_{ii} = 1
 ```
 
-The scale uses annual volatility and the market-variation multiplier. Under **compound growth**, the entered gross return anchors the median and the log shift is zero. Under **simple annual average**, the log shift is minus half the log variance so the entered gross return anchors the mean. Account returns apply the sampled change in the account's asset mix to its base gross return.
+**Return of a fund.** The draws are linked with a Cholesky factor of the correlations. Let $`z_i`$ be the linked draw of fund $`i`$:
 
-The source defines the exact scale calculations: [random draws](../tools/risk_engine/generator.py), [independent comparison](../tools/risk_engine/native_paths.py), [return parameters](../tools/risk_engine/paths.py) and the [workbook's VBA](../tools/vba/engine/EnginePaths.bas).
+```math
+1+\tilde r_i = (1+\mu_i)\,\exp(\delta_i + \lambda_i z_i)
+```
+
+The scale comes from the volatility, entered as a yearly standard deviation. With $`\nu_i = \kappa\,\sigma_i/(1+\mu_i)`$:
+
+| Return convention | $`\lambda_i^2`$ | $`\delta_i`$ | What $`1+\mu_i`$ is |
+| --- | --- | --- | --- |
+| 1, compound growth | $`\ln\bigl(\tfrac12+\sqrt{\tfrac14+\nu_i^2}\bigr)`$ | 0 | The median |
+| 2, simple yearly average | $`\ln(1+\nu_i^2)`$ | $`-\lambda_i^2/2`$ | The mean |
+
+Both keep the entered standard deviation.
+
+**Return of an account.** The base return of the account changes by the same factor as its mix:
+
+```math
+1+\tilde r_a = (1+r_a)\,\frac{\sum_i \omega_{a,i}(1+\tilde r_i)}{\sum_i \omega_{a,i}(1+\mu_i)}
+```
+
+The source has the exact calculations: [random draws](../tools/risk_engine/generator.py), [independent comparison](../tools/risk_engine/native_paths.py), [return parameters](../tools/risk_engine/paths.py) and the [workbook's VBA](../tools/vba/engine/EnginePaths.bas).
 
 </details>
 
 ## Market returns and inflation
 
-The base plan and market trials use each account’s investment mix, including the HSA, and the fee under **Investment and cost assumptions** on **Plan Inputs**. Enter expected returns before inflation. The change in buying power is `(1 + return after fees) / (1 + inflation) - 1`. Enter annual wage growth including inflation.
+**Enter returns that include inflation.** They are nominal: the yearly growth in dollars, before fees. The plan removes inflation only when it shows today's dollars. The growth in buying power is
 
-The **Investment return convention** on **Risk_Settings** selects compound growth or a simple annual average. The model lets returns on different assets move together. It uses a lognormal distribution and keeps expected returns, volatility and correlations fixed throughout the plan. Only the listed stress tests impose a particular sequence of losses. The model does not replay historical crises.
+```math
+r_{\text{real}} = \frac{1+r}{1+\pi} - 1
+```
 
-Choose **Vary annual inflation?** to let inflation change around your expected rate. You can set how much it varies, how long a change tends to last and its upper and lower limits. The model varies inflation independently of investment returns. A market loss does not automatically trigger higher inflation.
+With a return of 7.5% and inflation of 2.5% it is 4.9%. If you enter a real return by mistake, the plan grows too slowly by about the inflation rate every year. Enter wage growth including inflation too.
 
-Each path updates living costs, medical prices, indexed tax parameters, Social Security and purchasing-power measures from its own price sequence. Fixed-dollar costs and tax thresholds that do not rise with inflation stay fixed. After Social Security starts, the model uses annual price changes and keeps benefits at their previous high if prices fall. Actual benefit adjustments use quarterly CPI-W figures.
+The **Investment return convention** on **Risk_Settings** selects compound growth or a simple annual average. The plan lets returns on different assets move together. It uses a lognormal distribution and keeps expected returns, volatility and correlations fixed throughout the plan. Only the listed stress tests impose a particular sequence of losses. The plan does not replay historical crises.
+
+Choose **Vary annual inflation?** to let inflation change around your expected rate. You can set how much it varies, how long a change tends to last and its upper and lower limits. Inflation varies independently of investment returns:
+
+```math
+\pi_t = \min\Bigl(\text{highest},\ \max\bigl[\text{lowest},\ \pi + \psi(\pi_{t-1}-\pi) + \sigma_\pi\sqrt{1-\psi^2}\;z_t\bigr]\Bigr)
+```
+
+Here $`z_t`$ is a random draw and $`\pi_0=\pi`$. The bounded value carries into the next year.
+
+Each path updates living costs, medical prices, indexed tax parameters, Social Security and purchasing-power measures from its own price sequence. Fixed-dollar costs and tax thresholds that do not rise with inflation stay fixed. Pay keeps its entered growth on every path. Savings targets follow the path's prices. After Social Security starts, the plan uses annual price changes and keeps benefits at their previous high if prices fall. Actual benefit adjustments use quarterly CPI-W figures.
 
 In the future-dollar view, the balance band uses separately calculated nominal percentiles. A representative path’s amounts use that path’s prices at the relevant age. The base plan continues to use its expected inflation rate.
 
+**The spending cut.** In a retirement year whose opening portfolio is below $`\theta`$ times the base plan's opening balance of that year, living costs without the mortgage fall by $`c\times g`$. Both balances are in that year's dollars and include the HSA.
 
 ## Longer-retirement comparisons
 
-The tests through age 100 and 105 keep spending fixed, so the spending cut stays at zero in the extra years.
+The tests through age 100 and 105 keep spending fixed in every year, so the spending cut stays at zero. They add years after the end age of your plan.

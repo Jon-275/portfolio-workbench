@@ -21,7 +21,7 @@ def notice(stage: int, first: tuple, stop: tuple, note: str) -> str:
             parts.append(f'Cancelled after {where}.' if code else 'Cancelled before the first path.')
         elif kind == 2:
             status = {17: 'NotPorted', 18: 'SignedZero'}[reason]
-            parts.append(f'Refused {where} ({status}). This case is not yet supported in VBA.')
+            parts.append(f'Refused {where} ({status}). The workbook cannot calculate this case.')
         else:
             error = note or {19: 'DrawAboveCentLimit'}[reason]
             parts.append(f'Failed on {where} (error {reason}). {error}.')

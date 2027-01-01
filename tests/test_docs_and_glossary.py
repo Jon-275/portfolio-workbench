@@ -8,6 +8,10 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# One page for each thing a person wants to do. Two of them keep the address they had.
+USE_CASE_FOLDER = 'docs/use-cases'
+USE_CASES = ('docs/getting-started.md', 'docs/risk-analysis.md') + tuple(
+    path.relative_to(ROOT).as_posix() for path in sorted((ROOT / USE_CASE_FOLDER).glob('*.md')))
 USER_DOCS = (
     'README.md',
     'docs/README.md',
@@ -20,11 +24,11 @@ USER_DOCS = (
     'docs/input-reference.md',
     'docs/portfolio-management.md',
     'docs/workbook-schedules.md',
-)
+    'docs/macro-runner.md',
+) + tuple(page for page in USE_CASES if page.startswith(USE_CASE_FOLDER))
 ALL_DOCS = USER_DOCS + (
     'tests/README.md',
     'docs/annual-tax-review.md',
-    'docs/macro-runner.md',
     'docs/publishing.md',
 ) + tuple(path.relative_to(ROOT).as_posix() for folder in ('docs/development', 'docs/decisions')
           for path in sorted((ROOT / folder).glob('*.md')))
@@ -32,6 +36,8 @@ ALL_DOCS = USER_DOCS + (
 NON_ACRONYM_TOKENS = {
     'AE', 'AH', 'AI', 'AM', 'AR', 'AW', 'BD', 'CE', 'CF',
     'GB', 'RAM', 'README', 'LICENSE',
+    # Words in capitals in the labels of Plan Inputs.
+    'CARE', 'LONG', 'TERM', 'TODAY',
 }
 RETIRED_PHRASES = (
     'choose your path',
@@ -128,7 +134,7 @@ class TestDocsAndGlossary(unittest.TestCase):
     def test_current_walkthroughs_use_the_ordered_input_sheet(self) -> None:
         """Show where to edit and how to calculate after each change."""
         for filename, section in (
-            ('docs/risk-analysis.md', '# Market risk'),
+            ('docs/risk-analysis.md', '## Before you start'),
             ('tests/README.md', '## Verify a changed workbook in Excel'),
         ):
             with self.subTest(filename=filename):
@@ -169,7 +175,6 @@ class TestDocsAndGlossary(unittest.TestCase):
         hub = (ROOT / 'docs/README.md').read_text(encoding='utf-8')
         self.assertIn('(glossary.md)', hub)
         self.assertNotIn('enhancement-plan.md', hub)
-        self.assertNotIn('macro-runner.md', hub)
 
     def test_no_retired_phrases_or_tool_attribution(self):
         banned_tools = re.compile(
@@ -185,6 +190,84 @@ class TestDocsAndGlossary(unittest.TestCase):
                 banned_tools.search(text),
                 f'{rel} contains coding-tool attribution',
             )
+
+
+# The sections of a page for one goal, in this order. Reference sections can follow.
+FORM = ('Before you start', 'Steps', 'What you should see', 'If it differs', 'Next')
+# The guides say what the workbook does now. A limit is a plain statement, not a plan.
+LATER = re.compile(r'\b(pilot|roadmap|road map|coming soon|not yet (?:built|supported|proven|available|modeled|included)|'
+                   r'(?:planned|future|later|next) (?:release|version|design|engine|workbook|work)s?|'
+                   r'design (?:record|document|note|plan)s?|will be (?:added|supported|built|included)|under development)\b', re.I)
+RECORDS = re.compile(r'\]\([^)]*(?:development|decisions)/')
+GREEK = re.compile(r'\\(alpha|beta|gamma|delta|theta|kappa|lambda|mu|nu|pi|rho|sigma|tau|varphi|psi|omega|ell)(?![A-Za-z])')
+
+
+def _equations(text: str) -> list[str]:
+    """Return the equations of a page: the blocks marked ``math`` and the inline ones between ``$`` and a backtick."""
+    return re.findall(r'^ *```math\n(.*?)^ *```', text, re.M | re.S) + re.findall(r'\$`([^`\n]+)`\$', text)
+
+
+class TestPageForm(unittest.TestCase):
+    """Each goal has one page of one form, and the guides describe the workbook as it is."""
+
+    def test_each_goal_has_one_page_of_one_form(self) -> None:
+        """A page says its goal first, then has the five sections in order, with numbered steps."""
+        self.assertEqual(len(USE_CASES), 13)
+        for page in USE_CASES:
+            with self.subTest(page=page):
+                text = (ROOT / page).read_text(encoding='utf-8')
+                self.assertRegex(text, r'\A# [^\n]+\n\n\*\*Goal:\*\* [^\n]+\n')
+                parts = re.findall(r'^## (.+)$', text, re.M)
+                self.assertEqual(tuple(parts[:len(FORM)]), FORM)
+                steps = text.split('\n## Steps\n', 1)[1].split('\n## ', 1)[0]
+                self.assertRegex(steps, r'(?m)^1\. ')
+                self.assertRegex(text.split('\n## Next\n', 1)[1].split('\n## ', 1)[0], r'\]\(')
+
+    def test_the_index_and_the_front_page_lead_to_each_goal(self) -> None:
+        """The index links each page of a goal, and the front page links the index."""
+        index = (ROOT / 'docs/README.md').read_text(encoding='utf-8')
+        for page in USE_CASES:
+            with self.subTest(page=page):
+                self.assertIn(f"]({page.removeprefix('docs/')})", index)
+        self.assertIn('](docs/README.md', (ROOT / 'README.md').read_text(encoding='utf-8'))
+
+    def test_the_guides_describe_the_present_workbook_only(self) -> None:
+        """No guide names later work, a pilot or a design, and none sends a reader to the records of the maintainers."""
+        for page in USER_DOCS:
+            text = (ROOT / page).read_text(encoding='utf-8')
+            for name, rule in (('later work', LATER), ('a record', RECORDS)):
+                with self.subTest(page=page, rule=name):
+                    self.assertEqual([match[0] for match in rule.finditer(text)], [])
+
+    def test_equations_are_closed_and_their_letters_are_explained(self) -> None:
+        """Equations use the two forms GitHub shows safely beside dollar amounts, and each Greek letter is in the table of symbols."""
+        table = (ROOT / 'docs/model-methods.md').read_text(encoding='utf-8').partition('\n## Symbols\n')[2].partition('\n## ')[0]
+        explained = {letter for row in table.splitlines() if row.startswith('| $`') for letter in GREEK.findall(row.split(' | ')[0])}
+        self.assertTrue(explained)
+        for page in USER_DOCS:
+            text = (ROOT / page).read_text(encoding='utf-8')
+            found = _equations(text)
+            with self.subTest(page=page):
+                self.assertEqual(text.count('$`'), text.count('`$'))
+                self.assertNotIn('$$', text)
+                for equation in found:
+                    self.assertEqual(equation.count('{'), equation.count('}'), equation)
+                    self.assertEqual(equation.count(r'\left'), equation.count(r'\right'), equation)
+                self.assertEqual({letter for equation in found for letter in GREEK.findall(equation)} - explained, set())
+
+    def test_diagrams_have_a_label_at_each_step(self) -> None:
+        """Each flow diagram has a direction, a quoted label for each step and no step that leads nowhere known."""
+        drawn = 0
+        for page in USER_DOCS:
+            for block in re.findall(r'^ *```mermaid\n(.*?)^ *```', (ROOT / page).read_text(encoding='utf-8'), re.M | re.S):
+                drawn += 1
+                with self.subTest(page=page, diagram=block.splitlines()[1].strip()):
+                    self.assertRegex(block, r'\A *flowchart (?:TD|LR)\n')
+                    labels = re.findall(r'\b([A-Z]\d?)[\[{]"[^"]+"[\]}]', block)
+                    self.assertEqual(len(labels), len(set(labels)))
+                    bare = re.sub(r'"[^"]*"|\|[^|]*\|', '', block.split('\n', 1)[1])
+                    self.assertEqual(set(re.findall(r'\b[A-Z]\d?\b', bare)), set(labels))
+        self.assertGreaterEqual(drawn, 8)
 
 
 NUMBER_WORDS = ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten')

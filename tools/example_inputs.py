@@ -28,8 +28,8 @@ def example_cells():
     inputs = {'B4': 1, 'B130': 2026, 'B131': 0, 'B132': ''}
     for column, name, changes in (
         ('D', 'Example plan', {}),
-        ('E', 'Retire at 65', {10: 65}),
-        ('F', 'Spend 10% less', {37: round(BASE_SCENARIO[37] * 0.9, 2)}),
+        ('E', 'California couple, retire at 65', {10: 65}),
+        ('F', 'California couple, spend less', {37: round(BASE_SCENARIO[37] * 0.9, 2)}),
     ):
         inputs[f'{column}7'] = name
         inputs.update({f'{column}{row}': value for row, value in (BASE_SCENARIO | changes).items()})
