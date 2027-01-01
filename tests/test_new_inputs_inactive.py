@@ -34,6 +34,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import cp4_gate
 import engine_context
 import engine_fixture as fixture
+from base_population import with_new_name
 from filing_profile import SINGLE_DORMANT_INPUTS
 import fund_overlay
 import input_order
@@ -185,7 +186,7 @@ class Wired(TestCase):
             with self.subTest(name):
                 plain = household(name, {})
                 self.assertEqual({row: value for row, value in plain.values.items() if row not in STAGED},
-                                 {row: value for row, value in python_inputs(name).values.items() if row not in STAGED})
+                                 {row: value for row, value in with_new_name(python_inputs(name).values).items() if row not in STAGED})
                 self.assertNotEqual(household(name, FILLED).digest, plain.digest)
                 self.assertFalse(moved(name))
         kinds = {name: household(name, {}).values for name in HOUSEHOLDS}
