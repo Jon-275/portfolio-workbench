@@ -34,10 +34,10 @@
   {"guide": "docs/risk-analysis.md", "text": "10%", "words": "about 10% of balances", "value": "10th percentile", "source": "workbook"},
   {"guide": "docs/risk-analysis.md", "text": "10%", "words": "and 10% above it", "value": "0.1", "source": "hand.above"},
   {"guide": "docs/risk-analysis.md", "text": "996", "words": "shows 996 of 1,000 random fixed-spending paths", "value": "996", "source": "market.paid"},
-  {"guide": "docs/risk-analysis.md", "text": "483", "words": "483 of 1,000 flexible paths needed cuts", "value": "483", "source": "market.cut"},
-  {"guide": "docs/risk-analysis.md", "text": "zero years", "words": "the median was zero years", "value": "0", "source": "market.cut_years"},
-  {"guide": "docs/risk-analysis.md", "text": "$2,459,178", "words": "median of **$2,459,178** at age 95", "value": "2459177.69", "source": "market.median"},
-  {"guide": "docs/risk-analysis.md", "text": "$2,463,967", "words": "ends at **$2,463,967**", "value": "2463966.61", "source": "market.middle"},
+  {"guide": "docs/risk-analysis.md", "text": "514", "words": "514 of 1,000 flexible paths needed cuts", "value": "514", "source": "market.cut"},
+  {"guide": "docs/risk-analysis.md", "text": "one year", "words": "the median was one year", "value": "1", "source": "market.cut_years"},
+  {"guide": "docs/risk-analysis.md", "text": "$2,784,481", "words": "median of **$2,784,481** at age 95", "value": "2784481.04", "source": "market.median"},
+  {"guide": "docs/risk-analysis.md", "text": "$2,786,906", "words": "ends at **$2,786,906**", "value": "2786906.23", "source": "market.middle"},
   {"guide": "docs/risk-analysis.md", "text": "233", "words": "100 pairs give 233 outcomes", "value": "233", "source": "hand.outcomes_100"},
   {"guide": "docs/risk-analysis.md", "text": "2,033", "words": "1,000 give 2,033", "value": "2033", "source": "hand.outcomes_1000"},
   {"guide": "docs/risk-analysis.md", "text": "4%", "words": "at 4% or", "value": "0.04", "source": "stress.2201"},
@@ -46,6 +46,7 @@
   {"guide": "docs/risk-analysis.md", "text": "$18,000", "words": "budget of $18,000", "value": "18000", "source": "medical.2206"},
   {"guide": "docs/risk-analysis.md", "text": "$25,000", "words": "or $25,000", "value": "25000", "source": "medical.2207"},
   {"guide": "docs/input-reference.md", "text": "0%", "words": "0%", "value": "0% means the HSA pays none", "source": "workbook", "everywhere": true},
-  {"guide": "docs/model-guide.md", "text": "100%", "words": "100%", "value": "Total (must be 100%)", "source": "workbook", "everywhere": true}
+  {"guide": "docs/model-guide.md", "text": "100%", "words": "100%", "value": "Total (must be 100%)", "source": "workbook", "everywhere": true},
+  {"guide": "docs/input-reference.md", "text": "100%", "words": "100%", "value": "Total (must be 100%)", "source": "workbook", "everywhere": true}
  ]
 }

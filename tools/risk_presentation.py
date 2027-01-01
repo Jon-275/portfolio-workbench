@@ -224,7 +224,7 @@ def configure(put, display_dollars, price_index_at, future_view):
         f'&" of the flexible budget. That reduces non-mortgage living costs by "&TEXT({result("AF13")}*{result("AF14")},"0.0%")&"."'
     ))
 
-    cell('B36', 'Early retirement stock tests', 'report_section')
+    cell('B36', 'Early-loss tests', 'report_section')
     stress_years = result('AF17')
     cell('B37', display(
         f'IF({stress_years}>0,"The return below applies to stock and property funds, and to own funds marked Y, for "&{stress_years}&IF({stress_years}=1," year"," years")'
@@ -233,7 +233,7 @@ def configure(put, display_dollars, price_index_at, future_view):
     ), 'report_caption')
     cell('B38', no_loss_note(), 'report_caption')
     for col, label in zip(('B', 'D', 'F', 'H', 'J'), (
-        'Annual stock return', 'Fixed first shortfall age', 'Fixed costs unpaid',
+        'Annual return tested', 'Fixed first shortfall age', 'Fixed costs unpaid',
         'Flexible first shortfall age', 'Flexible costs unpaid',
     )):
         cell(f'{col}39', label, 'report_table_head')

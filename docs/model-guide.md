@@ -107,7 +107,7 @@ A change in a scenario you are not viewing also makes the results out of date. A
 | --- | --- |
 | 1. Retirement outlook | Does the base plan cover spending and taxes through the end age? If not, when is the first shortfall? Then review the market success rate and balance range. |
 | 2. Retirement cash flow | Which income and savings pay the bills around retirement? Are those accounts available when needed? |
-| 3. Risk and decisions | Compare low, median and high market paths, spending cuts and early stock losses. Note the next change you want to test. |
+| 3. Risk and decisions | Compare low, median and high market paths, spending cuts and early losses. Note the next change you want to test. |
 | 4. Inflation and longevity | Review the separate inflation, longer-retirement and medical-budget tests. |
 | 5. Input decisions | Check the ages, income, savings and account-access assumptions used in the report. |
 | 6. Spending decisions | Check the spending, healthcare and account choices recorded with the plan. |
@@ -155,15 +155,33 @@ Use this sheet for more detail on the result: savings benchmarks, balances avail
 
 ## Asset_Allocation
 
-Under **Investment and cost assumptions** on **Plan Inputs**, choose a mix for working years and a mix for retirement. The list has three mixes of your own and five starter mixes.
+Choose the plan's funds here and set how each account is invested.
 
-On **Asset_Allocation**, under **Funds in this plan**, choose up to ten funds from **Fund_List**. Then enter each account's share of each fund in **My mix 1**, **My mix 2** or **My mix 3**. Each account column must total 100%. A starter mix holds the same shares in every account, and its funds must be in your plan. If a fund or a mix cannot be used, the plan stops and says what to change.
+1. Under **Funds in this plan**, choose up to ten funds from **Fund_List**.
+2. In **My mix 1**, **My mix 2** or **My mix 3**, enter each account's share of each fund. Each account column must total 100%.
+3. On **Plan Inputs**, under **Investment and cost assumptions**, choose a mix for working years and a mix for retirement. You can also choose one of the five starter mixes.
 
-On **Fund_List**, each fund has a return, fund fee, volatility, two yields and its correlations with the other funds. To use another figure, enter it under **Your figure**. Each fund is also marked Y or N for [Treasury interest that state tax leaves out](model-methods.md#treasury-interest-and-state-tax). To add a fund that is not in the list, use **Your own funds**: enter its figures, the listed fund it moves most like, and how closely it follows that fund.
+A starter mix holds the same shares in every account, and its funds must be in your plan. If a fund or a mix cannot be used, the plan stops and says what to change. [Every entry and message](input-reference.md#funds-and-mixes)
+
+**Investment assumptions used by the plan** shows each account's return after fund fees and the adviser or account fee, before inflation. **Opening balances in the mix for retirement** shows what today's balances would hold in that mix, and how much of it the early-loss tests reduce.
 
 Use **On this sheet** to jump between the parts of the sheet. The same index on the other working tabs links to their main sections and back to Summary.
 
-Check the expected returns, fees, volatility and correlations. Each fund's fee comes off its return. Enter an adviser or account fee on **Plan Inputs**; do not enter fund fees there. Volatility sets how much returns vary; correlations set how closely assets move together. The table at the bottom shows expected returns after fees and before inflation.
+## Fund_List
+
+This sheet lists 32 US funds as examples. Check the figures of the funds you use:
+
+| Figure | What it does in the plan |
+| --- | --- |
+| **Expected return before fees** | The growth the plan assumes each year. It is an assumption by type of fund, not a forecast. |
+| **Fund fee** | Comes off the fund's return. Enter an adviser or account fee on **Plan Inputs**, and leave fund fees out of it. |
+| **Volatility** | How much returns vary from year to year in the market run. The base plan does not use it. |
+| **Ordinary income yield** and **Qualified dividend yield** | The part of the return that is taxed each year in the taxable account. |
+| **Correlation of monthly returns** | How closely two funds move together in the market run. |
+
+To replace a listed figure, enter it under **Your figure, for a listed fund**. To add a fund, use **Your own funds**. The report names your own funds and marks the funds whose figures you replaced.
+
+The benchmark returns and the long-run history are there for comparison. The plan does not use them. [Where the figures come from](model-methods.md#where-the-fund-figures-come-from)
 
 <a id="compare-roth-conversions-and-market-risk"></a>
 

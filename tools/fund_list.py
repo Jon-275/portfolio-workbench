@@ -22,6 +22,7 @@ from openpyxl.utils import get_column_letter
 
 from fund_layout import CORRELATION_COLUMN, FUND_ROW, FUND_SHEET
 from fund_risk import FIRST_FULL, FOLDER, FUNDS, FundDataError
+from start_here import EDUCATIONAL
 
 SHEET = FUND_SHEET
 FACTS, RISK, CORRELATIONS, YEARLY = 'facts.csv', 'risk.csv', 'correlations.csv', 'yearly-returns.csv'
@@ -189,7 +190,7 @@ def configure(put: Put, folder: Path = FOLDER) -> None:
     """Write the sheet."""
     rows, risk = facts(folder), _by_fund(RISK, 'fund', folder)
     put(SHEET, 'A1', 'Funds', 'title')
-    put(SHEET, 'A2', 'US funds and the figures the plan uses. Choose up to ten on Investment mix. Blue cells are yours to fill.', 'note')
+    put(SHEET, 'A2', EDUCATIONAL, 'note')
     for column, text in HEADS.items():
         put(SHEET, f'{column}{HEAD_ROW}', text, 'header')
     for index, (ticker, row) in enumerate(rows.items(), FIRST_ROW):

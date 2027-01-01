@@ -30,7 +30,7 @@ The sheet list below shows where to inspect each calculation in Excel.
 | --- | --- |
 | Planning Metrics | Review savings benchmarks, balances at retirement, taxes and healthcare. [Supporting figures](model-guide.md#planning-metrics) |
 | Asset_Allocation | Choose the plan's funds and the mix of each account. [Investment assumptions](model-guide.md#asset_allocation) |
-| Fund_List | See the returns, fees, yields, volatility and correlations of 32 US funds, with their sources. Enter your own figure or your own fund. [Funds and mixes](model-guide.md#asset_allocation) |
+| Fund_List | See the returns, fees, yields, volatility and correlations of 32 US funds, with their sources. Enter your own figure or your own fund. [Fund figures](model-guide.md#fund_list) |
 | Income_Targeting | Compare one year's taxes, healthcare and withdrawals with and without a Roth conversion. [Roth conversions](model-guide.md#income_targeting) |
 | Risk_Settings | Set spending cuts, early-loss tests and the number of market paths. [Market risk settings](risk-analysis.md#risk_settings) |
 | Tax_Tables | Look up federal and state rates, limits and credits, with their sources. [Tax values](model-guide.md#tax_tables) |

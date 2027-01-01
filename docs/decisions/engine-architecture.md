@@ -2230,6 +2230,17 @@ The runs were made on December 26, 2026 on an Apple M5 Pro with 24 GB of memory,
 - In each case all 583,471 stored market values are equal by hex before and after cp6-speed.
 - The [guide](../risk-analysis.md#measured-runtime) gives these times in whole seconds.
 
+### Market run times with ten funds
+
+Plans now hold funds, up to ten. These runs were made on December 31, 2026 on the same Mac, kept quiet, with ten funds, 1,000 pairs and 33 stresses. The owner raised the Texas Single limit to 35 s for ten funds. Where a plan had some funds marked as Treasury interest, the state tax left that interest out.
+
+| Plan | Times | Limit | Result |
+| --- | ---: | ---: | --- |
+| Texas Single | 28.6 and 29.4 s | 35 s | Met |
+| Missouri Joint | 102.4, 107.8, 108.1 and 113.4 s | 120 s | Met |
+
+All 2,033 paths of one Texas and one Missouri plan equal Python's by hex.
+
 ## The CP4 gate record
 
 CP4 places the inputs, ledger columns and law figures that the rules of CP5 need, and changes no result. `test_cp4_gate` compared each task with the tree that closed CP3 and accepted only what the task declared. The gate ended when the first rule of CP5 changed, and the [policy movement chain](../../tests/README.md#check-the-policy-movement-chain) took its place. The counts below are the tree's own: `test_new_fields_inactive` fails when one of them is out of date.
@@ -2249,8 +2260,10 @@ One thing is held less closely since then. Each stage of the precision change (S
 | VBA modules that differ from CP3 | 6 | `MODULES` |
 | Formula cells | 15,351 | the authored workbook |
 | Formula cells allowed in `build` | 15,351 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `build` | 6,673,758 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `engine_candidate` | 5,696,061 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `build` | 6,675,244 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `engine_candidate` | 5,697,554 | `tests/workbook_budget.json` |
+
+The last rise, of 1,486 and 1,493 bytes, is the educational statement on three sheets and the longer footer of the printed pages.
 
 Why the budget rose from CP3, measured on one Mac. In `build` the sheet XML grew by 241,602 bytes: 14,942 for the new input rows, 6,758 for their status and checks, 90,709 for the blank formatted cells of the 64 staged columns, 33,299 for the source blocks, and 95,894 for the live context, which gained a segment for each new input cell and each law figure, with their error checks. `engine_candidate` grew by the same amounts but for the input rows, 14,855 bytes, and the live context, 82,249. The input rows and their checks added 67 formula cells to each, and the live context 240: 44 for the input rows and 196 for the law figures.
 

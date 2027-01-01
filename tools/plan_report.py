@@ -7,6 +7,7 @@ from openpyxl.utils.cell import absolute_coordinate
 import fund_list
 import plan_notices
 import risk_presentation as risk
+import start_here
 import state_tax_table
 from filing_profile import PROFILE_ROW
 from input_order import SPOUSE_BENEFIT_ROW, SPOUSE_CLAIM_AGE_ROW
@@ -223,6 +224,7 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
         f'"Risk results are current. Run "&{risk.result("AF2")}&" • Conditional on these assumptions."',
         f'IF({opening_only},"Extend the plan on Inputs to run market risk.",{risk.status_message()})',
     ), 'report_caption')
+    summary('B32', start_here.EDUCATIONAL, 'report_caption')
 
     summary('B33', f'="2 / Retirement cash flow   •   "&{scenario}', 'report_kicker')
     summary('B34', 'How you’ll pay for retirement', 'report_title')
@@ -347,7 +349,7 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
         f'&" when the opening balance falls below "&{rate("AF12")}&" of plan."'
     ), 'report_caption')
     summary('B80','Cuts leave mortgage, healthcare and one-time expenses due. Tax follows the revised withdrawals.','report_caption')
-    summary('B81', 'Early stock losses', 'report_section')
+    summary('B81', 'Early losses', 'report_section')
     stress_rate, years = risk.result('AF28'), risk.result('AF17')
     fixed_age, flex_age = risk.result('AG28'), risk.result('AI28')
     summary('B82', risk.display(
@@ -356,8 +358,8 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
         f'&". First shortfall: "&'
         f'IF(ISNUMBER({fixed_age}),"age "&{fixed_age},"none")&" with fixed spending and "&'
         f'IF(ISNUMBER({flex_age}),"age "&{flex_age},"none")&" with flexible spending.",'
-        '"No early retirement stock losses were tested for this scenario.")',
-        f'IF({ok},"Risk Results shows how the plan handles stock losses early in retirement.","")',
+        '"No early losses were tested for this scenario.")',
+        f'IF({ok},"Risk Results shows how the plan handles losses early in retirement.","")',
     ))
     summary('B83', risk.no_loss_note(), 'report_caption')
     target = f'ISNUMBER({METRICS_REF}$B$16)'

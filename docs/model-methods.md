@@ -24,7 +24,7 @@ A shortfall records spending or taxes the plan could not pay when due. A plan ca
 
 ## One year, step by step
 
-This section works through one year of the example plan. You need a calculator and no tax knowledge. The household is fictional: one person in Texas who is 35 in 2026 and retires at 60. The year is **2051**, the first year of retirement. The figures are those of the v1.8.0 example, which had asset classes in place of funds and a yearly fee of 0.25%. The example now holds funds, so **Projection** shows other dollar amounts for 2051. The steps are the same.
+This section works through one year of the example plan. You need a calculator and no tax knowledge. The household is fictional: one person in Texas who is 35 in 2026 and retires at 60. The year is **2051**, the first year of retirement. **Projection** shows the same figures in a new copy of the workbook.
 
 All amounts are in dollars of 2051. Most are rounded to a cent here. The plan keeps more digits, so your own answer can differ by a cent.
 
@@ -51,9 +51,9 @@ The example uses withdrawal order **1**, so the brokerage account pays first. It
 
 | Figure | 2051 | Where it comes from |
 | --- | --- | --- |
-| Brokerage account at the start | $1,249,367.60 | The balance at the end of 2050 |
+| Brokerage account at the start | $1,284,455.89 | The balance at the end of 2050 |
 | Withdrawal | $100,113 | The need, rounded up to a whole dollar. Steps 3 to 5 check that it also covers the tax. |
-| Stays invested | $1,149,254.60 | Balance at the start − withdrawal |
+| Stays invested | $1,184,342.89 | Balance at the start − withdrawal |
 
 ### 3. Work out the income
 
@@ -61,14 +61,14 @@ The withdrawal is a sale of investments. Part of each dollar sold is money you p
 
 | Figure | 2051 | Where it comes from |
 | --- | --- | --- |
-| Cost basis at the start | $863,999.03 | The cost basis at the end of 2050 |
-| Cost basis in each dollar sold | 0.69154909 | Cost basis ÷ balance, both at the start |
-| Gain on the sale | $30,879.95 | Withdrawal × (1 − cost basis in each dollar sold) |
-| Interest | $22,123.15 | 1.925% of what stays invested |
-| Qualified dividends | $12,469.41 | 1.085% of what stays invested |
-| Adjusted gross income | $65,472.51 | Gain + interest + qualified dividends |
+| Cost basis at the start | $857,624.25 | The cost basis at the end of 2050 |
+| Cost basis in each dollar sold | 0.66769459 | Cost basis ÷ balance, both at the start |
+| Gain on the sale | $33,268.09 | Withdrawal × (1 − cost basis in each dollar sold) |
+| Interest | $23,686.86 | 2% of what stays invested |
+| Qualified dividends | $9,800.44 | 0.8275% of what stays invested |
+| Adjusted gross income | $66,755.39 | Gain + interest + qualified dividends |
 
-The two rates are the income yields of the retirement mix on **Asset_Allocation**. Interest and dividends count as income, but the model leaves them in the account. They do not pay the bills.
+The two rates are the yields of the five funds on **Fund_List**, each times the fund’s share of the retirement mix on **Asset_Allocation**. Interest and dividends count as income, but the model leaves them in the account. They do not pay the bills.
 
 ### 4. Work out the tax
 
@@ -77,11 +77,11 @@ For 2051, the federal amounts the law indexes rise with your inflation input. Th
 | Figure | 2051 | Where it comes from |
 | --- | --- | --- |
 | Standard deduction | $30,024.85 | $16,600 for a single person in 2027, multiplied by 1.025, 24 times |
-| Income after the deduction | $35,447.66 | Adjusted gross income − standard deduction |
+| Income after the deduction | $36,730.54 | Adjusted gross income − standard deduction |
 | Top of the 0% band | $92,335.46 | $51,050 for a single person in 2027, multiplied by 1.025, 24 times |
 | Federal and state tax | $0.00 | See below |
 
-**Why the tax is zero.** The deduction comes off the interest first and covers all of it. What is left, $35,447.66, is gain and dividends. The plan taxes these at long-term rates, and that rate is 0% up to the top of the 0% band, $92,335.46. Texas has no income tax, and there are no wages for payroll tax.
+**Why the tax is zero.** The deduction comes off the interest first and covers all of it. What is left, $36,730.54, is gain and dividends. The plan taxes these at long-term rates, and that rate is 0% up to the top of the 0% band, $92,335.46. Texas has no income tax, and there are no wages for payroll tax.
 
 Two more federal taxes do not apply either. The 3.8% net investment income tax starts above $200,000 of income, a fixed amount. The alternative minimum tax starts above an exemption of $168,211.51 in 2051. The income is below both. **Year_Policy** lists the tax amounts of each year.
 
@@ -92,17 +92,17 @@ Two more federal taxes do not apply either. The 3.8% net investment income tax s
 | Need | $100,112.9813 | Need before tax + tax |
 | Left over | $0.0187 | Withdrawal − need, saved again in the brokerage account |
 
-One dollar less would not do: $100,112 leaves $0.98 of the bills unpaid. Version 1.7.0 withdrew $100,112.98 in this year, the need itself. The plan now asks for whole dollars and saves the change.
+One dollar less would not do: $100,112 leaves $0.98 of the bills unpaid. The plan asks for whole dollars and saves the change.
 
 ### 6. Close the year
 
-The retirement mix returns 6.1375% a year before the 0.25% fee. After the fee each dollar grows to 1.061375 × 0.9975 = 1.0587215625 dollars. Interest and dividends are part of that return.
+The retirement mix returns 6.09783625% a year: the return of each of its five funds after the fund’s own fee, times the fund’s share. The example has no adviser fee, so each dollar grows to 1.0609783625 dollars. Interest and dividends are part of that return.
 
 | Figure | 2051 | Where it comes from |
 | --- | --- | --- |
-| Brokerage account at the end | $1,216,740.65 | (Stays invested + left over) × 1.0587215625 |
-| Traditional savings at the end | $632,440.64 | $597,362.57 at the start × 1.0587215625 |
-| Roth savings at the end | $345,501.87 | $326,338.75 at the start × 1.0587215625 |
+| Brokerage account at the end | $1,256,562.20 | (Stays invested + left over) × 1.0609783625 |
+| Traditional savings at the end | $655,646.48 | $617,964.05 at the start × 1.0609783625 |
+| Roth savings at the end | $357,882.76 | $337,313.91 at the start × 1.0609783625 |
 
 Other years add more lines, such as wages, benefits, required withdrawals and tax.
 
@@ -337,6 +337,41 @@ Each account uses the mix chosen for working years or retirement. A fund's retur
 For taxable investments, enter the cost basis from your brokerage records. When the model sells part of the account, it assigns that same share of the opening basis to the sale. New deposits and reinvested income on the remaining investments add to the closing basis. If it sells the entire account and deposits new money that year, the new deposit starts with its own cost basis.
 
 The workbook applies investment returns after deposits and withdrawals. It uses **Effective tax rate on the traditional balance** under **Account access, withdrawals and taxes** to estimate after-tax net worth.
+
+### Where the fund figures come from
+
+**Expected returns are assumptions.** They are set by type of fund, before the fund's fee, and no source stands behind them. They are not forecasts or measured averages. Replace them if you disagree.
+
+| Type of fund | Starting return a year |
+| --- | ---: |
+| US, developed-market, emerging-market, international and global stocks | 7.5% |
+| US property (real estate investment trusts) | 6.5% |
+| US bonds and hedged global bonds | 4.75% |
+| Treasury bills and short-term Treasuries | 3.5% |
+
+The return the plan uses is `(1 + return) × (1 − fund fee) − 1`. The adviser or account fee then comes off once for each account.
+
+**Most other figures are measured.** They come from each fund's filings with the US Securities and Exchange Commission. **Fund_List** gives the address of each fund's annual report and prospectus.
+
+| Figure | How it is worked out |
+| --- | --- |
+| Fund fee | From the newest prospectus, up to November 2026 |
+| Volatility and correlations | From monthly returns after fund fees, October 2019 to July 2026. Volatility is scaled to a year. |
+| Yields | Income paid over the fund's last fiscal year, divided by the mean of its opening and closing price. Capital-gain distributions are left out. |
+| Benchmark returns | From the annual report, for periods that end with the fund's fiscal year. For comparison only. |
+
+Keep these limits in mind:
+
+- **The period is short.** It holds no crisis as long as that of 2008. A worse market than any in these months is possible.
+- **Some history is borrowed.** Newer funds use the months of a similar fund before their own start: `DFAC` from `AVUS`, `BKLC` from `IVV`, `BKAG` from `AGG` and `VBIL` from `SGOV`. The figures of `SGOV` start in June 2020, so they miss the fall of March 2020, and so do those of `VBIL`.
+- **Similar funds add little diversification.** The correlation of two total-market funds is close to 1. Holding both does not spread the risk.
+- **A short-term Treasury fund uses the return of Treasury bills.** This is probably low for `VGSH`.
+- **The correlations of your own fund are estimates.** They come from the listed fund it moves most like.
+- **Three yields are lowered.** `SGOV`, `VBIL` and `VGSH` paid more in their last year than the starting return after the fund fee. Their listed yield stops there, so the plan never taxes more interest than the fund earns. The **Yield note** on **Fund_List** gives what each paid.
+- **Some dividends are taxed too high.** The reports of `SPTM`, `SPYM`, `SPDW`, `SPEM` and `SPGM` do not say how much of their dividends is qualified, so all of it counts as ordinary income. The qualified share of `AVUS` comes from the fund company's website.
+- **Capital-gain distributions, the foreign tax credit and the deduction for property-fund dividends are left out.**
+
+The S&P 500 returned 10.0% a year with dividends from 1928 to 2025, and 3-month Treasury bills returned 3.4%. The starting returns are not taken from these figures. Source: [Aswath Damodaran, New York University](https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datahistory.html).
 
 ## How the Monte Carlo simulation works
 

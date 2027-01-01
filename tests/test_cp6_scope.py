@@ -50,7 +50,8 @@ FUND_SHEETS = ('Asset_Allocation', 'Fund_List')
 DISPLAY: dict[str, tuple[str, ...]] = {
     # cp6-u2: the result line, how to read the results, the print area that takes them in, and two texts of state.
     # fund plan: the names of the mixes and of the fee, the funds of the plan with their figures, and the note that a test changes nothing.
-    'Summary': ('B4', 'B189:I192', 'B82:B83', 'B150', 'B158:B160', 'F145:F147'),
+    # fund guides: the educational statement, and the early losses are those of stock and property funds.
+    'Summary': ('B4', 'B189:I192', 'B32', 'B81:B83', 'B150', 'B158:B160', 'F145:F147'),
     # AL4 is read whole here. The build keeps its middle, with the text about the plan's length, in BF57.
     # tab cleanup: the lists of entries are shorter by the cleared numbers. test_tab_cleanup holds what is left of them.
     # market key: the 11 entry rows and 98 law figures of v1.8.0 follow the older rows of the market list. test_engine_context holds the list.
@@ -79,7 +80,9 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     # cp6-look-fixes: three links stand one column to the left, where they have room.
     # tab cleanup: row 31 has the code of each path (test_tab_cleanup).
     # fund plan: both say so when the early-loss tests lower no fund the plan holds, and which funds they lower.
-    'Risk Results': ('B3', 'J2:J4', 'K2:K4', 'B31:J31', 'B37:B38'),
+    # fund guides: the title of the tests and of their return, here and in K1 of Risk_Data.
+    'Risk Results': ('B3', 'J2:J4', 'K2:K4', 'B31:J31', 'B36:B39'),
+    'Risk_Data': ('K1',),
     'Risk_Settings': ('C5', 'A27', 'A43:A44'),
     'Risk_Trials': ('A3',),
     'Funding_Path_Data': ('A2:A3',),  # tab cleanup: A2 no longer names the sheet that went.
@@ -95,7 +98,9 @@ LOOKS: dict[str, tuple[str, ...]] = {
     # cp6-u2: the new cells, their merges and row heights, and the last row. test_summary_assumptions holds the rest of the look.
     # cp6-look-fixes: the size of the chart's age title.
     # fund plan: the lines about the funds and the note are among the texts that turn grey.
-    'Summary': ('dimension', 'sheetData', 'mergeCells', 'drawing', 'conditionalFormatting'),
+    # fund guides: the foot of the two sheets made for printing. test_summary_assumptions holds its words.
+    'Summary': ('dimension', 'sheetData', 'mergeCells', 'drawing', 'conditionalFormatting', 'headerFooter'),
+    'Annual Detail': ('headerFooter',),
     # cp6-freshness: a text of state above the stored rows, which turn grey when they are old, and no grey on a text of state.
     # test_public_freshness holds the rules.
     # cp6-signature-display: only the two assumption columns per sheet change style. COLUMN_LOOKS holds the entire column list.

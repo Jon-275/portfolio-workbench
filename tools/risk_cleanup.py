@@ -41,7 +41,7 @@ def configure(model, baseline):
     put('A10', 'Overall living-cost cut', 'report_section')
     put('B10', '=B7*B8', 'report_percent')
     put('C10', 'Mortgage, healthcare, taxes and one-time bills stay outside the cut.', 'report_caption')
-    put('A12', 'Early retirement stock returns', 'band')
+    put('A12', 'Early-loss returns', 'band')
     put('A13', 'Test', 'header')
     put('B13', 'Annual return', 'header')
     put('C13', 'Enter returns in order from lowest to highest.', 'note')

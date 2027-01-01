@@ -172,7 +172,7 @@ def configure_list(put: Put) -> None:
         layout.STATUS_COLUMN: 'Status',
     }.items():
         put(LIST, f'{column}{HEAD_ROW}', text, 'header')
-    put(LIST, f'A{HEAD_ROW - 1}', f'Rows {FIRST} to {LISTED_LAST} are the listed funds. Rows {LISTED_LAST + 1} to {LAST} are for Your own funds.', 'note')
+    put(LIST, f'A{HEAD_ROW - 1}', f'Choose up to ten on the Asset_Allocation tab. Blue cells are yours to fill. Rows {FIRST} to {LISTED_LAST} are the listed funds. Rows {LISTED_LAST + 1} to {LAST} are for Your own funds.', 'note')
     put(LIST, f'{layout.YOUR_COLUMNS[0]}{HEAD_ROW - 1}', 'Your figure, for a listed fund', 'band')
     put(LIST, f'M{HEAD_ROW - 1}', 'Your own funds', 'band')
     put(LIST, f'{layout.YOUR_STATE_COLUMN}{HEAD_ROW - 1}', 'Listed funds', 'band')

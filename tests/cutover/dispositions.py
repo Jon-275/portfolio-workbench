@@ -2074,6 +2074,14 @@ TREASURY_TAX = TaskCount('treasury-tax', added=23, modules=('test_treasury_state
     'test_funds.FundTests.test_the_state_tax_answer_is_yours_or_else_the_listed_one',
     'test_fund_plan.OnTheSheet.test_a_changed_state_tax_answer_is_named_on_the_sheet_and_in_print'))
 
+# The educational statement, the fund guides and the new example report.
+FUND_GUIDES = TaskCount('fund-guides', added=5, tests=(
+    'test_docs_guides.RunTimes.test_the_times_outside_the_table_are_the_longest_with_ten_funds',
+    'test_docs_guides.StartingReturns.test_each_type_of_fund_has_its_return',
+    'test_docs_guides.Statement.test_the_words_match_in_the_workbook_the_guides_and_the_website',
+    'test_summary_assumptions.Reading.test_each_page_of_the_report_fits_on_its_sheet',
+    'test_summary_assumptions.Reading.test_each_printed_page_says_it_is_an_estimate_and_not_advice'))
+
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
 LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_L2A, CP4_L2B, CP5_H6_2, CP5_H7_A, CP5_H7_B,
@@ -2082,7 +2090,7 @@ LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_
                                        CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_LOOK_FIXES,
                                        CP6_SPEED, CP6_STATUS_BAR, CP6_SHOWN_SHEET,
                                        CP6_GATE, CP7_MAC, CP7_R1, PRODUCT_NAME, TAB_CLEANUP_LEDGER, TAB_CLEANUP, MARKET_KEY, FUND_WIDTH,
-                                       FUND_LIST, FUND_PLAN, TREASURY_TAX)
+                                       FUND_LIST, FUND_PLAN, TREASURY_TAX, FUND_GUIDES)
 
 
 def tests_now() -> int:

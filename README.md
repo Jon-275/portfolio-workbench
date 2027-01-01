@@ -2,6 +2,8 @@
 
 A retirement planner for Excel. Test whether income and savings can cover spending and taxes through retirement. Compare retirement ages, budgets and market returns.
 
+Build the plan from a list of 32 low-cost US funds, or add your own. [How funds and mixes work](docs/input-reference.md#funds-and-mixes)
+
 Plan as a Single or Joint filer living all year in California, Florida, Texas, Kansas, Oregon or Missouri. Every state uses the same inputs and can run market risk. [Check what the workbook covers before entering figures](docs/model-guide.md#state-choices)
 
 **[Download the workbook](https://github.com/Jon-275/portfolio-workbench/releases/latest/download/portfolioworkbench-model.xlsm)** · **[View the website](https://jon-275.github.io/portfolio-workbench/)** · **[Preview the report](https://github.com/Jon-275/portfolio-workbench/releases/latest/download/retirement-plan-example.pdf)**
@@ -11,6 +13,8 @@ Plan as a Single or Joint filer living all year in California, Florida, Texas, K
 *Page 1 of the six-page report for a fictional single filer in Texas.*
 
 ## Before you start
+
+PortfolioWorkbench is an educational planning tool, not financial, tax, investment or legal advice. Results are estimates based on the figures you enter and do not predict or guarantee what will happen. Funds are listed as examples, not recommendations. Consider speaking with a qualified professional before making decisions.
 
 Use **desktop Excel for Mac** and save a private copy in `.xlsm` format. Keep calculation set to **Automatic**. If you trust the workbook, enable macros to calculate the plan and run market risk. With macros off, you can read the saved results. Windows is unverified. [Release notes](https://github.com/Jon-275/portfolio-workbench/releases/latest)
 

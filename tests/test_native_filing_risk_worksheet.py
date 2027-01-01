@@ -59,9 +59,10 @@ class NativeFilingRiskWorksheetTests(unittest.TestCase):
         # Risk_Data that ``tab_cleanup.REMOVED`` names, with their styles, and nothing else. The plan of funds then changed the
         # correlations and asset returns (ten of each), the check of them and the entries the market record holds.
         # The Treasury answers added the 40 entries of columns P and Q to that record.
+        # The fund guides then renamed one title, K1 of Risk_Data, to Early-loss tests.
         previous = (
-            (False, '6dad35a860ba96f6612b99071bcf11bf0d27002ad43d7c0a6fe0b30d47be88cc'),
-            (True, 'b8448a32049b8bcddf84f829cc2442739e195dadaa3ab82c0a3ef88eb439fde4'),
+            (False, 'c959c042b396a483c1bb8d567b3adc0ad0531c9a5eac47deb56713ae6d559cd5'),
+            (True, 'c96e8c45ad9a7a969b1b822fcdfe8befce1ea604df585c049507c20739613417'),
         )
         for california, digest in previous:
             with self.subTest(california=california):

@@ -286,6 +286,11 @@ details p {
 .final-cta .actions {
   gap:24px;
 }
+.statement p {
+  max-width:72ch;
+  margin:0 0 32px;
+  color:var(--muted);
+}
 footer {
   display:flex;
   justify-content:space-between;
