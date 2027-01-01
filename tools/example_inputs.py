@@ -39,8 +39,8 @@ def example_cells():
 
 
 def class_example_cells() -> dict[str, object]:
-    """Return the example as v1.8.0 has it. Its asset classes had no fees of their own, so the plan had one."""
-    return example_cells() | {'B131': 0.0025}
+    """Return the example as v1.8.0 has it. Its asset classes had no fees of their own, so the plan had one. Two scenarios had other names."""
+    return example_cells() | {'B131': 0.0025, 'E7': 'Retire at 65', 'F7': 'Spend 10% less'}
 
 
 def older_example_cells() -> dict[str, object]:

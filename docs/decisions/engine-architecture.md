@@ -2260,8 +2260,8 @@ One thing is held less closely since then. Each stage of the precision change (S
 | VBA modules that differ from CP3 | 6 | `MODULES` |
 | Formula cells | 15,351 | the authored workbook |
 | Formula cells allowed in `build` | 15,351 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `build` | 6,675,244 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `engine_candidate` | 5,697,554 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `build` | 6,675,635 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `engine_candidate` | 5,697,809 | `tests/workbook_budget.json` |
 
 The last rise, of 1,486 and 1,493 bytes, is the educational statement on three sheets and the longer footer of the printed pages.
 
