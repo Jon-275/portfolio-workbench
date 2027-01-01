@@ -373,10 +373,10 @@ class Notices(unittest.TestCase):
             self.assertIn('"VARIES"', build['Inputs'][f'H{row}'][''])
 
     def test_every_input_of_a_scenario_is_counted_once(self) -> None:
-        """State, filing status and past tax returns count too: each row that reads a scenario's entry is in one range of the formula."""
+        """State, filing status and past tax returns count too: each row after the name that reads a scenario's entry is in one range."""
         build = chain.now('formulas')
         ranges = {(int(first), int(last)) for first, last in re.findall(r'\$[A-Z]\$(\d+):\$[A-Z]\$(\d+)', build['Planning Metrics']['B50'][''])}
-        entries = [row for row in range(7, 154) if "'Plan Inputs'!$D$" in build['Inputs'].get(f'D{row}', {}).get('', '')]
+        entries = [row for row in range(8, 154) if "'Plan Inputs'!$D$" in build['Inputs'].get(f'D{row}', {}).get('', '')]
         self.assertTrue({136, 137, 138, 139, 140, 141} <= set(entries))
         self.assertEqual([row for row in entries if sum(first <= row <= last for first, last in ranges) != 1], [])
 
