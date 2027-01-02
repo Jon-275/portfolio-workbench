@@ -179,6 +179,7 @@ Invariants:
 - `EngineSettle` stops a run when the figures of a year do not agree, with a code from `S2` to `S12g`. The dialog names the year, the check and the code, and says that the fault is in the workbook.
 - A code counts only as a word of its own. `Tax_Tables!S4` is not a code.
 - For an entry, the dialog names the cell on **Plan Inputs** that the person can change, in the column of the scenario in use.
+- While **Scenario to view or edit** (`Plan Inputs!B4`) is not 1, 2 or 3, a selected value has no column to follow. The dialog then asks for a scenario in place of the sentence that names the value. An entry of every scenario is still named by its own cell.
 - A function that rewords never raises an error. If it fails, the first text is shown.
 
 ### The engine skeleton
@@ -609,7 +610,7 @@ What only a person can check:
 
 All seven source blocks have a rule, so any `table:` id can be cited: `rmd_start_age`, `uniform_lifetime`, `medicare_surcharge`, `contribution_limits`, `social_security_claim_factors`, `earnings_test_exempt` and `senior_deduction`.
 
-- Counts: the 42 linted modules hold 1016 procedures: 1016 have a `Rule:` line, 1016 a `Source:` line and 322 a `Python:` line. 322 are registered steps.
+- Counts: the 42 linted modules hold 1020 procedures: 1020 have a `Rule:` line, 1020 a `Source:` line and 322 a `Python:` line. 322 are registered steps.
 
 ## How the VBA engine is checked (decision A9)
 

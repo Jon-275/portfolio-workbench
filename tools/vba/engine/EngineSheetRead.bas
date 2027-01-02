@@ -1722,11 +1722,17 @@ Public Function EngineSheetRead_ForPerson(ByVal message As String) As String
     Const GENERAL As String = "Check the active plan inputs."
     Const UNNAMED As String = "error at Inputs!"
     Dim said As String
+    Dim named As String
     Dim asks As String
     Dim at As Long
     EngineSheetRead_ForPerson = message
     On Error GoTo AsGiven
-    said = OnPlanInputs(message)
+    named = OnPlanInputs(message)
+    said = NoScenario(named)
+    If said <> named Then
+        EngineSheetRead_ForPerson = said
+        Exit Function
+    End If
     at = InStr(said, GENERAL)
     If at > 0 Then
         at = at + Len(GENERAL)
@@ -1784,7 +1790,31 @@ End Function
 ' Rule: a selected value, in column B without a link, is followed in the column of the scenario in use.
 ' Source: record:what-the-dialog-says
 Private Function PlanInputsCell(ByVal text As String, ByRef last As Long) As String
+    Dim scenario As Long
+    Dim place As String
+    place = CellPlace(text, last)
+    If Len(place) = 0 Then Exit Function
+    PlanInputsCell = LinkedCell(place)
+    If Len(PlanInputsCell) > 0 Or Mid$(place, 1, 1) <> "B" Then Exit Function
+    scenario = ScenarioInUse()
+    If scenario = 0 Then Exit Function
+    PlanInputsCell = LinkedCell(Mid$("DEF", scenario, 1) & Mid$(place, 2))
+End Function
+
+' Read the scenario in use from Plan Inputs!B4.
+' Rule: only 1, 2 and 3 are scenarios. A blank, a text and any other number give 0.
+' Source: record:what-the-dialog-says
+Private Function ScenarioInUse() As Long
     Dim scenario As Variant
+    scenario = ThisWorkbook.Worksheets("Plan Inputs").Range("B4").Value2
+    If VarType(scenario) <> vbDouble Then Exit Function
+    If scenario = 1 Or scenario = 2 Or scenario = 3 Then ScenarioInUse = CLng(scenario)
+End Function
+
+' Read the single cell at the start of a text, without its dollar signs. The last place of the cell in the text comes back too.
+' Rule: a pair, a range and a cell outside columns A to F give no cell.
+' Source: record:what-the-dialog-says
+Private Function CellPlace(ByVal text As String, ByRef last As Long) As String
     Dim place As String
     Dim i As Long
     last = Len(text)
@@ -1795,13 +1825,78 @@ Private Function PlanInputsCell(ByVal text As String, ByRef last As Long) As Str
     For i = 1 To last
         If Mid$(text, i, 1) <> "$" Then place = place & Mid$(text, i, 1)
     Next i
-    If Not (place Like "[A-F]#" Or place Like "[A-F]##" Or place Like "[A-F]###") Then Exit Function
-    PlanInputsCell = LinkedCell(place)
-    If Len(PlanInputsCell) > 0 Or Mid$(place, 1, 1) <> "B" Then Exit Function
-    scenario = ThisWorkbook.Worksheets("Plan Inputs").Range("B4").Value2
-    If VarType(scenario) <> vbDouble Then Exit Function
-    If scenario <> 1 And scenario <> 2 And scenario <> 3 Then Exit Function
-    PlanInputsCell = LinkedCell(Mid$("DEF", CLng(scenario), 1) & Mid$(place, 2))
+    If place Like "[A-F]#" Or place Like "[A-F]##" Or place Like "[A-F]###" Then CellPlace = place
+End Function
+
+' Say that no scenario is chosen, in place of the sentence about a selected value that has no visible cell.
+' Rule: only while Plan Inputs!B4 is not 1, 2 or 3, and only for a cell of column B whose scenario columns link to Plan Inputs.
+' The words before the sentence and after it stay.
+' Source: record:what-the-dialog-says
+Private Function NoScenario(ByVal said As String) As String
+    Const CHOOSE As String = "Choose scenario 1, 2 or 3 in Scenario to view or edit (Plan Inputs!B4)."
+    Dim words() As String
+    Dim word As String
+    Dim place As String
+    Dim before As String
+    Dim letter As String
+    Dim told As String
+    Dim first As Long
+    Dim final As Long
+    Dim last As Long
+    Dim i As Long
+    NoScenario = said
+    If ScenarioInUse() <> 0 Then Exit Function
+    words = Split(said, " ")
+    first = -1
+    For i = 0 To UBound(words)
+        word = words(i)
+        before = ""
+        If i > 0 Then before = words(i - 1)
+        If Mid$(word, 1, 1) = "(" Then word = Mid$(word, 2)
+        If Mid$(word, 1, 7) = "Inputs!" And before <> "Plan" And before <> "(Plan" Then
+            place = CellPlace(Mid$(word, 8), last)
+            If Mid$(place, 1, 1) = "B" Then
+                If Len(LinkedCell(place)) = 0 And Len(LinkedCell("D" & Mid$(place, 2))) > 0 Then
+                    first = i
+                    Exit For
+                End If
+            End If
+        End If
+    Next i
+    If first < 0 Then Exit Function
+    ' The sentence ends at the cell, at the word "formula" after it, or at the full stop of the words that go on in small letters.
+    final = first
+    If Not EndsSentence(words(final)) And final < UBound(words) Then
+        If words(final + 1) = "formula" Or words(final + 1) = "formula." Then final = final + 1
+    End If
+    If Not EndsSentence(words(final)) And final < UBound(words) Then
+        letter = Mid$(words(final + 1), 1, 1)
+        If letter = LCase$(letter) And letter <> UCase$(letter) Then
+            Do
+                final = final + 1
+                If EndsSentence(words(final)) Then Exit Do
+            Loop While final < UBound(words)
+        End If
+    End If
+    Do While first > 0
+        If EndsSentence(words(first - 1)) Then Exit Do
+        first = first - 1
+    Loop
+    For i = 0 To first - 1
+        told = told & words(i) & " "
+    Next i
+    told = told & CHOOSE
+    For i = final + 1 To UBound(words)
+        told = told & " " & words(i)
+    Next i
+    NoScenario = told
+End Function
+
+' Say whether a word ends its sentence.
+' Rule: a sentence ends at a full stop.
+' Source: record:what-the-dialog-says
+Private Function EndsSentence(ByVal word As String) As Boolean
+    If Len(word) > 0 Then EndsSentence = (Mid$(word, Len(word), 1) = ".")
 End Function
 
 ' Read the cell of Plan Inputs that a cell of Inputs links to.
