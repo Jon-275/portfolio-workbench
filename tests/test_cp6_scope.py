@@ -131,7 +131,7 @@ COLUMN_LOOKS = {
 }
 # The digest of each module's code at the close of L06 (``--code``), but for a line that names the task of L07 that changed it.
 CODE: dict[str, str] = {
-    'EngineTypes': '5d080eb3cbaa6394cfec9a06ea5bea09dcd10f305fa6f04d0a11bcd443052f6b',
+    'EngineTypes': '101c4f215488e7329f4294ce28df9ee20a6ea11c47efd6ddcb2120cd105a67df',
     'EngineFactFields': 'f264cc9a50cfdf8a4bb415c24c3935b3c5cde71dd007f235279e286d1e4ab5fe',  # tab cleanup: no surcharge sums, no cleared cells; fund plan: early-loss marks; treasury tax: the state tax leaves out marked Treasury interest
     'EngineInputs': 'b3daf634ccaf2e8b7718b87e365ee7c9892ac6c0c11b37813cc2a5e0a8aca163',
     'EnginePlan': 'd1644b0dfbf644b6628d45a8bdd351b2c89f3e14755f5b2674e90b399efde26c',  # cp6-speed: storage read without a call; fund width: up to ten assets; fund plan: early-loss marks; treasury tax: the state tax leaves out marked Treasury interest

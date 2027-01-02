@@ -162,7 +162,8 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None,
 # VXF, BNDX and VGIT then joined both, with the texts of the listed figures joined seven funds to a cell (they were 6ce3c734...
 # and b011612b...).
 IDENTITY = 'ab6669823e0b1a9699177885e52637f446322b54805ac7d93d65ddb4d449db62'
-CONTEXT = '20bdfb5846b12cbd3d518e93f8d02c2baa906922a0a3674ca18486b5c6396051'
+# The context holds the version, now 1.9.0 (it was 20bdfb58...).
+CONTEXT = '4f88a25841f59264f669d4d5576b826e722ff200f90a0a5a3ce7036f5e19562c'
 # The last row of Inputs that a unit placed: every helper lies below it. Task cp4-l1a1 took 143 to 153
 # cp4-l1a2 took 154, cp5-h7-a took 155, cp5-c1 took 158, cp5-h4-4 took 157, cp5-h4-5 took 156 and 160 and cp5-h1-4
 # took 159, so no row between them is left.

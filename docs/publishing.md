@@ -15,9 +15,11 @@
   | --- | --- |
   | `tools/product_version.py` | The version. Then run the file |
   | `tools/release_workbook.py` | The release notes and Mac records in `RELEASE_ARTIFACTS` |
-  | `tools/release_text_diff.py` | The approval and the changelog heading |
+  | `tools/release_text_diff.py` | The approval and the changelog heading. Add the last release's workbook to `_PUBLISHED` |
   | `tools/release_manifest_diff.py` | The expected version |
   | `tests/mac_release_rows.py` | `RELEASE` |
+  | `tests/test_rc_identity.py` | `OLD`, `NEW` and `OLD_WORKBOOK` |
+  | `tests/test_california_release_audit.py` | The approved workbooks of each release |
 
 - Keep the release notes and the Mac records out of Git until step 2. The build stops if one of them is already committed.
 - Use an Apple silicon Mac with Excel. Close Excel's workbooks and other LibreOffice jobs.
