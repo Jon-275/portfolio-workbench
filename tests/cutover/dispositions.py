@@ -2100,6 +2100,10 @@ USE_CASE_GUIDES = TaskCount('use-case-guides', added=9, tests=(
     'test_policy_h7_a.Notices.test_every_input_of_a_scenario_is_counted_once',
     'test_report_structure.ReportStructureTests.test_each_start_here_text_has_a_row_tall_enough_for_it'))
 
+# Without a scenario the dialog names the scenario entry, not a cell of the hidden Inputs.
+DIALOG_SCENARIO = TaskCount('dialog-scenario', added=1, tests=(
+    'test_summary_assumptions.Dialog.test_no_scenario_is_said_in_place_of_a_hidden_cell',))
+
 # VXF, BNDX and VGIT join the list. The figures of the 32 funds before stay, sets of ten funds stay usable, and the texts of
 # the listed figures are joined a few funds to a cell.
 FUND_LIST_MORE = TaskCount('fund-list-more', added=3, tests=(
@@ -2116,7 +2120,7 @@ LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_
                                        CP6_SPEED, CP6_STATUS_BAR, CP6_SHOWN_SHEET,
                                        CP6_GATE, CP7_MAC, CP7_R1, PRODUCT_NAME, TAB_CLEANUP_LEDGER, TAB_CLEANUP, MARKET_KEY, FUND_WIDTH,
                                        FUND_LIST, FUND_PLAN, TREASURY_TAX, FUND_GUIDES, USE_CASE_GUIDES, MAINTAINER_GUIDES,
-                                       FUND_LIST_MORE)
+                                       DIALOG_SCENARIO, FUND_LIST_MORE)
 
 
 def tests_now() -> int:
