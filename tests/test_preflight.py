@@ -10,7 +10,7 @@ import preflight
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = sorted((ROOT / '.github' / 'workflows').glob('*.yml'))
-GUIDE = ROOT / 'tests' / 'README.md'
+GUIDE = ROOT / 'docs' / 'maintain' / 'set-up.md'
 INSTALL = re.compile(r'pip install\b[^\n]*')
 
 

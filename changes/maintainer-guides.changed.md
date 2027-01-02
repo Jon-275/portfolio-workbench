@@ -1,0 +1,2 @@
+- The maintainer guide is now one page for each task: set up, build, check a change, check in Excel, pull requests and CI, tax review, fund data, release and recovery. Each page has the same sections, and a test checks that every command, option, test and file it names exists.
+- The engine record states the rules as built, in mathematical notation. Its measurements and rejected options stay in the v1.8.0 edition.

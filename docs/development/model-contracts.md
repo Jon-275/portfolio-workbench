@@ -93,7 +93,7 @@ The packaged draft, both references and both prepared Calc inputs preserve the S
 
 Desktop Excel for Mac 16.115.26112215 opened the two checksum-verified macro-free copies through the macOS file-open API. Excel recalculated and returned the expected current published and baseline captions, retained published scope and current risk in future dollars, and hid the risk caption in the stale and invalid states. Each live read verified 233 trial IDs and three ranked IDs. The published batch identity stayed constant through the dollar-view, stale and invalid exercises. The display was locked before and after each observation. The live receipt SHA-256 is `da3e5e5f95992cb0255405c541c69dab984a453d1b962c656ba6d620f1de06f8`.
 
-The locked review did not produce a save or PDF. The later native run completed on the exact macro-enabled caption fixture. Distribution requires a separately qualified release build. [Mac report evidence](#california-macro-enabled-report-qualification) · [Desktop report checks](../../tests/README.md#verify-the-california-v2-report-candidate)
+The locked review did not produce a save or PDF. The later native run completed on the exact macro-enabled caption fixture. Distribution requires a separately qualified release build. [Mac report evidence](#california-macro-enabled-report-qualification) · [Desktop report checks](https://github.com/Jon-275/portfolio-workbench/blob/v1.8.0/tests/README.md#verify-the-california-v2-report-candidate)
 
 #### California macro-enabled report qualification
 
@@ -163,7 +163,7 @@ python3 "$runner/tools/package_macro.py" --state-policy-preflight "$out/retireme
 | Annual Detail, Letter | `d8ef46aee87ba9be3a9aafbcbeb4fcb8b7f7d9da07578d40c59184ffe66b0544` |
 | Annual Detail, A4 | `dbf402a770bde4b1e7b50e3205f42c6b43a79ad6035587ba3a83c321c988b834` |
 
-The desktop save is qualification evidence. The audited staging workbook and its matching tagged PDF became the public v1.1.0 files. Excel for Windows remains unverified. [Build and report checks](../../tests/README.md)
+The desktop save is qualification evidence. The audited staging workbook and its matching tagged PDF became the public v1.1.0 files. Excel for Windows remains unverified. [Build and report checks](../publishing.md)
 
 #### California tax scenario parity
 
@@ -314,7 +314,7 @@ retained all 51 workbook parts byte for byte.
 | Matched tagged report | `327558d8f0449bfd4d15f79b719c755f5467b26d5a29d92f7c0fe05c2da2cc95` |
 
 To repeat this check, use `--florida-candidate` on both steps in the
-[tagged PDF preparation](../../tests/README.md#prepare-a-tagged-fictional-example-pdf).
+[tagged PDF preparation](../publishing.md#prepare-the-example-pdf).
 The option requires the original fictional inputs, a current Florida v4 run
 and matching report captions.
 
@@ -349,7 +349,7 @@ inspected for clipped content. Excel for Windows remains unverified.
 
 ### T3. Expand with repeatable maintenance
 
-The v1.6.0 catalog includes editable California, Florida, Texas, Kansas and Oregon plans. Missouri uses two prepared market examples. Qualify each policy against official sources, record which years it covers, and use separate PRs for staged implementation. Partition the funding search at each new tax threshold that can make a larger draw leave less cash. Prove the earliest feasible interval with cases on both sides of each threshold. Preserve the results for the released states. For each annual refresh, check both sides of the year boundary, reconcile the worksheet and Python results, and update the source record. [State expansion ledger](state-expansion-plan.md) · [Tax maintenance procedure](../annual-tax-review.md)
+The v1.6.0 catalog includes editable California, Florida, Texas, Kansas and Oregon plans. Missouri uses two prepared market examples. Qualify each policy against official sources, record which years it covers, and use separate PRs for staged implementation. Partition the funding search at each new tax threshold that can make a larger draw leave less cash. Prove the earliest feasible interval with cases on both sides of each threshold. Preserve the results for the released states. For each annual refresh, check both sides of the year boundary, reconcile the worksheet and Python results, and update the source record. [Tax maintenance procedure](../annual-tax-review.md)
 
 #### Missouri bracket forecast
 

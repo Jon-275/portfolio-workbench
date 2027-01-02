@@ -1,9 +1,8 @@
 """H3-2: gate CP2's remaining controls on the funding walk, each held to every cent of its domain.
 
 Plan D.7 and gate CP2 ask for the $5 California, Oregon and Missouri sweeps of the v1.7.0 audit
-(``probes.py`` of the audit evidence kit, at v1.7.0) and the combined Marketplace and Oregon case of
-``docs/development/shared-oregon-benefit-funding-design.md``; and that every supported matrix
-case resolves. All data is fictional.
+(``probes.py`` of the audit evidence kit, at v1.7.0) and the combined Marketplace and Oregon case
+(its figures are in that control below); and that every supported matrix case resolves. All data is fictional.
 
 States of one control: built from the frozen v1.7.0 tax tables of a recorded household (its
 ``Tax_Tables`` cells and state policy, as ``probes.py`` read them from the release workbook);

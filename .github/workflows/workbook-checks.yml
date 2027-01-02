@@ -428,7 +428,7 @@ jobs:
   # The VBA facts in Calc take about 21 minutes on a Mac. published_workbook_calc previously took
   # 79.4 of its original 90 minutes on the hosted runner, so they run here, beside it. The facts
   # need no workbook build, so this job waits for the scope alone. The quote and state policy
-  # parity (K-4) runs here too: see tests/README.md for its time and the hosted estimate.
+  # parity (K-4) runs here too.
   engine_facts_calc:
     needs: scope
     if: ${{ contains(fromJSON('["full", "integration"]'), needs.scope.outputs.route) }}
@@ -476,7 +476,7 @@ jobs:
 
   # The VBA funding walk and year (unit K-5) against Python in Calc. Not a core integration job
   # (lead ruling 2026-12-19): it runs on the integration-to-main PR, nightly, and locally before
-  # every merge. Each part runs in its own job of the matrix; the times are in tests/README.md.
+  # every merge. Each part runs in its own job of the matrix.
   engine_funding:
     needs: scope
     if: ${{ needs.scope.outputs.route == 'full' }}

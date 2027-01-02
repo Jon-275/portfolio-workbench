@@ -37,6 +37,6 @@ Use **desktop Excel for Mac** and save a private copy in `.xlsm` format. Keep ca
 
 ## Development
 
-[Build and test](tests/README.md) · [Tax data review](docs/annual-tax-review.md) · [Website and releases](docs/publishing.md) · [Plan file format](contracts/README.md)
+[Maintain the workbook](tests/README.md) · [Tax data review](docs/annual-tax-review.md) · [Website and releases](docs/publishing.md) · [Plan file format](contracts/README.md)
 
 The original workbook, source code and documentation use the [Apache 2.0 license](LICENSE).

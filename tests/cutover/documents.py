@@ -12,11 +12,10 @@ from ci_job_local import Scope, allowed, parse
 from cutover.collect_ids import WORKFLOW
 from test_docs_and_glossary import NUMBER_WORDS
 
-DESIGN = 'docs/development/docs-only-ci-design.md'
-GUIDES = ('AGENTS.md', 'tests/README.md', DESIGN)
+DESIGN = 'docs/maintain/ci.md'
+GUIDES = ('AGENTS.md', DESIGN)
 HISTORICAL = {
     'CHANGELOG.md': 'Published release notes describe checks used for those releases.',
-    'docs/development/enhancement-plan.md': 'The November 30, 2026 delivery ledger records the former runner.',
     'docs/development/excel-digits.md': 'The December 2026 numeric transport experiment records its original writers.',
     'docs/development/v1.8.0-cutover.md': 'The cutover record must identify the tools replaced by the switch.',
 }

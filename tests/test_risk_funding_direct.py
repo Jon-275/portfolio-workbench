@@ -1133,8 +1133,7 @@ class GateControlTests(TestCase):
     """Gate CP2's named controls, each with typed expectations (plan D.7 and section 4.3).
 
     The $5 California, Oregon and Missouri sweeps (``probes.py`` of the v1.7.0 audit evidence
-    kit) and the D.7 combined case of ``shared-oregon-benefit-funding-design.md`` (Marketplace
-    and Oregon crossing at $25.00/$25.01) are in ``test_risk_h3_gate_controls`` (H3-2).
+    kit) and the combined case of plan D.7 (Marketplace and Oregon crossing at $25.00/$25.01) are in ``test_risk_h3_gate_controls`` (H3-2).
     """
 
     def test_the_oregon_760_and_750_controls(self) -> None:
