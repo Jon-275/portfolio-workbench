@@ -99,13 +99,20 @@ flowchart TD
    ```
 
 4. Compare every year of a moved plan with `tests/reference/`, which prices the law without the engine.
-5. Add the task to `UNITS` in `tests/policy_moves.py`, record its movement with `--write` and commit the file. A record is never written over.
-6. Write the final record again and name what moved in the pull request. The script stops if the old file is still there.
+5. Add the task to `UNITS` in `tests/policy_moves.py`, record its movement with `--write` and commit the file. A record is never written over. Name the task's chain test in `ENGINE` in `tests/cutover/audit_chain.py`, and its new tests in a `TaskCount` in `tests/cutover/dispositions.py`.
+6. Write the final record again and name what moved in the pull request. Write it on the machine that wrote the other records: the first command prints `True` there. On another machine, stop, because the script refuses to write. It also stops if the old file is still there.
 
    ```sh
+   python -c "import policy_moves; print(policy_moves.by_hex_here())"
    rm tests/golden/policy_final/record.json.gz
    python tests/test_audit_closure.py --write
    python -m unittest test_audit_closure test_policy_m1
+   ```
+
+7. Print the figures of the [worked year](../model-methods.md#one-year-step-by-step) and correct any that moved, in the guide and in `tests/worked_year.json`.
+
+   ```sh
+   python tests/test_docs_worked_year.py --print
    ```
 
 The reference and the engine must not share a source. Read each figure in the published law, not in another file of this repository.

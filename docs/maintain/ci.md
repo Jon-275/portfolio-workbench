@@ -53,7 +53,7 @@ The workflow has ten workbook jobs: `fresh_workbooks`, `structure_and_reports`, 
 | Job | What it covers |
 | --- | --- |
 | `fresh_workbooks` | Builds the workbook, a completed market run and, on the full route, the engine candidate |
-| `structure_and_reports` | Every check that needs no LibreOffice |
+| `structure_and_reports` | Structure, report and lint checks that need no LibreOffice |
 | `risk_tests` | The Python engine and its market tests |
 | `published_workbook_calc` | The tracked workbook, run states and the transport between VBA and Python |
 | `engine_facts_calc` | Facts, payroll, tax quotes and state policies: VBA against Python |
@@ -125,7 +125,8 @@ Each receipt names the first 20 differences, the most serious first. A failed se
 
 ```sh
 python tests/ci_container_local.py --repo "$clone" --out "$output" \
-  --sha "$commit" --tree "$tree" --route full structure_and_reports
+  --sha "$commit" --tree "$tree" --route full release_workbook
 ```
 
+`structure_and_reports` also needs `--node-binary` with the path of Node v24.23.0 for Linux arm64.
 `--probe` checks the image and the clone only. It is not a job result.

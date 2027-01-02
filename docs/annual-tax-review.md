@@ -34,13 +34,16 @@
    env -u PYTHONPATH python -I -m unittest discover -s tests/reference -p 'test_*.py'
    ```
 
-7. Write the record of the final results again, and read what moved. The script stops if the old file is still there.
+7. Write the record of the final results again, and read what moved. Write it on the machine that wrote the other records: the first command prints `True` there. On another machine, stop, because the script refuses to write. It also stops if the old file is still there.
 
    ```sh
+   python -c "import policy_moves; print(policy_moves.by_hex_here())"
    rm tests/golden/policy_final/record.json.gz
    python tests/test_audit_closure.py --write
-   python -m unittest test_audit_closure
+   python -m unittest test_audit_closure test_policy_m1
    ```
+
+   If `test_policy_m1` names a recorded plan that moved, record the movement as for [a rule](maintain/check-a-change.md#change-a-calculation-rule).
 
 8. [Build the workbook](maintain/build.md). Compare the plan and a market run for Single and Joint in each state the change affects. A shared rule affects all six.
 9. [Check in Excel for Mac](maintain/check-in-excel.md), then open one pull request with the source, tests and evidence.

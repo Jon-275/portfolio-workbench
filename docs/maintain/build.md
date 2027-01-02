@@ -62,7 +62,7 @@ The build holds the Texas Single example with every ledger filled. **Summary** s
 | A ledger value differs from Python | Find which engine changed. See [check a change](check-a-change.md) |
 | A figure is over its limit | Shorten the formula or reduce the cells. Raise a limit only with a reason in the pull request |
 | A figure is more than 2% under its limit | Lower the limit in `tests/workbook_budget.json` in the same change |
-| LibreOffice does not start on a Mac | Name it in `SOFFICE_BIN`. The build runs its Calc step inside LibreOffice, so no other Python is needed |
+| LibreOffice is not found | Add `soffice` to your path, as in [set up](set-up.md). On a Mac the build runs its Calc step inside LibreOffice. On Linux, also install the system package `python3-uno` |
 
 ## Next
 
@@ -70,7 +70,7 @@ The build holds the Texas Single example with every ledger filled. **Summary** s
 
 ## Size and formula limits
 
-`tests/workbook_budget.json` has one block for each kind of workbook: `tracked`, `v1.8.0`, `build` and `engine_candidate`. Each block limits the file size, worksheet XML, formula cells, longest formula, volatile formulas and sheets. Four limits hold for every build:
+`tests/workbook_budget.json` has one block for each kind of workbook: `tracked`, `v1.8.0`, `build` and `engine_candidate`. Each block limits the worksheet XML, formula cells, longest formula, volatile formulas and sheets. `tracked` also limits the file size. Four limits hold for every build:
 
 | Measure | Limit |
 | --- | ---: |

@@ -29,7 +29,8 @@
    python tools/fund_risk.py --check
    ```
 
-6. Run the fund tests, then [build the workbook](build.md).
+6. Add the last full year to `yearly-returns.csv` by hand. It holds the long-run returns of the S&P 500 and of 3-month Treasury bills, from the [table of Aswath Damodaran](https://pages.stern.nyu.edu/~adamodar/). Update the years and averages that [How the plan works](../model-methods.md) gives.
+7. Run the fund tests, then [build the workbook](build.md).
 
    ```sh
    python -m unittest test_fund_data test_funds test_fund_width.FundWidth
@@ -59,14 +60,16 @@
 flowchart LR
   A["Monthly returns in SEC filings"] --> B["returns-by-filing.csv"]
   B --> C["fund_risk.py"]
-  C --> D["monthly-returns, yearly-returns, risk and correlations"]
+  C --> D["monthly-returns, risk and correlations"]
   E["Annual reports and prospectuses"] --> F["facts.csv"]
   D --> G["Fund_List"]
+  I["Long-run market returns"] --> J["yearly-returns.csv"]
+  J --> G
   F --> G
   H["Planning assumptions"] --> G
 ```
 
-- Nobody edits a derived table by hand. A test compares it with a rebuild.
+- Nobody edits `monthly-returns.csv`, `risk.csv` or `correlations.csv` by hand. A test compares it with a rebuild.
 - Volatility and correlations cover the same months for every fund. A newer fund borrows its earlier months from the fund named in `FILL`. **SGOV** uses its own months only.
 - The starting returns are planning assumptions. `RETURNS` in `tools/fund_list.py` sets one for each type of fund, before fees. They are not forecasts from a filing.
 - [How the plan uses these figures](../model-methods.md#investment-mix-and-account-values)

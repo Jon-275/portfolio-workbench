@@ -102,16 +102,18 @@ The same steps exist in VBA and Python. Both are written by hand, and neither is
 
 | Step | VBA modules in `tools/vba/engine/` | Runs in |
 | --- | --- | --- |
-| Read the sheets | `EngineSheetRead`, `EngineViewRead` | Excel |
-| Hold the entries | `EngineInputs`, `EnginePlan`, `EngineFunds` | Kernel |
+| Read the sheets | `EngineSheetRead`, `EngineFunds`, `EngineViewRead` | Excel |
+| Hold the entries | `EngineInputs`, `EnginePlan` | Kernel |
 | Work out the facts of each year | `EngineFacts`, `EngineSocialSecurity` | Kernel |
 | Index the law | `EnginePolicy`, `EngineStatePolicy` | Kernel |
 | Price one transaction | `EngineQuote`, `EngineState`, `EngineSchedule`, `EngineDecimal` | Kernel |
 | Choose the withdrawal | `EngineLegal`, `EngineWalk`, `EngineFunding` | Kernel |
 | Open and close a year | `EngineYear`, `EngineSettle` | Kernel |
 | Run the plan | `EngineKernel`, `EngineLedger` | Kernel |
-| Run the market trials | `EngineRandom`, `EnginePaths`, `EngineMarket`, `EngineMarketRows`, `EngineMarketNotice` | Kernel |
-| Compare conversions | `EngineConversion`, `EngineCompare` | Kernel |
+| Run the market trials | `EngineRandom`, `EnginePaths`, `EngineMarket` | Kernel |
+| Prepare the market results for the sheets | `EngineMarketRows`, `EngineMarketNotice` | Excel |
+| Compare conversions | `EngineConversion` | Kernel |
+| Prepare the comparison for its sheet | `EngineCompare` | Excel |
 | Control a run | `EngineRunner` | Excel |
 | Write the results | `EngineWriter` | Excel |
 | Shared constants and arithmetic | `EngineTypes`, `EngineFactFields`, `EngineLedgerFields`, `EngineMath` | Kernel |
@@ -132,6 +134,7 @@ Rules:
 - `tools/package_macro.py` puts the engine modules into the workbook and compares each with its source. The `MarketRiskRunner` module of v1.7 is not part of it.
 - There is no sheet code and no workbook code. Each button calls a macro in a standard module.
 - The harness modules in `tools/vba/harness/` are for tests and are never in the product workbook.
+- Do not name a parameter `Scale`. It is a statement keyword, and Excel for Mac does not compile it.
 - Keep a private procedure name different from every public one. A host can resolve a public call to a private procedure of another module.
 
 ## Run states and invariants
@@ -150,9 +153,10 @@ The plan and the market results each have a state.
 stateDiagram-v2
   [*] --> none
   none --> current: run completed
+  none --> review: a year stopped
   current --> stale: entry or law changed
-  stale --> current: run completed
-  stale --> review: a year stopped
+  stale --> current: run completed, or edit undone
+  stale --> review: a year stopped, or edit undone
   review --> stale: entry changed
 ```
 
@@ -179,7 +183,7 @@ Invariants:
 
 ### The engine skeleton
 
-`EngineRunner` owns a run: the buttons, the claim, cancellation between paths, the check of the context before the write, and Excel's settings. `EngineWriter` alone assigns cells. `EngineTest_Run` runs with a planned fault and shows no dialog. Only a test calls it.
+`EngineRunner` owns a run: the buttons, the claim, cancellation, the check of the context before the write, and Excel's settings. `EngineWriter` alone assigns cells. `EngineTest_Run` runs with a planned fault and shows no dialog. Only a test calls it.
 
 | Stage | Planned fault |
 | --- | --- |
@@ -210,10 +214,11 @@ The context is a text with one segment for each entry and law figure. The engine
 | Text | `t`, its length, a colon and the text |
 | Calculation error | The context is an error, and no result is current |
 
-- The kind comes first, so the logical value `TRUE` and the text `TRUE` differ. The length before a text keeps one segment from passing for two.
+- Before the kind, a segment holds `f` for a formula or `v` for a typed value.
+- The kind comes before the value, so the logical value `TRUE` and the text `TRUE` differ. The length before a text keeps one segment from passing for two.
 - The logical test comes before the number test, because LibreOffice holds a logical value as a number.
 - The product splits the context into eight cells. No segment is split.
-- Two numbers that differ only after the 15th digit share a segment. [Precision at Calculate](#precision-at-calculate) closes this gap.
+- A number that needs more than 15 significant digits makes the context an error, so the state is `invalid`. [Precision at Calculate](#precision-at-calculate) names its cell.
 - The decimal separator follows the user's locale, so results saved in one locale can show as out of date in another.
 
 ### Kernel base, audit and review checks
@@ -252,7 +257,7 @@ Excel has no transaction across sheets. The writer therefore works in this order
 4. Write the new context.
 5. If a step fails, restore the values and then the context. If the restore fails, the context stays clear.
 
-A cancel is read only between paths, before step 2.
+A cancel is read before step 2 only: after the base plan, between market paths and between rows of the conversion comparison.
 
 ### Sheet protection
 
@@ -272,7 +277,7 @@ A schedule declares one rule that depends on the withdrawal.
 | --- | --- |
 | Measure | The income or account amount that the rule reads, such as federal AGI |
 | Knots | The values of the measure where the rule changes, in ascending order |
-| Pieces | One more than the knots. On each, the rule is $`a+b\,x`$ for the measure $`x`$ |
+| Pieces | One more than the knots. On each, the rule is $`a+b\,(x-x_0)`$ for the measure $`x`$. The anchor $`x_0`$ of a tax band is its floor |
 | Jump | A knot where the two pieces differ by more than $`10^{-6}`$ |
 | Owner | The side that the knot itself belongs to |
 
@@ -312,7 +317,8 @@ flowchart TD
   A["Price M in full"] --> B{"Pays?"}
   B -- Yes --> F["Funded"]
   B -- No --> C["Solve the piece for its first paying request"]
-  C --> D["Price that request in full"]
+  C -- Found --> D["Price that request in full"]
+  C -- None --> H
   D --> E{"Full price agrees with the piece?"}
   E -- No --> R["Needs review"]
   E -- Yes --> G{"Pays?"}
@@ -355,7 +361,7 @@ $`\varepsilon`$ is $`10^{-6}`$ while $`G<2^{30}`$ dollars. A change to a value h
 
 ### Run-time checks on every walk
 
-- A paying or failing candidate inside a piece must agree with the piece.
+- A paying candidate inside a piece must agree with the piece. So must a failing one, except where the piece also predicts a failure and does not rise. That one is compared only if the year ends unfunded.
 - The request below the chosen one must not pay. If it pays by at most $`\varepsilon`$, the walk moves down once and counts it. A larger amount, or a second move, returns "Needs review".
 - In tests, the full quote halfway along each piece must agree with the piece.
 
@@ -368,12 +374,14 @@ $`\varepsilon`$ is $`10^{-6}`$ while $`G<2^{30}`$ dollars. A change to a value h
 | I1 | Funded: $`w^{*}`$ is the smallest paying request in $`L`$, and the request below it fails |
 | I2 | Unfunded: no request in $`L`$ pays, and the earliest one with the largest full margin is named |
 | I4 | A doubt returns "Needs review" with the rule, piece and pass. There is no second method |
+| I5 | On a quadratic piece, the first paying request comes from both roots |
 | I7 | The same facts give the same choice, bit for bit, and a request is priced once |
+| I9 | One pass with the conversion, then one without it only when the first is proven unfunded |
+| I10 | A pass makes at most 600 local quotes (`StepBudget`) |
 | I11 | Cents are listed only at a real jump of the margin. A declared jump that leaves the margin unchanged is counted (`flat_jumps`) |
 | I12 | On a rising piece, a candidate that fails by rounding is a near tie. The next request is priced |
 | I13 | A jump within $`\varepsilon`$ of a whole cent in $`[M,C]`$ is on that cent. The cent is priced to find its side |
 
-- A pass makes at most 600 local quotes (`StepBudget`).
 - A capacity above $`2^{53}`$ cents is refused before anything is priced (`DrawAboveCentLimit`).
 - A rule that no schedule declares is seen only where a full price is made. A change over a few dollars below the answer is not seen.
 
@@ -397,6 +405,7 @@ A value outside a procedure's range ends with a named fault and never with an an
 - A candidate belongs to the piece it lies on, in $`(\text{start},\ \text{end}+\varepsilon]`$.
 - A pass ends as selected, in review, refused by VBA alone, or with a fault.
 - VBA refuses two cases that Python answers: a piece that starts at its turning point below the paying line (`SignedZero`), and owned brokerage in the walk. No workbook entry reaches either.
+- When $`C`$ is within $`\varepsilon`$ below a whole dollar, the search for the best failed request can price that dollar, which is above $`C`$. Both engines do so. No recorded plan chooses it.
 - A test can replay recorded prices in place of the quote. No product module can start that mode.
 
 `EngineFunding` runs the passes and settles the year. It prices the request twice and compares the six cash values. A request equal to $`M`$ is posted as 0.
@@ -415,7 +424,7 @@ A value outside a procedure's range ends with a named fault and never with an an
 
 ### The oracle
 
-`tests/reference/enumerator.py` prices every legal request and takes the smallest that pays. It never reads the walk. It builds the jumps and exhaustion points from the rules, and it also sweeps whole cents to find paying ranges with no legal request. It cannot see a paying range that holds no whole cent, or a jump of 0.02 dollars or less.
+`tests/reference/enumerator.py` prices every legal request and takes the smallest that pays. It never reads the walk. `tests/reference/legal_requests.py` builds the jumps and exhaustion points from the rules. The enumerator also sweeps whole cents to find paying ranges with no legal request. It cannot see a paying range that holds no whole cent, or a jump of 0.02 dollars or less.
 
 ## Exception register
 
@@ -506,7 +515,7 @@ VBA has no `log1p`. Both engines use, with $`y=1+x`$:
 
 $`\log(1+x)=\begin{cases}x & y=1\\[2pt]\dfrac{\log(y)\,x}{y-1} & \text{otherwise}\end{cases}`$
 
-The inflation of a path uses $`(\sigma_\pi\sqrt{1-\psi^2})\,z_t`$, in this order. A parameter that overflows is refused with the message "Account return exceeds the supported numeric range".
+The inflation of a path uses $`(\sigma_\pi\sqrt{1-\psi^2})\,z_t`$, in this order. A $`\log(1+x)`$ that overflows is refused with the message "Account return exceeds the supported numeric range".
 
 ## VBA port rules
 
@@ -559,10 +568,10 @@ A procedure call in Excel for Mac costs about 0.25 microseconds. The yearly loop
 | `EngineWalk`, `EngineLegal`, `EngineSchedule`, `EngineState` | The walk's counters, the legal points, the slots and changes, the plain results | After the walk, the reset or the price that makes them | The last figures, or a count of 0. These never had a guard. |
 
 1. Only the owner writes (rule 25).
-2. The ready flag and the storage change together. Where the flag is cleared, the storage is erased, so a direct reader stops with an error.
+2. The ready flag and the storage change together. Where the flag is cleared, the storage is erased, so a direct reader stops with an error. One exception: `EngineYear_Open` makes its storage before it sets the flag. If it fails between the two, the kernel stops, and no direct reader runs.
 3. Once a year the kernel asks whether the facts, the policy and the state policy are ready. If not, it stops with "Rebuild projection inputs."
 4. In a plain quote every slot has no slope and no curvature, and no slot is written again.
-5. Code outside the yearly loop uses the guarded procedures, such as `EngineQuote_Fact`.
+5. Code outside the yearly loop uses the guarded procedures, such as `EngineQuote_Fact`. Four procedures also read directly, and run only where their caller has made the storage ready: `EngineKernel_NoPairCuts`, `EngineLedger_PolicyRow`, `EngineLedger_PathInputs` and `SurchargeReturn`.
 
 `tests/test_engine_storage.py` and the lint hold these rules. `tests/conversion_state.py` accepts a direct read in the conversion code only from a module that it reviews.
 
@@ -719,7 +728,7 @@ v1.8.0 added entries, ledger columns and law figures to the workbook. `test_new_
 | Sheet XML bytes allowed in `build` | 6,675,635 | `tests/workbook_budget.json` |
 | Sheet XML bytes allowed in `engine_candidate` | 5,697,809 | `tests/workbook_budget.json` |
 
-Both engines add up every cell of the older law table, so a blank or a text there stops the plan, even where no rule reads the cell. The start age of people born in 1959 is provisional: the proposed rule of July 19, 2024 gives age 73.
+Both engines work out every rate step of the six bracket tables, so a blank or a text in one of those rates stops the plan, even where no rule reads the step. The start age of people born in 1959 is provisional: the proposed rule of July 19, 2024 gives age 73.
 
 `tests/workbook_budget.json` sets the size limits. The budget test fails when a figure is above its limit or more than 2% below it. No test holds a time limit.
 

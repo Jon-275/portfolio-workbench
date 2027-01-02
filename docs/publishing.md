@@ -9,7 +9,17 @@
 - Every planned change is merged, and `devloop changelog build --dry-run` prints the notes you expect.
 - The owner has approved this release. Merging to `main` and publishing each need their own approval.
 - Choose the version: patch for a correction, minor for a compatible feature, major for an incompatible change.
-- In `tools/product_version.py`, set the version and run the file. In `tools/release_workbook.py`, name this version's release notes and Mac records in `RELEASE_ARTIFACTS`. Commit both before the build.
+- Set the version in each of these files and commit them before the build. A file left on the earlier version stops the release check.
+
+  | File | What to set |
+  | --- | --- |
+  | `tools/product_version.py` | The version. Then run the file |
+  | `tools/release_workbook.py` | The release notes and Mac records in `RELEASE_ARTIFACTS` |
+  | `tools/release_text_diff.py` | The approval and the changelog heading |
+  | `tools/release_manifest_diff.py` | The expected version |
+  | `tests/mac_release_rows.py` | `RELEASE` |
+
+- Keep the release notes and the Mac records out of Git until step 2. The build stops if one of them is already committed.
 - Use an Apple silicon Mac with Excel. Close Excel's workbooks and other LibreOffice jobs.
 
 ```mermaid
@@ -25,12 +35,25 @@ flowchart TD
 ## Steps
 
 1. Build the release, [capture it in Excel](#capture-the-release-in-excel), [audit the workbook](#audit-the-workbook) and [prepare the example PDF](#prepare-the-example-pdf).
-2. Commit the release files together: the workbook, its approval in `tools/release_workbook.py`, the PDF, three previews, the changelog, the release notes and the Mac records. Change nothing else in this commit.
+2. Commit the release files together: the workbook, its approval in `tools/release_workbook.py`, the PDF, three previews, the changelog, the release notes and the Mac records. Change nothing else in this commit. In `CHANGELOG.md`, add only this version's section, from `devloop changelog build --dry-run`. Do not run `devloop changelog build` here: it also deletes the files in `changes/`, and the release check refuses that.
 3. Update `site/release-manifest.json` in the next commit, alone. Set `source_commit` and `guides_revision` to the full ID of the commit in step 2. Enter the version, each file's SHA-256 and the Mac evidence. Count the first open once and the twelve state cases once each. All 13 must match the Python values exactly. Leave out previews, retries and timing runs.
-4. Check both commits with `release_workbook.validate_release`, then build the site and check its downloads.
+4. Check both commits, then build the site and check its downloads. `evidence` is the committed Mac evidence. `base_sha256` and `rows_sha256` are the digests you kept from the [capture](#capture-the-release-in-excel).
 
    ```sh
-   python -m unittest test_release_workbook
+   python - "$(git rev-parse HEAD)" "$folder/base.json" "$base_sha256" "$evidence" "$rows_sha256" <<'PY'
+   import json, sys
+   from pathlib import Path
+   import build_site, mac_release_rows, release_workbook
+   commit, base, base_sha256, evidence, rows_sha256 = sys.argv[1:]
+   manifest = json.loads(Path(release_workbook.MANIFEST).read_text())
+   rows = mac_release_rows.rows(json.loads(Path(evidence).read_text()))
+   mac = manifest['compatibility']['mac']['evidence']
+   review = build_site.MacRelease(
+       manifest['source_commit'], manifest['guides_revision'], rows[0].identity,
+       {name: mac[name] for name in build_site.MAC_FIELDS}, rows_sha256)
+   print(release_workbook.validate_release(
+       Path.cwd(), commit, Path(base).read_bytes(), base_sha256, review, rows))
+   PY
    python tools/build_site.py
    (cd scratch/site/downloads && shasum -a 256 -c SHA256SUMS.txt)
    ```
@@ -78,7 +101,7 @@ Set each path outside the repository. `pin` is a reviewed JSON file with the mac
    python tools/example_values.py workbook/build-template.xlsx "$book" --owner-mac "$pin" "$approved"
    ```
 
-2. Capture the first open. `excel_build` is Excel's `CFBundleVersion`. The driver opens a copy, calculates through age 93, restores age 95, saves and reopens it.
+2. Capture the first open. `excel_build` is Excel's `CFBundleVersion`. The driver opens a copy, calculates through age 93, restores age 95, saves and reopens it. Keep the SHA-256 of `base.json` in `folder` as `base_sha256`.
 
    ```sh
    python tests/mac_qualification.py capture "$book" "$folder" "$approved" "$excel_build"
@@ -111,7 +134,15 @@ Set each path outside the repository. `pin` is a reviewed JSON file with the mac
    )
    ```
 
-6. Write the public Mac records. `times` is a JSON file with the seconds you recorded for each run. Keep the SHA-256 that the command prints.
+6. Time the repeat runs by hand, in seconds from the button press to the result. **Texas Example** needs one cold run, the first after Excel starts, and three warm runs. The slowest state case, and any case over 27 seconds, needs three warm runs in total. The capture already holds one cold and one warm run of each state case. Write the runs you timed to the file `times`:
+
+   ```json
+   {"texas-example": {"cold": 29.1, "warm": [28.6, 28.9, 29.4]}, "mo-joint": {"warm": [107.8, 108.1]}}
+   ```
+
+   For a state case, give warm runs only.
+
+7. Write the public Mac records. Keep the SHA-256 that the command prints as `rows_sha256`.
 
    ```sh
    python tests/mac_release_rows.py write "$book" "$folder" "$approved" "$times" "$bundle" "$evidence" "$public_spec"

@@ -28,10 +28,10 @@
    git config --local core.hooksPath .githooks
    ```
 
-4. If `soffice` is not on your path, name it.
+4. If `soffice` is not on your path, add it. Some checks read only the path, so `SOFFICE_BIN` alone is not enough.
 
    ```sh
-   export SOFFICE_BIN=/Applications/LibreOffice.app/Contents/MacOS/soffice
+   export PATH="$PATH:/Applications/LibreOffice.app/Contents/MacOS"
    ```
 
 5. Install the pinned dev-loop.
@@ -62,7 +62,7 @@ export PYTHONPATH=tools:tests
 | Message | What to do |
 | --- | --- |
 | A package differs from the lock | Install from the lock again in a new environment |
-| LibreOffice is missing | Install it or set `SOFFICE_BIN`. Without it, name the skipped tests in the pull request |
+| LibreOffice is missing | Install it or add it to your path, as in step 4. Without it, name the skipped tests in the pull request |
 | The hook reports a workbook | Keep the file out of the commit. A personal workbook belongs outside the repository |
 
 ## Next
