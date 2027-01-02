@@ -2106,7 +2106,8 @@ DIALOG_SCENARIO = TaskCount('dialog-scenario', added=1, tests=(
 
 # VXF, BNDX and VGIT join the list. The figures of the 32 funds before stay, sets of ten funds stay usable, and the texts of
 # the listed figures are joined a few funds to a cell.
-FUND_LIST_MORE = TaskCount('fund-list-more', added=3, tests=(
+FUND_LIST_MORE = TaskCount('fund-list-more', added=4, tests=(
+    'test_docs_guides.StartingReturns.test_each_page_gives_the_number_of_listed_funds',
     'test_fund_data.FundRisk.test_the_funds_listed_before_keep_their_figures',
     'test_fund_data.FundRisk.test_ten_funds_of_one_market_can_be_used_together',
     'test_engine_context.ContextGeneratorTest.test_each_listed_fund_is_in_one_watched_text'))

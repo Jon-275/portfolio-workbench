@@ -340,6 +340,14 @@ class Entries(unittest.TestCase):
 class StartingReturns(unittest.TestCase):
     """The methods guide gives the starting returns of Fund_List."""
 
+    def test_each_page_gives_the_number_of_listed_funds(self) -> None:
+        """A page that counts the listed US funds gives the number on Fund_List."""
+        counted = {path.relative_to(ROOT).as_posix(): found for path in
+                   (ROOT / 'README.md', ROOT / 'site/index.html', *sorted((ROOT / 'docs').glob('*.md')), *sorted((ROOT / 'docs/use-cases').glob('*.md')))
+                   if (found := re.findall(r'\b(\d+) (?:low-cost )?US funds\b', path.read_text(encoding='utf-8')))}
+        self.assertIn('docs/use-cases/choose-funds.md', counted)
+        self.assertEqual({name: set(found) for name, found in counted.items()}, dict.fromkeys(counted, {str(len(fund_list.FUNDS))}))
+
     def test_each_type_of_fund_has_its_return(self) -> None:
         """The table holds each return once, and its words name every type that starts with it."""
         # Intermediate-term Treasuries start with the bond funds, so they stand in that row.

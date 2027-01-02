@@ -247,7 +247,7 @@ class ContextGeneratorTest(unittest.TestCase):
         for row in fund_layout.LISTED_ROWS:
             text = written[fund_layout.FUND_SHEET, f'{watch}{row}']
             # The ticker, the type, the five figures, the early-loss answer and the state-tax answer of the fund's own row.
-            self.assertEqual([part for part in (f'$A{row}', f'$C{row}', f'$M{row}', f'${fund_layout.STATE_COLUMN}{row}') if part not in text], [])
+            self.assertEqual([part for part in (*(f'${column}{row}' for column in 'ACDEFGHM'), f'${fund_layout.STATE_COLUMN}{row}') if part not in text], [])
         # The joined texts stand in the last of the hidden columns, so no person sees or changes them.
         self.assertEqual((fund_layout.HIDDEN_COLUMNS[0], fund_layout.HIDDEN_COLUMNS[1]), (fund_layout.USED['entered'], fund_layout.WATCHED))
         # The helpers of a long formula start in the column after them, where nothing of the fund list stands.
