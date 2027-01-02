@@ -184,7 +184,7 @@ python tools/build_site.py
 python -m http.server 8000 --directory scratch/site
 ```
 
-Open `http://localhost:8000`. The builder replaces `scratch/site` each time, so keep no other file there.
+Open `http://localhost:8000`. The builder replaces `scratch/site` each time, so keep no other file there. It stops with "SHA-256 mismatch" on a branch that changes the workbook or the example PDF before the manifest lists them. Work on the website from `main`.
 
 - Link a guide with its GitHub address under `/blob/main/docs/`. The builder pins it to `guides_revision`.
 - The builder checks local links and anchors, and takes the version from the manifest.

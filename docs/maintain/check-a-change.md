@@ -100,9 +100,10 @@ flowchart TD
 
 4. Compare every year of a moved plan with `tests/reference/`, which prices the law without the engine.
 5. Add the task to `UNITS` in `tests/policy_moves.py`, record its movement with `--write` and commit the file. A record is never written over.
-6. Write the final record again and name what moved in the pull request.
+6. Write the final record again and name what moved in the pull request. The script stops if the old file is still there.
 
    ```sh
+   rm tests/golden/policy_final/record.json.gz
    python tests/test_audit_closure.py --write
    python -m unittest test_audit_closure test_policy_m1
    ```

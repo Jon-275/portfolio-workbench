@@ -34,9 +34,10 @@
    env -u PYTHONPATH python -I -m unittest discover -s tests/reference -p 'test_*.py'
    ```
 
-7. Write the record of the final results again, and read what moved.
+7. Write the record of the final results again, and read what moved. The script stops if the old file is still there.
 
    ```sh
+   rm tests/golden/policy_final/record.json.gz
    python tests/test_audit_closure.py --write
    python -m unittest test_audit_closure
    ```
