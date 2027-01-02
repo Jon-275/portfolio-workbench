@@ -1,0 +1,1 @@
+Twenty-two development notes about finished or stopped work are removed. Git and the v1.8.0 tag keep every version. A new test checks that the code, tests, guides and law table name no note that is missing. No workbook figure changes.

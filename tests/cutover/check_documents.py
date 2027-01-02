@@ -25,7 +25,7 @@ class Documents(TestCase):
 
     def test_history_is_by_name(self) -> None:
         """A new runbook beside a dated record must still be maintained."""
-        record = 'docs/development/enhancement-plan.md'
+        record = 'docs/development/excel-digits.md'
         guide = 'docs/development/new-runbook.md'
         rows = classify({record: 'native_bootstrap.py', guide: 'run_risk.py\nnative_bootstrap.py',
                          DESIGN: 'CI rules', 'ordinary.md': 'No scripts here'})

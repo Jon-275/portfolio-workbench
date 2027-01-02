@@ -148,7 +148,7 @@ PYTHONPATH=tools:tests python3 tests/test_docs_worked_year.py --print
 PYTHONPATH=tools:tests python3 tests/shared_state_editable_layout.py path/to/candidate.xlsm
 ```
 
-The check verifies the state and filing dropdowns in all three slots and traces both calculations to the same active scenario. It rejects the prepared Missouri worksheet banks. The v1.6.0 workbook is the negative control. Use the [shared calculation design](../docs/development/shared-state-calculation-design.md#verification-criteria) for the remaining financial and native checks.
+The check verifies the state and filing dropdowns in all three slots and traces both calculations to the same active scenario. It rejects the prepared Missouri worksheet banks. The v1.6.0 workbook is the negative control.
 
 ## Check the workbook budget
 
@@ -1819,7 +1819,7 @@ in the new folder. To inspect those records without opening Excel, use
 
 ### Qualify the six-state Mac release
 
-The release is qualified by 12 [shared ordinary plans](../docs/development/shared-state-fixture-design.md), Single and Joint for each state, run in Excel for Mac with 1,000 pairs and 33 stresses. Write the spec for the exact release workbook, then stage one input per case. Staging checks the shared editor, including that every scenario's state dropdown lists the state table header `Tax_Tables!$B$282:$G$282`, and that each profile's household matches across states.
+The release is qualified by 12 ordinary plans, Single and Joint for each state. The two sets of entries are in `tests/six_state_release_matrix.py`, and only the state facts differ between states. Each plan is run in Excel for Mac with 1,000 pairs and 33 stresses. Write the spec for the exact release workbook, then stage one input per case. Staging checks the shared editor, including that every scenario's state dropdown lists the state table header `Tax_Tables!$B$282:$G$282`, and that each profile's household matches across states.
 
 Set `book` to the absolute path of the reviewed release build. At this stage the tracked workbook may still be the previous release. Use fresh absolute paths outside the checkout for `spec` and `bundle`. Keep the raw Excel saves private.
 
@@ -1916,7 +1916,7 @@ Inspect all six pages and the reading order. Use the verified PDF to generate th
 
 Use one matching candidate option for each archived file. For the v1.4.0 report, the print and workbook audit option is `--state-filing-candidate`. For the Florida v4 report the print option is `--florida-candidate`. For a California v2 candidate, use `--california-candidate` in the print and workbook audit commands. The VBA verifier of those files went with the old runner in cutover unit K9-4.
 
-For the guarded Single report, set `workbook` to the [verified Single Mac save](../docs/development/filing-status-plan.md#mac-1000-pair-run). Use `--single-reference "$expected"` as the candidate option in both Python print commands. Set `expected` to the matched independent JSON. The commands check both file hashes and the completed batch before using the saved report values.
+For the guarded Single report, set `workbook` to the [verified Single Mac save](https://github.com/Jon-275/portfolio-workbench/blob/v1.8.0/docs/development/filing-status-plan.md#mac-1000-pair-run). Use `--single-reference "$expected"` as the candidate option in both Python print commands. Set `expected` to the matched independent JSON. The commands check both file hashes and the completed batch before using the saved report values.
 
 ## Verify the one-year separate-return case
 
@@ -1943,7 +1943,6 @@ The command prints how many amounts it wrote as 0 because they were negative zer
 - [Understand the VBA runner](../docs/macro-runner.md)
 - [Maintain the website and downloads](../docs/publishing.md)
 - [Model contracts](../docs/development/model-contracts.md)
-- [Implement and track planner enhancements](../docs/development/enhancement-plan.md)
 
 ### Local v1.8 release artifact review
 

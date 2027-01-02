@@ -39,10 +39,9 @@ or a published asset uses the full suite.
   metadata, agent and repository configuration, binary
   files, and all other paths. Deletions, renames, type or mode changes, and
   malformed diff data use the full suite.
-- Keep two development notes off the documentation route:
-  `docs/development/filing-policy-evidence.md` and
-  `docs/development/shared-traditional-owner-draws-design.md`. Law fixtures in
-  `tests/reference/law.json` cite them by line number, and
+- Keep one development note off the documentation route:
+  `docs/development/filing-policy-evidence.md`. Law fixtures in
+  `tests/reference/law.json` cite it by line number, and
   `tests/test_reference_tables.py`, which runs in the workbook jobs, reads the
   cited lines. A test compares the classifier's list with the fixtures, so a
   newly cited note cannot be left on the documentation route.

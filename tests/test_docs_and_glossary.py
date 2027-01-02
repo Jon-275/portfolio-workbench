@@ -4,6 +4,7 @@ import ast
 import json
 from pathlib import Path
 import re
+from subprocess import run
 import unittest
 
 
@@ -50,6 +51,11 @@ RETIRED_PHRASES = (
 )
 
 
+# A development note named by its path, and the address of a file at a past commit or tag.
+NAMED_NOTE = re.compile(r'\bdevelopment/([a-z0-9][a-z0-9._-]*\.(?:md|json))\b')
+PAST_FILE = re.compile(r'https://github\.com/\S+?/blob/[^\s)"]+')
+# These tests use names of notes that do not exist.
+MADE_UP_NOTES = ('tests/test_workbook_ci_scope.py', 'tests/cutover/check_documents.py', 'tests/cutover/documents.py')
 # Release-facing pages checked for claims from the v1.6 workbook.
 RELEASE_FACING = USER_DOCS + ('docs/annual-tax-review.md', 'site/index.html')
 STALE_STATE_CLAIMS = (
@@ -174,7 +180,22 @@ class TestDocsAndGlossary(unittest.TestCase):
     def test_user_hub_keeps_maintainer_roadmaps_in_tests_readme(self):
         hub = (ROOT / 'docs/README.md').read_text(encoding='utf-8')
         self.assertIn('(glossary.md)', hub)
-        self.assertNotIn('enhancement-plan.md', hub)
+        self.assertNotIn('development/', hub)
+
+    def test_every_development_note_named_in_the_repository_exists(self) -> None:
+        """Code, tests, guides and the law table name no removed note; an address of a past commit or tag may."""
+        listed = run(('git', 'ls-files', '-z', '*.py', '*.bas', '*.md', '*.json', '*.yml', '*.html'), cwd=ROOT,
+                     check=True, capture_output=True, text=True).stdout.split('\0')
+        missing, read = [], 0
+        for name in filter(None, listed):
+            if name in MADE_UP_NOTES or name.startswith('changes/') or not (ROOT / name).is_file():
+                continue
+            for note in NAMED_NOTE.findall(PAST_FILE.sub('', (ROOT / name).read_text(encoding='utf-8'))):
+                read += 1
+                if not (ROOT / 'docs/development' / note).is_file():
+                    missing.append(f'{name}: {note}')
+        self.assertGreater(read, 20)
+        self.assertEqual(missing, [])
 
     def test_no_retired_phrases_or_tool_attribution(self):
         banned_tools = re.compile(

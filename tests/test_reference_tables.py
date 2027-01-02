@@ -377,7 +377,7 @@ class ReferenceTableTest(unittest.TestCase):
               f'policy fixtures, which no line states: {len(policy)}; '
               f'with no repository line, so not checked: {len(unplaced)} {unplaced}')
         self.assertEqual(unplaced, ['ss.benefit.base_amount.single', 'ss.benefit.adjusted_base_amount.single',
-                                    'ss.benefit.adjusted_base_amount.mfj', 'ss.benefit.inclusion_rates',
+                                    'ss.benefit.adjusted_base_amount.mfj', 'ss.benefit.inclusion_rates', 'rmd.uniform_lifetime.divisor.age75',
                                     'rmd.uniform_lifetime.divisors.age72_to_80'])
         for fixture_id, fixture in fixtures.items():
             if fixture.asserted_at is not None:

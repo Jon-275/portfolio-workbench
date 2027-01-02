@@ -26,12 +26,11 @@ GUIDES = frozenset({
 # test reads changelog fragments, which `devloop changelog check` validates.
 NOTE_FOLDERS = (b'docs/development', b'docs/decisions', b'docs/use-cases', b'changes')
 _NOTE = re.compile(rb'(?:' + rb'|'.join(map(re.escape, NOTE_FOLDERS)) + rb')/[a-z0-9][a-z0-9._-]*\.md')
-# Law fixtures in tests/reference/law.json cite these notes by line number, and
+# Law fixtures in tests/reference/law.json cite this note by line number, and
 # test_reference_tables reads the cited lines. That test runs in the workbook jobs, so a
-# change to either note stays off the docs route. A test checks this list against law.json.
+# change to the note stays off the docs route. A test checks this list against law.json.
 LAW_CITED_NOTES = frozenset({
     b'docs/development/filing-policy-evidence.md',
-    b'docs/development/shared-traditional-owner-draws-design.md',
 })
 _SHA = re.compile('[0-9a-f]{40}')
 _DELTA = re.compile(rb':(000000|100644) 100644 ([0-9a-f]{40}) ([0-9a-f]{40}) ([AM])')
