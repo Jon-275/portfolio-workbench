@@ -469,6 +469,7 @@ class Results(unittest.TestCase):
         # The tab cleanup of v1.8.0 added test_tab_cleanup and test_tab_cleanup_ledger, and gave three tests a new name. The new
         # product name added test_product_name and changed the file name in two commands. Fund width added test_fund_width, in two commands.
         # The fund list added test_fund_data, the fund plan test_funds, test_fund_parity and test_fund_plan, and the Treasury answers test_treasury_state_tax.
+        # Three more listed funds added two tests to test_fund_data and one to test_engine_context.ContextGeneratorTest.
         expected = {
             'release_workbook': 'a13c17dd28e1a541efbd709a7e465dc967e5db510a755d4f0145bf1863260aaa',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',

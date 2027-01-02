@@ -744,8 +744,8 @@ Private Function MixRows() As Variant
     tickers = assets.Range("A6:A15").Value2
     mixes = assets.Range("B24:E69").Value2
     starters = assets.Range("A78:F82").Value2
-    funds = listed.Range("A5:Q44").Value2
-    table = listed.Range("AE4:BK36").Value2
+    funds = listed.Range("A5:Q47").Value2
+    table = listed.Range("AE4:BN39").Value2
     k = EngineFunds_Resolve(tickers, mixes, starters, funds, table, numbers(1), numbers(2), held)
     MixRows = held
 End Function
@@ -1240,8 +1240,8 @@ Private Sub CheckEntryPrecision()
     CheckEntries held, expressions, "Asset_Allocation", "D49 E49 B50 C50 D50 E50 B51 C51 D51 E51 B60 C60 D60 E60 B61 C61 D61 E61 B62 C62"
     CheckEntries held, expressions, "Asset_Allocation", "D62 E62 B63 C63 D63 E63 B64 C64 D64 E64 B65 C65 D65 E65 B66 C66 D66 E66 B67 C67"
     CheckEntries held, expressions, "Asset_Allocation", "D67 E67 B68 C68 D68 E68 B69 C69 D69 E69"
-    held = ThisWorkbook.Worksheets("Fund_List").Range("A1:Q44").Value2
-    expressions = ThisWorkbook.Worksheets("Fund_List").Range("A1:Q44").Formula
+    held = ThisWorkbook.Worksheets("Fund_List").Range("A1:Q47").Value2
+    expressions = ThisWorkbook.Worksheets("Fund_List").Range("A1:Q47").Formula
     CheckEntries held, expressions, "Fund_List", "I5 J5 K5 L5 Q5 I6 J6 K6 L6 Q6 I7 J7 K7 L7 Q7 I8 J8 K8 L8 Q8"
     CheckEntries held, expressions, "Fund_List", "I9 J9 K9 L9 Q9 I10 J10 K10 L10 Q10 I11 J11 K11 L11 Q11 I12 J12 K12 L12 Q12"
     CheckEntries held, expressions, "Fund_List", "I13 J13 K13 L13 Q13 I14 J14 K14 L14 Q14 I15 J15 K15 L15 Q15 I16 J16 K16 L16 Q16"
@@ -1250,10 +1250,11 @@ Private Sub CheckEntryPrecision()
     CheckEntries held, expressions, "Fund_List", "I25 J25 K25 L25 Q25 I26 J26 K26 L26 Q26 I27 J27 K27 L27 Q27 I28 J28 K28 L28 Q28"
     CheckEntries held, expressions, "Fund_List", "I29 J29 K29 L29 Q29 I30 J30 K30 L30 Q30 I31 J31 K31 L31 Q31 I32 J32 K32 L32 Q32"
     CheckEntries held, expressions, "Fund_List", "I33 J33 K33 L33 Q33 I34 J34 K34 L34 Q34 I35 J35 K35 L35 Q35 I36 J36 K36 L36 Q36"
-    CheckEntries held, expressions, "Fund_List", "A37 D37 E37 F37 G37 H37 M37 N37 O37 P37 A38 D38 E38 F38 G38 H38 M38 N38 O38 P38"
-    CheckEntries held, expressions, "Fund_List", "A39 D39 E39 F39 G39 H39 M39 N39 O39 P39 A40 D40 E40 F40 G40 H40 M40 N40 O40 P40"
-    CheckEntries held, expressions, "Fund_List", "A41 D41 E41 F41 G41 H41 M41 N41 O41 P41 A42 D42 E42 F42 G42 H42 M42 N42 O42 P42"
-    CheckEntries held, expressions, "Fund_List", "A43 D43 E43 F43 G43 H43 M43 N43 O43 P43 A44 D44 E44 F44 G44 H44 M44 N44 O44 P44"
+    CheckEntries held, expressions, "Fund_List", "I37 J37 K37 L37 Q37 I38 J38 K38 L38 Q38 I39 J39 K39 L39 Q39 A40 D40 E40 F40 G40"
+    CheckEntries held, expressions, "Fund_List", "H40 M40 N40 O40 P40 A41 D41 E41 F41 G41 H41 M41 N41 O41 P41 A42 D42 E42 F42 G42"
+    CheckEntries held, expressions, "Fund_List", "H42 M42 N42 O42 P42 A43 D43 E43 F43 G43 H43 M43 N43 O43 P43 A44 D44 E44 F44 G44"
+    CheckEntries held, expressions, "Fund_List", "H44 M44 N44 O44 P44 A45 D45 E45 F45 G45 H45 M45 N45 O45 P45 A46 D46 E46 F46 G46"
+    CheckEntries held, expressions, "Fund_List", "H46 M46 N46 O46 P46 A47 D47 E47 F47 G47 H47 M47 N47 O47 P47"
 End Sub
 ' End of generated entry precision mask.
 

@@ -19,6 +19,8 @@
    python tools/collect_fund_data.py private/fund-refresh 2025q4 2026q1 2026q2 2026q3 2026-10 2026-11
    ```
 
+   To collect only a fund that is to join the list, add `--funds` and its ticker at the end, and use a new folder.
+
 2. Read `problems.txt`. Resolve each line or explain it in the pull request.
 3. Copy `returns-by-filing.csv` into `tools/fund_data/`. Take the yearly and part-year returns from the `prospectus-*-num.csv` files into `prospectus-returns.csv`. Take the last day of a part year from the `txt` file, because `num` holds another date.
 4. Read each fund's fee, distributions, index and returns from its reports into `facts.csv`. A second person compares each figure with the report.

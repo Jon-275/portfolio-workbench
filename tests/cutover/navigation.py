@@ -46,7 +46,7 @@ ROUTES = {
     'B10': ("'Asset_Allocation'!A1", 'Investment mix',
             'The funds of the plan and the mix of each account.'),
     'B11': ("'Fund_List'!A1", 'Fund list',
-            '32 US funds with fees, yields and volatility. Enter your own figures or add your own funds.'),
+            '35 US funds with fees, yields and volatility. Enter your own figures or add your own funds.'),
     'B12': ("'Income_Targeting'!A1", 'Roth conversion comparison',
             'Compare one year’s taxes, healthcare and withdrawals with a conversion.'),
     'B13': ("'Risk_Settings'!A1", 'Risk settings',

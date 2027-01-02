@@ -227,7 +227,34 @@ class ContextGeneratorTest(unittest.TestCase):
         names = {*((fund_layout.ASSET_SHEET, cell) for cell in fund_layout.MIX_NAME_CELLS),
                  *((fund_layout.FUND_SHEET, f'B{row}') for row in fund_layout.OWN_ROWS)}
         self.assertEqual(set(cells), entries - names | set(fund_layout.watch_cells()))
-        self.assertEqual(Counter(sheet for sheet, _ in cells), {'Asset_Allocation': 10 + 3 * 40 + 5, 'Fund_List': 32 * 5 + 8 * 10 + 32})
+        # Five entries a listed fund, ten a fund of one's own, and the texts of the listed figures, seven funds to a cell.
+        self.assertEqual(Counter(sheet for sheet, _ in cells), {'Asset_Allocation': 10 + 3 * 40 + 5, 'Fund_List': 35 * 5 + 8 * 10 + 5})
+
+    def test_each_listed_fund_is_in_one_watched_text(self) -> None:
+        """The texts of the listed figures are joined a few funds to a cell. No fund is left out and none is held twice."""
+        import fund_layout
+        import fund_plan
+
+        groups = fund_layout.watch_groups()
+        self.assertEqual([row for _, rows in groups for row in rows], list(fund_layout.LISTED_ROWS))
+        self.assertEqual({len(rows) for _, rows in groups}, {fund_layout.WATCH_GROUP})
+        written: dict[tuple[str, str], str] = {}
+        fund_plan.configure_list(lambda sheet, address, value, *rest: written.__setitem__((sheet, address), value))
+        watch = fund_layout.USED['watch']
+        for cell, rows in groups:
+            with self.subTest(cell):
+                self.assertEqual(written[fund_layout.FUND_SHEET, cell], '=' + '&";"&'.join(f'${watch}{row}' for row in rows))
+        for row in fund_layout.LISTED_ROWS:
+            text = written[fund_layout.FUND_SHEET, f'{watch}{row}']
+            # The ticker, the type, the five figures, the early-loss answer and the state-tax answer of the fund's own row.
+            self.assertEqual([part for part in (f'$A{row}', f'$C{row}', f'$M{row}', f'${fund_layout.STATE_COLUMN}{row}') if part not in text], [])
+        # The joined texts stand in the last of the hidden columns, so no person sees or changes them.
+        self.assertEqual((fund_layout.HIDDEN_COLUMNS[0], fund_layout.HIDDEN_COLUMNS[1]), (fund_layout.USED['entered'], fund_layout.WATCHED))
+        # The helpers of a long formula start in the column after them, where nothing of the fund list stands.
+        import formula_split
+
+        after = fund_layout.get_column_letter(ec.column_index(fund_layout.WATCHED) + 1)
+        self.assertEqual(formula_split.HELPER_CELLS[fund_layout.FUND_SHEET], f'{after}1')
 
     def test_blocks_follow_the_registry(self) -> None:
         """The blocks are read in the registry's order, and Rules are the four build constants."""
@@ -275,8 +302,10 @@ class CandidateContextTest(unittest.TestCase):
         # The market list then took the 11 entry rows and 98 law figures of v1.8.0: two cells each, and 7 chunks.
         # The fund list took the 90 Mix cells of the state sheet away, and brought the figures of 40 funds, the plan's ten rows and
         # an identity cell for each of the 330 fund and mix entries and the 37 watched texts, in the context and in the market list.
+        # VXF, BNDX and VGIT brought 51 cells of their rows and 15 entries. The texts of the listed figures are now joined seven
+        # funds to a cell: 5 cells more on Fund_List, and 10 watched texts where there were 37, so Engine_State holds 49 cells fewer.
         self.assertEqual(Counter(s for s, _ in set(graph) - helpers), {
-            'Inputs': 478, 'Fund_List': 608 + 80, 'Asset_Allocation': 553, 'Tax_Tables': 46 - 6, 'Engine_State': 4736 + 162})
+            'Inputs': 478, 'Fund_List': 608 + 80 + 51 + 5, 'Asset_Allocation': 553, 'Tax_Tables': 46 - 6, 'Engine_State': 4736 + 162 - 49})
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers), {'Engine_State': 92, 'Inputs': 63, 'Asset_Allocation': 38})
         for chain in (
             [('Inputs', 'B15'), ('Asset_Allocation', 'B94'), ('Asset_Allocation', 'A16'), ('Inputs', 'B71')],
@@ -327,8 +356,9 @@ class CandidateContextTest(unittest.TestCase):
         # Task cp6-u2 added the result line of Summary, and cp6-u1 two ages and two limits on Plan Inputs.
         # The fund list added 2,641: see test_scoped_base_order, and the text of the funds in the printed plan.
         # The Treasury answers added 267: 88 on Fund_List, 17 on Asset_Allocation, 162 on Engine_State.
+        # VXF, BNDX and VGIT added 16: see test_scoped_base_order, and their texts in the printed plan.
         self.assertEqual(len(set(graph) - helpers), 6635 + 1 + 797 + 42 + 1559 + 67 + 21 + 4 + 8 + 10 + 3 - 2 + 1 + 6 + 1 + 4
-                         - 78 - 93 - 6 - 386 - 1 + 3 + 225 + 2641 + 267)
+                         - 78 - 93 - 6 - 386 - 1 + 3 + 225 + 2641 + 267 + 16)
         self.assertEqual(Counter(s for s, _ in set(graph) & helpers),
                          {'Engine_State': 92, 'Inputs': 71, 'Summary': 5 + 8, 'Asset_Allocation': 38})
         self.assertEqual({s: Counter(t for t, _ in set(items) - helpers) for s, items in readers.items()}, {
@@ -340,7 +370,8 @@ class CandidateContextTest(unittest.TestCase):
         controls = order.market_controls(self.view)
         self.assertEqual(Counter(s for s, _ in set(controls) - helpers), {
             # The check of a birth month reads the survivor's share of the benefit, Inputs!B55 (cp5-h1-4).
-            'Engine_State': 2396 + 82, 'Inputs': 477 + 1, 'Fund_List': 608 + 80, 'Asset_Allocation': 553, 'Tax_Tables': 46 - 6})
+            # VXF, BNDX and VGIT: see test_scoped_base_order. The market list holds 25 cells fewer.
+            'Engine_State': 2396 + 82 - 25, 'Inputs': 477 + 1, 'Fund_List': 608 + 80 + 51 + 5, 'Asset_Allocation': 553, 'Tax_Tables': 46 - 6})
         self.assertEqual(Counter(s for s, _ in set(controls) & helpers), {'Engine_State': 36, 'Inputs': 63, 'Asset_Allocation': 38})
         self.assertFalse(order.unresolved(controls, first))
         for i in range(len(first)):
@@ -494,7 +525,8 @@ class CandidateContextTest(unittest.TestCase):
         self.assertIn(entry_precision.render(entries), source)
         self.assertNotIn(('Inputs', 'B55'), found.entries)
         # The tab cleanup took 39 law figures out of the 967. The funds and mixes have 330 entries, where the asset classes had 105, and the Treasury answers add 40.
-        self.assertEqual((len(entries), len(found.entries)), (967 - 39 - 105 + 330 + 40, 967 - 39 - 105 + 330 + 40 + 37))
+        # VXF, BNDX and VGIT add 15. The watched texts are 10: five cells of seven listed funds each, and the five starter mixes.
+        self.assertEqual((len(entries), len(found.entries)), (967 - 39 - 105 + 330 + 40 + 15, 967 - 39 - 105 + 330 + 40 + 15 + 10))
         self.assertEqual(set(found.entries) & set(found.derived), set())
         self.assertNotIn(entry_precision.render(entries[1:]), source)
         base = source.split('Public Function EngineSheetRead_PrepareBase()', 1)[1].split('End Function', 1)[0]

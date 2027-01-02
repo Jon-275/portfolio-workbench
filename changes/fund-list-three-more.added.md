@@ -1,0 +1,1 @@
+**Fund_List** also lists VXF, VGIT and BNDX: an extended-market stock fund, an intermediate-term Treasury fund and a hedged international bond fund. VGIT is marked Y for Treasury interest and starts at the return of US bond funds.

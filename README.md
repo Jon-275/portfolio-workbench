@@ -2,7 +2,7 @@
 
 A retirement planner for Excel. Test whether income and savings can cover spending and taxes through retirement. Compare retirement ages, budgets and market returns.
 
-Build the plan from a list of 32 low-cost US funds, or add your own. [How funds and mixes work](docs/input-reference.md#funds-and-mixes)
+Build the plan from a list of 35 low-cost US funds, or add your own. [How funds and mixes work](docs/input-reference.md#funds-and-mixes)
 
 Plan as a Single or Joint filer living all year in California, Florida, Texas, Kansas, Oregon or Missouri. Every state uses the same inputs and can run market risk. [Check that it fits your case](docs/use-cases/check-fit.md)
 

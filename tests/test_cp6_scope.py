@@ -158,8 +158,8 @@ CODE: dict[str, str] = {
     'EngineSocialSecurity': '3af8f67fc8ff9a4cabee9546939337008346a5e0fc9872569ad0ca7f10ffc63b',
     'EngineMarketRows': '548e90f4f871afdf85374673fdde0e4b82a7b19cb2db835fbc33c50b876575cb',  # tab cleanup: messages name no hidden sheet
     'EngineMarketNotice': '219d17dc02431bcdadddc714e93b3081a5072267d2dd356c59c3763501f30e15',  # use-case guides: message text
-    'EngineFunds': '42c1e61194aaa3395bd503cf015ad106bd982bfc4167a0189fb2e1de7affa03a',  # new: the plan of funds; treasury tax: the state tax leaves out marked Treasury interest
-    'EngineSheetRead': '1e24968cca358b7ef68dc92cd15f7679f9d6c600794c260c5425e9c4e09ba83a',  # fund plan: the mix from the entries; cp6-u2: message text; cp6-speed: two sheets are calculated once more; tab cleanup: no surcharge sums, no cleared cells; tab cleanup: one visit less; tab cleanup: messages name no hidden sheet; treasury tax: the state tax leaves out marked Treasury interest; dialog: no scenario names the scenario entry
+    'EngineFunds': '2ef46163aa7fa4b8888dbf3401307e52fdbaa70a76b388421fa53b2216a1f3ca',  # new: the plan of funds; treasury tax: the state tax leaves out marked Treasury interest; more funds: 35 listed funds
+    'EngineSheetRead': '1e24968cca358b7ef68dc92cd15f7679f9d6c600794c260c5425e9c4e09ba83a',  # fund plan: the mix from the entries; cp6-u2: message text; cp6-speed: two sheets are calculated once more; tab cleanup: no surcharge sums, no cleared cells; tab cleanup: one visit less; tab cleanup: messages name no hidden sheet; treasury tax: the state tax leaves out marked Treasury interest; dialog: no scenario names the scenario entry; more funds: 35 listed funds
     'EngineCompare': '0a2c0e6a1f1a28380657bdd5732697fbcc5c2479b6c72aeb2f34617418cf6ebc',  # fund plan: a context of eight parts
     'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
     'EngineRunner': '01897267b319dd0d0fa49ed3d3fce1d254568b4ddc5384b17a7dbece279bfaea',  # cp6-u2, cp6-speed: message text; cp6-status-bar; product-name: title of the message box

@@ -123,7 +123,9 @@ TAB_CLEANUP = sum(tab_cleanup.FORMULAS.values())
 MARKET_KEY = 2 * (11 + 98) + 7
 # The Treasury answers added 88, 17 and 162 on the first three sheets. The funds took the place of the five asset classes. Summary names the funds of the plan, and it, Risk
 # Results and Risk_Settings have one note each for a plan with no stock or property funds.
-FUNDS = {'Fund_List': 720 + 88, 'Asset_Allocation': 769 + 17, 'Engine_State': 1148 + 162, 'Summary': 2, 'Risk Results': 1, 'Risk_Settings': 1}
+# VXF, BNDX and VGIT added 60 on Fund_List and the 5 joined texts of the listed figures. Engine_State has 49 fewer: it holds 5 texts, were 32.
+FUNDS = {'Fund_List': 720 + 88 + 65, 'Asset_Allocation': 769 + 17, 'Engine_State': 1148 + 162 - 49, 'Summary': 2, 'Risk Results': 1,
+         'Risk_Settings': 1}
 FIXTURE_SHEET = 'Engine_Inputs'
 # The fewest Python files the import census must read under tools/ and tests/.
 SCANNED = 680
@@ -321,7 +323,7 @@ class Built(unittest.TestCase):
         self.assertEqual(measured.totals['formula_cells'] - helpers, BEFORE_FORMULAS - MODEL_FORMULAS + STAGED_FORMULAS + RESULT_LINE
                          + PLAN_INPUTS_STATUS + MARKET_STATES + TAB_CLEANUP + MARKET_KEY
                          + sum(FUNDS.values()))
-        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1107, 799))
+        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1110, 799))
 
 
 class CompletedRun(unittest.TestCase):

@@ -7,7 +7,9 @@ from contextlib import nullcontext
 import csv
 from hashlib import sha256
 import http.client
+from itertools import combinations
 import math
+from random import Random
 import shutil
 import urllib.error
 import urllib.request
@@ -20,6 +22,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import collect_fund_data
+import fund_layout
 import fund_list
 import fund_risk
 
@@ -60,10 +63,10 @@ class FundRisk(TestCase):
         self.assertEqual(fund_risk.tables(self.rows[::-1]), fund_risk.tables(self.rows))
 
     def test_the_period_and_the_borrowed_months_are_these(self) -> None:
-        """82 months, 74 for the two T-bill funds, and four funds with borrowed months."""
+        """82 months, 74 for the two T-bill funds, and four funds with borrowed months. The layout lists as many funds."""
         built = fund_risk.tables(self.rows)
         risk = {row['fund']: row for row in csv.DictReader(StringIO(built['risk.csv']))}
-        self.assertEqual((len(fund_risk.months()), len(risk)), (82, 32))
+        self.assertEqual((len(fund_risk.months()), len(risk), fund_layout.LISTED), (82, 35, 35))
         self.assertEqual({fund: row['months'] for fund, row in risk.items() if row['months'] != '82'}, {'SGOV': '74', 'VBIL': '74'})
         self.assertEqual({fund: (row['months_borrowed'], row['borrowed_from']) for fund, row in risk.items() if row['months_borrowed'] != '0'},
                          {'DFAC': ('19', 'AVUS'), 'BKLC': ('7', 'IVV'), 'BKAG': ('7', 'AGG'), 'VBIL': ('57', 'SGOV')})
@@ -73,11 +76,41 @@ class FundRisk(TestCase):
         table = [[float(value) for value in row[1:]] for row in csv.reader(StringIO(fund_risk.tables(self.rows)['correlations.csv']))
                  if row[0] != 'fund']
         self.assertEqual(table, [list(column) for column in zip(*table, strict=True)])
-        self.assertEqual({table[i][i] for i in range(32)}, {1.0})
+        self.assertEqual({table[i][i] for i in range(35)}, {1.0})
         self.assertGreater(fund_risk.smallest_pivot(table), 0)
         first, second = fund_risk.FUNDS.index('VTI'), fund_risk.FUNDS.index('VOO')
         table[first][second] = table[second][first] = 0.98
         self.assertLessEqual(fund_risk.smallest_pivot(table), 0)
+
+    def test_the_funds_listed_before_keep_their_figures(self) -> None:
+        """Without the three funds added on January 1, 2027, every table is the one of the 32 funds, to the last digit."""
+        added = {'VXF', 'BNDX', 'VGIT'}
+        for name, digest in BEFORE.items():
+            rows = list(csv.reader(StringIO(fund_risk.tables(self.rows)[name])))
+            kept = [place for place, head in enumerate(rows[0]) if head not in added]
+            out = StringIO()
+            csv.writer(out, lineterminator='\n').writerows([row[place] for place in kept] for row in rows if row[0] not in added)
+            with self.subTest(file=name):
+                self.assertEqual(sha256(out.getvalue().encode('utf-8')).hexdigest(), digest)
+
+    def test_ten_funds_of_one_market_can_be_used_together(self) -> None:
+        """VTI is nearly VOO and VXF together, and BNDW nearly BND and BNDX. Six decimals still keep every such plan usable."""
+        table = {row[0]: dict(zip(fund_risk.FUNDS, map(float, row[1:]), strict=True))
+                 for row in csv.reader(StringIO(fund_risk.tables(self.rows)['correlations.csv'])) if row[0] != 'fund'}
+
+        def pivot(funds: tuple[str, ...]) -> float:
+            """The smallest pivot of the funds' own table, in the order a person lists them."""
+            return fund_risk.smallest_pivot([[table[a][b] for b in funds] for a in funds])
+        stocks = fund_risk.FUNDS[:fund_risk.FUNDS.index('VXF') + 1]
+        for count in range(3, 11):
+            for funds in combinations(stocks, count):
+                self.assertGreater(pivot(funds), 0, funds)
+        bonds = ('BND', 'AGG', 'SPAB', 'SCHZ', 'BKAG', 'BNDW', 'BNDX', 'VGIT', 'VGSH', 'SGOV')
+        self.assertGreater(min(pivot(bonds), pivot(bonds[::-1])), 0)
+        chance = Random(2027)
+        for _ in range(4000):
+            funds = tuple(chance.sample(fund_risk.FUNDS, 10))
+            self.assertGreater(pivot(funds), 0, funds)
 
     def test_a_missing_month_is_refused(self) -> None:
         """A quarter without a filing leaves three months out."""
@@ -114,7 +147,8 @@ class FundRisk(TestCase):
 
     def test_funds_without_a_close_match_are_checked_too(self) -> None:
         """One return ten times too large, or with its sign flipped, is refused in each fund that no peer group covers."""
-        for ticker, month, factor in (('SGOV', '2023-06', 10), ('BNDW', '2023-11', 10), ('VGSH', '2023-03', 10), ('VXUS', '2020-03', -1)):
+        for ticker, month, factor in (('SGOV', '2023-06', 10), ('BNDW', '2023-11', 10), ('VGSH', '2023-03', 10), ('VXUS', '2020-03', -1),
+                                      ('VXF', '2024-03', 10), ('VXF', '2020-03', -1), ('VGIT', '2023-03', 10), ('BNDX', '2023-03', 10)):
             def change(rows: Rows, ticker: str = ticker, month: str = month, factor: int = factor) -> None:
                 """Multiply one month's return."""
                 for row in rows:
@@ -161,11 +195,17 @@ class FundRisk(TestCase):
 
 
 READ_BY_A_PERSON = {
-    'facts.csv': 'ec5f112960d80825afaaa40b2d8a42419cead312b8319520b07e5aa7709949c2',
-    'prospectus-returns.csv': '65290c248b663aed444818a14d6e6563f23812b63330e76c3f1e9832bef2698b',
+    'facts.csv': '63bfe5fd32d1558765282d33bdb54c36510930982f2c7019027e81921a22fb54',
+    'prospectus-returns.csv': '024f58360f29f55349875a53f9064fbc76535d3a34705b9acf644c044db43ac0',
+}
+# The derived tables of the 32 funds listed before VXF, BNDX and VGIT, as commit 2de24438 held them.
+BEFORE = {
+    'risk.csv': 'ef9c304384ebc44762a7719aef681e1a0ae0b681024ee24700efa75d7f199905',
+    'correlations.csv': 'f1340eaf9cb48d23af4a4481d952b5dc3ebcf58b330144a9c9449dda14324ea4',
+    'monthly-returns.csv': 'ecc97788a88d1ef9442687c4cad9173dc3d06fafae33fc2036c991e749455fc8',
 }
 # How many stated returns the filings can be compared with. A lost row lowers a count.
-COMPARED = {'year': 174, 'quarter': 54, 'part year': 16}
+COMPARED = {'year': 191, 'quarter': 60, 'part year': 17}
 
 
 def filed_return(own: dict[str, float], first: str, months: int) -> float | None:
@@ -183,7 +223,7 @@ class FundFacts(TestCase):
     # The two SEC filings disagree about IEMG in the first quarter of 2020: -24.66% from the monthly returns and -24.40%
     # in the prospectus. The whole gap of the year comes from that quarter. No filing says why, so the monthly return stays.
     IEMG_2020 = {('IEMG', '2020'), ('IEMG', 'worst quarter')}
-    NO_2025 = {'SCHB', 'AVUS', 'SCHF', 'SCHE', 'IEMG', 'BNDW', 'VGSH'}
+    NO_2025 = {'SCHB', 'AVUS', 'SCHF', 'SCHE', 'IEMG', 'BNDW', 'VGSH', 'VGIT'}
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -227,7 +267,7 @@ class FundFacts(TestCase):
         self.assertEqual(compared, COMPARED)
 
     def test_the_years_without_a_prospectus_figure_are_known(self) -> None:
-        """Seven funds had no 2025 figure yet, and VBIL has no full year before 2026."""
+        """Eight funds had no 2025 figure yet, and VBIL has no full year before 2026."""
         years = {(row['fund'], row['period']) for row in self.stated}
         missing = {(fund, str(year)) for fund in fund_risk.FUNDS for year in range(2020, 2026)
                    if filed_return(self.own[fund], f'{year}-01', 12) is not None and (fund, str(year)) not in years}
@@ -270,7 +310,7 @@ class FundFacts(TestCase):
 
 
 SEC = 'https://www.sec.gov/Archives/edgar/data/'
-# Three rows of the sheet, typed from the reports: an ordinary fund, one with a short history, and one with returned capital.
+# Four rows of the sheet, typed from the reports: an ordinary fund, one with a short history, a Treasury fund and one with returned capital.
 SHOWN = {
     4: ('Ticker', 'Fund', 'Type', 'Expected return before fees', 'Fund fee', 'Volatility', 'Ordinary income yield',
         'Qualified dividend yield', 'Months of its own data', 'Borrowed history', 'How much one-year returns varied', 'Benchmark',
@@ -279,12 +319,15 @@ SHOWN = {
     5: ('VTI', 'Vanguard Total Stock Market ETF', 'US stocks', 0.075, 0.0003, 0.1729, 0.0008, 0.0112, 82, 'None', 0.1689,
         'CRSP US Total Market Index', 0.1715, 0.1308, 0.1425, None, 'Periods ending 2025-12-31', None,
         SEC + '36405/000110465926021502/tm263123d1_ncsr.htm', SEC + '36405/000003640526000181/'),
-    33: ('VBIL', 'Vanguard 0-3 Month Treasury Bill ETF', 'T-bills', 0.035, 0.0006, 0.0063, 0.0343, 0.0, 17, '57 months from SGOV', 0.0213,
+    35: ('VBIL', 'Vanguard 0-3 Month Treasury Bill ETF', 'T-bills', 0.035, 0.0006, 0.0063, 0.0343, 0.0, 17, '57 months from SGOV', 0.0213,
          'Bloomberg US Treasury Bills 0-3 Months', 'Not available', 'Not available', 'Not available', 0.0291,
          'Periods ending 2025-12-31; fund start 2025-02-07. The figure covers 328 days, not a full year',
          'Limited to the expected return after the fund fee. The fund paid 3.48% a year.',
          SEC + '862084/000110465926021504/tm263123d2_ncsr.htm', SEC + '862084/000086208426000057/'),
-    35: ('VNQ', 'Vanguard Real Estate ETF', 'US property (REITs)', 0.065, 0.0013, 0.1941, 0.0282, 0.0007, 82, 'None', 0.1752,
+    37: ('VGIT', 'Vanguard Intermediate-Term Treasury ETF', 'Intermediate-term Treasuries', 0.0475, 0.0003, 0.0492, 0.0384, 0.0, 82, 'None', 0.0556,
+         'Spliced Bloomberg U.S. Treasury 3–10 Year Index', 0.0072, -0.0014, 0.0118, None, 'Periods ending 2026-08-31', None,
+         SEC + '1021882/000110465926121051/tm2624997d5_ncsr.htm', SEC + '1021882/000102188226000437/'),
+    38: ('VNQ', 'Vanguard Real Estate ETF', 'US property (REITs)', 0.065, 0.0013, 0.1941, 0.0282, 0.0007, 82, 'None', 0.1752,
          'Real Estate Spliced Index', 0.0431, 0.0531, 0.0589, None, 'Periods ending 2026-01-31',
          'The report gives its qualified dividends for calendar year 2025. They are divided by the distributions of the fiscal year.',
          SEC + '734383/000110465926036013/tm265717d2_ncsr.htm', None),
@@ -319,23 +362,24 @@ class FundSheet(TestCase):
     def test_rows_and_words(self) -> None:
         """Each fund has one row in the stated order, no cell holds a formula, and the free columns stay free."""
         cells = self.written()
-        self.assertEqual([cells[f'A{row}'] for row in range(5, 37)], list(fund_risk.FUNDS))
+        self.assertEqual([cells[f'A{row}'] for row in range(5, 40)], list(fund_risk.FUNDS))
         self.assertEqual([a for a, value in cells.items() if isinstance(value, str) and value.startswith('=')], [])
-        self.assertEqual([a for a in cells if a[0] in 'IJKLNOQR' and a[1:].isdigit() and int(a[1:]) < 46], [])
-        self.assertEqual([a for a in cells if a.lstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZ') in map(str, range(37, 46))], [])
-        self.assertEqual({cells[f'A{row}'] for row in range(5, 37) if cells[f'P{row}'] == 'Y'}, {'SGOV', 'VBIL', 'VGSH'})
-        self.assertEqual({cells[f'P{row}'] for row in range(5, 37)}, {'Y', 'N'})
-        losers = {str(cells[f'C{row}']) for row in range(5, 37) if cells[f'M{row}'] == 'Y'}
+        self.assertEqual([a for a in cells if a[0] in 'IJKLNOQR' and a[1:].isdigit() and int(a[1:]) < 49], [])
+        self.assertEqual([a for a in cells if a.lstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZ') in map(str, range(40, 49))], [])
+        self.assertEqual({cells[f'A{row}'] for row in range(5, 40) if cells[f'P{row}'] == 'Y'}, {'SGOV', 'VBIL', 'VGSH', 'VGIT'})
+        self.assertEqual({cells[f'P{row}'] for row in range(5, 40)}, {'Y', 'N'})
+        losers = {str(cells[f'C{row}']) for row in range(5, 40) if cells[f'M{row}'] == 'Y'}
         self.assertEqual(losers, {'US stocks', 'Developed-market stocks', 'International stocks', 'Emerging-market stocks', 'Global stocks',
                                   'US property (REITs)'})
-        self.assertEqual({cells[f'M{row}'] for row in range(5, 37) if cells[f'C{row}'] not in losers}, {'N'})
-        returns = {cells[f'C{row}']: set() for row in range(5, 37)}
-        for row in range(5, 37):
+        self.assertEqual({cells[f'M{row}'] for row in range(5, 40) if cells[f'C{row}'] not in losers}, {'N'})
+        returns = {cells[f'C{row}']: set() for row in range(5, 40)}
+        for row in range(5, 40):
             returns[cells[f'C{row}']].add(cells[f'D{row}'])
         self.assertEqual({kind: values for kind, values in returns.items()}, {kind: {value} for kind, value in fund_list.RETURNS.items()})
         words = '\n'.join(str(value) for value in cells.values())
         for said in ('not recommendations', 'planning assumptions by type of fund', 'not forecasts or measured averages',
                      'leave out capital-gain distributions and returned capital', 'mean of its opening and closing price', 'below their long-run history', 'probably low',
+                     'probably a little high for a fund of Treasuries alone', 'nearly the same market as VTI', 'its yield may be high for later years',
                      'DFAC takes 19 months from AVUS; BKLC takes 7 months from IVV; BKAG takes 7 months from AGG; VBIL takes 57 months from SGOV',
                      'both miss the fall of March 2020', 'no crisis as long as that of 2008', 'add little diversification',
                      'do not compare one row with another', 'Aswath Damodaran', '1928 to 2025'):
@@ -347,20 +391,20 @@ class FundSheet(TestCase):
         for row, shown in SHOWN.items():
             with self.subTest(row=row):
                 found = tuple(cells.get(f'{column}{row}') for column in (*'ABCDEFGHSTUVWXYZ', 'AA', 'AB', 'AC', 'AD'))
-                if row == 35:
+                if row == 38:
                     self.assertTrue(str(found[-1]).startswith(SEC + '734383/'))
                     found = (*found[:-1], None)
                 self.assertEqual(found, shown)
         self.assertEqual(fund_list.RETURNS, {
             'US stocks': 0.075, 'Developed-market stocks': 0.075, 'International stocks': 0.075, 'Emerging-market stocks': 0.075,
-            'Global stocks': 0.075, 'US bonds': 0.0475, 'Global bonds, hedged': 0.0475, 'T-bills': 0.035,
-            'Short-term Treasuries': 0.035, 'US property (REITs)': 0.065})
+            'Global stocks': 0.075, 'US bonds': 0.0475, 'Global bonds, hedged': 0.0475, 'International bonds, hedged': 0.0475, 'T-bills': 0.035,
+            'Short-term Treasuries': 0.035, 'Intermediate-term Treasuries': 0.0475, 'US property (REITs)': 0.065})
 
     def test_figures_come_from_the_files(self) -> None:
         """The correlation block and the history equal their files, and one edited figure changes one cell."""
         cells = self.written()
-        self.assertEqual((cells['D68'], cells['D69']), (0.1002, 0.0337))
-        self.assertEqual((cells['AE5'], cells['AF4'], cells['AF5'], cells['AG5'], cells['BK36']), ('VTI', 'VTI', 1.0, 0.999978, 1.0))
+        self.assertEqual((cells['D74'], cells['D75']), (0.1002, 0.0337))
+        self.assertEqual((cells['AE5'], cells['AF4'], cells['AF5'], cells['AG5'], cells['BN4'], cells['BN39'], cells['AP5']), ('VTI', 'VTI', 1.0, 0.999978, 'SCHH', 1.0, 0.93242))
         edited = self.changed('facts.csv', ',17.15,13.08,14.25,', ',17.15,,14.25,')
         self.assertEqual({a: value for a, value in edited.items() if cells[a] != value}, {'X5': 'Not available'})
         edited = self.changed('risk.csv', 'VTI,17.29,', 'VTI,17.30,')
@@ -387,6 +431,10 @@ class FundSheet(TestCase):
                          {'VXUS': '2024', 'VWO': '2024', 'VT': '2024', 'VNQ': '2025'})
         self.assertEqual({ticker for ticker, item in found.items() if 'avantisinvestors.com' in item.note}, {'AVUS'})
         self.assertEqual((found['VOO'].ordinary, found['VOO'].qualified), (0.0003, 0.0118))
+        # The three funds added on January 1, 2027. A Treasury fund marked Y pays no qualified dividends.
+        self.assertEqual({ticker: (found[ticker].ordinary, found[ticker].qualified, found[ticker].note) for ticker in ('VXF', 'BNDX', 'VGIT')},
+                         {'VXF': (0.0034, 0.0085, ''), 'BNDX': (0.0432, 0.0, ''), 'VGIT': (0.0384, 0.0, '')})
+        self.assertEqual({ticker for ticker in fund_list.TREASURY_INTEREST if found[ticker].qualified}, set())
         self.assertEqual(float(facts['BKLC']['qualified_share']), 92.7)  # Not 100: that is another fund of the same report.
 
     def test_a_missing_figure_is_refused(self) -> None:
@@ -493,6 +541,15 @@ class Collector(TestCase):
         """A renamed fund keeps its ids, a feed gives its filings, and a filing gives the returns of the right class."""
         table = {'fields': ['cik', 'seriesId', 'classId', 'symbol'], 'data': [['1', 'S1', 'C1', 'VTI'], ['2', 'S2', 'C2', 'SPLG']]}
         self.assertEqual(collect_fund_data.match(table), {'VTI': ('S1', 'C1'), 'SPYM': ('S2', 'C2')})
+        # A run for named funds asks for those alone, also for one that is not in the list yet.
+        table['data'].append(['3', 'S3', 'C3', 'ZZNEW'])
+        self.assertEqual(collect_fund_data.match(table, ('ZZNEW', 'SPYM')), {'ZZNEW': ('S3', 'C3'), 'SPYM': ('S2', 'C2')})
+        self.assertEqual(collect_fund_data.match(table), {'VTI': ('S1', 'C1'), 'SPYM': ('S2', 'C2')})
+        self.assertEqual(collect_fund_data.chosen(None), collect_fund_data.FUNDS)
+        self.assertEqual(collect_fund_data.chosen(['ZZNEW', 'VTI']), ('ZZNEW', 'VTI'))
+        for wrong in (['vti'], ['VTI', 'VTI'], ['VT I'], [''], ['TOOLONG']):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                collect_fund_data.chosen(wrong)
         entry = ('<entry><filing-date>2026-01-02</filing-date><filing-href>http://www.sec.gov/a/1/x-index.htm</filing-href>'
                  '<filing-type>{}</filing-type></entry>')
         feed = entry.format('NPORT-P') + entry.format('NPORT-P/A') + entry.format('N-CSR')

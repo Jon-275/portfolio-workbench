@@ -620,9 +620,9 @@ def apply(name: str, root: E._Element, style_ids: dict, numbers: list[str], acti
             _rows(root, 108, 22, {97: 26, 98: 25, 107: 26, 108: 26}, first=97)
         if name == fund_list.SHEET:
             _columns(root, fund_list.WIDTHS)
-            hidden = fund_layout.USED
-            E.SubElement(root.find(X + 'cols'), X + 'col', min=str(column_index_from_string(hidden['entered'])),
-                         max=str(column_index_from_string(fund_layout.STATE_CHECK)), width='12', customWidth='1', hidden='1')
+            first, last = fund_layout.HIDDEN_COLUMNS
+            E.SubElement(root.find(X + 'cols'), X + 'col', min=str(column_index_from_string(first)),
+                         max=str(column_index_from_string(last)), width='12', customWidth='1', hidden='1')
             for address in fund_layout.entry_cells()[fund_list.SHEET]:
                 # A fee of 0.03% and a closeness of 0.95 need two decimals.
                 code = '10' if address[0] in 'DEFGHIJKL' else '2' if address[0] == 'O' else '0'

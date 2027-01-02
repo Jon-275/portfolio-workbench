@@ -154,7 +154,7 @@ PROBES = (
     plan('expense', {'B75': 2028, 'C75': -1}, 'Inputs!C75: expected a nonnegative expense.'),
     # The funds and the mixes. Both engines and the sheet say the same sentence (``risk_engine.funds``).
     fund('fund-text', LIST, {'I5': 'bad'}, 'VTI has a return that is not a number.'),
-    fund('fund-income', LIST, {'K32': 0.5}, "SGOV's income yield is above its return. Lower the yield or raise the return."),
+    fund('fund-income', LIST, {'K34': 0.5}, "SGOV's income yield is above its return. Lower the yield or raise the return."),
     fund('fund-twice', MIX, {'A7': 'VTI'}, 'VTI is listed twice. Keep one.'),
     fund('fund-unknown', MIX, {'A6': 'ZZZZ'}, 'ZZZZ is not in Fund_List. Check its spelling and capital letters.'),
     fund('fund-missing', MIX, {'A6': None}, 'My mix 1 has 45% in row 24, but row 6 has no fund. Choose a fund or enter 0%.'),

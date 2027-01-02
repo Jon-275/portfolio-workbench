@@ -724,10 +724,10 @@ v1.8.0 added entries, ledger columns and law figures to the workbook. `test_new_
 | Figures in the blocks | 98 | `tools/law_sources.py` |
 | Figures that could not be confirmed | 0 | |
 | VBA modules that differ from CP3 | 6 | `MODULES` |
-| Formula cells | 15,351 | the authored workbook |
-| Formula cells allowed in `build` | 15,351 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `build` | 6,675,635 | `tests/workbook_budget.json` |
-| Sheet XML bytes allowed in `engine_candidate` | 5,697,809 | `tests/workbook_budget.json` |
+| Formula cells | 15,367 | the authored workbook |
+| Formula cells allowed in `build` | 15,367 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `build` | 6,700,095 | `tests/workbook_budget.json` |
+| Sheet XML bytes allowed in `engine_candidate` | 5,720,074 | `tests/workbook_budget.json` |
 
 Both engines work out every rate step of the six bracket tables, so a blank or a text in one of those rates stops the plan, even where no rule reads the step. The start age of people born in 1959 is provisional: the proposed rule of July 19, 2024 gives age 73.
 
@@ -739,7 +739,7 @@ What a run reads and writes:
 
 - **Entries.** The reader takes each named block once. A block that moved, changed its shape or holds a formula in an entry cell is refused.
 - **Failure.** A failed read or a changed law cell retires the old plan, its facts and its results.
-- **Funds.** A fund is one row of **Fund_List**. Its return is the entered return after its fee. A listed pair keeps its listed correlation, and a person's own fund takes the figures of the fund it follows.
+- **Funds.** A fund is one row of **Fund_List**. Its return is the entered return after its fee. A listed pair keeps its listed correlation, and a person's own fund takes the figures of the fund it follows. The listed figures are joined as text, seven funds to a cell, in the last hidden column of **Fund_List**. Both contexts hold those cells, so a change to any listed figure marks the results out of date.
 - **Expenses.** One-time expenses are added in the order of entry within a year. A missing expense is not an entered 0.
 - **State.** The plan uses the state rules that were compiled with the workbook. A changed version or table heading is refused.
 - **Cells.** Each ledger cell is empty, a number or a known text code. A missing value stays blank and is never 0.

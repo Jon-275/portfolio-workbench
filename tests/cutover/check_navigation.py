@@ -79,7 +79,7 @@ class Navigation(TestCase):
         # cp6-u3 (the four engine sheets joined it). The tab cleanup of v1.8.0 took out six entries, put the rest in the order
         # of the tabs and added the five sheets of results and settings, which stand after Appendix now.
         # The fund list joined that group.
-        pin = '59f398b7037f4814010bb340c2c2e1fc9159cf9f4fba84372bf8771c2f3c3b5b'
+        pin = 'cf41d3e5b32d0a994e0aac6c8fd790206ca25416f6405aba128a938cd4e11f22'
         self.assertEqual(sha256(json.dumps(before['all_entries'], sort_keys=True).encode()).hexdigest(), pin)
         after = inventory(self.package(), removed=True)
         self.assertEqual((after['links'], after['all_entries'], after['retire']), (18, before['all_entries'], {}))

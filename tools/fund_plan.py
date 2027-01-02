@@ -30,6 +30,9 @@ CHOOSE_MIX = 'Choose an investment mix from the list on Plan Inputs.'
 DAMAGED = layout.DAMAGED
 BROKEN_LIST = 'Fund_List has a cell with an error. Clear it and enter a value.'
 NUMBER_TEXT = '0.00000000000000E+00'
+# A listed fund whose starting return is that of another kind of fund, and what a person reads of it until they enter their own.
+ASSUMED = {'VGSH': 'Its return is that of T-bills, probably low.',
+           'VGIT': 'Its return is that of US bond funds, probably a little high.'}
 
 
 def _number(cell: str) -> str:
@@ -97,7 +100,7 @@ def _fund_checks(put: Put, row: int, *, listed: bool) -> None:
         put(LIST, f'{USED["base"]}{row}',
             f'=IF(ISTEXT($N{row}),IF($N{row}="",0,SUMPRODUCT(EXACT($N{row},{tickers})*(ROW({tickers})-{FIRST - 1}))),0)', 'whole')
         put(LIST, f'{USED["closeness"]}{row}', f'=$O{row}', 'decimal')
-    chain = ('BV', 'BW', 'BX', 'BY', 'BZ')
+    chain, entries = layout.FIGURE_CHECKS, layout.ENTRY_CHECK
     for position, column in enumerate(chain):
         put(LIST, f'{column}{row}', _figure_problem(row, position, f'${chain[position - 1]}{row}' if position else '', listed=listed),
             'report_caption')
@@ -107,14 +110,15 @@ def _fund_checks(put: Put, row: int, *, listed: bool) -> None:
     rest = '""'
     if not listed:
         near = f'$A{row}&" follows "&$N{row}&", from 0 to {layout.MOST_CLOSENESS}."'
-        rest = (f'IF($BT{row}=0,$A{row}&" needs a listed fund that it moves most like.",'
+        rest = (f'IF(${USED["base"]}{row}=0,$A{row}&" needs a listed fund that it moves most like.",'
                 f'IF(IF(ISERROR($O{row}),TRUE(),IF({_number(f"$O{row}")},OR($O{row}<0,$O{row}>{layout.MOST_CLOSENESS}),TRUE())),'
                 f'"Enter how closely "&{near},""))')
-    put(LIST, f'CA{row}', f'=IF($BZ{row}<>"",$BZ{row},IF({early},$A{row}&" needs Y or N for early-loss tests.",{rest}))', 'report_caption')
+    put(LIST, f'{entries}{row}', f'=IF(${chain[-1]}{row}<>"",${chain[-1]}{row},IF({early},$A{row}&" needs Y or N for early-loss tests.",{rest}))',
+        'report_caption')
     exempt, state = f'${USED["exempt"]}{row}', f'${layout.STATE_CHECK}{row}'
     unknown = f'IF(ISERROR({exempt}),TRUE(),NOT(OR(EXACT({exempt},"Y"),EXACT({exempt},"N"))))'
     put(LIST, f'{layout.STATE_CHECK}{row}',
-        f'=IF($CA{row}<>"",$CA{row},IF({unknown},$A{row}&" needs Y or N for state tax.",IF(AND(EXACT({exempt},"Y"),${USED["qualified"]}{row}<>0),'
+        f'=IF(${entries}{row}<>"",${entries}{row},IF({unknown},$A{row}&" needs Y or N for state tax.",IF(AND(EXACT({exempt},"Y"),${USED["qualified"]}{row}<>0),'
         f'$A{row}&" is marked as Treasury interest, so its qualified dividend yield must be 0%.","")))', 'report_caption')
     capped = 'OR(' + ','.join(f'EXACT($C{row},"{kind}")' for kind in CAPPED) + ')'
     above = f'{ordinary}-{net}>{INCOME_TOLERANCE:.12f}'
@@ -138,7 +142,7 @@ def _fund_note(put: Put, row: int, above: str, *, listed: bool) -> None:
         if FUNDS_BY_ROW[row] not in TREASURY_INTEREST:
             changed += f'&IF(EXACT({answer},"Y"),"Y is only for a fund of US Treasuries. ","")'
         lent = f'IF({borrowed}="None","","Borrowed history: "&{borrowed}&". ")'
-        assumed = f'&IF(${layout.YOUR_COLUMNS[0]}{row}="","Its return is that of T-bills, probably low. ","")' if FUNDS_BY_ROW[row] == 'VGSH' else ''
+        assumed = f'&IF(${layout.YOUR_COLUMNS[0]}{row}="","{ASSUMED[FUNDS_BY_ROW[row]]} ","")' if FUNDS_BY_ROW[row] in ASSUMED else ''
         if all_ordinary(FUNDS_BY_ROW[row]):
             assumed += f'&IF(${layout.YOUR_COLUMNS[3]}{row}="","Its dividends all count as ordinary income, which overstates tax. ","")'
         put(LIST, f'{USED["note"]}{row}', f'=IFERROR({changed}&{lent}{assumed}&{warning},"{BROKEN_LIST}")', 'report_caption')
@@ -163,6 +167,12 @@ def _fund_note(put: Put, row: int, above: str, *, listed: bool) -> None:
 FUNDS_BY_ROW = dict(zip(layout.LISTED_ROWS, FUNDS, strict=True))
 
 
+def _watched(put: Put) -> None:
+    """Join the texts of the listed figures, a few funds to a cell, for the run context and the market record."""
+    for cell, rows in layout.watch_groups():
+        put(LIST, cell, '=' + '&";"&'.join(f'${USED["watch"]}{row}' for row in rows), 'report_caption')
+
+
 def configure_list(put: Put) -> None:
     """Add a person's own figures, own funds and the checks to ``Fund_List``."""
     for column, text in {
@@ -181,6 +191,7 @@ def configure_list(put: Put) -> None:
             put(LIST, f'{column}{row}', '', 'percent_input')
         put(LIST, f'{layout.YOUR_STATE_COLUMN}{row}', '', 'input')
         _fund_checks(put, row, listed=True)
+    _watched(put)
     for row in layout.OWN_ROWS:
         for column in layout.OWN_ENTRY_COLUMNS:
             put(LIST, f'{column}{row}', layout.OWN_START.get(column, ''), 'percent_input' if column in 'DEFGH' else 'input')

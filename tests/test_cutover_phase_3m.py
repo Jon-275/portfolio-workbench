@@ -185,7 +185,8 @@ class Built(unittest.TestCase):
         # The 11 entry rows and 98 law figures of v1.8.0 have the same three each, and 7 chunks.
         # The funds brought 337 more segments with a check and a caption each, 21 chunks, and a grid of ten names and correlations in
         # place of five. The Treasury answers brought 40 segments and 2 chunks.
-        self.assertEqual((len(formulas), len(captions)), (1559 - 93 + 225 + 735 + 82, 749 - 45 + 109 + 372 + 40))
+        # VXF, BNDX and VGIT brought 15 segments, and the 32 texts of the listed figures became 5: 12 segments and a chunk fewer.
+        self.assertEqual((len(formulas), len(captions)), (1559 - 93 + 225 + 735 + 82 - 25, 749 - 45 + 109 + 372 + 40 - 12))
         # Unit K9-6 moved arguments of AL4, AL5 and AL6 to helper cells: each text is read with its helpers put back.
         self.assertEqual([address for address in formulas if address not in home
                           or engine_candidate.whole_formula(self.view, HOME, address) != old[address].formula], [])
@@ -216,7 +217,7 @@ class Built(unittest.TestCase):
         self.assertEqual(self.view.cell('Risk_Settings', 'A44').formula, MESSAGE)
 
     def test_identity_closes_over_kept_sheets(self) -> None:
-        """BB3 and AL3 are settled by the base visits from the input sheets, in 1,162 segments over 26 settings."""
+        """BB3 and AL3 are settled by the base visits from the input sheets, in 1,150 segments over 26 settings."""
         controls = order.market_controls(self.view)
         # The helper cells of the long formulas (unit K9-6) are counted apart: the cells of before are unchanged.
         helpers = {(sheet, reference.replace('$', '')) for sheet in order.SHEETS
@@ -225,7 +226,8 @@ class Built(unittest.TestCase):
         # The funds took the place of the asset classes in Asset_Allocation and Engine_State, and brought Fund_List.
         # Task cp5-h1-4 added one of Inputs: the check of a birth month reads the survivor's share of the benefit, B55.
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) - helpers),
-                         {HOME: 2396 + 82, 'Fund_List': 608 + 80, 'Asset_Allocation': 553, 'Inputs': 477 + 1, 'Tax_Tables': 46 - 6})
+                         # VXF, BNDX and VGIT: 51 cells of their rows and the 5 joined texts here, and 25 cells fewer on the state sheet.
+                         {HOME: 2396 + 82 - 25, 'Fund_List': 608 + 80 + 51 + 5, 'Asset_Allocation': 553, 'Inputs': 477 + 1, 'Tax_Tables': 46 - 6})
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) & helpers),
                          {HOME: 36, 'Inputs': 63, 'Asset_Allocation': 38})
         direct = {item.sheet for sheet, address in controls if sheet == HOME
@@ -234,9 +236,9 @@ class Built(unittest.TestCase):
         self.assertEqual(self.view.cell(HOME, 'F3').formula, 'MAX(Inputs!B53,0)')
         inventory = market_controls.inventory(self.view, cutover_record.control)
         self.assertEqual((len(inventory['sources']), len(inventory['chunks']), len(inventory['settings'])),
-                         (1162, 73, 26))
+                         (1150, 72, 26))
         self.assertEqual(self.view.cell(HOME, 'BB3').formula,
-                         '"native-risk-v6|"&' + '&'.join(f'BD{row}' for row in range(5, 78)))
+                         '"native-risk-v6|"&' + '&'.join(f'BD{row}' for row in range(5, 77)))
         first, _ = visits()
         self.assertEqual(order.unresolved(controls, first), set())
         for index in range(len(first)):
@@ -250,8 +252,8 @@ class Built(unittest.TestCase):
             record = home['BB3'].value
             self.assertTrue(isinstance(record, str) and record.startswith('native-risk-v6|'))
             # One mark after the version and one after each segment. The line of each listed fund holds 8 more and of each starter
-            # mix 5: 32 times 8 and 5 times 5.
-            self.assertEqual((record.count('|'), len(record) < 32767), (1163 + 281, True))
+            # mix 5: 35 times 8 and 5 times 5. The 35 lines are in 5 segments, were 32 in 32, and the three new funds have 15 entries.
+            self.assertEqual((record.count('|'), len(record) < 32767), (1163 + 15 - 27 + 305, True))
             self.assertEqual([home[address].value for address in READINESS], ['OK'] * 4)
             self.assertEqual((data['Z1'].value, data['Z5'].value, data['AB2'].value), ('none', 'incomplete', 'OK'))
             self.assertIn(data['Z8'].value, (None, ''))

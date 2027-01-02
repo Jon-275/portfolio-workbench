@@ -212,9 +212,9 @@ class Lists(TestCase):
         held, found = chain.chain(), {part: chain.now(part) for part in ('formulas', 'literals')}
         numbers = cells(('B67:B69', 'A89:D94', 'A182:B187'))
         # The rows about the mix, then and now: 105 figures of the classes, or their 90 cells of the block, or 85 figures and choices in the
-        # market list. Now 370 entries and 37 watched texts, and in the market list 55 figures of the plan beside them.
-        for name, first, gone, mix in (('K', 2, numbers, (105, 407)), ('L', 2, numbers, (105, 407)), ('M', 2, numbers, (90, 407)),
-                                       ('BA', 5, numbers | set(cleanup.CLEARED_SUMS), (85, 462)), ('BB', 5, numbers | set(cleanup.CLEARED_SUMS), (85, 462))):
+        # market list. Now 385 entries and 10 watched texts, and in the market list 55 figures of the plan beside them.
+        for name, first, gone, mix in (('K', 2, numbers, (105, 395)), ('L', 2, numbers, (105, 395)), ('M', 2, numbers, (90, 395)),
+                                       ('BA', 5, numbers | set(cleanup.CLEARED_SUMS), (85, 450)), ('BB', 5, numbers | set(cleanup.CLEARED_SUMS), (85, 450))):
             with self.subTest(column=name):
                 before, now = (self.beside_the_mix(build, name, first, count) for build, count in zip((held, found), mix, strict=True))
                 left = [text for text in before.values()

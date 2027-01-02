@@ -342,7 +342,9 @@ class StartingReturns(unittest.TestCase):
 
     def test_each_type_of_fund_has_its_return(self) -> None:
         """The table holds each return once, and its words name every type that starts with it."""
-        named = {'stocks': 'stocks', 'property': 'property', 'bonds': 'bonds', 'Treasur': 'Treasur', 'T-bills': 'Treasur'}
+        # Intermediate-term Treasuries start with the bond funds, so they stand in that row.
+        named = {'stocks': 'stocks', 'property': 'property', 'bonds': 'bonds', 'Intermediate-term': 'bonds', 'Treasur': 'Treasur',
+                 'T-bills': 'Treasur'}
         wanted: dict[str, set[str]] = {}
         for kind, rate in fund_list.RETURNS.items():
             word = next(name for part, name in named.items() if part in kind.replace('Global bonds', 'bonds'))
@@ -355,6 +357,10 @@ class StartingReturns(unittest.TestCase):
         for kind in fund_list.RETURNS:
             if kind.endswith(' stocks'):
                 self.assertIn(kind.removesuffix(' stocks').lower(), row)
+        bonds = next(line for line in listed.splitlines() if line.startswith('| us bonds'))
+        self.assertEqual([words for words in ('hedged global', 'international bonds', 'intermediate-term treasuries', '4.75%') if words not in bonds], [])
+        bills = next(line for line in listed.splitlines() if line.startswith('| treasury bills'))
+        self.assertEqual([words for words in ('short-term treasuries', '3.5%') if words not in bills], [])
 
 
 class Statement(unittest.TestCase):

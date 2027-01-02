@@ -36,7 +36,7 @@ DETAIL_GROUPS = (
     ('Results and settings', (
         (METRICS, 'Planning metrics', 'Savings benchmarks, retirement balances, taxes and healthcare.'),
         ('Asset_Allocation', 'Investment mix', 'The funds of the plan and the mix of each account.'),
-        (fund_list.SHEET, 'Fund list', '32 US funds with fees, yields and volatility. Enter your own figures or add your own funds.'),
+        (fund_list.SHEET, 'Fund list', '35 US funds with fees, yields and volatility. Enter your own figures or add your own funds.'),
         ('Income_Targeting', 'Roth conversion comparison', 'Compare one year’s taxes, healthcare and withdrawals with a conversion.'),
         ('Risk_Settings', 'Risk settings', 'Spending cuts, early-loss tests and the number of market paths.'),
         ('Tax_Tables', 'Tax rates and limits', 'Federal and state rates, limits and credits, with their sources.'),

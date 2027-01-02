@@ -112,7 +112,8 @@ STATUS = (37, '5527475790af8da1a529bc4411d7a0f954ae3fa71ee58bab62c6f6337f12169c'
 # The entries and figures of the funds then took the place of those of the five asset classes: 337 rows more, 21 chunks and a wider grid of
 # correlations (it was 2503, cc8facc5...). test_cp6_scope holds every other row in its order.
 # The Treasury answers then added 40 rows of three cells and 2 chunks (it was 3610, c7543596...).
-BLOCK = (3732, '896f6de74f66c7f6f7d9cb877f73d1cb16b1dc1dd1b154e53786e0ef2592cb31')
+# VXF, BNDX and VGIT then added 15 rows, and the 32 texts of the listed figures became 5: 12 rows and a chunk fewer (it was 3732, 896f6de7...).
+BLOCK = (3695, '373d610222ccfbe3de34faa421423ad5c8a66c7be956aebcb0f15ff42cedabce')
 # The engine modules: how many, and the SHA-256 of their names and digests. This unit changed none (the digest was
 # a5bdaed4...). Unit K9-5 deleted one line of EngineSheetRead, the refresh of Targeting_Calc, which gives this
 # digest; test_cutover_phase_5 holds that the edit is that one line and that the other 30 modules are unchanged.
@@ -355,8 +356,8 @@ class Built(unittest.TestCase):
                     if self.view.cell(HOME, address).is_formula]
         # Less a segment and a check of each of the 45 figures the tab cleanup took out, and 3 chunks. The 109 entry rows
         # and law figures of v1.8.0 added two each, and 7 chunks. The funds added 735 in place of the five asset classes,
-        # and the Treasury answers 82.
-        self.assertEqual(len(formulas), 1559 - 93 + 225 + 735 + 82)
+        # and the Treasury answers 82. VXF, BNDX and VGIT took out 25: 15 segments more, 27 texts of listed figures fewer, and a chunk.
+        self.assertEqual(len(formulas), 1559 - 93 + 225 + 735 + 82 - 25)
         controls = order.market_controls(self.view)
         # The helper cells of the long formulas (unit K9-6) are counted apart: the cells of before are unchanged.
         helpers = {(sheet, reference.replace('$', '')) for sheet in order.SHEETS
@@ -364,7 +365,8 @@ class Built(unittest.TestCase):
         # Task cp5-c1 added two of Inputs: the checks of the HSA's owner and its share of long-term care.
         # Task cp5-h1-4 added one of Inputs: the check of a birth month reads the survivor's share of the benefit, B55.
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) - helpers),
-                         {HOME: 2396 + 82, 'Fund_List': 608 + 80, 'Asset_Allocation': 553, 'Inputs': 477 + 1, 'Tax_Tables': 46 - 6})
+                         # VXF, BNDX and VGIT: 51 cells of their rows and the 5 joined texts here, and 25 cells fewer on the state sheet.
+                         {HOME: 2396 + 82 - 25, 'Fund_List': 608 + 80 + 51 + 5, 'Asset_Allocation': 553, 'Inputs': 477 + 1, 'Tax_Tables': 46 - 6})
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) & helpers),
                          {HOME: 36, 'Inputs': 63, 'Asset_Allocation': 38})
         direct = {item.sheet for address in formulas
@@ -372,15 +374,15 @@ class Built(unittest.TestCase):
         self.assertEqual(direct, {HOME, 'Inputs', 'Plan Inputs', 'Tax_Tables', 'Fund_List', 'Asset_Allocation', 'Risk_Settings'})
         inventory = market_controls.inventory(self.view, cutover_record.control)
         self.assertEqual((len(inventory['sources']), len(inventory['chunks']), len(inventory['settings'])),
-                         (721 - 45 + 109 + 337 + 40, 46 - 3 + 7 + 21 + 2, 26))
+                         (721 - 45 + 109 + 337 + 40 + 15 - 27, 46 - 3 + 7 + 21 + 2 - 1, 26))
         self.assertEqual(self.view.cell('Risk_Data', 'AB2').formula, 'Engine_State!AL3')
         self.assertEqual(self.view.cell('Risk_Data', 'BB20').formula, 'IF($Z$1="current",Engine_State!$BB$3,"")')
         with Workbook(self.book) as book:
             home, data = book[HOME], book['Risk_Data']
             record = home['BB3'].value
             self.assertTrue(isinstance(record, str) and record.startswith('native-risk-v6|'))
-            # The lines of the 32 listed funds and the 5 starter mixes hold 281 marks of their own (test_cutover_phase_3m).
-            self.assertEqual((record.count('|'), len(record) < 32767), (722 - 45 + 109 + 337 + 40 + 281, True))
+            # The lines of the 35 listed funds and the 5 starter mixes hold 305 marks of their own (test_cutover_phase_3m).
+            self.assertEqual((record.count('|'), len(record) < 32767), (722 - 45 + 109 + 337 + 40 + 15 - 27 + 305, True))
             self.assertEqual([home[address].value for address in ('AL3', 'AL4', 'AL5', 'AL6')], ['OK'] * 4)
             self.assertEqual((data['Z1'].value, data['Z5'].value, data['AB2'].value), ('none', 'incomplete', 'OK'))
             self.assertIn(data['Z8'].value, (None, ''))
