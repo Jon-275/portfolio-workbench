@@ -45,9 +45,9 @@ def sha(text: str) -> str:
 
 
 def check_release(root: Path) -> str:
-    """Check the four public records of the tracked workbook, once an engine receipt approves it."""
+    """Check the four public records of the tracked workbook, once the receipt of this release approves it."""
     workbook = digest(root / WORKBOOK)
-    if not isinstance(APPROVED_WORKBOOKS.get(workbook), EngineReleaseReceipt):
+    if APPROVED_WORKBOOKS.get(workbook) != EngineReleaseReceipt(rows.RELEASE):
         return 'The v1.9.0 evidence is not recorded yet. Only fictional records were checked.'
     for name in RECORDS:
         rows.refuse_private(name, (root / name).read_text(encoding='utf-8'))

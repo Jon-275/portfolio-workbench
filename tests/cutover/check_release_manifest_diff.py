@@ -23,7 +23,7 @@ class ReleaseManifestDiff(TestCase):
         evidence = dict(date='2026-12-13', architecture='Apple Silicon', chip='sample',
                         macos='26', excel_build='previous', excel_update_channel='unobserved',
                         reconciled_runs=12, total_runs=12, record='old report')
-        old = dict(schema_version=1, version='v1.8.0', source_commit='1' * 40, guides_revision='2' * 40,
+        old = dict(schema_version=1, version='v1.7.0', source_commit='1' * 40, guides_revision='2' * 40,
                    compatibility={'mac': dict(status='supported', label='Excel for Mac', evidence=evidence),
                                   'windows': dict(status='unverified', label='Windows desktop Excel')},
                    downloads={'LICENSE.txt': '3' * 64, 'portfolioworkbench-model.xlsm': '4' * 64,

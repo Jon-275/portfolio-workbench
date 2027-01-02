@@ -74,7 +74,7 @@ class ReleaseArtifacts(TestCase):
             root = Path(folder)
             git(root, 'init', '-q')
             old = json.loads((ROOT / MANIFEST).read_bytes())
-            old['version'] = 'v1.8.0'
+            old['version'] = 'v1.7.0'
             old['compatibility']['mac']['evidence'].update(reconciled_runs=12, total_runs=12)
             code = b'APPROVED_WORKBOOKS = {\n}\n'
             original = {name: b'prior' for name in [PDF, 'docs/images/input-decisions.png',
@@ -82,7 +82,7 @@ class ReleaseArtifacts(TestCase):
             original.update({'LICENSE': b'license', 'docs/images/social-preview.png': b'social'})
             old['downloads']['LICENSE.txt'] = sha256(b'license').hexdigest()
             old['previews']['social-preview.png'] = sha256(b'social').hexdigest()
-            log = b'# Changelog\n\n## 1.8.0 - 2026-12-29\n\nPrior release.\n'
+            log = b'# Changelog\n\n## 1.7.0 - 2026-12-13\n\nPrior release.\n'
             build = commit(root, original | {APPROVAL: code, MANIFEST: json.dumps(old).encode(), BOOK: b'previous',
                                   'CHANGELOG.md': log})
             tree = git(root, 'rev-parse', 'HEAD^{tree}')
@@ -100,7 +100,7 @@ class ReleaseArtifacts(TestCase):
             files = {BOOK: data, PDF: b'example report', 'docs/releases/v1.9.0.md': digest.encode(),
                      'docs/development/v1.9.0-mac-qualification.md': digest.encode(),
                      APPROVAL: code[:-2] + f"    '{digest}': EngineReleaseReceipt('v1.9.0'),\n}}\n".encode(),
-                     'CHANGELOG.md': log.replace(b'## 1.8', b'## 1.9.0 - 2027-01-02\n\nExample.\n\n## 1.8')}
+                     'CHANGELOG.md': log.replace(b'## 1.7', b'## 1.9.0 - 2027-01-02\n\nExample.\n\n## 1.7')}
             old['downloads'][Path(PDF).name] = sha256(files[PDF]).hexdigest()
             for name in ('summary.png', 'market-risk.png', 'input-decisions.png'):
                 files['docs/images/' + name] = name.encode()
