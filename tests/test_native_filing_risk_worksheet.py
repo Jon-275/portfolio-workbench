@@ -60,9 +60,10 @@ class NativeFilingRiskWorksheetTests(unittest.TestCase):
         # correlations and asset returns (ten of each), the check of them and the entries the market record holds.
         # The Treasury answers added the 40 entries of columns P and Q to that record.
         # The fund guides then renamed one title, K1 of Risk_Data, to Early-loss tests.
+        # VXF, BNDX and VGIT then added their 15 entries to that record, which now holds the listed figures as 5 texts, were 32.
         previous = (
-            (False, 'c959c042b396a483c1bb8d567b3adc0ad0531c9a5eac47deb56713ae6d559cd5'),
-            (True, 'c96e8c45ad9a7a969b1b822fcdfe8befce1ea604df585c049507c20739613417'),
+            (False, '59b7fd78f8ab236e974930fbcabfddd84faebcb9839b52b901cf83f769e1df96'),
+            (True, 'ac7555a3176e186e1f1bc333839631438aa611be8a23dc4f2cb46f579ca05b81'),
         )
         for california, digest in previous:
             with self.subTest(california=california):

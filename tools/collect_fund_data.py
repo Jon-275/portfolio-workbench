@@ -6,7 +6,8 @@ www.sec.gov, and does not save it. A run that stops can be started again and car
     python tools/collect_fund_data.py FOLDER 2025q4 2026q1 2026q2 2026q3 2026-10 2026-11
 
 FOLDER is outside the repository or in its ignored ``private`` folder. The other arguments name the SEC's prospectus
-data sets of the last twelve months, because every fund renews its prospectus once a year. The run saves:
+data sets of the last twelve months, because every fund renews its prospectus once a year. ``--funds VXF VGIT`` after
+them collects those funds alone, into a folder of their own: use it for a fund that is to join the list. The run saves:
 
 - ``returns-by-filing.csv``: three monthly returns from each Form N-PORT filing;
 - ``prospectus-*.csv``: the rows about these funds from the data sets, for fees and past returns;
@@ -35,7 +36,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import IO
@@ -119,11 +120,20 @@ class Sec:
             raise OSError(f'{url} was cut short: {error}') from error
 
 
-def match(table: dict[str, list[list[str]]]) -> Ids:
+def chosen(named: Sequence[str] | None) -> tuple[str, ...]:
+    """Return the funds of a run: the listed ones, or the tickers a person named."""
+    if named is None:
+        return FUNDS
+    if len(set(named)) != len(named) or not all(re.fullmatch(r'[A-Z]{1,5}', ticker) for ticker in named):
+        raise ValueError('Name each fund once by its ticker, in capital letters.')
+    return tuple(named)
+
+
+def match(table: dict[str, list[list[str]]], funds: Sequence[str] = FUNDS) -> Ids:
     """Return the series and class ids of each fund in the SEC's fund table."""
     column = {str(name): place for place, name in enumerate(table['fields'])}
     known = {row[column['symbol']]: (row[column['seriesId']], row[column['classId']]) for row in table['data']}
-    names = {fund: fund if fund in known else FORMER.get(fund, fund) for fund in FUNDS}
+    names = {fund: fund if fund in known else FORMER.get(fund, fund) for fund in funds}
     return {fund: known[name] for fund, name in names.items() if name in known}
 
 
@@ -298,7 +308,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description='Collect the listed funds\' SEC filings for the yearly refresh.')
     parser.add_argument('folder', type=Path, help='where to save the files, outside the repository')
     parser.add_argument('sets', nargs='+', help='prospectus data sets, such as 2026q1 or 2026-10')
+    parser.add_argument('--funds', nargs='+', metavar='TICKER', help='collect these funds alone, in a folder of their own')
     options = parser.parse_args()
+    try:
+        funds = chosen(options.funds)
+    except ValueError as error:
+        print(f'{error} Nothing was sent.')
+        return 1
     contact = input('Contact email to give the SEC: ').strip()
     if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', contact):
         print('That is not an email address. Nothing was sent.')
@@ -308,8 +324,8 @@ def main() -> int:
     problems: list[str] = []
     sec = Sec(contact)
     try:
-        ids = match(json.loads(sec.text(SITE + 'files/company_tickers_mf.json')))
-        problems += [f'{fund}: not in the SEC table' for fund in FUNDS if fund not in ids]
+        ids = match(json.loads(sec.text(SITE + 'files/company_tickers_mf.json')), funds)
+        problems += [f'{fund}: not in the SEC table' for fund in funds if fund not in ids]
         collect_returns(sec, ids, options.folder, problems)
         collect_prospectuses(sec, ids, options.sets, options.folder, problems)
         collect_reports(sec, ids, options.folder, problems)

@@ -56,7 +56,8 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     # tab cleanup: the lists of entries are shorter by the cleared numbers. test_tab_cleanup holds what is left of them.
     # market key: the 11 entry rows and 98 law figures of v1.8.0 follow the older rows of the market list. test_engine_context holds the list.
     # fund plan: the list has the entries of the funds and mixes, the context two more parts, and the Mix block is gone.
-    'Engine_State': ('B2', 'B3', 'B5', 'B101', 'AL4', 'F13:I13', 'H104:J104', 'A22', 'B23:F40', 'K212:N1233', 'AO8:AY32', 'BA132:BC1166', 'BB3',
+    # version: B1 is the version of the release.
+    'Engine_State': ('B1', 'B2', 'B3', 'B5', 'B101', 'AL4', 'F13:I13', 'H104:J104', 'A22', 'B23:F40', 'K212:N1233', 'AO8:AY32', 'BA132:BC1166', 'BB3',
                      'BD47:BD77'),
     # fund plan: a mix is chosen by its name, and the fee is an adviser's. J1 is the version of the layout.
     'Inputs': ('A15:A16', 'A131', 'B71', 'D15:F16', 'G15:G16', 'G131', 'J1'),
@@ -131,7 +132,7 @@ COLUMN_LOOKS = {
 }
 # The digest of each module's code at the close of L06 (``--code``), but for a line that names the task of L07 that changed it.
 CODE: dict[str, str] = {
-    'EngineTypes': '5d080eb3cbaa6394cfec9a06ea5bea09dcd10f305fa6f04d0a11bcd443052f6b',
+    'EngineTypes': '101c4f215488e7329f4294ce28df9ee20a6ea11c47efd6ddcb2120cd105a67df',
     'EngineFactFields': 'f264cc9a50cfdf8a4bb415c24c3935b3c5cde71dd007f235279e286d1e4ab5fe',  # tab cleanup: no surcharge sums, no cleared cells; fund plan: early-loss marks; treasury tax: the state tax leaves out marked Treasury interest
     'EngineInputs': 'b3daf634ccaf2e8b7718b87e365ee7c9892ac6c0c11b37813cc2a5e0a8aca163',
     'EnginePlan': 'd1644b0dfbf644b6628d45a8bdd351b2c89f3e14755f5b2674e90b399efde26c',  # cp6-speed: storage read without a call; fund width: up to ten assets; fund plan: early-loss marks; treasury tax: the state tax leaves out marked Treasury interest
@@ -158,8 +159,8 @@ CODE: dict[str, str] = {
     'EngineSocialSecurity': '3af8f67fc8ff9a4cabee9546939337008346a5e0fc9872569ad0ca7f10ffc63b',
     'EngineMarketRows': '548e90f4f871afdf85374673fdde0e4b82a7b19cb2db835fbc33c50b876575cb',  # tab cleanup: messages name no hidden sheet
     'EngineMarketNotice': '219d17dc02431bcdadddc714e93b3081a5072267d2dd356c59c3763501f30e15',  # use-case guides: message text
-    'EngineFunds': '42c1e61194aaa3395bd503cf015ad106bd982bfc4167a0189fb2e1de7affa03a',  # new: the plan of funds; treasury tax: the state tax leaves out marked Treasury interest
-    'EngineSheetRead': '05a8b2540306c2b224f7e079abb8c760aec4f4bf64ec1418f6af747ea233b4fc',  # fund plan: the mix from the entries; cp6-u2: message text; cp6-speed: two sheets are calculated once more; tab cleanup: no surcharge sums, no cleared cells; tab cleanup: one visit less; tab cleanup: messages name no hidden sheet; treasury tax: the state tax leaves out marked Treasury interest
+    'EngineFunds': '2ef46163aa7fa4b8888dbf3401307e52fdbaa70a76b388421fa53b2216a1f3ca',  # new: the plan of funds; treasury tax: the state tax leaves out marked Treasury interest; more funds: 35 listed funds
+    'EngineSheetRead': 'e28086a6732cc59beed838fe8c750bfa664762c5a2a9216952a9f19ae8755f97',  # fund plan: the mix from the entries; cp6-u2: message text; cp6-speed: two sheets are calculated once more; tab cleanup: no surcharge sums, no cleared cells; tab cleanup: one visit less; tab cleanup: messages name no hidden sheet; treasury tax: the state tax leaves out marked Treasury interest; dialog: no scenario names the scenario entry; more funds: 35 listed funds
     'EngineCompare': '0a2c0e6a1f1a28380657bdd5732697fbcc5c2479b6c72aeb2f34617418cf6ebc',  # fund plan: a context of eight parts
     'EngineViewRead': '7c052697f99284dfc0ac4ab733d87ad79341d6525315874c11aba0cbbaa6c105',
     'EngineRunner': '01897267b319dd0d0fa49ed3d3fce1d254568b4ddc5384b17a7dbece279bfaea',  # cp6-u2, cp6-speed: message text; cp6-status-bar; product-name: title of the message box

@@ -43,8 +43,8 @@ STARTERS = (
     ('SGOV', (0.0, 0.10, 0.15, 0.20, 0.25)),
 )
 MIX_NAMES = (*MY_MIXES, *STARTER_MIXES)
-# Fund_List: 32 listed funds, then eight of the person's own, in columns A to Q.
-FUND_ROW, LISTED, OWN = 5, 32, 8
+# Fund_List: 35 listed funds, then eight of the person's own, in columns A to Q.
+FUND_ROW, LISTED, OWN = 5, 35, 8
 LISTED_ROWS = range(FUND_ROW, FUND_ROW + LISTED)
 OWN_ROWS = range(FUND_ROW + LISTED, FUND_ROW + LISTED + OWN)
 LAST_FUND_ROW = OWN_ROWS[-1]
@@ -62,12 +62,24 @@ OWN_START = {STATE_COLUMN: 'N'}
 CORRELATION_HEAD_ROW, CORRELATION_COLUMN = 4, 31
 CORRELATION_AREA = (f'{get_column_letter(CORRELATION_COLUMN)}{CORRELATION_HEAD_ROW}:'
                     f'{get_column_letter(CORRELATION_COLUMN + LISTED)}{FUND_ROW + LISTED - 1}')
-# Hidden cells to the right of the correlations: what the plan uses of each fund, its first problem, the text that
-# tells the context a listed figure was changed, what a person should know of it, and that in a few words for the report.
-USED = {'entered': 'BM', 'fee': 'BN', 'volatility': 'BO', 'ordinary': 'BP', 'qualified': 'BQ', 'net': 'BR', 'early': 'BS',
-        'base': 'BT', 'closeness': 'BU', 'problem': 'CB', 'watch': 'CC', 'note': 'CD', 'tag': 'CE', 'exempt': 'CF'}
+# Hidden cells to the right of the correlations, after one free column: what the plan uses of each fund, the first
+# problem of its figures one by one and then of its other entries, its first problem of all, the text of its listed
+# figures, what a person should know of it, and that in a few words for the report. They move with the number of
+# listed funds.
+_HIDDEN = ('entered', 'fee', 'volatility', 'ordinary', 'qualified', 'net', 'early', 'base', 'closeness', *[f'figure {place}' for place in range(5)],
+           'entries', 'problem', 'watch', 'note', 'tag', 'exempt', 'state', 'watched')
+_PLACES = {name: get_column_letter(CORRELATION_COLUMN + LISTED + 2 + place) for place, name in enumerate(_HIDDEN)}
+USED = {name: _PLACES[name] for name in ('entered', 'fee', 'volatility', 'ordinary', 'qualified', 'net', 'early', 'base', 'closeness',
+                                         'problem', 'watch', 'note', 'tag', 'exempt')}
+# The first and the last of these hidden columns.
+HIDDEN_COLUMNS = _PLACES[_HIDDEN[0]], _PLACES[_HIDDEN[-1]]
+# The first problem of each of a fund's five figures, each after the one before, and then of its other entries.
+FIGURE_CHECKS, ENTRY_CHECK = tuple(_PLACES[f'figure {place}'] for place in range(5)), _PLACES['entries']
 # The first problem of a fund up to its state-tax answer.
-STATE_CHECK = 'CG'
+STATE_CHECK = _PLACES['state']
+# The texts of the listed figures, joined for a few funds at a time from the first fund row down. The run context has
+# room for a limited number of cells, and one cell for each fund would not fit.
+WATCHED, WATCH_GROUP = _PLACES['watched'], 7
 # Hidden cells of Asset_Allocation, one row a fund of the plan (and a starter fund): its place in Fund_List, what the plan
 # uses of it, and its shares in the four accounts of the two chosen mixes.
 PLACE = 'X'
@@ -126,13 +138,20 @@ def no_loss_held(age: str) -> str:
     return f'{"+".join(parts)}=0'
 
 
+def watch_groups() -> tuple[tuple[str, tuple[int, ...]], ...]:
+    """Each cell that joins the texts of some listed funds, with the rows of those funds. Every listed fund is in one."""
+    rows = tuple(LISTED_ROWS)
+    return tuple((f'{WATCHED}{FUND_ROW + place}', rows[start:start + WATCH_GROUP])
+                 for place, start in enumerate(range(0, len(rows), WATCH_GROUP)))
+
+
 def watch_cells() -> tuple[tuple[str, str], ...]:
-    """The locked cells that hold, as one text each, what a listed fund or a starter mix gives an engine.
+    """The locked cells that hold, as texts, what the listed funds and each starter mix give an engine.
 
     The run context and the market record hold them, so a listed figure changed on an unprotected sheet marks the
     results out of date.
     """
-    return (*((FUND_SHEET, f'{USED["watch"]}{row}') for row in LISTED_ROWS),
+    return (*((FUND_SHEET, cell) for cell, _ in watch_groups()),
             *((ASSET_SHEET, f'{STARTER_WATCH}{row}') for row in range(STARTER_ROW, STARTER_ROW + len(STARTERS))))
 
 

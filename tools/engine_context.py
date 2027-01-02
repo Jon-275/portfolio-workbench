@@ -34,8 +34,8 @@ States, invariants and the cells that hold them (design K-6, sections 2.1, 2.3 a
   an expense cell is above ``MONEY_CAP``, or a year's expenses above ``EXPENSE_TOTAL_CAP``. The rows come from ``risk_engine.money_cap``.
 
 The ``Mix`` block has no range. ``EngineFunds.bas`` makes it from the cells a person fills and the
-listed figures (``fund_layout.context_cells``), and the context holds each of those cells and one
-text for each listed fund and starter mix (``fund_layout.watch_cells``). The ``Rules``
+listed figures (``fund_layout.context_cells``), and the context holds each of those cells and the
+texts of the listed funds and of each starter mix (``fund_layout.watch_cells``). The ``Rules``
 block holds four build constants (``RULES``), pinned by test to what Python's reader gives on
 the candidate.
 """

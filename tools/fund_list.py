@@ -1,11 +1,11 @@
-"""The sheet ``Fund_List``: 32 US funds with the figures a plan needs, and where each figure comes from.
+"""The sheet ``Fund_List``: 35 US funds with the figures a plan needs, and where each figure comes from.
 
 Every figure is read from ``fund_data``: fees, yields and benchmark returns from ``facts.csv``, volatility from
 ``risk.csv``, correlations from ``correlations.csv`` and long-run history from ``yearly-returns.csv``. The starting
 returns are the one exception. They are planning assumptions, set once for each type of fund in ``RETURNS``.
 
-A person may put a figure of their own beside a listed one (columns I to L), answer for its state tax (column Q) and add up to eight funds (rows 37 to
-44). ``fund_plan`` writes those cells, the checks and the figures the plan uses. Both engines read columns A to Q
+A person may put a figure of their own beside a listed one (columns I to L), answer for its state tax (column Q) and add up to eight funds (rows 40 to
+47). ``fund_plan`` writes those cells, the checks and the figures the plan uses. Both engines read columns A to Q
 and the correlations. They read no history and no formula.
 """
 
@@ -20,28 +20,31 @@ from pathlib import Path
 
 from openpyxl.utils import get_column_letter
 
-from fund_layout import CORRELATION_COLUMN, FUND_ROW, FUND_SHEET
+from fund_layout import CORRELATION_COLUMN, FUND_ROW, FUND_SHEET, LAST_FUND_ROW, LISTED
 from fund_risk import FIRST_FULL, FOLDER, FUNDS, FundDataError
 from start_here import EDUCATIONAL
 
 SHEET = FUND_SHEET
 FACTS, RISK, CORRELATIONS, YEARLY = 'facts.csv', 'risk.csv', 'correlations.csv', 'yearly-returns.csv'
 HEAD_ROW, FIRST_ROW = FUND_ROW - 1, FUND_ROW
-NOTES_ROW, HISTORY_ROW = 46, 66
+# The notes stand below the person's own funds, one line each, and the history below the notes.
+NOTE_LINES = 21
+NOTES_ROW = LAST_FUND_ROW + 2
+HISTORY_ROW = NOTES_ROW + NOTE_LINES + 2
 NOT_AVAILABLE = 'Not available'
 NO_QUALIFIED_SHARE = 'The report gives no qualified share, so all of it counts as ordinary income. That overstates tax.'
 # The starting return of each type of fund, a year, before fees.
 RETURNS = {
     'US stocks': 0.075, 'Developed-market stocks': 0.075, 'International stocks': 0.075, 'Emerging-market stocks': 0.075,
-    'Global stocks': 0.075, 'US bonds': 0.0475, 'Global bonds, hedged': 0.0475, 'T-bills': 0.035,
-    'Short-term Treasuries': 0.035, 'US property (REITs)': 0.065,
+    'Global stocks': 0.075, 'US bonds': 0.0475, 'Global bonds, hedged': 0.0475, 'International bonds, hedged': 0.0475, 'T-bills': 0.035,
+    'Short-term Treasuries': 0.035, 'Intermediate-term Treasuries': 0.0475, 'US property (REITs)': 0.065,
 }
 # The types whose funds lose value in the early-loss tests: stocks and property.
 EARLY_LOSS = frozenset(kind for kind in RETURNS if kind.endswith(' stocks')) | {'US property (REITs)'}
 # The listed funds that hold US Treasury bills and notes. State income tax leaves out the interest they pay on.
-TREASURY_INTEREST = frozenset({'SGOV', 'VBIL', 'VGSH'})
+TREASURY_INTEREST = frozenset({'SGOV', 'VBIL', 'VGSH', 'VGIT'})
 # The rows of plain text, each laid across the first eight columns.
-TEXT_ROWS = (2, 3, *range(NOTES_ROW, NOTES_ROW + 19), HISTORY_ROW, HISTORY_ROW + 4, HISTORY_ROW + 5)
+TEXT_ROWS = (2, 3, *range(NOTES_ROW, NOTES_ROW + NOTE_LINES + 1), HISTORY_ROW, HISTORY_ROW + 4, HISTORY_ROW + 5)
 # A fund of these types cannot pay more interest than it earns, year after year.
 CAPPED = ('T-bills', 'Short-term Treasuries')
 HEADS = {
@@ -52,7 +55,7 @@ HEADS = {
     'AC': 'Annual report', 'AD': 'Prospectus',
 }
 WIDTHS = (11, 58, 25, 14, 10, 12, 14, 14, 14, 14, 14, 14, 14, 14, 14, 18, 14, 110, 12, 34, 16, 50, 13, 13, 13, 15, 38, 62, 60, 60,
-          14, *[11] * 32)
+          14, *[11] * LISTED)
 Put = Callable[..., None]
 Row = Mapping[str, str]
 
@@ -169,6 +172,9 @@ def notes(risk: Mapping[str, Row]) -> tuple[str, ...]:
         'Expected returns are planning assumptions by type of fund. They are not forecasts or measured averages.',
         'The 7.5% for US stocks is below their long-run history, shown below.',
         'VGSH uses the T-bill return, which is probably low for a fund of one- to three-year Treasuries.',
+        'VGIT uses the return of US bond funds, which is probably a little high for a fund of Treasuries alone.',
+        'VXF holds the US companies outside the S&P 500. With a fund of the S&P 500 it covers nearly the same market as VTI.',
+        'BNDX paid $2.15 of income a share in its last fiscal year and earned $1.26 of net investment income, so its yield may be high for later years.',
         'AVUS and DFAC get no extra return for their strategies.',
         'Benchmark returns are for comparison only. They cover different periods, so do not compare one row with another.',
         'Fees come from each fund’s newest prospectus on SEC.gov, up to November 2026.',
@@ -211,6 +217,8 @@ def configure(put: Put, folder: Path = FOLDER) -> None:
                 put(SHEET, f'{column}{index}', figure, 'report_percent')
         put(SHEET, f'S{index}', int(spread['months']) - int(spread['months_borrowed']), 'report_case_age')
     put(SHEET, f'A{NOTES_ROW}', 'About these figures', 'band')
+    if len(notes(risk)) != NOTE_LINES:
+        raise FundDataError(f'The sheet has room for {NOTE_LINES} notes, not {len(notes(risk))}.')
     for index, line in enumerate(notes(risk), NOTES_ROW + 1):
         put(SHEET, f'A{index}', line, 'note')
     _history(put, _rows(YEARLY, folder))

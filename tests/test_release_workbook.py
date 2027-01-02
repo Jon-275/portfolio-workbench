@@ -94,19 +94,19 @@ class ReleaseArtifacts(TestCase):
                                       excel_build='16.118', first_open=dict(base='current', market='none',
                                       equal=True, live=['inputs'], stored=['inputs']))).encode()
             pin = sha256(receipt).hexdigest()
-            old.update(version='v1.8.0', source_commit=build)
+            old.update(version='v1.9.0', source_commit=build)
             old['compatibility']['mac']['evidence'].update(reconciled_runs=13, total_runs=13, excel_build='16.118')
             old['downloads']['portfolioworkbench-model.xlsm'] = digest
-            files = {BOOK: data, PDF: b'example report', 'docs/releases/v1.8.0.md': digest.encode(),
-                     'docs/development/v1.8.0-mac-qualification.md': digest.encode(),
-                     APPROVAL: code[:-2] + f"    '{digest}': EngineReleaseReceipt('v1.8.0'),\n}}\n".encode(),
-                     'CHANGELOG.md': log.replace(b'## 1.7', b'## 1.8.0 - 2026-12-22\n\nExample.\n\n## 1.7')}
+            files = {BOOK: data, PDF: b'example report', 'docs/releases/v1.9.0.md': digest.encode(),
+                     'docs/development/v1.9.0-mac-qualification.md': digest.encode(),
+                     APPROVAL: code[:-2] + f"    '{digest}': EngineReleaseReceipt('v1.9.0'),\n}}\n".encode(),
+                     'CHANGELOG.md': log.replace(b'## 1.7', b'## 1.9.0 - 2027-01-02\n\nExample.\n\n## 1.7')}
             old['downloads'][Path(PDF).name] = sha256(files[PDF]).hexdigest()
             for name in ('summary.png', 'market-risk.png', 'input-decisions.png'):
                 files['docs/images/' + name] = name.encode()
                 old['previews'][name] = sha256(name.encode()).hexdigest()
             for name in ('evidence', 'spec'):
-                files[f'docs/development/v1.8.0-mac-release-{name}.json'] = json.dumps(
+                files[f'docs/development/v1.9.0-mac-release-{name}.json'] = json.dumps(
                     {'candidate_sha256': digest}).encode()
             source_commit = commit(root, files)
             old.update(source_commit=source_commit)
@@ -132,7 +132,7 @@ class ReleaseArtifacts(TestCase):
                 ('tools/extra.py', b'change'), ('tests/test_extra.py', b'change'),
                 (APPROVAL, files[APPROVAL] + b'print(1)\n'), (BOOK, data + b'changed'),
                 (MANIFEST, json.dumps(old | {'unknown': 'value'}).encode()), (PDF, b'draft'),
-                ('docs/releases/v1.8.0.md', b'missing digest'),
+                ('docs/releases/v1.9.0.md', b'missing digest'),
                 ('CHANGELOG.md', files['CHANGELOG.md'].replace(b'Prior', b'Revised')),
             ):
                 git(root, 'checkout', '-q', '--detach', source_commit)

@@ -36,9 +36,10 @@ TREE = '4bf7322e05f9f3e36e546f72ef7bf668256a0468'
 # The fund list then put the names, the flags and up to ten funds in the Mix block (EngineFunds, EngineSheetRead, EngineBlocks,
 # EngineContext and the parity loader). The figures of a plan with the five recorded assets stay the same.
 # The Treasury answers then added a row to that block and took the interest of marked funds out of state tax. With none marked, no figure moves.
+# VXF, BNDX and VGIT then made the list 35 funds long: EngineFunds and EngineSheetRead read three rows more, and no rule changed.
 # The measurement of COMMIT stands for COMMIT alone: ``require_source`` refuses it for any later source.
-LOADER = '688e74a24114a92e89ea1cd847965d8a2544b68c9494388c56926c152a29404a'
-OBSERVER = 'a7e89ee641bf1a5f5fb1e8270c38459ac75dcd0481f3e53f7be774f5e1a6d86e'
+LOADER = '0b45d06a1eed0deb7bc3e4d027087caf2323fb0718a0fd224778bc701355532a'
+OBSERVER = 'ce834b896d508e2e3c92714f16d7d8c09b11af2ae4d70b3d423a3632cafa5325'
 HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
 NAMES = ('texas-example', *(s + '-' + f for s in ('ca', 'fl', 'ks', 'mo', 'or', 'tx') for f in ('single', 'joint')))
 MODES = ('normal', 'no-reuse', 'no-facts-reuse')

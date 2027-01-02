@@ -4,7 +4,7 @@
 
 ## Before you start
 
-List your funds and how much of each account is in each one. The workbook lists 32 US funds as examples, not recommendations. You can use up to ten in a plan and add up to eight of your own.
+List your funds and how much of each account is in each one. The workbook lists 35 US funds as examples, not recommendations. You can use up to ten in a plan and add up to eight of your own.
 
 New to a term? See the [glossary](../glossary.md).
 

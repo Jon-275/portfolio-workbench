@@ -27,8 +27,8 @@ def validate_manifest(before: bytes, after: bytes, digest: str, artifacts: dict[
     """Reconstruct the permitted changes from the prior manifest and final repository bytes."""
     expected = _document(before)
     actual = _document(after)
-    if actual['version'] != 'v1.8.0':
-        raise ValueError('Expected version v1.8.0 in site/release-manifest.json')
+    if actual['version'] != 'v1.9.0':
+        raise ValueError('Expected version v1.9.0 in site/release-manifest.json')
     for key in ('version', 'source_commit', 'guides_revision'):
         expected[key] = actual[key]
 

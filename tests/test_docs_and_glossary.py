@@ -7,6 +7,8 @@ import re
 from subprocess import run
 import unittest
 
+from release_workbook import RELEASE_ARTIFACTS
+
 
 ROOT = Path(__file__).resolve().parents[1]
 # One page for each thing a person wants to do. Two of them keep the address they had.
@@ -186,7 +188,11 @@ class TestDocsAndGlossary(unittest.TestCase):
         self.assertNotIn('development/', hub)
 
     def test_every_development_note_named_in_the_repository_exists(self) -> None:
-        """Code, tests, guides and the law table name no removed note; an address of a past commit or tag may."""
+        """Code, tests, guides and the law table name no removed note; an address of a past commit or tag may.
+
+        The records of the release being built come with its workbook. ``test_rc_identity`` requires them from then on.
+        """
+        coming = {Path(name).name for name, kind in RELEASE_ARTIFACTS.items() if kind == 'record'}
         listed = run(('git', 'ls-files', '-z', '*.py', '*.bas', '*.md', '*.json', '*.yml', '*.html'), cwd=ROOT,
                      check=True, capture_output=True, text=True).stdout.split('\0')
         missing, read = [], 0
@@ -195,7 +201,7 @@ class TestDocsAndGlossary(unittest.TestCase):
                 continue
             for note in NAMED_NOTE.findall(PAST_FILE.sub('', (ROOT / name).read_text(encoding='utf-8'))):
                 read += 1
-                if not (ROOT / 'docs/development' / note).is_file():
+                if note not in coming and not (ROOT / 'docs/development' / note).is_file():
                     missing.append(f'{name}: {note}')
         self.assertGreater(read, 20)
         self.assertEqual(missing, [])

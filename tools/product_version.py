@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-PRODUCT_VERSION = '1.8.0'
+PRODUCT_VERSION = '1.9.0'
 
 
 def generated_source(source: str) -> str:

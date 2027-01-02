@@ -7,7 +7,7 @@ from release_text_diff import validate_approval, validate_changelog
 OLD = 'a' * 64
 NEW = 'b' * 64
 RECEIPT = 'ReleaseWorkbookReceipt(False, state_catalog_preflight=True)'
-ENGINE = "EngineReleaseReceipt('v1.8.0')"
+ENGINE = "EngineReleaseReceipt('v1.9.0')"
 HISTORY = f"    '{OLD}': {RECEIPT},\n"
 ENTRY = f"    '{NEW}': {ENGINE},\n"
 PREAMBLE = '# Café\nraise RuntimeError("do not execute the staged source")\n'
@@ -15,8 +15,8 @@ REGISTRY = PREAMBLE + 'APPROVED_WORKBOOKS = {\n' + HISTORY
 BEFORE = REGISTRY + '}\n'
 AFTER = REGISTRY + ENTRY + '}\n'
 INTRO = '# Changelog\n\n## [Unreleased]\n\n### Changed\n\n'
-PREVIOUS = '## 1.7.0 - 2026-12-13\n\nPrevious release.\n'
-SECTION = '## 1.8.0 - 2026-12-21\n\n### Added\n\n- New engine.\n\n'
+PREVIOUS = '## 1.8.0 - 2026-12-29\n\nPrevious release.\n'
+SECTION = '## 1.9.0 - 2027-01-02\n\n### Added\n\n- New engine.\n\n'
 
 
 class Approval(TestCase):
@@ -48,9 +48,9 @@ class Approval(TestCase):
                 validate_approval(BEFORE.encode(), AFTER.encode(), digest)
 
     def test_engine_receipt_only_for_new_digest(self) -> None:
-        """Only the added digest can name the v1.8.0 engine receipt."""
-        for expression in [RECEIPT, ENGINE.replace('1.8.0', '1.7.0'), 'EngineReleaseReceipt()',
-                           "EngineReleaseReceipt(version='v1.8.0')", 'other()', 'receipt', 'None']:
+        """Only the added digest can name the v1.9.0 engine receipt."""
+        for expression in [RECEIPT, ENGINE.replace('1.9.0', '1.8.0'), 'EngineReleaseReceipt()',
+                           "EngineReleaseReceipt(version='v1.9.0')", 'other()', 'receipt', 'None']:
             with self.subTest(expression=expression), self.assertRaises(ValueError):
                 validate_approval(BEFORE.encode(), AFTER.replace(ENGINE, expression).encode(), NEW)
         with self.assertRaises(ValueError):
@@ -82,12 +82,12 @@ class Changelog(TestCase):
         before = INTRO + PREVIOUS
         after = INTRO + SECTION + PREVIOUS
         for edit in [before, after.replace('Changed', 'Security'), after.replace('Previous', 'Edited'),
-                     after.replace(SECTION, SECTION * 2), after.replace('1.8.0', '1.8.01'),
-                     after.replace('1.8.0', '1.8.0-beta'), after.replace('1.8.0', '1.9.0'),
-                     after.replace(SECTION, SECTION + '## 1.9.0\n\nLater.\n'),
+                     after.replace(SECTION, SECTION * 2), after.replace('1.9.0', '1.9.01'),
+                     after.replace('1.9.0', '1.9.0-beta'), after.replace('1.9.0', '1.10.0'),
+                     after.replace(SECTION, SECTION + '## 1.10.0\n\nLater.\n'),
                      after.replace(SECTION, SECTION + ' # Other title\n'),
                      after.replace(SECTION, SECTION.splitlines()[0] + '\n\n'),
-                     after.replace('## 1.8.0', 'Unexpected text\n## 1.8.0')]:
+                     after.replace('## 1.9.0', 'Unexpected text\n## 1.9.0')]:
             with self.subTest(edit=edit), self.assertRaises(ValueError):
                 validate_changelog(before.encode(), edit.encode())
         with self.assertRaises(ValueError):

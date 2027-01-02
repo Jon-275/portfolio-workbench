@@ -7,7 +7,7 @@ Option Explicit
 ' by another engine version shows them as out of date. The workbook's version cell must
 ' equal it, or no run starts.
 
-Public Const ENGINE_VERSION As String = "1.8.0"
+Public Const ENGINE_VERSION As String = "1.9.0"
 Public Const ENGINE_ERROR As Long = 20810
 Public Const ENGINE_CANCELLED As Long = 18
 

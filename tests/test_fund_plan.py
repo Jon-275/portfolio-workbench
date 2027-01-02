@@ -262,7 +262,7 @@ class Authored(unittest.TestCase):
         roots = {name: etree.fromstring(self.view.archive.read(self.view.parts[name])) for name in (ASSETS, LIST)}
         hidden = {name: {column for item in root.iter(X + 'col') if item.get('hidden') == '1'
                          for column in range(int(item.get('min')), int(item.get('max')) + 1)} for name, root in roots.items()}
-        workings = {ASSETS: (layout.PLACE, layout.PLAN_USED['exempt']), LIST: (layout.USED['entered'], layout.STATE_CHECK)}
+        workings = {ASSETS: (layout.PLACE, layout.PLAN_USED['exempt']), LIST: layout.HIDDEN_COLUMNS}
         for name, (first, last) in workings.items():
             with self.subTest(name):
                 self.assertEqual(set(range(column_index_from_string(first), column_index_from_string(last) + 1)) - hidden[name], set())

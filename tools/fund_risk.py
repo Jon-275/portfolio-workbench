@@ -26,12 +26,13 @@ SOURCE = 'returns-by-filing.csv'
 START, END = '2019-10', '2026-07'
 FIRST_FULL = {'BKLC': '2020-05', 'BKAG': '2020-05', 'SGOV': '2020-06', 'VBIL': '2025-03', 'DFAC': '2021-05'}
 FILL = {'DFAC': 'AVUS', 'BKLC': 'IVV', 'BKAG': 'AGG', 'VBIL': 'SGOV'}
-FUNDS = ('VTI', 'ITOT', 'SCHB', 'SPTM', 'AVUS', 'DFAC', 'VOO', 'IVV', 'SPYM', 'BKLC', 'VEA', 'SCHF', 'SPDW', 'IEFA', 'VXUS',
-         'VWO', 'SCHE', 'SPEM', 'IEMG', 'VT', 'SPGM', 'BND', 'AGG', 'SPAB', 'SCHZ', 'BKAG', 'BNDW', 'SGOV', 'VBIL', 'VGSH',
-         'VNQ', 'SCHH')
+FUNDS = ('VTI', 'ITOT', 'SCHB', 'SPTM', 'AVUS', 'DFAC', 'VOO', 'IVV', 'SPYM', 'BKLC', 'VXF', 'VEA', 'SCHF', 'SPDW', 'IEFA',
+         'VXUS', 'VWO', 'SCHE', 'SPEM', 'IEMG', 'VT', 'SPGM', 'BND', 'AGG', 'SPAB', 'SCHZ', 'BKAG', 'BNDW', 'BNDX', 'SGOV', 'VBIL',
+         'VGSH', 'VGIT', 'VNQ', 'SCHH')
 # What each fund is compared with every month, and how far it may stand from it, in percentage points. A group compares
 # each fund with the middle of the others. A blend compares one fund with a mix of others that follows nearly the same
-# market. VGSH has no close match: its blend finds a gross error only.
+# market. VGSH and VGIT have no close match: their blends find a gross error only. VXF and BNDX are each the rest of a
+# fund that holds them: VTI is about 85% VOO and 15% VXF, and BNDW is about half BND and half BNDX.
 PEERS: tuple[tuple[tuple[str, ...], float], ...] = (
     (('VTI', 'ITOT', 'SCHB'), 0.3),
     (('VTI', 'ITOT', 'SCHB', 'SPTM', 'AVUS', 'DFAC'), 3.0),
@@ -48,16 +49,21 @@ BLENDS: tuple[tuple[str, dict[str, float], float], ...] = (
     ('VXUS', {'VEA': 0.75, 'VWO': 0.25}, 0.5),
     ('BNDW', {'BND': 1.0}, 1.6),
     ('VGSH', {'BND': 0.3, 'SGOV': 0.7}, 1.4),
+    ('VXF', {'VTI': 20 / 3, 'VOO': -17 / 3}, 1.5),
+    ('BNDX', {'BNDW': 2.0, 'BND': -1.0}, 1.6),
+    ('VGIT', {'BND': 0.7, 'VGSH': 0.3}, 1.2),
 )
 # A T-bill fund's return moves slowly, so each month is also compared with the month before.
 SLOW = {'SGOV': 0.15, 'VBIL': 0.15}
 # The filing table this release was checked with. A yearly refresh changes it on purpose.
-SOURCE_SHA256 = 'dc457b24a94023ac56ba07ec4a24f380f157398cd69fdf0841f35cc7ac8de0bf'
+SOURCE_SHA256 = '4bd66e25f38cc7031d12b22587316c538ab4a0893af9d494c341d09a0ad57399'
 _KOREA = 'MSCI counts South Korea as an emerging market and FTSE Russell counts it as developed. {} That is the likely cause, not a confirmed one.'
 _IEFA = _KOREA.format('IEFA follows MSCI, so it leaves South Korea out and its peers hold it.')
 _IEMG = _KOREA.format('IEMG follows MSCI, so it holds South Korea and its peers leave it out.')
 # A month in which a fund stands further from its peers than the limit, and why it is kept.
-REASONS = {('IEFA', '2026-04'): _IEFA, ('IEMG', '2026-05'): _IEMG, ('IEMG', '2026-07'): _IEMG}
+_VGIT = ('In March 2020 Treasury prices rose and corporate bonds fell. VGIT holds Treasuries only and BND holds both. '
+         'That is the likely cause, not a confirmed one.')
+REASONS = {('IEFA', '2026-04'): _IEFA, ('IEMG', '2026-05'): _IEMG, ('IEMG', '2026-07'): _IEMG, ('VGIT', '2020-03'): _VGIT}
 
 # A month whose return a corrected filing changed, and why. None did up to July 2026.
 CORRECTIONS: dict[tuple[str, str], str] = {}

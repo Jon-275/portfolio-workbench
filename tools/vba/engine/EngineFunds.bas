@@ -21,8 +21,8 @@ Private Const MIX_TOTAL As Long = 8
 Private Const STARTER_FUNDS As Long = 5
 Private Const ACCOUNTS As Long = 4
 ' Fund_List holds the listed funds and then the person's own, in columns A to Q.
-Private Const LISTED_FUNDS As Long = 32
-Private Const FUND_TOTAL As Long = 40
+Private Const LISTED_FUNDS As Long = 35
+Private Const FUND_TOTAL As Long = 43
 Private Const COLUMN_TICKER As Long = 1
 Private Const COLUMN_TYPE As Long = 3
 Private Const COLUMN_RETURN As Long = 4
@@ -435,8 +435,8 @@ Private Sub LoadCorrelations(ByRef funds As Variant, ByRef table As Variant, ByV
 End Sub
 
 ' The rows of the Mix block for the plan's funds and its two chosen mixes; returns how many funds there are.
-' tickers holds A6:A15, mixes B24:E69 and starters A78:F82 of Asset_Allocation; funds holds A5:Q44 and table the
-' correlations with their two rows of tickers, AE4:BK36, of Fund_List.
+' tickers holds A6:A15, mixes B24:E69 and starters A78:F82 of Asset_Allocation; funds holds A5:Q47 and table the
+' correlations with their two rows of tickers, AE4:BN39, of Fund_List.
 ' Rule: the plan's assets come from the cells a person fills and the listed figures alone, checked in one order.
 ' Source: record:written-rows-close-the-display-boundary
 ' Python: risk_engine.funds:resolve

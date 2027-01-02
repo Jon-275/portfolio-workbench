@@ -32,7 +32,7 @@ class ReleaseManifestDiff(TestCase):
                              'market-risk.png': '8' * 64, 'summary.png': sha256(b'same page').hexdigest()})
         self.before = json.dumps(old).encode()
         self.new = deepcopy(old)
-        self.new.update(version='v1.8.0', source_commit='a' * 40, guides_revision='b' * 40)
+        self.new.update(version='v1.9.0', source_commit='a' * 40, guides_revision='b' * 40)
         self.new['compatibility']['mac']['evidence'].update(
             date='2026-12-21', excel_build='new', reconciled_runs=13, total_runs=13, record='new report')
         self.new['downloads']['portfolioworkbench-model.xlsm'] = self.digest

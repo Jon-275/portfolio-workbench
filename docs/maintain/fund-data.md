@@ -19,10 +19,12 @@
    python tools/collect_fund_data.py private/fund-refresh 2025q4 2026q1 2026q2 2026q3 2026-10 2026-11
    ```
 
+   To collect only a fund that is to join the list, add `--funds` and its ticker at the end, and use a new folder. In step 3, add its rows to the files in `tools/fund_data/`. Do not replace them.
+
 2. Read `problems.txt`. Resolve each line or explain it in the pull request.
 3. Copy `returns-by-filing.csv` into `tools/fund_data/`. Take the yearly and part-year returns from the `prospectus-*-num.csv` files into `prospectus-returns.csv`. Take the last day of a part year from the `txt` file, because `num` holds another date.
 4. Read each fund's fee, distributions, index and returns from its reports into `facts.csv`. A second person compares each figure with the report.
-5. Set the last month, `END`, and the digest of the filings, `SOURCE_SHA256`, in `tools/fund_risk.py`. Set the digests of the two files a person read in `tests/test_fund_data.py`. Then rebuild the derived tables.
+5. Set the last month, `END`, and the digest of the filings, `SOURCE_SHA256`, in `tools/fund_risk.py`. In `tests/test_fund_data.py`, set the digests of the two files a person read, and those in `BEFORE`. `BEFORE` holds the earlier funds to their figures when a fund joins the list, so it changes only when the months change. Then rebuild the derived tables.
 
    ```sh
    python tools/fund_risk.py --write

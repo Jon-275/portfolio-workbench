@@ -304,7 +304,9 @@ The fund fee and the correlations of a listed fund are fixed. To use a higher fe
 
 ### Your own funds
 
-Use rows 37 to 44 of **Fund_List** for a fund that is not in the list, such as a mutual fund. Then choose it on **Asset_Allocation**.
+Use rows 40 to 47 of **Fund_List** for a fund that is not in the list, such as a mutual fund. Then choose it on **Asset_Allocation**.
+
+No fund of inflation-protected bonds, such as `VTIP`, is in the list. The plan gives every fund a return that does not follow inflation. If you add such a fund as your own, its return will not rise with inflation in the market test.
 
 | Entry | What to enter |
 | --- | --- |

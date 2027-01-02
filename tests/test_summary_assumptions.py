@@ -77,6 +77,8 @@ FAULT = 'This is a fault in the workbook, not in your entries. No results were c
 STOPPED = 'Calculation stopped. '
 NOT_REFRESHED = ' Could not refresh the workbook. Recalculate before using the results.'
 GENERAL = 'Check the active plan inputs.'
+# What the dialog says of a selected value while no scenario is chosen.
+NO_SCENARIO = 'Choose scenario 1, 2 or 3 in Scenario to view or edit (Plan Inputs!B4).'
 
 
 def told(code: str, where: str = '') -> str:
@@ -109,7 +111,6 @@ TRANSLATED = (
     (1, 'Check taxable basis at Inputs!B25/B51.', None),
     (1, 'Expected Inputs!B75:C83.', None),
     (1, 'Calculation error at Inputs!B70 formula', None),
-    (4, 'Calculation error at Inputs!B25 formula', None),
     (1, 'Remove the formula at Tax_Tables!B413', None),
 )
 
@@ -147,7 +148,7 @@ def excel() -> Any:
     for sheet in ('Inputs', PLAN, 'State'):
         book.vba_get('Worksheets').vba_call('Add').vba_set('Name', sheet)
     held = built().formulas['Inputs']
-    for address in ('D8', 'B8', *(f'{column}{row}' for row in (25, 41) for column in 'BDEF'), 'B130', 'B131', 'B75', 'C75', 'B76', 'C76'):
+    for address in ('D7', 'E7', 'B7', 'D8', 'B8', *(f'{column}{row}' for row in (25, 41) for column in 'BDEF'), 'B130', 'B131', 'B75', 'C75', 'B76', 'C76'):
         app.sheet('Inputs').set_value(address, '=' + held[address])
     app.sheet('State').set_value('B3', '=' + state_formula(built().formulas['Engine_State']['B3']))
     app.sheet('State').set_value('B4', '=' + state_formula(built().formulas['Summary']['B4']))
@@ -308,7 +309,6 @@ class Dialog(TestCase):
         for scenario, said, says in TRANSLATED:
             with self.subTest(said=said, scenario=scenario):
                 self.assertEqual(shown(STOPPED + said, scenario=scenario), STOPPED + (says or said))
-        self.assertEqual(shown(STOPPED + 'Calculation error at Inputs!B25', scenario='two'), STOPPED + 'Calculation error at Inputs!B25')
 
     def test_the_general_refusal_quotes_the_page(self) -> None:
         for asks, quoted in (('Check healthcare inputs', 'Check healthcare inputs.'), ('Choose a scenario.', 'Choose a scenario.')):
@@ -319,11 +319,37 @@ class Dialog(TestCase):
         self.assertEqual(shown(STOPPED + GENERAL), STOPPED + GENERAL)
 
     def test_an_entry_that_cannot_be_named_quotes_the_page(self) -> None:
-        """Without a scenario no column can be chosen, so the hidden cell stays and the page says what is missing."""
-        said = STOPPED + 'Calculation error at Inputs!B25 formula'
-        for scenario in ('', 4):
-            self.assertEqual(shown(said, scenario=scenario, rows=0, asks='Choose a scenario'), f'{said}. Plan Inputs says: Choose a scenario.')
-        self.assertEqual(shown(said, rows=0, asks='Choose a scenario'), STOPPED + 'Calculation error at Plan Inputs!D28 formula')
+        """A hidden cell that holds no link has no visible cell, so it stays and the page says what is missing."""
+        said = STOPPED + 'Calculation error at Inputs!B70 formula'
+        for scenario in (1, '', 4):
+            self.assertEqual(shown(said, scenario=scenario, rows=0, asks='Check healthcare inputs'), f'{said}. Plan Inputs says: Check healthcare inputs.')
+        self.assertEqual(shown(STOPPED + 'Calculation error at Inputs!B25 formula', rows=0, asks='Choose a scenario'),
+                         STOPPED + 'Calculation error at Plan Inputs!D28 formula')
+
+    def test_no_scenario_is_said_in_place_of_a_hidden_cell(self) -> None:
+        """Without a scenario a selected value has no column, so the dialog names the scenario entry and no hidden cell.
+
+        Excel keeps "Calculation error at Inputs!B7 formula" for a blank, a word, 0, 4 and -1 in Plan Inputs!B4. The live test
+        in LibreOffice cannot show this: it reads a cell with an error as a number, so a run there refuses the mix first.
+        """
+        for scenario in ('', 0, 4, 2.5, 'two'):
+            for said in ('Calculation error at Inputs!B7 formula', 'Calculation error at Inputs!B25', 'Expected a number at Inputs!$B$25',
+                         'InputAboveCap: Inputs!B25 is above the cap.', 'Enter a rate on Plan Inputs row 62 (Inputs!B41).'):
+                with self.subTest(said=said, scenario=scenario):
+                    self.assertEqual(shown(STOPPED + said, scenario=scenario, rows=0, asks='Check scenario and ages'), STOPPED + NO_SCENARIO)
+        # The words before the sentence and after it stay.
+        self.assertEqual(shown(STOPPED + 'Calculation error at Inputs!B7 formula' + NOT_REFRESHED, scenario=''), STOPPED + NO_SCENARIO + NOT_REFRESHED)
+        self.assertEqual(shown(STOPPED + 'InputAboveCap: Inputs!B25 is above the cap.' + NOT_REFRESHED, scenario=4), STOPPED + NO_SCENARIO + NOT_REFRESHED)
+        self.assertEqual(shown('Calculation error at Inputs!B7 formula', scenario=''), NO_SCENARIO)
+        # An entry of every scenario, a visible cell, a pair and a range do not depend on the scenario.
+        for said, says in (('Calculation error at Inputs!B131', 'Calculation error at Plan Inputs!B60'),
+                           ('Calculation error at Inputs!B25 fed by Plan Inputs!E28', 'Calculation error at Plan Inputs!E28'),
+                           ('Remove the formula at Plan Inputs!D12', None), ('Check taxable basis at Inputs!B25/B51.', None),
+                           ('Expected Inputs!B75:C83.', None)):
+            with self.subTest(said=said):
+                self.assertEqual(shown(STOPPED + said, scenario=''), STOPPED + (says or said))
+        # With a scenario the cell is named, as before.
+        self.assertEqual(shown(STOPPED + 'Calculation error at Inputs!B7 formula', scenario=2), STOPPED + 'Calculation error at Plan Inputs!E11 formula')
 
     def test_a_text_that_cannot_be_worked_out_comes_back_as_given(self) -> None:
         """The sheets are missing here, so each read fails. The stop code needs none."""

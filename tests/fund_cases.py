@@ -53,7 +53,7 @@ def _base() -> dict[tuple[str, str], Cell]:
     table = fund_list._by_fund(fund_list.CORRELATIONS, 'fund', fund_list.FOLDER)
     for row, ticker in zip(layout.LISTED_ROWS, FUNDS, strict=True):
         fact, figures = facts[ticker], fund_list.yields(facts[ticker])
-        early = 'N' if fact['type'] in {'US bonds', 'Global bonds, hedged', *layout.CAPPED_TYPES} else 'Y'
+        early = 'N' if fact['type'] in {'US bonds', 'Global bonds, hedged', 'International bonds, hedged', 'Intermediate-term Treasuries', *layout.CAPPED_TYPES} else 'Y'
         values = (ticker, fact['name'], fact['type'], fund_list.RETURNS[fact['type']], round(fund_list.number(fact, 'fund_fee') / 100, 4),
                   float(fund_list.percent(risk[ticker]['volatility_pct'])), figures.ordinary, figures.qualified,
                   None, None, None, None, early, None, None, 'Y' if ticker in fund_list.TREASURY_INTEREST else 'N')

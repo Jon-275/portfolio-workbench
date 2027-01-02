@@ -115,7 +115,7 @@ Use **On this sheet** to jump between the parts of the sheet. The same index on 
 
 ## Fund_List
 
-This sheet lists 32 US funds as examples. Check the figures of the funds you use:
+This sheet lists 35 US funds as examples. Check the figures of the funds you use:
 
 | Figure | What it does in the plan |
 | --- | --- |

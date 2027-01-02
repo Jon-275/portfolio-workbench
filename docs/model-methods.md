@@ -365,7 +365,7 @@ Roth IRA saving uses published 2026 and 2027 amounts and estimates later amounts
 
 ### Treasury interest and state tax
 
-States may not tax the interest on US Treasury bills, notes and bonds. **Fund_List** marks each fund **Y** or **N** in **Treasury interest, exempt from state tax?** The two T-bill funds and the short-term Treasury fund are marked Y, because each follows an index of Treasury securities. To change a listed fund's answer, use **Your state-tax answer**. A fund of your own starts at N.
+States may not tax the interest on US Treasury bills, notes and bonds. **Fund_List** marks each fund **Y** or **N** in **Treasury interest, exempt from state tax?** The two T-bill funds and the two Treasury funds, `VGSH` and `VGIT`, are marked Y, because each follows an index of Treasury securities. To change a listed fund's answer, use **Your state-tax answer**. A fund of your own starts at N.
 
 For the funds marked Y in the taxable account, the plan leaves their interest out of state income. Selling part of the account lowers that interest in the same proportion as all other interest. Federal tax, the taxation of Social Security, Medicare surcharges and Marketplace credits still count it.
 
@@ -563,7 +563,7 @@ Interest and dividends are already part of $`r`$. They raise the basis, and they
 | --- | ---: |
 | US, developed-market, emerging-market, international and global stocks | 7.5% |
 | US property (real estate investment trusts) | 6.5% |
-| US bonds and hedged global bonds | 4.75% |
+| US bonds, hedged global and international bonds, and intermediate-term Treasuries | 4.75% |
 | Treasury bills and short-term Treasuries | 3.5% |
 
 **Most other figures are measured.** They come from each fund's filings with the US Securities and Exchange Commission. **Fund_List** gives the address of each fund's annual report and prospectus.
@@ -581,6 +581,9 @@ Keep these limits in mind:
 - **Some history is borrowed.** Newer funds use the months of a similar fund before their own start: `DFAC` from `AVUS`, `BKLC` from `IVV`, `BKAG` from `AGG` and `VBIL` from `SGOV`. The figures of `SGOV` start in June 2020, so they miss the fall of March 2020, and so do those of `VBIL`.
 - **Similar funds add little diversification.** The correlation of two total-market funds is close to 1. Holding both does not spread the risk.
 - **A short-term Treasury fund uses the return of Treasury bills.** This is probably low for `VGSH`.
+- **An intermediate-term Treasury fund uses the return of US bond funds.** This is probably a little high for `VGIT`, which holds no corporate bonds.
+- **One bond fund paid more than its bonds earned.** `BNDX` paid $2.15 of income a share in its last fiscal year and earned $1.26 of net investment income. Its listed yield may be high for later years.
+- **Funds can overlap.** `VXF` holds the US companies outside the S&P 500. With a fund of the S&P 500 it covers nearly the same market as `VTI`.
 - **The correlations of your own fund are estimates.** They come from the listed fund it moves most like.
 - **Three yields are lowered.** `SGOV`, `VBIL` and `VGSH` paid more in their last year than the starting return after the fund fee. Their listed yield stops there, so the plan never taxes more interest than the fund earns. The **Yield note** on **Fund_List** gives what each paid.
 - **Some dividends are taxed too high.** The reports of `SPTM`, `SPYM`, `SPDW`, `SPEM` and `SPGM` do not say how much of their dividends is qualified, so all of it counts as ordinary income. The qualified share of `AVUS` comes from the fund company's website.

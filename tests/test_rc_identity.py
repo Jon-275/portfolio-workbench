@@ -2,9 +2,9 @@
 
 The current commit is in one of four states, and the test prints which one it checked:
 
-- before S: the v1.7.0 workbook is still in place. Only the made-up history below is checked;
-- S: the engine workbook, its approval and its records are in. The manifest still offers v1.7.0;
-- R: the manifest offers v1.8.0, and the site may not go live yet;
+- before S: the v1.8.0 workbook is still in place. Only the made-up history below is checked;
+- S: the engine workbook, its approval and its records are in. The manifest still offers v1.8.0;
+- R: the manifest offers v1.9.0, and the site may not go live yet;
 - C: the activation file names the manifest's version and source, so the site may go live.
 
 Any other mixture fails. At S ``tools/build_site.py`` fails too, by design: the manifest pins the old workbook.
@@ -24,8 +24,8 @@ from release_workbook import (APPROVED_WORKBOOKS, MANIFEST, RELEASE_ARTIFACTS, W
 from test_release_workbook import HOST, commit, git, workbook
 
 ROOT = Path(__file__).resolve().parents[1]
-OLD, NEW = 'v1.7.0', 'v1.8.0'
-OLD_WORKBOOK = '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495'
+OLD, NEW = 'v1.8.0', 'v1.9.0'
+OLD_WORKBOOK = '90dc581e2d9555e710aea30e059aa4d196000fc6e449caa623fd59d9289b6b12'
 ACTIVATION = 'site/activation.json'
 EVIDENCE = f'docs/development/{NEW}-mac-release-evidence.json'
 RECORDS = [name for name, kind in RELEASE_ARTIFACTS.items() if kind == 'record']
@@ -43,7 +43,7 @@ def check_identity(root: Path, approved: Approvals) -> str:
     versions = manifest['version'], activation['version']
     matched = activation == {name: manifest[name] for name in ('version', 'source_commit')}
     if digest == OLD_WORKBOOK:
-        if versions != (OLD, OLD) or not matched or any(isinstance(item, EngineReleaseReceipt) for item in approved.values()):
+        if versions != (OLD, OLD) or not matched or EngineReleaseReceipt(NEW) in approved.values():
             raise ValueError(f'The {OLD} workbook may not stand at {WORKBOOK} once {NEW} is approved or offered.')
         require_no_build_records(root)
         return f'Before the release commit: the {OLD} workbook is in place. Only a made-up history was checked.'
@@ -145,7 +145,7 @@ class ReleaseIdentity(unittest.TestCase):
         self.assertIn('only the release files changed', found)
 
     def test_the_old_workbook_may_not_come_back(self) -> None:
-        """From S on, the v1.7.0 workbook at the release path is refused, though it is still an approved one."""
+        """From S on, the v1.8.0 workbook at the release path is refused, though it is still an approved one."""
         for start in (self.source, self.release, self.activated):
             with self.subTest(start=start), self.assertRaisesRegex(ValueError, 'may not stand at'):
                 self.at(start, {WORKBOOK: b'previous'})
@@ -159,7 +159,7 @@ class ReleaseIdentity(unittest.TestCase):
         for start, name, value in ((self.source, ACTIVATION, self.active),
                                    (self.release, ACTIVATION, self.active | {'source_commit': self.release}),
                                    (self.source, ACTIVATION, self.old | {'source_commit': '8' * 40}),
-                                   (self.release, MANIFEST, self.offered | {'version': 'v1.8.1'})):
+                                   (self.release, MANIFEST, self.offered | {'version': 'v1.9.1'})):
             with self.subTest(name=name, value=value), self.assertRaisesRegex(ValueError, 'one release state'):
                 self.at(start, {name: self.json(value)})
 
