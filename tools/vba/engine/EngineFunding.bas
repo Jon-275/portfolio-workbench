@@ -104,8 +104,8 @@ End Function
 
 ' Check a year's facts vector values(1 To QF_TOTAL) before it is loaded; returns 0 when the facts are valid and the
 ' fault FUNDING_INPUTS when they are not: an amount that cannot be negative is negative or not finite, a cash or tax
-' fact is not finite, the forced distribution passes the traditional account, or the draw order is not 1 or 2. The
-' capacity, which the load derives, is checked by EngineFunding_Begin.
+' fact is not finite, the forced distribution passes the traditional account, Treasury interest is more than all
+' interest, or the draw order is not 1 or 2. The capacity, which the load derives, is checked by EngineFunding_Begin.
 ' Rule: funding refuses facts that are not finite or not valid before any pass (funding._check_inputs).
 ' Source: record:the-walk-in-vba
 ' Python: risk_engine.funding:_check_inputs
@@ -119,7 +119,8 @@ Public Function EngineFunding_Check(ByRef values() As Double) As Long
             And NonNegative(values(QF_REQUESTED_CONVERSION)) And NonNegative(values(QF_ACA_ACTUAL)) _
             And NonNegative(values(QF_ACA_BENCHMARK)) And NonNegative(values(QF_ACA_FPL)) _
             And NonNegative(values(QF_SOCIAL_SECURITY)) And NonNegative(values(QF_QUALIFIED_DIVIDENDS)) _
-            And NonNegative(values(QF_OPENING_FEDERAL_LOSS)) And NonNegative(values(QF_OPENING_CA_LOSS))
+            And NonNegative(values(QF_OPENING_FEDERAL_LOSS)) And NonNegative(values(QF_OPENING_CA_LOSS)) _
+            And NonNegative(values(QF_STATE_EXEMPT_INTEREST))
     If valid Then
         valid = Finite(values(QF_CASH_INCOME)) And Finite(values(QF_REQUIRED_SPENDING)) _
                 And Finite(values(QF_HSA_PAID)) And Finite(values(QF_OPENING_TAX_PAYABLE)) _
@@ -129,7 +130,8 @@ Public Function EngineFunding_Check(ByRef values() As Double) As Long
     End If
     If valid Then
         valid = (values(QF_MANDATORY) <= values(QF_TRADITIONAL_AVAILABLE)) _
-                And (values(QF_ORDER) = 1 Or values(QF_ORDER) = 2)
+                And (values(QF_ORDER) = 1 Or values(QF_ORDER) = 2) _
+                And (values(QF_STATE_EXEMPT_INTEREST) = 0 Or values(QF_STATE_EXEMPT_INTEREST) <= values(QF_INVESTMENT_INTEREST))
     End If
 Checked:
     mEnd = FUNDING_END_POSTED

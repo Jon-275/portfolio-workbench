@@ -181,7 +181,7 @@ class Sources(TestCase):
                           ('EngineState', 'kernel'), ('EngineQuote', 'kernel'), ('EngineMath', 'kernel'), ('EngineLegal', 'kernel'), ('EngineWalk', 'kernel'),
                           ('EngineFunding', 'kernel'), ('EngineYear', 'kernel'), ('EngineSettle', 'kernel'), ('EngineLedgerFields', 'kernel'), ('EngineLedger', 'kernel'), ('EngineRandom', 'kernel'),
                           ('EnginePaths', 'kernel'), ('EngineMarket', 'kernel'), ('EngineConversion', 'kernel'), ('EngineSocialSecurity', 'kernel'),
-                          ('EngineMarketRows', 'excel'), ('EngineMarketNotice', 'excel'), ('EngineSheetRead', 'excel'), ('EngineCompare', 'excel'), ('EngineViewRead', 'excel'), ('EngineRunner', 'excel'), ('EngineWriter', 'excel')])
+                          ('EngineMarketRows', 'excel'), ('EngineMarketNotice', 'excel'), ('EngineFunds', 'excel'), ('EngineSheetRead', 'excel'), ('EngineCompare', 'excel'), ('EngineViewRead', 'excel'), ('EngineRunner', 'excel'), ('EngineWriter', 'excel')])
         for name, source in self.engine.items():
             self.assertEqual(source.splitlines()[:2], [f'Attribute VB_Name = "{name}"', 'Option Explicit'])
 
@@ -566,13 +566,15 @@ class FixtureWorkbook(TestCase):
                 book.close()
 
     def test_the_product_workbook_holds_no_engine_module(self) -> None:
-        # The new release must contain the exact engine set.
+        # The release must contain the exact engine set of its version. v1.8.0 had no funds.
         release = ROOT / 'workbook' / 'portfolioworkbench-model.xlsm'
-        engine = isinstance(approved_workbook_receipt(release), EngineReleaseReceipt)
+        receipt = approved_workbook_receipt(release)
+        engine = isinstance(receipt, EngineReleaseReceipt)
+        later = {'EngineFunds'} if engine and receipt.version == 'v1.8.0' else set()
         with ExcelFile(release) as workbook:
             modules = set(workbook.vba_modules())
         self.assertEqual('MarketRiskRunner' in modules, not engine)
-        expected = {module.name for module in ENGINE} if engine else set()
+        expected = {module.name for module in ENGINE} - later if engine else set()
         self.assertEqual({name for name in modules if name.startswith(('Engine', 'Parity'))}, expected)
 
     def test_each_faulty_variant_differs_from_the_fixture_in_its_one_cell(self) -> None:

@@ -84,7 +84,7 @@
         <div class="report-grid">
           <figure>
             <a href="assets/market-risk.png">
-              <img loading="lazy" src="assets/market-risk.png" width="1160" height="1500" alt="Report page comparing low, median and high market paths, spending cuts and early stock losses">
+              <img loading="lazy" src="assets/market-risk.png" width="1160" height="1500" alt="Report page comparing low, median and high market paths, spending cuts and early losses">
             </a>
             <figcaption>
               <h3>Compare market outcomes.</h3>
@@ -119,17 +119,24 @@
           </details>
           <details>
             <summary>How long does market analysis take?</summary>
-            <p>Try 100 pairs first. In Excel for Mac, 1,000 pairs and 33 stress tests took 26 seconds for the Texas Single example and 105 seconds for the Missouri Joint plan. Times vary by Mac and plan. Progress appears in Excel’s status bar. <a href="https://github.com/Jon-275/portfolio-workbench/blob/main/docs/risk-analysis.md#measured-runtime">See measured Mac runtimes</a>.</p>
+            <p>Try 100 pairs first. In Excel for Mac, 1,000 pairs and 33 stress tests with ten funds took about 29 seconds for a Texas Single plan and at most about 113 seconds for a Missouri Joint plan. Times vary by Mac and plan. Progress appears in Excel’s status bar. <a href="https://github.com/Jon-275/portfolio-workbench/blob/main/docs/risk-analysis.md#measured-runtime">See measured Mac runtimes</a>.</p>
           </details>
           <details open>
             <summary>Which plans can I enter?</summary>
             <p>Enter your own figures for a Single or Joint plan in California, Florida, Texas, Kansas, Oregon or Missouri. Every state uses the same inputs and can run market risk. The workbook assumes everyone lives in the same state all year.</p>
           </details>
           <details>
+            <summary>Which investments can I use?</summary>
+            <p>Choose up to ten funds from a list of 32 low-cost US funds, or add your own. Each fund has its fee, yields and volatility, and you can replace most figures. The expected returns are planning assumptions, not forecasts. <a href="https://github.com/Jon-275/portfolio-workbench/blob/main/docs/input-reference.md#funds-and-mixes">See how funds and mixes work</a>.</p>
+          </details>
+          <details>
             <summary>Where do my personal figures go?</summary>
             <p>Enter your figures in your own workbook copy. Keep your workbook and report private. Use fictional figures when asking for help on GitHub.</p>
           </details>
         </div>
+      </section>
+      <section class="wrap statement" aria-label="Educational statement">
+        <p>PortfolioWorkbench is an educational planning tool, not financial, tax, investment or legal advice. Results are estimates based on the figures you enter and do not predict or guarantee what will happen. Funds are listed as examples, not recommendations. Consider speaking with a qualified professional before making decisions.</p>
       </section>
       <div class="wrap final-cta">
         <div class="actions">

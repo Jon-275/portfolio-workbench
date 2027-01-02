@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from dashboard_acceptance import validate_fixed_headline
 from fixtures import COMMON
+from fund_overlay import with_classes
 import input_order
 from risk_engine import market, market_batch
 from risk_engine.facts import assumptions, plan_facts
@@ -42,9 +43,10 @@ def fixture_settings() -> dict:
               'B81': 2033, 'C81': 8700, 'B82': 2028, 'C82': 3000}
     assets = {**COMMON['Asset_Allocation'], 'C6': .40,
               **{f'{col}{row}': int(row == 26) for row in range(26, 31) for col in 'BCDE'}}
-    return {'Inputs': inputs, 'Asset_Allocation': assets,
-            'Risk_Settings': {'B6': 1, 'B7': .4, 'B8': .5, 'B29': 1, 'B30': 3, 'B31': 1,
-                              'B32': 1, 'B33': .03, 'B34': 0, 'B35': -.05, 'B36': .12}}
+    return with_classes({
+        'Inputs': inputs, 'Asset_Allocation': assets,
+        'Risk_Settings': {'B6': 1, 'B7': .4, 'B8': .5, 'B29': 1, 'B30': 3, 'B31': 1,
+                          'B32': 1, 'B33': .03, 'B34': 0, 'B35': -.05, 'B36': .12}})
 
 
 def compare_trial(sheet: Sheet, row: int, expected: tuple) -> None:

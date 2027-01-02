@@ -35,6 +35,13 @@ Jump to: [Accounts and withdrawals](#accounts-and-withdrawals) · [Taxes and hea
 
 | Term | Plain-language meaning |
 | --- | --- |
+| <a id="etf"></a>**ETF** | Exchange-Traded Fund: a fund whose shares trade on a stock exchange. Every listed fund on **Fund_List** is one. |
+| <a id="reit"></a>**REIT** | Real Estate Investment Trust: a company that owns property and pays out most of its income. A property fund holds many of them. |
+| <a id="expected-return"></a>**Expected return** | The growth a plan assumes for an investment each year, before inflation. It is an assumption, not a promise. |
+| <a id="fund-fee"></a>**Fund fee** | The yearly cost a fund takes from its own assets, also called the expense ratio. |
+| <a id="yield"></a>**Yield** | The income a fund pays in a year as a share of its price. It is part of the return. |
+| <a id="volatility"></a>**Volatility** | How much yearly returns vary around their usual level. A higher figure means larger gains and losses. |
+| <a id="correlation"></a>**Correlation** | How closely two investments move together. At 1 they move as one, and near 0 they move on their own. |
 | <a id="cpi"></a>**CPI** | Consumer Price Index: a measure of inflation used to adjust spending, tax brackets and real-dollar views. |
 | <a id="cola"></a>**COLA** | Cost-of-Living Adjustment: an annual inflation update applied to Social Security or pension benefits. |
 | <a id="tips"></a>**TIPS** | Treasury Inflation-Protected Securities: US government bonds whose principal adjusts with inflation. |

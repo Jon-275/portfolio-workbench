@@ -19,7 +19,7 @@ from ci_results_local import SKIPS, STEPS, check_results
 
 MATRIX = {
     'cutover': (1,), 'package': (22, 12, 9, 2), 'base': (2, 2), 'ledgers': (14,), 'conversion': (3, 1, 1),
-    'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1),
+    'market': (5, 4, 6, 4, 1, 1, 2), 'market-kernel': (18, 1), 'market-paths': (16, 1, 1, 10, 2),
     'recovery': (32, 1, 1, 13, 1),
     'reader-0': (2,), 'reader-1': (2,), 'reader-2': (2,), 'reader-3': (2,),
     'grid-0': (1, 1), 'grid-1': (1,), 'grid-2': (1,), 'grid-3': (1,),
@@ -51,11 +51,11 @@ def arm(part: str) -> str:
         return ('KS preview ks-single seed 2026 vary on: normal 5 pairs, 2 legs, 43 outcomes, '
                 '3 replays, 595823 positions per leg, ordered tape verified.\n') + raw
     if part == 'conversion':
-        alone = 'alone: 3 inputs, 15015 matched by hex.\nalone alone elapsed 30.12s\n'
-        fresh = ''.join(f'one-request: 1 inputs, 194 matched by hex.\none-request {row} elapsed 1.23s\n'
+        alone = 'alone: 3 inputs, 15074 matched by hex.\nalone alone elapsed 30.12s\n'
+        fresh = ''.join(f'one-request: 1 inputs, 195 matched by hex.\none-request {row} elapsed 1.23s\n'
                         for row in (1, 26, 53))
-        result = ('K8a isolation 5bf0268100e38f6cfc81c1b27eee12d473f2bfbb3e852f6ad64a62d0228f7a4f probe '
-                  '6c0aeedb524097c9a95293f49e224beaa83fbafb2f89372fedd8a02cb0751a42 census (223, 213). '
+        result = ('K8a isolation c7f6b17d326dc666c76b6fb414bb2370fdaf9aecc7b0f6e5869babf0096095ee probe '
+                  'e61ea233c31e6437a7ce2df01eea9509b9bcf89db1a6f57b78e0d3e12a8a80d2 census (225, 215). '
                   '56 standalone rows, signed-zero TX and SEPP, three first solves matched by hex.\n')
         live = '26 live comparison checks, 31460 detail slots, one base and one market batch in 871.2s.\n'
         return summary(3) + alone + fresh + result + summary(1) + live + summary(1)
@@ -228,13 +228,13 @@ class Results(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.engine('conversion', raw.replace(tree, 'c06a7d14c1dcd4f57316262fedca639a0e70a20d'))
         with self.assertRaises(ValueError):
-            self.engine('conversion', raw.replace('223, 213', '239, 212'))
-        for original in ('15015', '194 matched', '26 elapsed', '53 elapsed', '5bf02681', '6c0aeedb',
-                         '223, 213', '56 standalone', '26 live', '31460'):
+            self.engine('conversion', raw.replace('225, 215', '239, 212'))
+        for original in ('15074', '195 matched', '26 elapsed', '53 elapsed', 'c7f6b17d', 'e61ea233',
+                         '225, 215', '56 standalone', '26 live', '31460'):
             self.assertIn(original, raw)
             with self.subTest(original=original), self.assertRaises(ValueError):
                 self.engine('conversion', raw.replace(original, 'other', 1))
-        for bad in (summary(3) + summary(1) * 2, raw + 'alone: 3 inputs, 15015 matched by hex.\n',
+        for bad in (summary(3) + summary(1) * 2, raw + 'alone: 3 inputs, 15074 matched by hex.\n',
                     raw.replace('26 elapsed', '1 elapsed')):
             with self.assertRaises(ValueError):
                 self.engine('conversion', bad)
@@ -427,10 +427,10 @@ class Results(unittest.TestCase):
             self.log.write_text(''.join(outputs[:-1]))
             with self.assertRaises(ValueError):
                 check_results(job, part, step, self.log)
-        self.assertEqual(sum(len(r['commands']) for r in records), 197)
-        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [2910, 2843, 67])
+        self.assertEqual(sum(len(r['commands']) for r in records), 205)
+        self.assertEqual([sum(r[k] for r in records) for k in ('ran', 'passed', 'skipped')], [3008, 2941, 67])
         self.assertEqual(seen, STEPS.keys())
-        self.assertEqual(totals, {'structure_and_reports': [110, 1774, 67], 'release_workbook': [41, 786, 0],
+        self.assertEqual(totals, {'structure_and_reports': [115, 1857, 67], 'release_workbook': [41, 788, 0],
                                   'published_workbook_calc': [9, 125, 0]})
 
     def test_structure_union_and_isolation_methods_are_bound_to_their_route(self) -> None:
@@ -467,12 +467,13 @@ class Results(unittest.TestCase):
     def test_every_command_discovers_the_reviewed_ids_in_order(self) -> None:
         """Hash the ordered IDs with their owner and exact command. Never run the suites."""
         # The tab cleanup of v1.8.0 added test_tab_cleanup and test_tab_cleanup_ledger, and gave three tests a new name. The new
-        # product name added test_product_name and changed the file name in two commands.
+        # product name added test_product_name and changed the file name in two commands. Fund width added test_fund_width, in two commands.
+        # The fund list added test_fund_data, the fund plan test_funds, test_fund_parity and test_fund_plan, and the Treasury answers test_treasury_state_tax.
         expected = {
-            'release_workbook': '25b3a187a41a2ba3c0346aad88120bff351587291b4f0bad13e7fbe517b27ce7',
+            'release_workbook': '5d0316ce204189ea80170b5b947b3bc8a5a4a0fa1540cf39e8939799426bbb57',
             'published_workbook_calc': '99d8d1501b5c6d5892e5393ec3498878648f0b8e9a6a30a025a21401bb7e48f0',
-            'structure_and_reports': '85001aa61530d7bc73c1906b5987d614572f190101daa18ffba9cc2ee80f913a',
-            'engine_base_calc': '6575ab5d4cd2eca202d110cb85d608f2694f438e73a0d90c5c6a79a16d84f81d',
+            'structure_and_reports': 'af17be4dc5d8c49ae1394a41ae6e2120f083767cb6d4e0c9dcb6b87b5df21cb8',
+            'engine_base_calc': '9ba2510d6e99edce20fa521aca052a295c633958a095f028efb6c948efcb4f08',
         }
         by_job: dict[str, list[tuple[str, str, list[str]]]] = {key: [] for key in expected}
         reviewed = []
@@ -551,7 +552,7 @@ class Results(unittest.TestCase):
         self.assertEqual([group[-1] for group in groups], ['claim-age-reached', 'medicare-age', 'birth-years-order',
                                                       'birth-year-part'])
         digest = hashlib.sha256(json.dumps(groups, separators=(',', ':')).encode()).hexdigest()
-        self.assertEqual(digest, '9aee80c6fe74b53fab87e01734f36e945bb348959afea9d7d7860554ffb2cdb0')
+        self.assertEqual(digest, '38729d3b6c8595466986d1eba25d20345cf81cb68dce31f1455bc4bda727fbe6')
 
     def test_removed_or_replaced_new_checks_cannot_reuse_a_green_receipt(self) -> None:
         """Exercise every new invocation, including two equal counts in the recovery arm."""

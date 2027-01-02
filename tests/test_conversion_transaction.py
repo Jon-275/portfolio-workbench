@@ -44,7 +44,7 @@ class ConversionControls(unittest.TestCase):
         unselected = cv.price(model, (126, 0, 0))
         self.assertEqual(unselected, {'G58': 1., 'H58': 1.})
         self.assertEqual(cv.summary(unselected), {})
-        base = {('Engine_State', c + '13'): f'chunk-{c}' for c in 'BCDEFG'}
+        base = {('Engine_State', c + '13'): f'chunk-{c}' for c in 'BCDEFGHI'}
         for label, expected in [('edit', 'Comparison out of date. Calculate.'),
                                 ('refused', 'Check Income_Targeting!B21.'), ('lost', 'Calculate the plan.')]:
             step = next(step for step in cv.STEPS if step.tag == label)
@@ -52,14 +52,14 @@ class ConversionControls(unittest.TestCase):
             for sheet in ('Income_Targeting', 'Conversion Detail'):
                 self.assertEqual(cells[sheet, 'A2'], expected)
             self.assertNotIn(('Income_Targeting', 'B24'), cells)
-            self.assertEqual(('Engine_State', 'H105') in cells, label == 'edit')
+            self.assertEqual(('Engine_State', 'J105') in cells, label == 'edit')
             if label == 'edit':
-                self.assertNotEqual(cells['Engine_State', 'H104'], cells['Engine_State', 'H105'])
+                self.assertNotEqual(cells['Engine_State', 'J104'], cells['Engine_State', 'J105'])
                 self.assertEqual(cells['Engine_State', 'B105'], 'chunk-B')
 
     def test_explicit_input_errors_and_independent_caps(self):
         steps = {s.tag: s for s in cv.STEPS}
-        base = {('Engine_State', c + '13'): f'chunk-{c}' for c in 'BCDEFG'}
+        base = {('Engine_State', c + '13'): f'chunk-{c}' for c in 'BCDEFGHI'}
         for name, address in [('error-age', 'B5'), ('again', 'B21'), ('error-limit', 'B36')]:
             step = steps[name]
             self.assertEqual(step.phases, 'base=skipped;compare=refused')
@@ -117,15 +117,15 @@ class ConversionControls(unittest.TestCase):
 
     def test_typed_settings_are_separate_from_the_priced_year(self) -> None:
         steps = {s.tag: s for s in cv.STEPS}
-        base = {('Engine_State', c + '13'): f'chunk-{c}' for c in 'BCDEFG'}
+        base = {('Engine_State', c + '13'): f'chunk-{c}' for c in 'BCDEFGHI'}
         old = 'vn0.00000000000000E+00|vn1.23500000000000E+03|vn4.90000000000000E-01|'
         for tag, status in [('again', 'invalid'), ('undo', 'current'), ('explicit', 'stale')]:
             cells = cv.comparison(steps[tag], base, {'H58': 1.})
             self.assertEqual(cells['Engine_State', 'B101'], status)
-            self.assertEqual(cells['Engine_State', 'H105'], old)
-        self.assertTrue(cells['Engine_State', 'H104'].startswith('vn1.25000000000000E+02|'))
+            self.assertEqual(cells['Engine_State', 'J105'], old)
+        self.assertTrue(cells['Engine_State', 'J104'].startswith('vn1.25000000000000E+02|'))
         typed = cv.comparison(steps['text'], base, {'H58': 2.})
-        self.assertIn('|vt3:100|', typed['Engine_State', 'H105'])
+        self.assertIn('|vt3:100|', typed['Engine_State', 'J105'])
         commands = cv.commands([])
         self.assertEqual(sum(s.startswith('detail ') for s in commands), len(cv.STEPS))
         self.assertEqual(sum(s.startswith('capture ') for s in commands), len(cv.STEPS))

@@ -33,9 +33,9 @@ States, invariants and the cells that hold them (design K-6, sections 2.1, 2.3 a
 - **The input cap** has one check cell, itself a segment: ``NA()`` when a money entry or
   an expense cell is above ``MONEY_CAP``, or a year's expenses above ``EXPENSE_TOTAL_CAP``. The rows come from ``risk_engine.money_cap``.
 
-The ``Mix`` block is a range of references to entry cells: a plain reference, or a ``CHOOSE``
-that selects one of the allocation profiles by the plan's profile number. Both give the
-entry's own bits; a Mix cell that does arithmetic is refused by the tests. The ``Rules``
+The ``Mix`` block has no range. ``EngineFunds.bas`` makes it from the cells a person fills and the
+listed figures (``fund_layout.context_cells``), and the context holds each of those cells and one
+text for each listed fund and starter mix (``fund_layout.watch_cells``). The ``Rules``
 block holds four build constants (``RULES``), pinned by test to what Python's reader gives on
 the candidate.
 """
@@ -50,12 +50,12 @@ import re
 
 from lxml import etree
 
+import fund_layout
 import workbook_protection
 from irmaa_history import HISTORY, error_message, error_row
 from risk_engine.money_cap import EXPENSE_ROWS, EXPENSE_TOTAL_CAP, MONEY_CAP, MONEY_ROWS
 from risk_engine.scenario import (
-    ASSET_ROWS, CORRELATION_ROWS, ONE_TIME_EXPENSE_ROWS, SCENARIO_INPUT_ROWS,
-    TAX_TABLE_LAST_ROW, asset_profile_start,
+    ONE_TIME_EXPENSE_ROWS, SCENARIO_INPUT_ROWS, TAX_TABLE_LAST_ROW,
 )
 from filing_profile import PROFILE_ROW, SINGLE_DORMANT_INPUTS
 import input_order
@@ -90,17 +90,13 @@ SEGMENT_BRANCHES: tuple[tuple[str, str, str, str], ...] = (
 SEGMENT_ERROR, SEGMENT_END = 'NA()', '|'
 FORMULA_MARK, LITERAL_MARK = 'f', 'v'
 
-# The base blocks, by the registry's block order, and where each is read on the candidate.
+# The base blocks, by the registry's block order.
 BASE_BLOCKS = ('Plan', 'Law', 'Mix', 'OneOffs', 'Rules', 'Sources')
 # The law source blocks, which both readers read last.
 SOURCES = 'Sources'
-PLAN_SHEET, LAW_SHEET, ALLOCATION_SHEET = 'Inputs', 'Tax_Tables', 'Asset_Allocation'
+PLAN_SHEET, LAW_SHEET = 'Inputs', 'Tax_Tables'
 LAW_COLUMNS = 'ABCDEFGH'
 PLAN_ROW_TOTAL = 153
-ASSETS = len(ASSET_ROWS)
-ACCOUNT_COLUMNS = 'BCDE'
-PROFILES = 3
-WORKING_PROFILE_ROW, RETIREMENT_PROFILE_ROW = 15, 16
 # Python's reader takes these from a label and a header (``plan_inputs.Conventions``), and the dated
 # history flag from the layout, which always has the history rows; on the candidate they are build
 # constants. ``tests/test_engine_context.py`` pins them to ``read_plan_inputs(candidate)``.
@@ -124,7 +120,6 @@ LABELS: dict[str, str] = {
 STORED = ('Engine_ReviewYear', 'Engine_ReviewRule', 'Engine_YearCount', 'Engine_FirstAge', 'Engine_LastAge')
 LIVE_ROW, STORED_ROW = 13, 14
 RULES_FIRST_ROW = 17
-MIX_FIRST_ROW = 23
 CAP_FIRST_ROW = 43
 SEGMENT_COLUMN, SEGMENT_SOURCE_COLUMN = 'L', 'K'
 SEGMENT_FIRST_ROW = 2
@@ -357,49 +352,16 @@ def cap_check_formula() -> str:
     return f'IF(COUNTIF($B${first}:$B${last},TRUE)>0,NA(),"{CAP_OK}")'
 
 
-def mix_cells() -> dict[str, str]:
-    """The ``Mix`` block on ``Engine_State``, by address: formulas (without ``=``) in the registry's layout.
-
-    Rows: asset names, means, volatilities, ordinary yields, qualified yields, the correlation
-    rows, then the four account rows of the working profile and of the retirement profile; one
-    column an asset. A profile cell selects the plan's profile with ``CHOOSE``.
-    """
-    sheet = quoted(ALLOCATION_SHEET)
-    rows: list[list[str]] = [[f'{sheet}!$A${row}' for row in ASSET_ROWS]]
-    for column in 'BCDE':
-        rows.append([f'{sheet}!${column}${row}' for row in ASSET_ROWS])
-    for row in CORRELATION_ROWS:
-        rows.append([f'{sheet}!${column}${row}' for column in 'BCDEF'])
-    for selector in (WORKING_PROFILE_ROW, RETIREMENT_PROFILE_ROW):
-        for column in ACCOUNT_COLUMNS:
-            rows.append([
-                f'CHOOSE({PLAN_SHEET}!$B${selector},' + ','.join(
-                    f'{sheet}!${column}${asset_profile_start(profile) + asset}' for profile in range(1, PROFILES + 1)) + ')'
-                for asset in range(ASSETS)])
-    cells: dict[str, str] = {}
-    for offset, values in enumerate(rows):
-        for index, formula in enumerate(values):
-            cells[f'{column_letter(2 + index)}{MIX_FIRST_ROW + offset}'] = formula
-    return cells
-
-
-def mix_area() -> str:
-    """The ``Mix`` block's range on ``Engine_State``."""
-    last = MIX_FIRST_ROW + 1 + 4 + ASSETS + 2 * len(ACCOUNT_COLUMNS) - 1
-    return f'$B${MIX_FIRST_ROW}:${column_letter(1 + ASSETS)}${last}'
-
-
 def rules_area() -> str:
     """The ``Rules`` block's range on ``Engine_State``."""
     return f'$B${RULES_FIRST_ROW}:$B${RULES_FIRST_ROW + len(RULES) - 1}'
 
 
 def block_areas() -> dict[str, str]:
-    """Each base block's range on the candidate, by block name, in the registry's order."""
+    """The range of each base block the candidate holds in one, by block name, in the registry's order. ``Mix`` has none."""
     return {
         'Plan': f'{PLAN_SHEET}!$B$1:$B${PLAN_ROW_TOTAL}',
         'Law': f'{LAW_SHEET}!$A$1:$H${TAX_TABLE_LAST_ROW}',
-        'Mix': f'{STATE_SHEET}!{mix_area()}',
         'OneOffs': f'{PLAN_SHEET}!$B${ONE_TIME_EXPENSE_ROWS.start}:$C${ONE_TIME_EXPENSE_ROWS.stop}',
         'Rules': f'{STATE_SHEET}!{rules_area()}',
         SOURCES: f'{law_sources.SHEET}!{law_sources.AREA}',
@@ -410,13 +372,13 @@ def block_cells(view: FormulaView, entries: Mapping[str, frozenset[str]]) -> dic
     """The cells each base block's reader loads, in block order.
 
     ``Plan``: ``Inputs!B`` at ``plan_rows``. ``Law``: the numeric literals of ``Tax_Tables!A1:H265``
-    (texts and formulas load as blank and so drive nothing). ``Mix`` and ``Rules``: their
-    ``Engine_State`` ranges. ``OneOffs``: ``Inputs!B75:C83``, the expense rows and the row the
+    (texts and formulas load as blank and so drive nothing). ``Mix``: the fund and mix entries and the
+    watched texts of ``fund_layout``. ``Rules``: its ``Engine_State`` range. ``OneOffs``: ``Inputs!B75:C83``, the expense rows and the row the
     reader refuses entries in. ``Sources``: the figures of ``law_sources``.
     """
     law = [(LAW_SHEET, f'{column}{row}') for row in range(1, TAX_TABLE_LAST_ROW + 1) for column in LAW_COLUMNS
            if f'{column}{row}' in entries.get(LAW_SHEET, frozenset())]
-    mix = [(STATE_SHEET, address) for address in mix_cells()]
+    mix = [*fund_layout.context_cells(), *fund_layout.watch_cells()]
     rules = [(STATE_SHEET, f'B{RULES_FIRST_ROW + offset}') for offset in range(len(RULES))]
     one_offs = [(PLAN_SHEET, f'{column}{row}') for row in range(ONE_TIME_EXPENSE_ROWS.start, ONE_TIME_EXPENSE_ROWS.stop + 1)
                 for column in 'BC']
@@ -464,12 +426,12 @@ def result_sheets() -> frozenset[str]:
 def closure(view: FormulaView, *, forbidden: frozenset[str] | None = None) -> Closure:
     """Follow every formula the base blocks read, back to entry cells, locked literals and build constants.
 
-    ``ClosureError`` when a closure cell lies on a forbidden sheet (outside the ``Mix`` and
-    ``Rules`` ranges of ``Engine_State``), or a formula's precedents are not fixed.
+    A watched text (``fund_layout.watch_cells``) counts as an entry: what it shows is locked. ``ClosureError`` when a
+    closure cell lies on a forbidden sheet, or a formula's precedents are not fixed.
     """
     forbidden = result_sheets() if forbidden is None else forbidden
     entries = entry_cells(view, [sheet for sheet in view.sheetnames if sheet not in forbidden])
-    allowed = {address for _, address in block_cells(view, entries)['Mix']}
+    watched = frozenset(fund_layout.watch_cells())
     constants = tuple(block_cells(view, entries)['Rules'])
     order: dict[tuple[str, str], None] = {}
     derived: set[tuple[str, str]] = set()
@@ -490,17 +452,14 @@ def closure(view: FormulaView, *, forbidden: frozenset[str] | None = None) -> Cl
                 continue
             seen.add(cell)
             sheet, address = cell
-            if sheet in forbidden and not (sheet == STATE_SHEET and address in allowed):
+            if sheet in forbidden:
                 raise ClosureError(f'The base blocks read {sheet}!{address}, a cell on a result, report or state sheet.')
-            if address in entries.get(sheet, ()):
+            if address in entries.get(sheet, ()) or cell in watched:
                 found[cell] = None
                 order.setdefault(cell, None)
                 continue
-            if sheet == STATE_SHEET and STATE_SHEET not in view.sheetnames:
-                value, formula = None, mix_cells()[address]
-            else:
-                value = view.cell(sheet, address)
-                formula = value.formula
+            value = view.cell(sheet, address)
+            formula = value.formula
             if formula is None:
                 locked[cell] = value.kind if value is not None else ''
                 continue
@@ -597,9 +556,6 @@ def state_layout(view: FormulaView, *, version: str | None = None) -> StateLayou
     cells[f'A{RULES_FIRST_ROW - 1}'] = 'Rules block'
     for offset, (label, value) in enumerate(RULES):
         cells[f'A{RULES_FIRST_ROW + offset}'], cells[f'B{RULES_FIRST_ROW + offset}'] = label, value
-    cells[f'A{MIX_FIRST_ROW - 1}'] = 'Mix block'
-    for address, formula in mix_cells().items():
-        cells[address] = '=' + formula
     cells[f'A{CAP_FIRST_ROW - 1}'] = 'Input cap tests'
     for offset, (label, formula) in enumerate(cap_cells()):
         cells[f'A{CAP_FIRST_ROW + offset}'], cells[f'B{CAP_FIRST_ROW + offset}'] = label, '=' + formula
@@ -726,12 +682,16 @@ def reader_mapping() -> str:
                   f'"{input_order.ENTRIES["B75"]}:{input_order.ENTRIES["C82"]}")',
                   'End Function', '',
                   "' Read the six input blocks of the plan.",
-                  "' All six ranges must refer to this workbook's own input cells.",
+                  "' Each range must refer to this workbook's own input cells. The mix is made from the funds a person chose.",
                   "' Rule: the six blocks are read in the registry's order.",
                   "' Source: record:written-rows-close-the-display-boundary",
                   'Private Sub ReadBaseAreas(ByRef jurisdiction As String)'))
-    for label, area in block_areas().items():
-        sheet, address = area.split('!')
+    areas = block_areas()
+    for label in BASE_BLOCKS:
+        if label not in areas:
+            lines.append('    ReadMix')
+            continue
+        sheet, address = areas[label].split('!')
         lines.append(f'    ReadBaseArea "{label}", "{sheet}", "{address}", jurisdiction')
     lines.extend(('End Sub', '',
                   "' Load each figure of the law sources (law_sources.FIGURES). Any other cell of the area stays blank.",

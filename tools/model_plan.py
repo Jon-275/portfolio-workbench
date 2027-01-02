@@ -18,6 +18,7 @@ import state_filing
 from filing_risk_identity import (
     WORKBOOK_FILING_SCHEMA_CELL, WORKBOOK_FILING_SCHEMA_LABEL, WORKBOOK_FILING_SCHEMA_LABEL_CELL,
 )
+import fund_list
 import plan_notices
 import plan_report
 import input_order
@@ -38,11 +39,12 @@ import published_tax
 import state_tax_table
 import tax_policy
 import targeting
-from example_inputs import example_asset_cells
+import fund_layout
+import fund_plan
 
 END = 130
 OPTION = '--test-ordered-state-catalog-runtime'
-MODULES = ['Cash_Flow', 'Roth_Access', 'Checks','Healthcare','Risk_Settings',risk_presentation.SHEET,risk_workbook.SHEET,dashboard.SHEET,plan_report.METRICS,plan_report.APPENDIX,plan_report.INDEX]
+MODULES = ['Cash_Flow', 'Roth_Access', 'Checks', fund_list.SHEET, 'Healthcare','Risk_Settings',risk_presentation.SHEET,risk_workbook.SHEET,dashboard.SHEET,plan_report.METRICS,plan_report.APPENDIX,plan_report.INDEX]
 cells = defaultdict(dict)
 styles = defaultdict(dict)
 shared = defaultdict(dict)
@@ -159,7 +161,7 @@ def inputs(wb: Workbook, *, with_single_filing_profile: bool = False, with_irmaa
     put('Inputs','B84',input_validation.expense_check(),'note')
     put('Inputs','A130','Opening year for plan and balances','label')
     put('Inputs','B130',2026,'input')
-    put('Inputs','A131','Annual investment fee','label')
+    put('Inputs','A131','Adviser or account fee (not fund fees)','label')
     put('Inputs','B131',0,'percent_input')
     put('Inputs','A132','Annual healthcare inflation','label')
     put('Inputs','B132','','percent_input')
@@ -191,13 +193,14 @@ def inputs(wb: Workbook, *, with_single_filing_profile: bool = False, with_irmaa
         (f'AND({working},COUNT(INDEX(D12:F12,1,B4))<>1)', 'Enter annual pay on Inputs'),
         (f'AND({working},COUNT(INDEX(D36:F36,1,B4))<>1)', 'Enter annual spending now on Inputs'),
         (f'AND({retired},COUNT(INDEX(D37:F37,1,B4))<>1)', 'Enter retirement spending on Inputs'),
-        ('OR(Asset_Allocation!B94<>"OK",Asset_Allocation!B95<>"OK")', 'Check the selected mixes on Asset_Allocation'),
-        ('IFERROR(OR(COUNT(Asset_Allocation!B6:E10)<>20,MIN(Asset_Allocation!B6:B10)<=-1,'
-         'MIN(Asset_Allocation!C6:E10)<0),TRUE())', 'Check asset returns, volatility and income on Asset_Allocation'),
     ]
+    # The first problem of the funds and mixes, in the words both engines use.
+    funds = f'{fund_layout.ASSET_SHEET}!{fund_layout.PROBLEM_CELL}'
     readiness = f'B{irmaa_history.HISTORY_CHECK_ROW}' if with_irmaa_history else '"OK"'
-    for condition, message in reversed(profile_conditions + age_checks + required +
-                                       input_validation.core_input_checks(single_profile=solo)):
+    for condition, message in reversed(input_validation.core_input_checks(single_profile=solo)):
+        readiness = f'IF({condition},"{message}",{readiness})'
+    readiness = f'IF({funds}<>"",{funds},{readiness})'
+    for condition, message in reversed(profile_conditions + age_checks + required):
         readiness = f'IF({condition},"{message}",{readiness})'
     put('Inputs', 'B71', f'=IFERROR(IF({selector},{readiness},"Choose scenario 1, 2 or 3"),"Check scenario and ages")')
     checks = [71, 84, 99, 125, 129, 133, *([input_order.STAGED_STATUS_ROW] if with_ordered_inputs else [])]
@@ -361,10 +364,10 @@ def guidance(start_sheet):
             'G12': 'Enter total yearly pay before taxes and deductions.',
             'G13': 'Enter the full annual pay increase, including inflation.',
             'G14': 'Enter expected yearly inflation for general expenses.',
-            'A15': 'Investment profile during working years',
-            'A16': 'Investment profile in retirement',
-            'G15': 'Choose 1, 2 or 3. Compare profiles on Asset_Allocation.',
-            'G16': 'Choose 1, 2 or 3. See returns for both profiles on Asset_Allocation.',
+            'A15': 'Investment mix during working years',
+            'A16': 'Investment mix in retirement',
+            'G15': 'Choose one of your mixes or a starter mix. The Asset_Allocation tab shows what each holds.',
+            'G16': 'Choose one of your mixes or a starter mix. Both mixes use the funds on the Asset_Allocation tab.',
             'G25': 'Enter the current value of investments in taxable accounts.',
             'G26': 'Enter the pre-tax IRA and 401(k) balance for the owner in row 97.',
             'G27': 'Enter the combined Roth balance today.',
@@ -423,7 +426,7 @@ def guidance(start_sheet):
             'G98': 'Use 1 to include eligible Roth IRA savings or 0 to skip.',
             'G126': 'Enter your share of wages when both people work.',
             'G130': 'Enter the year your opening ages and balances apply to.',
-            'G131': 'Enter 0 if your investment returns already include fees.',
+            'G131': 'Enter what an adviser or the account charges a year, not fund fees.',
             'G132': 'Enter a rate for medical costs or leave blank to use general inflation.',
         },
         'Summary': {
@@ -483,10 +486,8 @@ def main() -> None:
     put('Projection', 'AT4', 'State income tax', 'header')
     healthcare.configure(m, with_single_filing_profile=True, with_irmaa_history=True)
     targeting.configure(m)
-    for address, value in example_asset_cells().items():
-        put('Asset_Allocation', address, value)
-    put('Asset_Allocation','A22','Market risk uses these correlations. Keep the diagonal at 1.00 and matching values on either side equal.')
-    put('Asset_Allocation','A91','The early-loss tests apply to stocks. Other assets keep their assumed returns.')
+    fund_list.configure(put)
+    fund_plan.configure_list(put)
     put('Summary','B5','=COUNTIF(Inputs!$H$8:$H$69,"VARIES")+COUNTIF(Inputs!$H$86:$H$98,"VARIES")+COUNTIF(Inputs!$H$101:$H$124,"VARIES")+COUNTIF(Inputs!$H$126:$H$128,"VARIES")')
     put('Summary','A41','Marketplace MAGI as % of poverty guideline')
     rr='MAX(2,Inputs!$B$10-Inputs!$B$8+1)'
@@ -542,9 +543,10 @@ def main() -> None:
         put('README', address, text)
     put('Summary', f'B{input_record.SECOND_ROW + 5}',
         'Input amounts use opening-year prices. See Plan Inputs for detailed healthcare settings.')
-    put('Asset_Allocation', 'A2', 'Review the assumptions and choose both investment profiles on Plan Inputs.')
+    fund_plan.configure(put, [address for address in (cell.coordinate for row in wb[fund_layout.ASSET_SHEET] for cell in row
+                                                       if cell.value is not None) if not investment_results.owns(address)])
     put('Tax_Tables', 'D76', 'Qualified dividends, including reinvested amounts, count for NIIT. '
-        'Change their yields on Asset_Allocation, column E.')
+        'Your own yield for a fund goes on Fund_List, column L.')
     # The plan has had this deduction since the senior-deduction table came. The older note said to add it by hand.
     put('Tax_Tables', 'A25', 'Deduction for age 65+, per person (for reference)')
     put('Tax_Tables', 'D25', 'The plan includes this deduction. It reads the amounts from the table further down this sheet.')

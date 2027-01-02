@@ -5,6 +5,7 @@ import re
 import sys
 
 import engine_context as context
+import fund_layout
 from workbook_formulas import FormulaView
 
 READER = Path(__file__).resolve().parents[1] / 'tools/vba/engine/EngineSheetRead.bas'
@@ -18,7 +19,7 @@ def render(entries: tuple[tuple[str, str], ...]) -> str:
         raise ValueError('Repeated entry cell.')
     grouped: dict[str, list[str]] = {}
     for sheet, address in entries:
-        if sheet not in ('Plan Inputs', 'Asset_Allocation', 'Tax_Tables') or not re.fullmatch('[A-Z][1-9][0-9]*', address):
+        if sheet not in ('Plan Inputs', 'Asset_Allocation', 'Fund_List', 'Tax_Tables') or not re.fullmatch('[A-Z][1-9][0-9]*', address):
             raise ValueError(f'Unexpected entry location {sheet}!{address}')
         grouped.setdefault(sheet, []).append(address)
     lines = [START, "' Check the digits of every cell where a person enters a value.",
@@ -35,8 +36,14 @@ def render(entries: tuple[tuple[str, str], ...]) -> str:
     return '\n'.join([*lines, 'End Sub', END])
 
 
+def entered(view: FormulaView) -> tuple[tuple[str, str], ...]:
+    """The cells of the closure a person fills. The watched texts of the fund list are calculated from locked figures."""
+    watched = set(fund_layout.watch_cells())
+    return tuple(entry for entry in context.closure(view).entries if entry not in watched)
+
+
 if __name__ == '__main__':
     with FormulaView(Path(sys.argv[1])) as view:
-        generated = render(context.closure(view).entries)
+        generated = render(entered(view))
     old = READER.read_text(encoding='ascii')
     READER.write_text(old[:old.index(START)] + generated + old[old.index(END) + len(END):], encoding='ascii')

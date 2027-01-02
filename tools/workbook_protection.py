@@ -5,15 +5,15 @@ from copy import deepcopy
 from lxml import etree as ET
 from openpyxl.utils.cell import get_column_letter, range_boundaries
 
+import fund_layout
 import input_order
 import law_sources
 from input_validation import WORKBOOK_HOUSEHOLD_PROFILE_ROW
 from irmaa_history import HISTORY_CHECK_ROW, HISTORY_ENTRY_ROWS
 from plan_report import DOLLAR_VIEW_CELL
 from risk_engine.scenario import (
-    ASSET_ROWS, CORRELATION_ROWS, ONE_TIME_EXPENSE_ROWS, RISK_CONTROL_ROWS,
+    ONE_TIME_EXPENSE_ROWS, RISK_CONTROL_ROWS,
     RISK_RETURN_BASIS_ROW, RISK_STRESS_ROWS, SCENARIO_INPUT_ROWS, TAX_TABLE_LAST_ROW,
-    asset_profile_start,
 )
 from state_policy import WORKBOOK_JURISDICTION_ROW
 
@@ -49,11 +49,10 @@ def _entry_cells(name: str, root: ET._Element) -> set[str]:
         return entries
     if name == 'Summary':
         return {DOLLAR_VIEW_CELL, 'D90'}
-    if name == 'Asset_Allocation':
-        weights = (row for profile in range(1, 4)
-                   for row in range(asset_profile_start(profile), asset_profile_start(profile) + 5))
-        return (_grid('BCDE', ASSET_ROWS) | _grid('BCDEF', CORRELATION_ROWS)
-                | _grid('BCDE', weights) | {'A24', 'A33', 'A42'})
+    if name == fund_layout.ASSET_SHEET:
+        return set(fund_layout.entry_cells()[name])
+    if name == fund_layout.FUND_SHEET:
+        return set(fund_layout.entry_cells()[name])
     if name == 'Income_Targeting':
         return {'B5', 'B21', 'B36'}
     if name == 'Risk_Settings':

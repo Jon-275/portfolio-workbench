@@ -138,7 +138,8 @@ Public Const QF_SENIOR_PEOPLE As Long = 113
 Public Const QF_SENIOR_AMOUNT As Long = 114
 Public Const QF_SENIOR_PHASEOUT_RATE As Long = 115
 Public Const QF_SENIOR_PHASEOUT_START As Long = 116
-Public Const QF_TOTAL As Long = 116
+Public Const QF_STATE_EXEMPT_INTEREST As Long = 117
+Public Const QF_TOTAL As Long = 117
 ' The allocation facts the funding walk reads (EngineQuote_Allocation, unit K-5b, design section 0 item 2), in the
 ' order EngineLegal_Exhaustion takes them: M, broker low, broker high, traditional, traditional high, capacity, Roth.
 Public Const QA_MANDATORY As Long = 1
@@ -276,7 +277,7 @@ Private Const LOCAL_CHANGE_LIMIT As Long = 1024
 ' EngineQuote_Load erases it, and mOut below, before it reads the next year's facts.
 Public mF() As Double
 ' The facts and the account split as the load left them, for the purity check (I6).
-Private mFSeal(1 To 116) As Double
+Private mFSeal(1 To 117) As Double
 Private mSplitSeal(1 To 12) As Double
 Private mLoaded As Boolean
 Private mOrdCount As Long

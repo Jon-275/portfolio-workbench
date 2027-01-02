@@ -4,6 +4,8 @@ Open the fictional Texas Single plan and see what changes when you retire five y
 
 [Download for Excel for Mac](https://github.com/Jon-275/portfolio-workbench/releases/latest/download/portfolioworkbench-model.xlsm) · [View the example report](https://github.com/Jon-275/portfolio-workbench/releases/latest/download/retirement-plan-example.pdf)
 
+PortfolioWorkbench is an educational planning tool, not financial, tax, investment or legal advice. Results are estimates based on the figures you enter and do not predict or guarantee what will happen. Funds are listed as examples, not recommendations. Consider speaking with a qualified professional before making decisions.
+
 ## Start Here: save a copy
 
 1. Open the workbook in desktop Excel for Mac. Windows is unverified.
@@ -28,6 +30,8 @@ The workbook does not work out a new plan by itself. You change an entry, then c
 5. To go back, enter **60** again and choose **Calculate plan**. Or close the practice copy without saving.
 
 For a second practice, change one savings contribution. [Investing early lesson](investing-early.md)
+
+To see how the investments matter, change **Investment mix in retirement** to **My mix 3**, which holds more in Treasury bills. [Funds and mixes](input-reference.md#funds-and-mixes)
 
 Before you enter your own figures, check the [state and filing choices](model-guide.md#state-choices). You can use any of the three scenarios and rename it. If a plan has a shortfall, look for the first year with an unpaid cost. [Read the first shortfall](model-guide.md#first-shortfall)
 

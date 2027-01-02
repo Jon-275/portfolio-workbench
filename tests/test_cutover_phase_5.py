@@ -69,7 +69,7 @@ OPTION = '--test-ordered-state-catalog-runtime'
 # The formula model's two calculation sheets. The build of before held the first; neither is authored now.
 REMOVED = ('Targeting_Calc', 'Funding_Calc')
 SHEETS = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Appendix', 'Planning Metrics', 'Asset_Allocation',
-          'Income_Targeting',
+          'Fund_List', 'Income_Targeting',
           'Risk_Settings', 'Tax_Tables', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection',
           'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data',
           'Funding_Path_Data', 'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State', 'Path_Ledger')
@@ -121,6 +121,9 @@ MARKET_STATES = 2
 TAB_CLEANUP = sum(tab_cleanup.FORMULAS.values())
 # The market list took the 11 entry rows and 98 law figures of v1.8.0: two cells each, and 7 chunks.
 MARKET_KEY = 2 * (11 + 98) + 7
+# The Treasury answers added 88, 17 and 162 on the first three sheets. The funds took the place of the five asset classes. Summary names the funds of the plan, and it, Risk
+# Results and Risk_Settings have one note each for a plan with no stock or property funds.
+FUNDS = {'Fund_List': 720 + 88, 'Asset_Allocation': 769 + 17, 'Engine_State': 1148 + 162, 'Summary': 2, 'Risk Results': 1, 'Risk_Settings': 1}
 FIXTURE_SHEET = 'Engine_Inputs'
 # The fewest Python files the import census must read under tools/ and tests/.
 SCANNED = 680
@@ -158,8 +161,9 @@ class Sources(unittest.TestCase):
         """The engine refreshes only sheets of the build, and its source differed from before by one line."""
         sources = {module.name: module.path.read_text('ascii') for module in ENGINE}
         visited = [sheet for text in sources.values() for sheet in re.findall(r'^\s*RefreshSheet "([^"]+)"', text, re.M)]
+        # Fund_List is visited twice, each time before Asset_Allocation, which reads it.
         # Engine_Inputs is the sheet of the small test fixture; the product's branch never visits it.
-        self.assertEqual((len(visited), sorted(set(visited) - set(SHEETS))), (37, [FIXTURE_SHEET]))
+        self.assertEqual((len(visited), sorted(set(visited) - set(SHEETS))), (39, [FIXTURE_SHEET]))
         self.assertEqual([(name, sheet) for name, text in sources.items() for sheet in REMOVED if sheet in text], [])
         recorded = dict(line.split('\t') for line in cp4_gate.recorded_engine())
         lines = [f'{name}\t{held}' for name, held in recorded.items() if name != REFRESH_MODULE[0]]
@@ -271,8 +275,8 @@ class Built(unittest.TestCase):
         cls.addClassCleanup(cls.view.close)
 
     def test_sheet_set(self) -> None:
-        """The build holds the 26 sheets, and no part of it names a removed sheet or holds a broken reference."""
-        self.assertEqual((tuple(self.view.sheetnames), len(SHEETS)), (SHEETS, 26))
+        """The build holds the 27 sheets, and no part of it names a removed sheet or holds a broken reference."""
+        self.assertEqual((tuple(self.view.sheetnames), len(SHEETS)), (SHEETS, 27))
         words = [sheet.encode() for sheet in REMOVED] + [b'#REF!']
         with ZipFile(self.book) as archive:
             parts = [name for name in archive.namelist() if name != 'xl/vbaProject.bin']
@@ -305,7 +309,7 @@ class Built(unittest.TestCase):
         self.assertEqual({address: formulas.get(address) for address in summary}, summary)
 
     def test_budget(self) -> None:
-        """The build is within its budget with 26 sheets, and its formula cells are those of before less the model's."""
+        """The build is within its budget with 27 sheets, and its formula cells are those of before less the model's."""
         measured = workbook_budget.measure(self.book)
         budget = workbook_budget.load_budget(ROOT / 'tests' / 'workbook_budget.json', 'build')
         print('build: ' + ', '.join(f'{name} {value}' for name, value in measured.totals.items()))
@@ -315,8 +319,9 @@ class Built(unittest.TestCase):
         # Unit K9-6 split the 17 formulas over 800 characters into helper cells, which are formula cells too.
         helpers = sum(len(engine_candidate.formula_parts(self.view, sheet)) for sheet in self.view.sheetnames)
         self.assertEqual(measured.totals['formula_cells'] - helpers, BEFORE_FORMULAS - MODEL_FORMULAS + STAGED_FORMULAS + RESULT_LINE
-                         + PLAN_INPUTS_STATUS + MARKET_STATES + TAB_CLEANUP + MARKET_KEY)
-        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1054, 799))
+                         + PLAN_INPUTS_STATUS + MARKET_STATES + TAB_CLEANUP + MARKET_KEY
+                         + sum(FUNDS.values()))
+        self.assertEqual((budget['long_formulas'], budget['longest_formula']), (1107, 799))
 
 
 class CompletedRun(unittest.TestCase):
@@ -332,9 +337,7 @@ class CompletedRun(unittest.TestCase):
         cls.completed = fresh_risk_fixture.fresh_risk_run()
 
     def test_run_is_current(self) -> None:
-        """The run is current with the counts and the three paths of before, on the 26 sheets."""
-        import market_thousand
-
+        """The run is current with the counts and the three paths of the example, on the 27 sheets."""
         with Workbook(self.completed) as book:
             self.assertEqual(tuple(sheet for sheet in SHEETS if sheet not in book.parts), ())
             self.assertEqual([sheet for sheet in REMOVED if sheet in book.parts], [])
@@ -348,7 +351,7 @@ class CompletedRun(unittest.TestCase):
             ids = [trials[f'A{row}'].value for row in range(trial.FIRST, trial.LAST + 1)]
             self.assertEqual(sum(value not in (None, '') for value in ids), 2033)
             path_ids = [paths[f'A{row}'].value for row in range(funding_paths.FIRST_ROW, funding_paths.LAST_ROW + 1)]
-            self.assertEqual((path_ids, market_thousand.RANKS), ([675, 171, 299], (675, 171, 299)))
+            self.assertEqual(tuple(path_ids), fresh_risk_fixture.EXAMPLE_RANKS)
             status = book['Risk_Settings']['A44'].value
             self.assertEqual((status, data['Z9'].value), ('Updated 1,000 paired paths and 33 stress cases.',) * 2)
 

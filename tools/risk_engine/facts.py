@@ -112,14 +112,16 @@ class Assumptions:
     """Plan-wide investment assumptions: account returns and brokerage yields by phase.
 
     Returns are in taxable, traditional, Roth and health savings account order. Yields are
-    the qualified dividend yield and the interest yield of the brokerage account. ``years``
-    counts the plan years after the opening year.
+    the qualified dividend yield and the interest yield of the brokerage account, and
+    ``state_exempt_yields`` the part of the interest yield, working and retired, that comes
+    from Treasury interest. ``years`` counts the plan years after the opening year.
     """
 
     returns_working: AccountReturns
     returns_retired: AccountReturns
     yields_working: tuple[float, float]
     yields_retired: tuple[float, float]
+    state_exempt_yields: tuple[float, float]
     years: int
 
 
@@ -347,7 +349,8 @@ def scenario_inputs(scenario: Scenario) -> PlanInputs:
         scenario.return_basis, scenario.stress_returns, 0, 0, 1.0, False, 0.0, 0.0, 0.0, 0.0)
     conventions = Conventions(scenario.real_wage_growth, scenario.benefit_floor, scenario.retained_investment_basis)
     return PlanInputs(MappingProxyType(values), MappingProxyType(dict(scenario.one_offs)), mix, MappingProxyType(law),
-                      risk, scenario.state_policy, conventions, scenario.digest, scenario.sources)
+                      risk, scenario.state_policy, conventions, scenario.digest, scenario.sources, scenario.early_loss,
+                      scenario.state_exempt)
 
 
 def _real(value: Cell, place: str) -> float:
@@ -620,6 +623,20 @@ def input_rows(inputs: PlanInputs) -> dict[int, float]:
     return rows
 
 
+def state_exempt_yields(inputs: PlanInputs) -> tuple[float, float]:
+    """The taxable account's yield of Treasury interest, working and retired: the interest yield over the marked assets alone.
+
+    An asset that is not marked adds zero, so with every asset marked it is the interest yield, to the last digit.
+    """
+    mix, marks = inputs.allocation, inputs.state_exempt
+    if marks is None:
+        return 0.0, 0.0
+    if not all(isinstance(mark, bool) for mark in marks):
+        raise ValueError('Each asset of the plan is Treasury interest or not: true or false.')
+    exempt = [rate if marked else 0.0 for rate, marked in zip(mix.ordinary_yields, marks, strict=True)]
+    return _sum_product(mix.working[0], exempt), _sum_product(mix.retirement[0], exempt)
+
+
 def assumptions(inputs: PlanInputs) -> Assumptions:
     """Compute the account returns, yields and plan length from the allocation and inputs."""
     rows = input_rows(inputs)
@@ -628,6 +645,7 @@ def assumptions(inputs: PlanInputs) -> Assumptions:
     return Assumptions(
         (taxable, traditional, roth, hsa), (later_taxable, later_traditional, later_roth, later_hsa),
         (rows[QUALIFIED_ROWS[0]], rows[INTEREST_ROWS[0]]), (rows[QUALIFIED_ROWS[1]], rows[INTEREST_ROWS[1]]),
+        state_exempt_yields(inputs),
         int(rows[PLAN_ROWS]) - 1)
 
 
@@ -1318,5 +1336,6 @@ def plan_facts(inputs: PlanInputs, inflation: Sequence[float] | None = None, *,
                   for row, limits, exempt, prior, cells in _plan_years(inputs, rows))
     _check_returns(inputs, years)
     return PlanFacts(
-        Assumptions(base.returns_working, base.returns_retired, base.yields_working, base.yields_retired, len(rows)),
+        Assumptions(base.returns_working, base.returns_retired, base.yields_working, base.yields_retired,
+                    base.state_exempt_yields, len(rows)),
         _opening_facts(inputs, _opening_cells(inputs, first)), years)

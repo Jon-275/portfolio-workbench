@@ -44,6 +44,7 @@ import engine_context
 import engine_parity as parity
 import example_values
 import fresh_risk_fixture
+import fund_overlay
 import h2_undone
 import input_order
 import ledger_fields
@@ -171,6 +172,7 @@ def entries(book: Path, phase: int, case: Case, rule: str | None = None) -> Entr
 
     The shared entries come first, then an entry rule's, then the case's own; the Joint
     profile and the case's state are chosen by the acceptance runner's own two functions.
+    The fixtures hold the five asset classes of v1.8.0, which a new build takes as funds.
     """
     shared, extra, own = FIXTURES[phase]['common_overrides'], ENTRY_RULES.get(rule or '', {}), case['overrides']
     merged = {sheet: {**shared.get(sheet, {}), **extra.get(sheet, {}), **own.get(sheet, {})}
@@ -180,7 +182,7 @@ def entries(book: Path, phase: int, case: Case, rule: str | None = None) -> Entr
         inputs.setdefault(address, value)
     if 'state_jurisdiction' in case:
         xlsx_acceptance.select_fixture_state(book, merged, case['state_jurisdiction'])
-    return input_order.route_entries(merged, ordered=True, held=input_order.EXAMPLE_ENTRIES)
+    return fund_overlay.with_classes(input_order.route_entries(merged, ordered=True, held=input_order.EXAMPLE_ENTRIES))
 
 
 def price(book: Path, phase: int, case: Case, rule: str | None = None) -> ledger_view.View:

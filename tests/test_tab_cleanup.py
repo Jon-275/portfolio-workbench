@@ -6,7 +6,7 @@
   The empty rows of Tax_Tables are hidden.
 - C4. The lists of entries on Engine_State keep every other entry in its order.
 - C5. Risk Results gives the code of each of its three paths, and nothing while the batch is not current.
-- C6. Six of the 26 sheets are hidden. Each can be shown and read and is protected. No link leads to one, no text a person can see
+- C6. Six of the 27 sheets are hidden. Each can be shown and read and is protected. No link leads to one, no text a person can see
   names one, and no message of the engine does.
 
     PYTHONPATH=tools:tests python -m unittest test_tab_cleanup
@@ -29,6 +29,7 @@ from openpyxl import Workbook
 import base_population
 import cp4_gate as gate
 import engine_fields
+import fund_overlay
 import policy_moves as chain
 import risk_presentation
 import tab_cleanup as cleanup
@@ -43,11 +44,14 @@ from test_sheet_layers import built
 from vba_modules import ENGINE
 from workbook_formulas import FormulaView, X
 
-# What tasks before the cleanup took from its place since L06 closed: three links that moved one column to the left, and one note.
-EARLIER = {'Plan Inputs': ('C11',), 'Risk Results': ('K2:K4',)}
+# What other tasks took from its place since L06 closed: three links that moved one column to the left, one note, and the unit "code" of
+# the two mixes, which a person now chooses by name.
+EARLIER = {'Plan Inputs': ('C11', 'C56:C57'), 'Risk Results': ('K2:K4',)}
 HOME = 'Engine_State'
 # A hidden sheet by its name. Inputs is not here: the word also means the entries, and the engine turns Inputs! into Plan Inputs!.
 NAMED = re.compile(rf"(?<![\w])({'|'.join(sheet for sheet in cleanup.HIDDEN if sheet != 'Inputs')})(?![\w])")
+# A row of a list of entries that is about the mix. The funds of the plan took the place of the asset classes there after the cleanup.
+OF_THE_MIX = re.compile(r'Asset_Allocation|Fund_List|Engine_State![B-F](2[3-9]|3[0-9]|40)\b|^"(Asset|Mix|Early loss) ')
 # The start of a formula the engine compares with. No message holds it.
 COMPARED = ('=Engine_State!', "='Engine_State'!")
 
@@ -92,7 +96,7 @@ class Removed(TestCase):
         before, now = contents()
         gone = {sheet: before[sheet] - now.get(sheet, set()) for sheet in before}
         named = {sheet: ranges for sheet, (ranges, _) in REMOVED.items()}
-        self.assertEqual({sheet: sorted(held) for sheet, held in gone.items() if held and sheet in now and sheet not in (*scope.TEXT_SHEETS, HOME)},
+        self.assertEqual({sheet: sorted(held) for sheet, held in gone.items() if held and sheet in now and sheet not in (*scope.TEXT_SHEETS, *scope.FUND_SHEETS, HOME)},
                          {sheet: sorted(cells((*named.get(sheet, ()), *EARLIER.get(sheet, ())))) for sheet in {**named, **EARLIER}})
         self.assertEqual({sheet: len(cells(ranges)) for sheet, (ranges, _) in REMOVED.items()}, {sheet: count for sheet, (_, count) in REMOVED.items()})
 
@@ -143,7 +147,7 @@ class Hidden(TestCase):
 
     def test_six_sheets_are_hidden_and_twenty_are_not(self) -> None:
         states = built().states
-        self.assertEqual((len(states), Counter(states.values())), (26, {'visible': 20, 'hidden': 6}))
+        self.assertEqual((len(states), Counter(states.values())), (27, {'visible': 21, 'hidden': 6}))
         self.assertEqual([sheet for sheet, state in states.items() if state == 'hidden'], list(cleanup.HIDDEN))
         for sheet in cleanup.HIDDEN:
             with self.subTest(sheet=sheet):
@@ -196,14 +200,23 @@ class Lists(TestCase):
                     found[int(place[1])] = re.sub(rf'(?<![0-9]){place[1]}(?![0-9])', '#', steps['']) if name in ('BC', 'M', 'N') else steps['']
         return dict(sorted(found.items()))
 
+    def beside_the_mix(self, build: Mapping[str, Mapping[str, Mapping[str, Any]]], name: str, first: int, count: int) -> dict[int, str]:
+        """Leave out the rows of a list that are about the mix, which are one run of ``count`` rows. ``BA`` says what a row of ``BB`` is."""
+        listed = self.column(build, name, first)
+        rows = [row for row, text in (self.column(build, 'BA', first) if name == 'BB' else listed).items() if OF_THE_MIX.search(text)]
+        self.assertEqual(rows[-1] + 1 - rows[0], count)
+        return {row: text for row, text in listed.items() if not rows[0] <= row <= rows[-1]}
+
     def test_each_list_lost_the_cleared_cells_and_nothing_else(self) -> None:
         """A cleared number leaves the list of entries, the list of input errors and the market list. The order of the rest stays."""
         held, found = chain.chain(), {part: chain.now(part) for part in ('formulas', 'literals')}
         numbers = cells(('B67:B69', 'A89:D94', 'A182:B187'))
-        for name, first, gone in (('K', 2, numbers), ('L', 2, numbers), ('M', 2, numbers),
-                                  ('BA', 5, numbers | set(cleanup.CLEARED_SUMS)), ('BB', 5, numbers | set(cleanup.CLEARED_SUMS))):
+        # The rows about the mix, then and now: 105 figures of the classes, or their 90 cells of the block, or 85 figures and choices in the
+        # market list. Now 370 entries and 37 watched texts, and in the market list 55 figures of the plan beside them.
+        for name, first, gone, mix in (('K', 2, numbers, (105, 407)), ('L', 2, numbers, (105, 407)), ('M', 2, numbers, (90, 407)),
+                                       ('BA', 5, numbers | set(cleanup.CLEARED_SUMS), (85, 462)), ('BB', 5, numbers | set(cleanup.CLEARED_SUMS), (85, 462))):
             with self.subTest(column=name):
-                before, now = self.column(held, name, first), self.column(found, name, first)
+                before, now = (self.beside_the_mix(build, name, first, count) for build, count in zip((held, found), mix, strict=True))
                 left = [text for text in before.values()
                         if not (named := re.search(r'Tax_Tables!([$A-Z0-9]+)|Tax data ([A-E][0-9]+)', text))
                         or (named[1] or named[2]).replace('$', '') not in gone]
@@ -216,9 +229,11 @@ class Lists(TestCase):
                 self.assertEqual(len(before) - len(held_rows), len(gone))
         self.assertEqual((len(numbers), len(cleanup.CLEARED_SUMS)), (39, 6))
         # Each value is written by one formula, and each joined text takes the whole list in its order.
-        for name, first in (('BC', 5), ('N', 2)):
-            self.assertEqual(sorted(set(self.column(found, name, first).values())), sorted(set(self.column(held, name, first).values())))
-        joined = [found['formulas'][HOME][f'{name}13'][''] for name in 'BCDEFG']
+        self.assertEqual(set(self.column(found, 'BC', 5).values()), set(self.column(held, 'BC', 5).values()))
+        # A cell of the Mix block had a list of its own feeds, and the block is gone.
+        self.assertLessEqual(set(self.column(found, 'N', 2).values()), set(self.column(held, 'N', 2).values()))
+        self.assertEqual(len(self.column(held, 'N', 2)) - len(self.column(found, 'N', 2)), 40)
+        joined = [found['formulas'][HOME][f'{name}13'][''] for name in 'BCDEFGHI']
         self.assertEqual(re.findall(r'(?<![A-Z$])L[0-9]+', '&'.join(joined)), [f'L{row}' for row in self.column(found, 'L', 2)])
         groups = self.column(found, 'BD', 5)
         self.assertEqual(re.findall('BC[0-9]+', '&'.join(groups.values())), [f'BC{row}' for row in self.column(found, 'BA', 5)])
@@ -228,12 +243,20 @@ class Lists(TestCase):
         """The digest of the inputs moved for the cleared numbers alone: with them in their places it is the one of the final record."""
         import test_audit_closure as closure
 
+        digest = plan_inputs.reader._digest
+
+        def of_classes(*parts: Any, **named: Any) -> str:
+            """The digest of the example's asset classes, which had no early-loss marks. A build holds them as funds."""
+            self.assertEqual(named.pop('early_loss'), tuple(flag == 'Y' for flag in fund_overlay.SHOCKED))
+            self.assertEqual(named.pop('state_exempt'), (False,) * len(fund_overlay.TICKERS))
+            return digest(*parts, **named)
+
         for name, recorded in closure.final()['readings'].items():
             numbers = {field.removeprefix('inputs.law.'): float.fromhex(value) if isinstance(value := steps[''], str) else value for field, steps in recorded.items()
                        if field.startswith('inputs.law.') and field.removeprefix('inputs.law.') in cells(REMOVED['Tax_Tables'][0])}
             self.assertEqual(len(numbers), 39)
             read = plan_inputs._law
-            with patch.object(plan_inputs, '_law', lambda book: {**read(book), **numbers}):
+            with patch.object(plan_inputs, '_law', lambda book: {**read(book), **numbers}), patch.object(plan_inputs.reader, '_digest', of_classes):
                 self.assertEqual(gate.read_example(gate.authored(), name).inputs.digest, recorded['inputs.digest.text'][''], name)
 
 
@@ -320,7 +343,7 @@ class Order(TestCase):
         follows = [sheet for sheet, state in tabs[list(built().states).index('Appendix') + 1:] if state == 'visible']
         rows = sorted((int(ref[1:]), target) for ref, (target, _) in built().links['Appendix'].items())
         self.assertEqual([target for _, target in rows], [*follows, 'Summary'])
-        self.assertEqual(len(follows), 16)
+        self.assertEqual(len(follows), 17)
         page = built().cells['Appendix']
         self.assertEqual([row for row, _ in rows[:-1] if not (page.get(f'B{row}') and page.get(f'E{row}'))], [])
 

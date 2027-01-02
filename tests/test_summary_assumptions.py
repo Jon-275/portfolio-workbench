@@ -59,8 +59,8 @@ READING = {
 }
 MARKET = ('Market risk needs a plan with at least one year after the opening year. '
           'Check Plan through age and any message on Plan Inputs.')
-# Page 5 is the tallest page before this task. US Letter leaves 729 points between its margins.
-TALLEST = 691
+# US Letter leaves 729 points between the margins. A taller page would print on two sheets.
+TALLEST = 727
 SENTENCES = {
     'S2': 'the withdrawal does not match its split between accounts',
     'S3': 'the Roth withdrawal does not match its parts',
@@ -211,10 +211,22 @@ class Reading(TestCase):
                              built().merged)
         last = [int(re.sub('[A-Z]', '', address)) for cells in (values, built().formulas['Summary']) for address in cells if address[0] in 'BCDEFGHI']
         self.assertEqual(max(last), 192)
-        self.assertLessEqual(sum(built().heights[row] for row in range(161, 193)), TALLEST)
+
+    def test_each_page_of_the_report_fits_on_its_sheet(self) -> None:
+        """The rows of each of the six pages are no taller than US Letter leaves."""
+        for first in range(1, 193, 32):
+            with self.subTest(page=first // 32 + 1):
+                self.assertLessEqual(sum(built().heights[row] for row in range(max(first, 2), first + 32)), TALLEST)
+
+    def test_each_printed_page_says_it_is_an_estimate_and_not_advice(self) -> None:
+        """The foot of the two sheets made for printing."""
+        with FormulaView(gate.authored()) as view:
+            for sheet in ('Summary', 'Annual Detail'):
+                with self.subTest(sheet):
+                    self.assertIn(b'Educational planning estimate, not advice.&amp;R', view.archive.read(view.parts[sheet]))
 
     def test_nothing_else_on_summary_looks_different(self) -> None:
-        """Take out the new cells and the size of the age title: the looks are those of the end of L06, but for the tab color."""
+        """Take out the new cells, those about the funds and the size of the age title: the looks are those of the end of L06, but for the tab color and the footer."""
         with TemporaryDirectory() as scratch:
             book = Path(scratch) / 'before.xlsx'
             with FormulaView(gate.authored()) as view, ZipFile(book, 'w', ZIP_DEFLATED) as output:
@@ -227,7 +239,7 @@ class Reading(TestCase):
                     output.writestr(part, data)
             found = gate.looks_of(book)['Summary']
         held = {name: steps[''] for name, steps in chain.chain()['looks']['Summary'].items()}
-        self.assertEqual({name: look for name, look in found.items() if held.get(name) != look and name != 'sheetPr'}, {})
+        self.assertEqual({name: look for name, look in found.items() if held.get(name) != look and name not in ('sheetPr', 'headerFooter')}, {})
         self.assertEqual(held.keys() - found.keys(), set())
 
 
@@ -241,12 +253,17 @@ def without_the_title_size(data: bytes) -> bytes:
 
 
 def without_the_task(data: bytes) -> bytes:
-    """Take the result line and the three lines out of Summary's part."""
+    """Take the result line, the three lines, the educational statement and the lines about the funds out of Summary's part."""
     root = etree.fromstring(data)
+    funds = ('B32', 'B83', 'B158', 'B159', 'B160')
     for row in root.findall(f'{X}sheetData/{X}row'):
         number = int(row.get('r'))
         if number > 189:
             row.getparent().remove(row)
+        elif number in (32, 83, 157, 158, 159, 160):
+            row.set('ht', '6' if number == 83 else '18')
+            for cell in [cell for cell in row if cell.get('r') in funds]:
+                row.remove(cell)
         elif number in (4, 188, 189):
             row.set('ht', '18')
             for cell in row:
@@ -254,9 +271,11 @@ def without_the_task(data: bytes) -> bytes:
                     row.remove(cell)
     block = root.find(f'{X}mergeCells')
     for node in list(block):
-        if node.get('ref') == 'B4:I4' or int(re.sub('[A-Z]', '', node.get('ref').split(':')[0])) > 187:
+        if node.get('ref') in ('B4:I4', *(f'{address}:I{address[1:]}' for address in funds)) or int(re.sub('[A-Z]', '', node.get('ref').split(':')[0])) > 187:
             block.remove(node)
     block.set('count', str(len(block)))
+    for node in root.iter(f'{X}conditionalFormatting'):
+        node.set('sqref', node.get('sqref').replace(' B82:B84 ', ' B82 B84 '))
     root.find(f'{X}dimension').set('ref', 'A1:O187')
     return etree.tostring(root)
 
@@ -346,9 +365,9 @@ class MedicareAge(TestCase):
         return ''
 
     def test_both_readers_take_0_to_126(self) -> None:
-        # The build keeps long checks in helper cells: B125 reads L192.
-        check = built().formulas['Inputs']['L192']
-        self.assertIn('IF($L$192,', built().formulas['Inputs']['B125'].replace('IFERROR(', 'IF('))
+        # The build keeps long checks in helper cells: B125 reads L190.
+        check = built().formulas['Inputs']['L190']
+        self.assertIn('IF($L$190,', built().formulas['Inputs']['B125'].replace('IFERROR(', 'IF('))
         joint: dict[str, object] = {'D101': 1, 'D137': 'Joint'}
         for row in (104, 105):
             self.assertIn(f'B{row}=INT(B{row}),B{row}>=0,B{row}<=126', check)

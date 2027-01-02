@@ -21,6 +21,7 @@ import engine_fixture_workbook as saved
 import engine_parity as parity
 import engine_quote_fixture
 import engine_state_calc as calc
+import fund_overlay
 import input_order
 import python_baseline as baseline
 import python_baseline_model
@@ -37,16 +38,17 @@ Key = tuple[str, int, str]
 
 
 def cases(version: str = input_order.NATIVE_VERSION) -> dict[str, dict[str, dict[str, object]]]:
-    """The unchanged opening example and each of the recorded third-slot plans, entered on a layout version."""
+    """The recorded opening example and each of the recorded third-slot plans, entered on a layout version."""
     matrix = shared_state_baseline.CASES
-    result = {baseline.EXAMPLE: {}, **{case.name: case.overrides(version, confirmed=True) for case in matrix}}
+    example = fund_overlay.with_classes({}) if version == input_order.NATIVE_VERSION else {}
+    result = {baseline.EXAMPLE: example, **{case.name: case.overrides(version, confirmed=True) for case in matrix}}
     if len(matrix) != 12 or len(result) != 13:
         raise ValueError('The base population has changed.')
     return result
 
 
 # Notes on Tax_Tables that this release has and v1.7.0 had otherwise (cp6-u1, and those on the deduction from age 65 and on HSA earnings).
-CORRECTED_LAW = {'D76': 'Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.',
+CORRECTED_LAW = {'D76': 'Qualified dividends, including reinvested amounts, count for NIIT. Your own yield for a fund goes on Fund_List, column L.',
                  'A25': 'Deduction for age 65+, per person (for reference)',
                  'D25': 'The plan includes this deduction. It reads the amounts from the table further down this sheet.',
                  'A47': 'California excludes Social Security and taxes capital gains as ordinary income. The model adds back HSA '
@@ -76,7 +78,7 @@ def on_the_sheets(recorded: PlanInputs) -> PlanInputs:
     values = recorded.values if recorded.values.get(SPOUSE_BENEFIT) else {**recorded.values, SPOUSE_BASIS: None}
     cleared = tab_cleanup.cleared_values()
     law = {cell: value for cell, value in {**recorded.law, **CORRECTED_LAW}.items() if cell not in cleared}
-    return replace(recorded, law=MappingProxyType(law), values=MappingProxyType(values))
+    return replace(fund_overlay.as_funds(recorded), law=MappingProxyType(law), values=MappingProxyType(values))
 
 
 def rectangle(file: Path, keys: list[Key], expected: Mapping[Key, Any]) -> dict[Key, Any]:
@@ -198,7 +200,7 @@ def check_shape(cells: saved.Cells, years: int, first: float, last: float) -> No
 
 
 Comparison = dict[tuple[str, str], str | float | None]
-COMPARISON_KEYS = {('Engine_State', col + '105') for col in 'BCDEFGH'}
+COMPARISON_KEYS = {('Engine_State', col + '105') for col in 'BCDEFGHIJ'}
 
 
 def compares(source: str | None = None) -> bool:
@@ -239,12 +241,12 @@ def check_comparison(cells: saved.Cells, expected: Comparison, status: str, prio
     frozen = {key: cells.get(key, (None, None)) for key in expected.keys() | COMPARISON_KEYS}
     if status == 'stale' and (not prior or frozen != prior):
         raise ValueError('The prior comparison changed during a base edit or fault.')
-    for col in 'BCDEFGH':
+    for col in 'BCDEFGHIJ':
         held, formula = frozen[state, col + '105']
         if not isinstance(held, str) or not held or formula is not None:
             raise ValueError(f'Missing comparison literal at {col}105.')
         if status == 'current':
-            identity = (cells[state, col + '14'][0] if col != 'H'
+            identity = (cells[state, col + '14'][0] if col != 'J'
                         else ''.join(f'vn{n:.14E}|' for n in (0., 0., 250000.)))
             if held != cells[state, col + '104'][0] or identity != held:
                 raise ValueError(f'Comparison identity changed at {col}105.')
@@ -273,7 +275,7 @@ def check_saved(folder: Path, keys: set[Key], view: Any, comparison: Comparison,
     state = 'Engine_State'
     if after[state, 'B2'][0] != 'current' or after[state, 'B3'][0] not in ('', None):
         raise ValueError('Status or banner after publication is incorrect.')
-    for letter in 'BCDEFG':
+    for letter in 'BCDEFGHI':
         current = after[state, letter + '13'][0]
         stored, expression = after[state, letter + '14']
         if not isinstance(current, str) or not current or current != stored or expression is not None:
@@ -281,7 +283,7 @@ def check_saved(folder: Path, keys: set[Key], view: Any, comparison: Comparison,
     check_shape(after, view.rows, view.cells['Projection', 5, 'C'], view.cells['Projection', 5 + view.rows, 'C'])
     permitted = {(sheet, f'{col}{r}') for sheet, r, col in keys}
     permitted.update((state, f'B{r}') for r in range(6, 11))
-    permitted.update((state, col + '14') for col in 'BCDEFG')
+    permitted.update((state, col + '14') for col in 'BCDEFGHI')
     if comparison:
         empty_comparison(before, comparison)
         permitted.update(check_comparison(after, comparison, 'current', calc_changes=changes))
@@ -377,7 +379,7 @@ def require_full(reports: list[dict[str, Any]]) -> None:
     sizes = {sheet: 126 * len(cols) for sheet, cols in candidate_layout.headers().items()}
     expected_comparison = 1210 if compares() else 0
     for result in reports:
-        if (result.get('comparison_cells', 0) != expected_comparison or result['cells'] != 58968 or result['loaded'] != 3401 or result['differing'] != 0 or
+        if (result.get('comparison_cells', 0) != expected_comparison or result['cells'] != 58968 or result['loaded'] != 3411 or result['differing'] != 0 or
                 result['by_sheet'] != sizes or sum(result['types'].values()) != result['cells']):
             raise ValueError(f"Incomplete publication for {result['name']}.")
 

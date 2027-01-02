@@ -275,6 +275,11 @@ jobs:
           PYTHONPATH=tools:tests python -m unittest test_engine_market_mac.Verify
           python -m unittest discover -s tests -p 'test_engine_sum_sites.py'
           python -m unittest discover -s tests -p 'test_engine_market_refusals.py'
+          PYTHONPATH=tools:tests python -m unittest test_fund_width.FundWidth
+          python -m unittest discover -s tests -p 'test_fund_data.py'
+          python -m unittest discover -s tests -p 'test_funds.py'
+          PYTHONPATH=tools:tests python -m unittest test_fund_parity.Offline test_fund_plan.InPython test_fund_plan.Reader test_fund_plan.Authored
+          PYTHONPATH=tools:tests python -m unittest test_treasury_state_tax.SavingsTests test_treasury_state_tax.AgreementTests test_treasury_state_tax.RoundIncomeTests test_treasury_state_tax.RefusalTests test_treasury_state_tax.PlanTests test_treasury_state_tax.QuoteInTheInterpreter
           python -m unittest discover -s tests -p 'test_engine_written_view.py'
           python -m unittest discover -s tests -p 'test_engine_ci_wiring.py'
           python -m unittest discover -s tests -p 'test_engine_context.py' -k ContextGeneratorTest
@@ -610,6 +615,9 @@ jobs:
                   test_market_path_run.PathInCalc test_market_path_run.SpendingInCalc \
                   test_market_path_run.ScenarioInCalc test_market_path_run.RecordInCalc
                 PYTHONPATH=tools:tests python -m unittest test_market_rows.MarketRowsInCalc
+                PYTHONPATH=tools:tests python -m unittest test_fund_width.FundWidthInLibreOffice
+                PYTHONPATH=tools:tests python -m unittest test_fund_parity.InCalc test_fund_plan.OnTheSheet
+                PYTHONPATH=tools:tests python -m unittest test_treasury_state_tax.QuoteInCalc test_treasury_state_tax.YearsInCalc
                 ;;
               recovery)
                 python -m unittest discover -s tests -p 'test_engine_product_state.py'
@@ -759,7 +767,7 @@ jobs:
                   for title, controls in _ordinary_controls(profile, 'F').items():
                       sheet = workbook.create_sheet(title)
                       for address, value in controls.items():
-                          sheet[address] = value
+                          sheet[address] = None if value == '' else value
                   workbook.create_sheet('Risk_Trials')['B3'] = 0
                   workbook.save(folder / 'input.xlsm')
                   workbook.close()

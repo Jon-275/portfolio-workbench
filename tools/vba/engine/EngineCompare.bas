@@ -36,7 +36,7 @@ End Function
 ' Rule: the stored context names must be direct and in the place the workbook gives them.
 ' Source: record:host-and-recovery-invariants, record:product-base-transaction
 Public Function EngineCompare_Stored(ByVal areaLabel As String) As Range
-    Set EngineCompare_Stored = DirectArea(areaLabel, "Engine_State", "$B$105:$H$105")
+    Set EngineCompare_Stored = DirectArea(areaLabel, "Engine_State", "$B$105:$J$105")
 End Function
 
 ' The range that the comparison is written to.
@@ -98,7 +98,7 @@ Public Function EngineCompare_Read(ByRef kinds() As Long, ByRef values() As Doub
     Dim j As Long
     Erase kinds
     Erase values
-    Set area = DirectArea("Engine_ConversionLiveContext", "Engine_State", "$B$104:$H$104")
+    Set area = DirectArea("Engine_ConversionLiveContext", "Engine_State", "$B$104:$J$104")
     context = area.Value2
     parts = ThisWorkbook.Worksheets("Engine_State").Range("B103:D103").Value2
     held = ThisWorkbook.Worksheets("Income_Targeting").Range("B5:B36").Value2
@@ -108,7 +108,7 @@ Public Function EngineCompare_Read(ByRef kinds() As Long, ByRef values() As Doub
     ReadSetting held(17, 1), parts(1, 2), "B21", kinds(2), values(2)
     ReadSetting held(32, 1), parts(1, 3), "B36", kinds(3), values(3)
     EngineSheetRead_RequireChunks context
-    If StrComp(context(1, 7), parts(1, 1) & parts(1, 2) & parts(1, 3), vbBinaryCompare) <> 0 Then
+    If StrComp(context(1, 9), parts(1, 1) & parts(1, 2) & parts(1, 3), vbBinaryCompare) <> 0 Then
         Refuse "The comparison settings changed. Calculate again."
     End If
     Set area = DirectArea("Engine_ConversionStatus", "Engine_State", "$B$101")
@@ -118,8 +118,8 @@ Public Function EngineCompare_Read(ByRef kinds() As Long, ByRef values() As Doub
     If EngineSheetRead_Status(ENGINE_RUN_BASE) <> "current" Then Refuse "A comparison needs a current plan."
     live = EngineSheetRead_LiveContext()
     If Not IsArray(live) Then Refuse "Missing base chunks."
-    If UBound(live, 2) <> 6 Then Refuse "Wrong base context width."
-    For j = 1 To 6
+    If UBound(live, 2) <> 8 Then Refuse "Wrong base context width."
+    For j = 1 To 8
         If StrComp(context(1, j), live(1, j), vbBinaryCompare) <> 0 Then Refuse "The base plan changed."
     Next j
     EngineCompare_Read = context

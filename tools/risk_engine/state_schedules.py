@@ -70,26 +70,26 @@ _TABLE: tuple[tuple[str, str, str, str, str, str], ...] = (
     ('CaliforniaPhaseOutStart', 'California', 'federal_agi', 'K', '', 'state_plain.py:56'),
     ('CaliforniaPhaseOutEnd', 'California', 'federal_agi', 'K', '', 'state_plain.py:57'),
     ('KansasChart', 'Kansas', 'state_agi', 'K', '', 'kansas_tax.py:158-171'),
-    ('OregonCapTier', 'Oregon', 'federal_agi', 'J', 'right', 'oregon_shared_quote.py:137'),
-    ('OregonEligibleTaxFloor', 'Oregon', 'eligible_federal_tax', 'K', '', 'oregon_shared_quote.py:138'),
-    ('OregonSubtractionCap', 'Oregon', 'eligible_federal_tax', 'K', '', 'oregon_shared_quote.py:138'),
-    ('OregonTaxableFloor', 'Oregon', 'state_agi', 'K', '', 'oregon_shared_quote.py:140'),
-    ('OregonChart', 'Oregon', 'state_taxable', 'J', 'left', 'oregon_shared_quote.py:141-143'),
-    ('OregonExemptionCutoff', 'Oregon', 'federal_agi', 'J', 'left', 'oregon_shared_quote.py:144'),
-    ('OregonCreditFloor', 'Oregon', 'state_taxable', 'K', '', 'oregon_shared_quote.py:145'),
-    ('MissouriOwnerAgiFloor', 'Missouri', 'federal_agi', 'K', '', 'missouri_tax.py:88-93'),
-    ('MissouriOwnerAgiCap', 'Missouri', 'federal_agi', 'K', '', 'missouri_tax.py:88-93'),
-    ('MissouriGainSubtraction', 'Missouri', 'federal_capital', 'K', '', 'missouri_tax.py:204-209'),
-    ('MissouriPensionCap', 'Missouri', 'traditional_draw', 'K', '', 'missouri_tax.py:213-218'),
-    ('MissouriPensionPhaseOut', 'Missouri', 'state_agi', 'K', '', 'missouri_tax.py:213-218'),
-    ('MissouriPensionFloor', 'Missouri', 'state_agi', 'K', '', 'missouri_tax.py:213-218'),
-    ('MissouriEligibleTaxFloor', 'Missouri', 'eligible_federal_tax', 'K', '', 'missouri_shared_quote.py:103'),
-    ('MissouriFederalDeductionTier', 'Missouri', 'state_agi', 'J', 'left', 'missouri_tax.py:147'),
-    ('MissouriFederalDeductionCap', 'Missouri', 'eligible_federal_tax', 'K', '', 'missouri_tax.py:151'),
-    ('MissouriTaxableFloor', 'Missouri', 'state_agi', 'K', '', 'missouri_tax.py:223'),
-    ('MissouriOwnerShare', 'Missouri', SHARE, 'J', 'right', 'missouri_tax.py:123'),
-    ('MissouriChartPrimary', 'Missouri', 'mo_owner_taxable_1', 'J', 'left', 'missouri_shared_quote.py:72'),
-    ('MissouriChartSpouse', 'Missouri', 'mo_owner_taxable_2', 'J', 'left', 'missouri_shared_quote.py:72'),
+    ('OregonCapTier', 'Oregon', 'federal_agi', 'J', 'right', 'oregon_shared_quote.py:138'),
+    ('OregonEligibleTaxFloor', 'Oregon', 'eligible_federal_tax', 'K', '', 'oregon_shared_quote.py:139'),
+    ('OregonSubtractionCap', 'Oregon', 'eligible_federal_tax', 'K', '', 'oregon_shared_quote.py:139'),
+    ('OregonTaxableFloor', 'Oregon', 'state_agi', 'K', '', 'oregon_shared_quote.py:141'),
+    ('OregonChart', 'Oregon', 'state_taxable', 'J', 'left', 'oregon_shared_quote.py:142-144'),
+    ('OregonExemptionCutoff', 'Oregon', 'federal_agi', 'J', 'left', 'oregon_shared_quote.py:145'),
+    ('OregonCreditFloor', 'Oregon', 'state_taxable', 'K', '', 'oregon_shared_quote.py:146'),
+    ('MissouriOwnerAgiFloor', 'Missouri', 'federal_agi', 'K', '', 'missouri_tax.py:90-95'),
+    ('MissouriOwnerAgiCap', 'Missouri', 'federal_agi', 'K', '', 'missouri_tax.py:90-95'),
+    ('MissouriGainSubtraction', 'Missouri', 'federal_capital', 'K', '', 'missouri_tax.py:206-212'),
+    ('MissouriPensionCap', 'Missouri', 'traditional_draw', 'K', '', 'missouri_tax.py:216-221'),
+    ('MissouriPensionPhaseOut', 'Missouri', 'state_agi', 'K', '', 'missouri_tax.py:216-221'),
+    ('MissouriPensionFloor', 'Missouri', 'state_agi', 'K', '', 'missouri_tax.py:216-221'),
+    ('MissouriEligibleTaxFloor', 'Missouri', 'eligible_federal_tax', 'K', '', 'missouri_shared_quote.py:123'),
+    ('MissouriFederalDeductionTier', 'Missouri', 'state_agi', 'J', 'left', 'missouri_tax.py:149'),
+    ('MissouriFederalDeductionCap', 'Missouri', 'eligible_federal_tax', 'K', '', 'missouri_tax.py:153'),
+    ('MissouriTaxableFloor', 'Missouri', 'state_agi', 'K', '', 'missouri_tax.py:226'),
+    ('MissouriOwnerShare', 'Missouri', SHARE, 'J', 'right', 'missouri_tax.py:125'),
+    ('MissouriChartPrimary', 'Missouri', 'mo_owner_taxable_1', 'J', 'left', 'missouri_shared_quote.py:74'),
+    ('MissouriChartSpouse', 'Missouri', 'mo_owner_taxable_2', 'J', 'left', 'missouri_shared_quote.py:74'),
 )
 STATE_RULES: tuple[Rule, ...] = tuple(Rule(*row[:5]) for row in _TABLE)
 RULE_SOURCES: Mapping[str, str] = {row[0]: row[5] for row in _TABLE}
@@ -111,7 +111,7 @@ EXCEPTIONS: tuple[tuple[str, str], ...] = (
      'Expressed. The steps are evenly spaced, so period is set, but the step height changes where the '
      'adult credit is used up: it is not one arithmetic progression.'),
     ('Missouri owner share at an exact tie',
-     'Expressed. At one point the schedule rounds the share exactly as the return does (missouri_tax.py:96-104): '
+     'Expressed. At one point the schedule rounds the share exactly as the return does (missouri_tax.py:98-106): '
      '100 x owner / (owner + spouse) on the shortest decimal text of the two owner amounts, half up, so a '
      'true half-percent tie takes the higher percent (owner_percent). Its owner amounts can differ from the '
      'plain arithmetic\'s by a unit in the last place, so within that of a half percent the two can choose '
@@ -181,19 +181,21 @@ class _Ops:
 
         At one point the whole percent is the return's own rounding of ``num`` and ``other``
         (``owner_percent``), so a true half-percent tie takes the higher percent. With a trace
-        the piece is chosen just past the position, where no tie remains. A return with no income
+        the piece is chosen just past the position, where no tie remains. Two incomes that no sale
+        moves can stay on a tie, so a trace then reads the return's own rounding too. A return with no income
         above zero there, exactly or by a rounding, has no taxable income to split. Its share is
         read at zero, as the return's percent of no income is.
         """
-        if self.tr is not None and schedule.above_zero(self.tr, den):
+        still = not (num[1] or num[2] or den[1] or den[2])
+        if self.tr is None or still:
+            return _const(float(_primary_income_percent((num[0], other[0]))))
+        if schedule.above_zero(self.tr, den):
             return schedule.ratio_lookup(self.tr, sch, num, den)
-        if self.tr is not None:
-            return _const(sch.value_at(0.0))
-        return _const(float(_primary_income_percent((num[0], other[0]))))
+        return _const(sch.value_at(0.0))
 
 
 def owner_percent(owner: float, total: float) -> int:
-    """Return the primary owner's whole percent of a joint Missouri return (missouri_tax.py:96-104).
+    """Return the primary owner's whole percent of a joint Missouri return (missouri_tax.py:98-106).
 
     The share is ``100 x owner / total`` on the shortest decimal text of the amounts, the
     return's own reading, rounded half up exactly, so a true half-percent tie always takes the
@@ -432,6 +434,8 @@ def _california(ops: _Ops, state: CaliforniaQuote, tax: YearTax, income: TaxInpu
     agi = ops.note('state_agi', ops.add(ops.add(ops.add(before_ss, _const(income.hsa_contribution)),
                                                 ops.note('capital', capital)),
                                         _kept(ops, income.qualified_dividends, measures)))
+    if income.state_exempt_interest:
+        agi = ops.note('state_agi', ops.sub(agi, _exempt(ops, income, measures)))
     taxable = ops.note('taxable', ops.max2('CaliforniaDeduction', zero, ops.sub(agi, _const(state.deduction))))
     surcharge = ops.max2('CaliforniaSurcharge', zero, ops.sub(taxable, _const(state.surtax_threshold)))
     before = ops.note('before_credit', ops.add(ops.lookup(chart, taxable), ops.scale(state.surtax_rate, surcharge)))
@@ -459,6 +463,24 @@ def _kept(ops: _Ops, amount: float, measures: Mapping[str, Local]) -> Local:
     return _const(amount) if share is None else ops.scale(amount, share)
 
 
+def _exempt(ops: _Ops, income: TaxInputs, measures: Mapping[str, Local]) -> Local:
+    """Return the Treasury interest a state leaves out: the part of the interest what stays invested earns.
+
+    Each state subtracts it once, from its own income, and only in a year that has some. Every rule that reads federal
+    income still sees it.
+    """
+    return _kept(ops, income.state_exempt_interest, measures)
+
+
+def _kept_income(ops: _Ops, income: TaxInputs, measures: Mapping[str, Local], capital: Local) -> Local:
+    """Add up the account's income without the exempt interest, for a state that taxes by steps.
+
+    Added and taken off again, the interest would move the last digit with each sale, and an income on a step would change sides.
+    """
+    interest = _kept(ops, income.investment_interest - income.state_exempt_interest, measures)
+    return ops.add(ops.add(interest, _kept(ops, income.qualified_dividends, measures)), capital)
+
+
 def _kansas(ops: _Ops, chart: Schedule, income: TaxInputs, measures: Mapping[str, Local]) -> Local:
     """Price Kansas (kansas_tax.py:158-171): Kansas AGI in the plain order, on one chart."""
     agi = _need(measures, 'federal_agi')
@@ -470,16 +492,23 @@ def _kansas(ops: _Ops, chart: Schedule, income: TaxInputs, measures: Mapping[str
                       _kept(ops, income.federal_taxable_us_obligation_interest, measures))
     else:
         agi = ops.sub(agi, _need(measures, 'taxable_ss'))
+        if income.state_exempt_interest:
+            agi = ops.sub(agi, _exempt(ops, income, measures))
     return ops.lookup(chart, ops.note('state_agi', agi))
 
 
-def _oregon(ops: _Ops, state: SharedStateQuote, measures: Mapping[str, Local]) -> Local:
-    """Price Oregon (oregon_shared_quote.py:137-145): capped federal-tax subtraction, chart, credit."""
+def _oregon(ops: _Ops, state: SharedStateQuote, income: TaxInputs, measures: Mapping[str, Local]) -> Local:
+    """Price Oregon (oregon_shared_quote.py:138-146): capped federal-tax subtraction, chart, credit."""
     zero, (tiers, chart, cutoff) = _const(0.0), oregon_schedules(state)
     federal_agi = _need(measures, 'federal_agi')
     eligible = ops.max2('OregonEligibleTaxFloor', zero, _need(measures, 'eligible_federal_tax'))
     subtraction = ops.min2('OregonSubtractionCap', eligible, ops.lookup(tiers, federal_agi))
-    agi = ops.note('state_agi', ops.sub(federal_agi, _need(measures, 'taxable_ss')))
+    if income.state_exempt_interest:
+        moved = ops.add(_need(measures, 'traditional_draw'), _need(measures, 'conversion'))
+        agi = ops.note('state_agi', ops.add(ops.add(_const(income.ordinary_income), moved),
+                                            _kept_income(ops, income, measures, _need(measures, 'federal_capital'))))
+    else:
+        agi = ops.note('state_agi', ops.sub(federal_agi, _need(measures, 'taxable_ss')))
     taxable = ops.note('taxable', ops.max2('OregonTaxableFloor', zero,
                                            ops.sub(ops.sub(agi, _const(_oregon_deduction(state))), subtraction)))
     return ops.max2('OregonCreditFloor', zero, ops.sub(ops.lookup(chart, taxable),
@@ -487,7 +516,7 @@ def _oregon(ops: _Ops, state: SharedStateQuote, measures: Mapping[str, Local]) -
 
 
 def _missouri(ops: _Ops, state: SharedStateQuote, income: TaxInputs, measures: Mapping[str, Local]) -> Local:
-    """Price Missouri (missouri_shared_quote.py:77-105, missouri_tax.py:198-231) owner by owner."""
+    """Price Missouri (missouri_shared_quote.py:85-125, missouri_tax.py:200-234) owner by owner."""
     household = income.household
     if household is None:
         raise NeedsReview('The Missouri schedules need the household amounts.')
@@ -495,28 +524,48 @@ def _missouri(ops: _Ops, state: SharedStateQuote, income: TaxInputs, measures: M
     federal_agi, benefits = _need(measures, 'federal_agi'), _need(measures, 'taxable_ss')
     capital, draw = _need(measures, 'federal_capital'), _need(measures, 'traditional_draw')
     gain = ops.max2('MissouriGainSubtraction', zero, capital)
+    moved = ops.add(draw, _need(measures, 'conversion'))
     # Taxable benefits belong to whoever receives them. Each person's part is exempt from that person's own 62.
-    exempt = benefits if state.primary_age >= 62 else zero
+    exempt, own = benefits if state.primary_age >= 62 else zero, zero
     if state.joint:
         own = ops.scale(household.primary_benefit_share, benefits)
         if (state.primary_age >= 62) != (state.spouse_age >= 62):
             exempt = own if state.primary_age >= 62 else ops.sub(benefits, own)
-        # The plain order (missouri_shared_quote.owners): the shared half, then the primary's own lines.
-        shared = ops.scale(0.5, ops.add(ops.add(ops.add(
-            _const(household.other_income), _kept(ops, income.investment_interest, measures)),
-            _kept(ops, income.qualified_dividends, measures)), capital))
+
+    def first_owner(shared: Local) -> Local:
+        """Add half of a couple's shared income to the first person's own lines."""
         first = _const(household.primary_wages - household.primary_deferral - household.primary_hsa)
         if household.account_owner == 1:
-            first = ops.add(first, ops.add(draw, _need(measures, 'conversion')))
-        first = ops.add(ops.add(first, shared), own)
-        owners = [first, ops.sub(federal_agi, first)]
-    else:
-        owners = [federal_agi]
+            first = ops.add(first, moved)
+        return ops.add(ops.add(first, ops.scale(0.5, shared)), own)
+
+    def limited(owner: Local, low: Local, high: Local) -> Local:
+        """Hold an owner's income between the two limits."""
+        return ops.max2('MissouriOwnerAgiFloor', low, ops.min2('MissouriOwnerAgiCap', high, ops.max2('MissouriOwnerAgiFloor', low, owner)))
+
     # Each owner's federal AGI is floored at zero and capped at the return's, which is itself floored.
-    owners = [ops.sub(ops.max2('MissouriOwnerAgiFloor', zero, ops.min2(
-        'MissouriOwnerAgiCap', federal_agi, ops.max2('MissouriOwnerAgiFloor', zero, owner))),
-        ops.scale(1 / len(owners), gain)) for owner in owners]
-    agi = ops.note('state_agi', ops.add(owners[0], owners[1]) if state.joint else owners[0])
+    if income.state_exempt_interest:
+        # The gain is not added either, for the same reason (_kept_income). Capital then counts only as a loss, and the limit moves
+        # down by what is left out. The brokerage account is shared, so each owner of a couple leaves out half. The first owner's
+        # income sets only the percent of the split, which is held to 0 through 100, so it needs no limits of its own.
+        kept = _kept_income(ops, income, measures, ops.sub(capital, gain))
+        left_out = ops.add(_exempt(ops, income, measures), gain)
+        agi = ops.max2('MissouriOwnerAgiFloor', ops.sub(zero, left_out),
+                       ops.add(ops.add(ops.add(_const(income.ordinary_income), moved), kept), benefits))
+        owners = [agi]
+        if state.joint:
+            first = first_owner(ops.add(_const(household.other_income), kept))
+            owners = [first, ops.sub(agi, first)]
+    elif state.joint:
+        # The plain order (missouri_shared_quote.owners): the shared half, then the primary's own lines.
+        first = first_owner(ops.add(ops.add(ops.add(_const(household.other_income), _kept(ops, income.investment_interest, measures)),
+                                            _kept(ops, income.qualified_dividends, measures)), capital))
+        owners = [ops.sub(limited(owner, zero, federal_agi), ops.scale(0.5, gain)) for owner in (first, ops.sub(federal_agi, first))]
+        agi = ops.add(owners[0], owners[1])
+    else:
+        agi = ops.sub(limited(federal_agi, zero, federal_agi), gain)
+        owners = [agi]
+    agi = ops.note('state_agi', agi)
     limit = _PRIVATE_PENSION_COMBINED_LIMIT if state.joint else _PRIVATE_PENSION_SINGLE_LIMIT
     phase_out = ops.max2('MissouriPensionPhaseOut', zero, ops.sub(ops.sub(agi, benefits), _const(limit)))
     pension = ops.max2('MissouriPensionFloor', zero, ops.sub(
@@ -555,7 +604,7 @@ def _state(ops: _Ops, tax: YearTax, income: TaxInputs, measures: Mapping[str, Lo
     if isinstance(state, CaliforniaQuote):
         return _california(ops, state, tax, income, measures)
     if isinstance(state, SharedStateQuote) and state.policy == OREGON_SHARED_POLICY:
-        return _oregon(ops, state, measures)
+        return _oregon(ops, state, income, measures)
     if isinstance(state, SharedStateQuote) and state.policy == MISSOURI_POLICY:
         return _missouri(ops, state, income, measures)
     return _kansas(ops, year_schedules(tax)[0], income, measures)

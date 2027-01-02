@@ -23,6 +23,7 @@ from typing import Any
 import cp4_gate as gate
 import engine_candidate
 import engine_context
+import fund_list
 import policy_moves
 import test_policy_h4_1 as savings
 from input_validation import OLDEST_CLAIM, YOUNGEST_CLAIM
@@ -30,8 +31,9 @@ from risk_engine.market import FIXED_STRESSES, path_model, path_specs
 from risk_engine.market_batch import assumptions, planned_openings
 from risk_engine.paths import Guardrail
 from risk_engine.report import _outcome, _representative_trials
-from test_docs_figures import FIGURE, GUIDE_FIGURES, GUIDES, ROOT, section
-from test_docs_worked_year import EXAMPLE, engine
+from start_here import EDUCATIONAL
+from test_docs_figures import FIGURE, GUIDE_FIGURES, GUIDES, METHODS, ROOT, section
+from test_docs_worked_year import engine, example
 from test_sheet_layers import GROUPS, HIDDEN, ORDER
 from vba_modules import ENGINE, sources
 from workbook_formulas import FormulaView
@@ -71,10 +73,13 @@ GONE = (r'at least one cent', r'[Ee]ven one cent', r'Not used yet', r'Risk_Setti
 LESSON_TIME = 'Allow 10 minutes.'
 # The one section that gives times of a run, and the section of the decision record they come from.
 RUN_TIME, RECORD, RECORD_TIMES = 'Measured runtime', 'docs/decisions/engine-architecture.md', 'Market run times in Excel for Mac'
+TEN_FUNDS = 'Market run times with ten funds'
 HAND = {
     'deposit': 1000, 'rate': .05, 'other_rate': .03, 'at_25': 1000 * 1.05 ** 40, 'at_35': 1000 * 1.05 ** 30, 'apart': 1000 * (1.05 ** 40 - 1.05 ** 30),
     'raised': 6000, 'above': 1 - .9, 'pay': 80_000, 'raised_pay': 80_000 * 1.05, 'outcomes_100': 2 * 100 + 33, 'outcomes_1000': 2 * 1000 + 33}
 PAIRS = 1000
+# The cells of the workbook that hold the educational statement.
+STATED = (('Start Here', 'B23'), ('Fund_List', 'A2'), ('Summary', 'B32'))
 Figure = dict[str, Any]
 
 
@@ -123,8 +128,8 @@ def says(text: str) -> bool:
 @cache
 def market() -> dict[str, float]:
     """Price the example's pairs and return what the risk guide quotes of them."""
-    inputs = policy_moves.priced('households', EXAMPLE).model.plan_inputs
-    model = policy_moves.priced('households', EXAMPLE).model
+    model = example().model
+    inputs = model.plan_inputs
     specs = tuple(path_specs(inputs, assumptions(inputs), pairs=PAIRS))
     rule = {'guardrail': Guardrail(*inputs.risk.guardrail), 'planned_openings': planned_openings(inputs, model)}
     fixed, cuts = [], []
@@ -151,7 +156,7 @@ def lesson() -> policy_moves.Priced:
 def calculated(figure: Figure) -> float:
     """Return a figure of the fixture as its source gives it."""
     kind, _, name = figure['source'].partition('.')
-    risk = policy_moves.priced('households', EXAMPLE).model.plan_inputs.risk
+    risk = example().model.plan_inputs.risk
     if kind == 'hand':
         return HAND[name]
     if kind == 'market':
@@ -235,7 +240,7 @@ class RunTimes(unittest.TestCase):
 
     def test_the_table_is_the_record_in_whole_seconds(self) -> None:
         """Six states, single and joint. Where the record has several runs of a case, the guide gives the first."""
-        record = (ROOT / RECORD).read_text(encoding='utf-8').split(f'### {RECORD_TIMES}\n')[1].split('\n## ')[0]
+        record = (ROOT / RECORD).read_text(encoding='utf-8').split(f'### {RECORD_TIMES}\n')[1].split('\n##')[0]
         measured: dict[str, dict[str, str]] = {}
         for case, _, seconds, *_ in table(record, 'Case'):
             state, filing = case.rsplit(' ', 1)
@@ -247,13 +252,20 @@ class RunTimes(unittest.TestCase):
         self.assertEqual({row[0]: row[1:] for row in table(part, 'State')},
                          {state: [times['Single'], times['Joint']] for state, times in measured.items()})
         words = plain('\n'.join(line for line in part.splitlines() if not line.startswith('|')))
-        self.assertIsNone(re.search(TIME, words), 'a time outside the table')
-        site = (ROOT / 'site/index.html').read_text(encoding='utf-8')
-        for state, filing in (('Texas', 'Single'), ('Missouri', 'Joint')):
-            self.assertIn(f'{measured[state][filing]} for the {state} {filing}', site)
         self.assertIn('Your Mac may differ', words)
         mac = re.search(r'an (Apple .+?) with (\d+ GB) of memory, in (Excel for Mac [\d.]+)', plain(record))
         self.assertEqual([text for text in mac.groups() if text not in words], [])
+
+    def test_the_times_outside_the_table_are_the_longest_with_ten_funds(self) -> None:
+        """The guide and the website give the longest time of each plan, in whole seconds."""
+        record = (ROOT / RECORD).read_text(encoding='utf-8').split(f'### {TEN_FUNDS}\n')[1]
+        longest = {plan: f"{max(map(Decimal, re.findall(r'[0-9.]+', times))).quantize(Decimal(1), ROUND_HALF_UP)} seconds"
+                   for plan, times, *_ in table(record, 'Plan')}
+        words = plain('\n'.join(line for line in section(RISK, RUN_TIME).splitlines() if not line.startswith('|')))
+        self.assertEqual(re.findall(TIME, words), [longest['Texas Single'], longest['Missouri Joint']])
+        site = (ROOT / 'site/index.html').read_text(encoding='utf-8')
+        for plan, time in longest.items():
+            self.assertIn(f'about {time} for a {plan} plan', site)
 
 
 class Tables(unittest.TestCase):
@@ -298,6 +310,40 @@ class Tables(unittest.TestCase):
         self.assertEqual([row[0] for row in table(section(SCHEDULES, 'Hidden sheets'), 'Tab')], list(HIDDEN))
         last = [sheet for sheet in after if sheet not in HIDDEN][-3:]
         self.assertIn(', '.join(f'**{sheet}**' for sheet in last[:-1]) + f' and **{last[-1]}** are the last three', guide(SCHEDULES))
+
+
+class StartingReturns(unittest.TestCase):
+    """The methods guide gives the starting returns of Fund_List."""
+
+    def test_each_type_of_fund_has_its_return(self) -> None:
+        """The table holds each return once, and its words name every type that starts with it."""
+        named = {'stocks': 'stocks', 'property': 'property', 'bonds': 'bonds', 'Treasur': 'Treasur', 'T-bills': 'Treasur'}
+        wanted: dict[str, set[str]] = {}
+        for kind, rate in fund_list.RETURNS.items():
+            word = next(name for part, name in named.items() if part in kind.replace('Global bonds', 'bonds'))
+            wanted.setdefault(word, set()).add(f'{rate * 100:g}%')
+        shown = {next(name for name in named.values() if name in words): {rate}
+                 for words, rate in table((ROOT / METHODS).read_text(encoding='utf-8'), 'Type of fund')}
+        self.assertEqual(shown, wanted)
+        listed = (ROOT / METHODS).read_text(encoding='utf-8').lower()
+        row = next(line for line in listed.splitlines() if line.startswith('| us, developed-market'))
+        for kind in fund_list.RETURNS:
+            if kind.endswith(' stocks'):
+                self.assertIn(kind.removesuffix(' stocks').lower(), row)
+
+
+class Statement(unittest.TestCase):
+    """The educational statement has the same words everywhere a person can start."""
+
+    def test_the_words_match_in_the_workbook_the_guides_and_the_website(self) -> None:
+        """Start Here, the top of Fund_List and the foot of page 1 in the workbook; the README, the first guide and the website outside it."""
+        with FormulaView(gate.authored()) as view:
+            shown = {(sheet, address): view.cell(sheet, address).value for sheet, address in STATED}
+        self.assertEqual(shown, dict.fromkeys(STATED, EDUCATIONAL))
+        for page in ('README.md', START, 'site/index.html'):
+            with self.subTest(page):
+                text = re.sub(r'\s+', ' ', (ROOT / page).read_text(encoding='utf-8'))
+                self.assertEqual(text.count(EDUCATIONAL), 1)
 
 
 class Figures(unittest.TestCase):

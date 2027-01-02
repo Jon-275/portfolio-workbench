@@ -56,7 +56,7 @@ from risk_engine.tax import TaxInputs, YearTax
 TOOLS = Path(__file__).resolve().parents[1] / 'tools'
 # Requests, those charging state tax, and those with no gap, per side and population; worst share of the bound.
 # Every request with a gap is an Oregon one: its chart is read from each band's floor, where the return adds a
-# step for each band (oregon_shared_quote.py:141-143); California, Kansas and Missouri equal the return by hex. At S2
+# step for each band (oregon_shared_quote.py:142-144); California, Kansas and Missouri equal the return by hex. At S2
 # the price paths' funding searches ask for other amounts, so their counts differ from S3's. The stress codes and
 # the release endings are the Example's, a Texas plan: none of their requests charges state tax.
 # Both sides price the Oregon amounts of the engine as it is: OR-1 (the Department of Revenue basis) moved the

@@ -16,6 +16,7 @@ from unittest.mock import patch
 import engine_candidate_workbook as candidate
 import engine_fixture as fixture
 import engine_market_export as export
+import fund_overlay
 import input_order
 import market_b3_pilot as pilot
 import market_full as full
@@ -208,8 +209,8 @@ def candidate_setting() -> export.DrawSetting:
     verify_engine_candidate(path)
     edits = saved_ledger.entries(pilot.baseline.read(CASE))
     tracked = tracked_household(edits)
-    actual = load_plan_inputs(path, overrides={
-        **edits, input_order.SHEET: moved_entries(edits[input_order.SHEET], input_order.V1_VERSION, input_order.NATIVE_VERSION)})
+    actual = load_plan_inputs(path, overrides=fund_overlay.with_classes({
+        **edits, input_order.SHEET: moved_entries(edits[input_order.SHEET], input_order.V1_VERSION, input_order.NATIVE_VERSION)}))
     # The digest names the layout too, and the v1.7.0 file has no release rows. Every value it covers is compared here.
     if not pilot.same_input(actual, replace(tracked, digest=actual.digest)):
         raise ValueError('Candidate inputs differ from the tracked Kansas household.')

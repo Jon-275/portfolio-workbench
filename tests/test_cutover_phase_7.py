@@ -82,10 +82,9 @@ _BLEND = ('IFERROR((Inputs!$B$25*{0}99+Inputs!$B$26*{0}100+Inputs!$B$27*{0}101+I
 _FINAL = 'INDEX({},MAX(1,Inputs!$B$10-Engine_FirstAge))'
 _TAX, _WAGES = (_FINAL.format(candidate_layout.column_range(field))
                 for field in ('projection.current_year_tax', 'projection.gross_wages'))
-# The nine divisions as the build of before held them: an error showed as 0 or as the target mix.
+# The divisions as the build of before held them: an error showed as 0 or as the target mix. Six more of them were about the asset
+# classes, whose place the funds took.
 DIVIDED = {
-    **{f'{MIX}!C{row}': f'IFERROR($B{row}/SUM($B$71:$B$75),0)' for row in range(71, 76)},
-    f'{MIX}!B90': 'IFERROR(SUMPRODUCT($C$73:$C$75,$B$8:$B$10)/($C$73+$C$74+$C$75),$B$78)',
     f'{MIX}!B103': _BLEND.format('B'),
     f'{MIX}!C103': _BLEND.format('C'),
     f'{METRICS}!B39': ('IF(Engine_BaseStatus="current",IF(OR(Engine_YearCount=0,Inputs!$B$10>Engine_LastAge),"",'
@@ -99,13 +98,16 @@ SELECTED = 'IFERROR(IF(ISBLANK(INDEX($D$136:$F$136,1,$B$4)),"",INDEX($D$136:$F$1
 KEPT = {
     # One more guard since cp5-h7-a, the check of the entered start age (row 67), and 12 since cp5-h5b: in B142 a wrong or
     # missing entry of a past return names its row, also when the cell holds an error. Its two copies on Engine_State do too.
-    # One more since cp5-h1-1, the check of the Social Security claim age (row 45).
-    'Inputs': {'guard': 39, 'text': 8},
+    # One more since cp5-h1-1, the check of the Social Security claim age (row 45). Two fewer since the mixes are chosen by name.
+    'Inputs': {'guard': 37, 'text': 8},
     'Risk_Data': {'guard': 32, 'text': 2},
     'Engine_State': {'guard': 26, 'text': 6, 'sentinel': 1},
-    'Plan Inputs': {'text': 1, 'blank': 7},
+    # The two mixes are chosen by name: a name that is no mix shows as a blank.
+    'Plan Inputs': {'text': 1, 'blank': 9},
     'Path_Ledger': {'guard': 3, 'text': 1, 'sentinel': 1},
-    MIX: {'text': 2},
+    # The status of each fund and mix, in the words the engine refuses it with.
+    MIX: {'guard': 1, 'text': 12, 'blank': 1},
+    'Fund_List': {'text': 128},
     'Summary': {'text': 2},
     'Annual Detail': {'text': 1},
     'Income_Targeting': {'sentinel': 1},
@@ -115,9 +117,10 @@ OUTSIDE = {'Conversion Detail!@format': 'TRUE', 'Path_Ledger!@validation': 'FALS
 # or the condition of an IF; ``whole`` is the whole value of its cell, format or validation. A guard whose
 # fallback changes side, or that moves out of a check, changes a number here.
 GUARDS = {
-    'Inputs': {('FALSE', 'check'): 24, ('TRUE', 'check'): 15},
+    'Inputs': {('FALSE', 'check'): 23, ('TRUE', 'check'): 14},
     'Risk_Data': {('FALSE', 'whole'): 32},
     'Engine_State': {('FALSE', 'check'): 2, ('TRUE', 'check'): 24},
+    MIX: {('FALSE', 'check'): 1},
     'Path_Ledger': {('FALSE', 'whole'): 4},
     'Conversion Detail': {('TRUE', 'whole'): 1},
 }
@@ -139,8 +142,7 @@ BY_VARIABLE = ('EngineSheetRead_Owns = (area.Worksheet.index = ThisWorkbook.Work
                'With ThisWorkbook.Worksheets(sheetLabel)')
 _SHEET_ACCESS = re.compile(r'Worksheets\(([^()]*)\)(?:\.(\w+)(?:\(([^()]*)\))?)?')
 # Saved values of the fictional example that only the entries decide, equal on every host.
-VALUES = {f'{MIX}!C71': 0.35, f'{MIX}!C72': 0.2, f'{MIX}!C73': 0.35, f'{MIX}!C74': 0.1, f'{MIX}!C75': 0.0,
-          f'{MIX}!B90': 0.04472222222222222, f'{MIX}!B103': 0.06345968749999997, f'{MIX}!C103': 0.05872156249999994,
+VALUES = {f'{MIX}!B103': 0.0657547624999999, f'{MIX}!C103': 0.060978362499999994,
           SELECTION: 'TX'}
 
 
@@ -568,7 +570,7 @@ class Built(unittest.TestCase):
         return float(value)
 
     def test_every_call_is_classified(self) -> None:
-        """No call is refused, and the calls by sheet and class are the 133 that stay, with two outside cells."""
+        """No call is refused, and the calls by sheet and class are the 273 that stay, with two outside cells."""
         self.assertEqual([(call.where, call.fallback, call.reason) for call in self.found.refused], [])
         counts = self.found.counts()
         table = {sheet: {kind: counts[sheet, kind] for kind in audit.KEPT if counts[sheet, kind]}
@@ -591,9 +593,9 @@ class Built(unittest.TestCase):
             for sheet, kind in moved)
         self.assertEqual(moved, [], 'the calls of each sheet and class whose count moved:\n' + differing)
         self.assertEqual(table, KEPT)
-        self.assertEqual(dict(totals), {'guard': 100, 'text': 23, 'blank': 7, 'sentinel': 3})
+        self.assertEqual(dict(totals), {'guard': 99, 'text': 161, 'blank': 10, 'sentinel': 3})
         self.assertEqual(outside, {place: (fallback, 'guard') for place, fallback in OUTSIDE.items()})
-        self.assertEqual((sum(totals.values()), len(rewritten), len(outside), len(self.found.calls)), (133, 10, 2, 135))
+        self.assertEqual((sum(totals.values()), len(rewritten), len(outside), len(self.found.calls)), (273, 4, 2, 275))
         self.assertEqual(self.found.print_names, 3)
 
     def test_guards_keep_their_side_and_their_place(self) -> None:
@@ -612,8 +614,8 @@ class Built(unittest.TestCase):
         self.assertEqual(tuple(readers), CHECK_READERS)
 
     def test_rewrites_keep_their_fallback(self) -> None:
-        """Each of the nine divisions tests its old divisor for zero and keeps its old texts; the selection lost its call."""
-        self.assertEqual(len(DIVIDED), 9)
+        """Each of the three divisions tests its old divisor for zero and keeps its old texts; the selection lost its call."""
+        self.assertEqual(len(DIVIDED), 3)
         for place, before in DIVIDED.items():
             with self.subTest(place=place):
                 now = self.formula(place)
@@ -658,7 +660,7 @@ class Built(unittest.TestCase):
     def test_the_engine_uses_no_kept_blank_or_zero_from_a_loaded_block(self) -> None:
         """E7: the engine's sources use none of the kept blanks or zeros from a block they load by sheet and address."""
         kept = sorted(call.where for call in self.found.calls if call.verdict in ('blank', 'sentinel'))
-        self.assertEqual(len(kept), 10)
+        self.assertEqual(len(kept), 13)
         sheets = {split(cell)[0] for cell in kept}
         loads: dict[tuple[str, str, str], set[str]] = {}
         variable: list[str] = []
@@ -670,6 +672,10 @@ class Built(unittest.TestCase):
                         variable.append(line.strip())
                         continue
                     name = sheet.strip('"')
+                    if named := re.fullmatch(r'\s*Set (\w+) = ThisWorkbook\.Worksheets\("[^"]+"\)', line):
+                        # A sheet held in a variable: no block read through it holds a kept cell.
+                        self.assertEqual(self.kept_through(lines[number + 1:], named[1], name, kept), [], f'{module.name}: {line.strip()}')
+                        continue
                     if name not in sheets or member != 'Range':
                         # A sheet that holds a kept cell is read through Range, or asked whether it calculates.
                         self.assertTrue(name not in sheets or member == 'EnableCalculation', f'{module.name}: {line.strip()}')
@@ -686,6 +692,23 @@ class Built(unittest.TestCase):
         self.assertEqual(sorted(used & set(kept)), [])
         print(f'kept blanks and zeros: {len(kept)}; loaded blocks that hold one: {len(loads)}; '
               f'addresses the engine uses from them: {len(used)}, none of them kept')
+
+    def kept_through(self, lines: list[str], variable: str, name: str, kept: list[str]) -> list[str]:
+        """The kept cells in the blocks a procedure reads through its variable of a sheet. It may use the variable in no other way."""
+        found: list[str] = []
+        blocks = 0
+        for line in lines:
+            if re.match(r'\s*End (Sub|Function)\b', line):
+                break
+            for mention in re.finditer(rf'\b{variable}\b', line):
+                block = re.match(r'\.Range\("([A-Z]+\d+(?::[A-Z]+\d+)?)"\)\.Value2', line[mention.end():])
+                self.assertIsNotNone(block, f'a use of {variable} that is not read: {line.strip()}')
+                if block:
+                    blocks += 1
+                    held = set(area(block[1], name).cells())
+                    found.extend(cell for cell in kept if split(cell)[0] == name and split(cell)[1] in held)
+        self.assertGreater(blocks, 0, variable)
+        return found
 
     def used(self, lines: list[str], number: int, sheet: str, held: Area) -> set[str]:
         """The addresses the engine uses from a block it loaded into a variable on the given line.
@@ -751,7 +774,7 @@ class Built(unittest.TestCase):
                                      (int(refused), refused), said.getvalue())
 
     def test_saved_values_hold(self) -> None:
-        """The ten cells hold the values of the build of before, and none of their formulas is over 800 characters."""
+        """The four cells hold their values, and none of their formulas is over 800 characters."""
         for place in (*DIVIDED, SELECTION):
             self.assertLessEqual(len(self.formula(place)), 800, place)
         if not self.calculated:

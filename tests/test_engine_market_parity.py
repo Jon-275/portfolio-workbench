@@ -427,7 +427,7 @@ class PythonSide(TestCase):
         vector = export.setting_vector(texas, 5)
         self.assertEqual(vector[SETTING_PLACES['PS_PAIRS'] - 1], 5.0)
         self.assertEqual(vector[SETTING_PLACES['PS_LAST'] - 1], float(texas.values[market.END_AGE_ROW]))
-        self.assertEqual(len(vector), 15 + 13 + 1 + 5 * (2 + 5 + 8) + 8)
+        self.assertEqual(len(vector), 15 + 13 + 1 + 5 * (2 + 1 + 5 + 8) + 8)
         self.assertEqual(len(export.run_codes(5)), 2 * 5 + 33)
 
     def test_the_review_edges_hold_what_their_names_say(self) -> None:
@@ -493,9 +493,9 @@ EXACT_LIMIT = 60.0
 WORD_COUNTS = (28, 21_000)
 WORDS_LIMIT = 60.0
 # The draws fixture: the settings, the values compared but the random returns, and the random returns.
-# 52 matrix settings (13 cases x inflation varied or not x 2 seeds, 5 pairs), 56 constructed (21 edges, 35 refused)
+# 52 matrix settings (13 cases x inflation varied or not x 2 seeds, 5 pairs), 57 constructed (22 edges, 35 refused)
 # and the 1,000-pair subset.
-DRAW_COUNTS = (109, 1_044_977, 121_856)
+DRAW_COUNTS = (110, 1_058_272, 122_816)
 REFUSALS = 35
 # The loaded Mac took 719.3 s for 109 settings. Allow 50% headroom, rounded up.
 DRAWS_LIMIT = 1080.0

@@ -14,7 +14,7 @@ import engine_parity as parity
 class Offline(unittest.TestCase):
     def test_conversion_call_tree_state(self) -> None:
         """Require the audited module inventory even when no spreadsheet host is installed."""
-        self.assertEqual(conversion_state.check(parity.loader_sources()), (223, 213))
+        self.assertEqual(conversion_state.check(parity.loader_sources()), (225, 215))
 
     def test_state_drift_fails_by_name(self) -> None:
         """A new persistent value or a missing assignment must not pass a count-only scan."""
@@ -113,7 +113,7 @@ class Offline(unittest.TestCase):
         with TemporaryDirectory() as scratch:
             folder = Path(scratch).resolve()
             expected = isolation.prepare(folder)
-            self.assertEqual(len(expected), 15015)
+            self.assertEqual(len(expected), 15074)
             for n, sign in ((2, -0.), (3, 0.)):
                 path = folder / 'alone' / str(n)
                 self.assertEqual(fixture.io.read_values(path / 'settings.txt')[5].hex(), (-0.).hex())
@@ -121,7 +121,7 @@ class Offline(unittest.TestCase):
                 for j in (5, 6):
                     self.assertEqual(expected[n, 0, 54, j].hex(), sign.hex())
             fresh = {row: isolation.single(expected, row) for row in isolation.ROWS}
-            self.assertEqual([len(values) for values in fresh.values()], [194] * 3)
+            self.assertEqual([len(values) for values in fresh.values()], [195] * 3)
             self.assertEqual([values[1, 5, row, 1] for row, values in fresh.items()], [0., 125000., 12345.67])
             for row in isolation.ROWS:
                 path = folder / str(row)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+import fund_layout
 from risk_engine.market_layout import trial
 from risk_engine.market_layout import funding_paths as funding
 import native_results as results
@@ -29,9 +30,9 @@ CONTROLS = {'Engine_LiveMarketContext': trial.CONTEXT, 'Engine_MarketStatus': f'
 # same addresses (cutover unit K9-3m) and drops the sheet.
 HOME = trial.CONTEXT.split('!')[0]
 DRAFT = results.CONTEXT.split('!')[0]
-BLOCK = ('BA1:BD789', 'AK3:AL6', 'F3', 'AO6:AY22')
+BLOCK = ('BA1:BD1166', 'AK3:AL6', 'F3', 'AO6:AX32')
 # What a block formula may read.
-BLOCK_SOURCES = ('Inputs', 'Plan Inputs', 'Tax_Tables', 'Asset_Allocation', 'Risk_Settings')
+BLOCK_SOURCES = ('Inputs', 'Plan Inputs', 'Tax_Tables', fund_layout.ASSET_SHEET, fund_layout.FUND_SHEET, 'Risk_Settings')
 # The readiness message as a formula on another sheet names it: relative, as the release wrote it.
 READY = trial.READY.replace('$', '')
 # The cells whose text the build inherits from the draft, where the draft names the block's old home,

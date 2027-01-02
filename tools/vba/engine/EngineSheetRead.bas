@@ -464,13 +464,13 @@ Private Function ExpenseSource() As Range
 End Function
 
 ' Read the six input blocks of the plan.
-' All six ranges must refer to this workbook's own input cells.
+' Each range must refer to this workbook's own input cells. The mix is made from the funds a person chose.
 ' Rule: the six blocks are read in the registry's order.
 ' Source: record:written-rows-close-the-display-boundary
 Private Sub ReadBaseAreas(ByRef jurisdiction As String)
     ReadBaseArea "Plan", "Inputs", "$B$1:$B$153", jurisdiction
     ReadBaseArea "Law", "Tax_Tables", "$A$1:$H$265", jurisdiction
-    ReadBaseArea "Mix", "Engine_State", "$B$23:$F$40", jurisdiction
+    ReadMix
     ReadBaseArea "OneOffs", "Inputs", "$B$75:$C$83", jurisdiction
     ReadBaseArea "Rules", "Engine_State", "$B$17:$B$20", jurisdiction
     ReadBaseArea "Sources", "Tax_Tables", "$A$410:$H$538", jurisdiction
@@ -716,68 +716,55 @@ Private Sub ValidateExpenseLinks(ByRef held As Variant, ByRef expressions As Var
     Next c
 End Sub
 
-' Refuse an asset table that the plan cannot use.
-' Rule: labels, selected profiles and the base correlation tolerances agree with the input reader.
-' Source: record:the-year-opening-in-vba
-' Python: risk_engine.scenario:_allocation
-Private Sub CheckAssetInputs(ByRef plan As Variant)
-    Dim matrix As Variant
-    Dim i As Long
-    Dim j As Long
-    Dim selector As Long
-    Dim first As Long
-    Dim value As Double
-    Dim expected As Double
-    Dim difference As Double
-    Dim absTol As Double
-    Dim relTol As Double
-    Dim label As String
-    Dim location As String
-    Dim numerator As Double
-    numerator = 1#
-    absTol = numerator / 10000000000#
-    relTol = numerator / 1000000000#
-    matrix = ThisWorkbook.Worksheets("Asset_Allocation").Range("A1:F48").Value2
-    location = "Check asset names at Asset_Allocation!A6:A10."
-    On Error GoTo Invalid
-    For i = 1 To 5
-        If VarType(matrix(5 + i, 1)) <> vbString Then GoTo Invalid
-        label = matrix(5 + i, 1)
-        If Len(Trim$(label)) = 0 Then GoTo Invalid
-        For j = 1 To i - 1
-            If StrComp(label, matrix(5 + j, 1), vbBinaryCompare) = 0 Then GoTo Invalid
-        Next j
-    Next i
-    For i = 1 To 5
-        label = matrix(5 + i, 1)
-        location = "Check correlation labels at Asset_Allocation!A15:F20."
-        If VarType(matrix(15, i + 1)) <> vbString Or VarType(matrix(15 + i, 1)) <> vbString Then GoTo Invalid
-        If StrComp(label, matrix(15, i + 1), vbBinaryCompare) <> 0 Then GoTo Invalid
-        If StrComp(label, matrix(15 + i, 1), vbBinaryCompare) <> 0 Then GoTo Invalid
-        location = "Check correlations at Asset_Allocation!B16:F20."
-        For j = 1 To 5
-            If VarType(matrix(15 + i, 1 + j)) <> vbDouble Then GoTo Invalid
-            If VarType(matrix(15 + j, 1 + i)) <> vbDouble Then GoTo Invalid
-            value = matrix(15 + i, 1 + j)
-            expected = matrix(15 + j, 1 + i)
-            If i = j Then expected = 1#
-            If Abs(value) > 1# Then GoTo Invalid
-            difference = Abs(value - expected)
-            If difference > absTol And difference > relTol * Abs(value) And difference > relTol * Abs(expected) Then GoTo Invalid
-        Next j
-        For selector = 15 To 16
-            location = "Check allocation profile at Inputs!B" & CStr(selector) & "."
-            If plan(selector, 1) < 1 Or plan(selector, 1) > 3 Or Fix(plan(selector, 1)) <> plan(selector, 1) Then GoTo Invalid
-            first = 26 + 9 * (CLng(plan(selector, 1)) - 1)
-            location = "Check profile labels at Asset_Allocation!A" & CStr(first) & ":A" & CStr(first + 4) & "."
-            If VarType(matrix(first + i - 1, 1)) <> vbString Then GoTo Invalid
-            If StrComp(label, matrix(first + i - 1, 1), vbBinaryCompare) <> 0 Then GoTo Invalid
-        Next selector
-    Next i
-    Exit Sub
-Invalid:
-    On Error GoTo 0
-    Refuse location
+' The funds and the two chosen mixes of the plan, as the rows of the Mix block.
+' Each cell is read as it is. The text for the person comes from EngineFunds_Resolve.
+' Rule: the plan's assets come from the cells a person fills and the listed figures alone, checked in one order.
+' Source: record:written-rows-close-the-display-boundary
+' Python: risk_engine.scenario:fund_assets
+Private Function MixRows() As Variant
+    Dim assets As Worksheet
+    Dim listed As Worksheet
+    Dim chosen As Variant
+    Dim tickers As Variant
+    Dim mixes As Variant
+    Dim starters As Variant
+    Dim funds As Variant
+    Dim table As Variant
+    Dim held As Variant
+    Dim numbers(1 To 2) As Double
+    Dim k As Long
+    chosen = ThisWorkbook.Worksheets("Inputs").Range("B15:B16").Value2
+    For k = 1 To 2
+        ' The error check names the entry that causes an error here.
+        If IsError(chosen(k, 1)) Then CheckInputErrors
+        If VarType(chosen(k, 1)) = vbDouble Then numbers(k) = chosen(k, 1)
+    Next k
+    Set assets = ThisWorkbook.Worksheets("Asset_Allocation")
+    Set listed = ThisWorkbook.Worksheets("Fund_List")
+    tickers = assets.Range("A6:A15").Value2
+    mixes = assets.Range("B24:E69").Value2
+    starters = assets.Range("A78:F82").Value2
+    funds = listed.Range("A5:Q44").Value2
+    table = listed.Range("AE4:BK36").Value2
+    k = EngineFunds_Resolve(tickers, mixes, starters, funds, table, numbers(1), numbers(2), held)
+    MixRows = held
+End Function
+
+' Load the Mix block: the names, the figures of each fund, the correlations and the shares of both mixes.
+' Rule: a fund's name is a text and every figure a number, as the resolver gives them.
+' Source: record:written-rows-close-the-display-boundary
+Private Sub ReadMix()
+    Dim held As Variant
+    Dim b As Long
+    Dim r As Long
+    Dim c As Long
+    held = MixRows()
+    b = EngineInputs_AddBlock("Mix", UBound(held, 1), UBound(held, 2))
+    For r = 1 To UBound(held, 1)
+        For c = 1 To UBound(held, 2)
+            LoadCell b, r, c, held(r, c)
+        Next c
+    Next r
 End Sub
 
 ' Load some figures of the law source blocks into block b. CheckEntries has refused a formula before.
@@ -908,7 +895,6 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
     Select Case blockLabel
         Case "Plan"
             ReadPlanEntries held, jurisdiction
-            CheckAssetInputs held
         Case "Law"
             expressions = area.Formula
             ReadLiterals held, expressions
@@ -937,19 +923,13 @@ Private Sub ReadBaseArea(ByVal blockLabel As String, ByVal sheetLabel As String,
             CheckPositive held(498 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B498"
             CheckPositive held(499 - SOURCE_FIRST_ROW + 1, 2), "Tax_Tables!B499"
             CheckSenior held
-        Case "Mix", "Rules"
+        Case "Rules"
             b = EngineInputs_AddBlock(blockLabel, UBound(held, 1), UBound(held, 2))
             For r = 1 To UBound(held, 1)
                 For c = 1 To UBound(held, 2)
                     place = sheetLabel & "!" & area.Cells(r, c).Address
                     If IsError(held(r, c)) Then Refuse "Calculation error at " & place
-                    If blockLabel = "Rules" Then
-                        If VarType(held(r, c)) <> vbBoolean Then Refuse "Expected a logical value at " & place
-                    ElseIf r = 1 Then
-                        If VarType(held(r, c)) <> vbString Then Refuse "Expected an asset name at " & place
-                    Else
-                        If VarType(held(r, c)) <> vbDouble Then Refuse "Expected a number at " & place
-                    End If
+                    If VarType(held(r, c)) <> vbBoolean Then Refuse "Expected a logical value at " & place
                     LoadCell b, r, c, held(r, c)
                 Next c
             Next r
@@ -1251,14 +1231,29 @@ Private Sub CheckEntryPrecision()
     CheckEntries held, expressions, "Tax_Tables", "B452 C452 B453 C453 B454 C454 B455 C455 B456 C456 B457 C457 B458 C458 B459 C459 B460 C460 B461 B462"
     CheckEntries held, expressions, "Tax_Tables", "B463 B464 B465 B476 B477 B478 B479 B480 B481 B482 B483 B484 B485 B486 B487 B488 B498 B499 B507 B508"
     CheckEntries held, expressions, "Tax_Tables", "B509 B510 B511 B512 C521 D521 B522 C522 D522 B523 C523 D523 B524 D524 B525 B535"
-    held = ThisWorkbook.Worksheets("Asset_Allocation").Range("A1:F48").Value2
-    expressions = ThisWorkbook.Worksheets("Asset_Allocation").Range("A1:F48").Formula
-    CheckEntries held, expressions, "Asset_Allocation", "B6 B7 B8 B9 B10 C6 C7 C8 C9 C10 D6 D7 D8 D9 D10 E6 E7 E8 E9 E10"
-    CheckEntries held, expressions, "Asset_Allocation", "B16 C16 D16 E16 F16 B17 C17 D17 E17 F17 B18 C18 D18 E18 F18 B19 C19 D19 E19 F19"
-    CheckEntries held, expressions, "Asset_Allocation", "B20 C20 D20 E20 F20 B26 B35 B44 B27 B36 B45 B28 B37 B46 B29 B38 B47 B30 B39 B48"
-    CheckEntries held, expressions, "Asset_Allocation", "C26 C35 C44 C27 C36 C45 C28 C37 C46 C29 C38 C47 C30 C39 C48 D26 D35 D44 D27 D36"
-    CheckEntries held, expressions, "Asset_Allocation", "D45 D28 D37 D46 D29 D38 D47 D30 D39 D48 E26 E35 E44 E27 E36 E45 E28 E37 E46 E29"
-    CheckEntries held, expressions, "Asset_Allocation", "E38 E47 E30 E39 E48"
+    held = ThisWorkbook.Worksheets("Asset_Allocation").Range("A1:E69").Value2
+    expressions = ThisWorkbook.Worksheets("Asset_Allocation").Range("A1:E69").Formula
+    CheckEntries held, expressions, "Asset_Allocation", "A6 A7 A8 A9 A10 A11 A12 A13 A14 A15 B24 C24 D24 E24 B25 C25 D25 E25 B26 C26"
+    CheckEntries held, expressions, "Asset_Allocation", "D26 E26 B27 C27 D27 E27 B28 C28 D28 E28 B29 C29 D29 E29 B30 C30 D30 E30 B31 C31"
+    CheckEntries held, expressions, "Asset_Allocation", "D31 E31 B32 C32 D32 E32 B33 C33 D33 E33 B42 C42 D42 E42 B43 C43 D43 E43 B44 C44"
+    CheckEntries held, expressions, "Asset_Allocation", "D44 E44 B45 C45 D45 E45 B46 C46 D46 E46 B47 C47 D47 E47 B48 C48 D48 E48 B49 C49"
+    CheckEntries held, expressions, "Asset_Allocation", "D49 E49 B50 C50 D50 E50 B51 C51 D51 E51 B60 C60 D60 E60 B61 C61 D61 E61 B62 C62"
+    CheckEntries held, expressions, "Asset_Allocation", "D62 E62 B63 C63 D63 E63 B64 C64 D64 E64 B65 C65 D65 E65 B66 C66 D66 E66 B67 C67"
+    CheckEntries held, expressions, "Asset_Allocation", "D67 E67 B68 C68 D68 E68 B69 C69 D69 E69"
+    held = ThisWorkbook.Worksheets("Fund_List").Range("A1:Q44").Value2
+    expressions = ThisWorkbook.Worksheets("Fund_List").Range("A1:Q44").Formula
+    CheckEntries held, expressions, "Fund_List", "I5 J5 K5 L5 Q5 I6 J6 K6 L6 Q6 I7 J7 K7 L7 Q7 I8 J8 K8 L8 Q8"
+    CheckEntries held, expressions, "Fund_List", "I9 J9 K9 L9 Q9 I10 J10 K10 L10 Q10 I11 J11 K11 L11 Q11 I12 J12 K12 L12 Q12"
+    CheckEntries held, expressions, "Fund_List", "I13 J13 K13 L13 Q13 I14 J14 K14 L14 Q14 I15 J15 K15 L15 Q15 I16 J16 K16 L16 Q16"
+    CheckEntries held, expressions, "Fund_List", "I17 J17 K17 L17 Q17 I18 J18 K18 L18 Q18 I19 J19 K19 L19 Q19 I20 J20 K20 L20 Q20"
+    CheckEntries held, expressions, "Fund_List", "I21 J21 K21 L21 Q21 I22 J22 K22 L22 Q22 I23 J23 K23 L23 Q23 I24 J24 K24 L24 Q24"
+    CheckEntries held, expressions, "Fund_List", "I25 J25 K25 L25 Q25 I26 J26 K26 L26 Q26 I27 J27 K27 L27 Q27 I28 J28 K28 L28 Q28"
+    CheckEntries held, expressions, "Fund_List", "I29 J29 K29 L29 Q29 I30 J30 K30 L30 Q30 I31 J31 K31 L31 Q31 I32 J32 K32 L32 Q32"
+    CheckEntries held, expressions, "Fund_List", "I33 J33 K33 L33 Q33 I34 J34 K34 L34 Q34 I35 J35 K35 L35 Q35 I36 J36 K36 L36 Q36"
+    CheckEntries held, expressions, "Fund_List", "A37 D37 E37 F37 G37 H37 M37 N37 O37 P37 A38 D38 E38 F38 G38 H38 M38 N38 O38 P38"
+    CheckEntries held, expressions, "Fund_List", "A39 D39 E39 F39 G39 H39 M39 N39 O39 P39 A40 D40 E40 F40 G40 H40 M40 N40 O40 P40"
+    CheckEntries held, expressions, "Fund_List", "A41 D41 E41 F41 G41 H41 M41 N41 O41 P41 A42 D42 E42 F42 G42 H42 M42 N42 O42 P42"
+    CheckEntries held, expressions, "Fund_List", "A43 D43 E43 F43 G43 H43 M43 N43 O43 P43 A44 D44 E44 F44 G44 H44 M44 N44 O44 P44"
 End Sub
 ' End of generated entry precision mask.
 
@@ -1271,11 +1266,14 @@ Public Function EngineSheetRead_PrepareBase() As Long
     Dim jurisdiction As String
     Dim code As Long
     Dim ready As Variant
+    Dim held As Variant
     Dim reason As String
     EnginePlan_Reset
     EngineInputs_Clear
     On Error GoTo Rejected
     If EngineSheetRead_Text("Engine_Version") <> ENGINE_VERSION Then Refuse "Check the workbook version."
+    ' Name the first problem of the funds and mixes in the words the sheet shows, before the general checks.
+    held = MixRows()
     CheckInputErrors
     CheckEntryPrecision
     ready = EngineSheetRead_Area("Engine_InputsReady").Value2
@@ -1428,6 +1426,7 @@ Public Sub EngineSheetRead_Refresh(ByVal product As Boolean, ByVal reports As Bo
     If EngineSheetRead_Alone() Then
         If product Then
             RefreshSheet "Inputs", False
+            RefreshSheet "Fund_List", False
             RefreshSheet "Asset_Allocation", False
             RefreshSheet "Tax_Tables", False
             RefreshReports False
@@ -1444,6 +1443,7 @@ Public Sub EngineSheetRead_Refresh(ByVal product As Boolean, ByVal reports As Bo
         Exit Sub
     End If
     RefreshSheet "Inputs"
+    RefreshSheet "Fund_List"
     RefreshSheet "Asset_Allocation"
     RefreshSheet "Tax_Tables"
     RefreshSheet "Inputs"

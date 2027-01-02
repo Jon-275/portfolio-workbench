@@ -17,7 +17,7 @@ Choose the scenario before entering figures. Check the active values as you work
 | Savings and contributions | Enter account balances at the start of the plan. Enter annual contributions and any employer match separately. Choose the health savings account (HSA) owner here. For each person who saves in a 401(k) and is 50 or over in the first plan year, enter their opening-year wages from that employer. Enter your HSA coverage: **1** for self-only or **2** for family. It sets the [yearly HSA limit](model-methods.md#yearly-hsa-limits). |
 | Spending and healthcare | Include healthcare in working-year spending. Enter retirement living costs and retirement healthcare budgets separately. Use **0** for a period you model with no spending. Enter past-return information here when someone has Medicare in the first two plan years. Then enter the share of each healthcare budget your HSA can cover, before Medicare and at age 65 or older. At **0%** the HSA pays none of that budget. [How the HSA pays](model-methods.md#what-an-hsa-pays). |
 | Review your plan | Resolve any input message, open **Summary** and choose **Calculate plan**. |
-| Investment and cost assumptions | Review working-year and retirement investment profiles, growth, inflation, fees and the withdrawal rate used for the spending benchmark. |
+| Investment and cost assumptions | Choose the mix for working years and for retirement. [Funds and mixes](#funds-and-mixes). Review growth, inflation, the adviser or account fee and the withdrawal rate used for the spending benchmark. |
 | Other income and housing details | Enter other taxable income, tax-exempt interest and the portion paid in cash. For mortgage principal and interest already included in spending, enter the payment, final calendar year and months paid in that year. |
 | Account access, withdrawals and taxes | Enter ownership, Roth access, brokerage cost basis, planned Roth conversions, withdrawal order, and relevant loss carryforwards. |
 | Detailed healthcare | Enter coverage, Medicare dates, premiums, out-of-pocket costs and applicable Marketplace details. |
@@ -166,6 +166,82 @@ Keep **Detailed healthcare model?** at **0** to use the two yearly budgets. Set 
 
 Enter each expense once. The planner adds costs in the same year and adjusts them for inflation. Use the annual budget for ongoing home expenses.
 
+## Funds and mixes
+
+The plan invests in funds you choose. Work in this order:
+
+1. On **Asset_Allocation**, choose the funds under **Funds in this plan**.
+2. Enter your mixes below them, or plan to use a starter mix.
+3. On **Plan Inputs**, choose **Investment mix during working years** and **Investment mix in retirement**.
+4. On **Summary**, choose **Calculate plan**.
+
+The funds are examples, not recommendations. [What each fund figure does](model-guide.md#fund_list) · [Where the figures come from](model-methods.md#where-the-fund-figures-come-from)
+
+### Asset_Allocation entries
+
+| Entry | What to enter |
+| --- | --- |
+| **Funds in this plan**, rows 6 to 15 | Up to ten funds, each once. Leave the other rows empty. |
+| The name of a mix | Your own name for **My mix 1**, **My mix 2** or **My mix 3**. |
+| The shares of a mix | Each account's share of each fund. A blank is 0%. Each account's total must be 100%. The model does not repair a total that is off. |
+
+A share belongs to its row, not to the fund's name. After you move or remove a fund, check its shares in all three mixes. The order of the funds also decides which random numbers each one gets, so a new order changes the market results a little.
+
+A starter mix gives every account the same shares. Choosing one leaves your own mixes as they are.
+
+### Your figures for a listed fund
+
+On **Fund_List**, columns I to L replace a listed figure. Leave a cell empty to keep the listed one. The sheet and the report mark each replacement.
+
+| Entry | What to enter |
+| --- | --- |
+| **Your return before fees** | A yearly return before the fund's fee and before inflation. |
+| **Your volatility** | How much yearly returns vary. |
+| **Your ordinary income yield** | Interest and other income taxed at ordinary rates, as a share of the price. |
+| **Your qualified dividend yield** | Dividends taxed at long-term rates. |
+| **Your state-tax answer (Y or N)** | Column Q. **Y** only for a fund of US Treasuries. [Treasury interest and state tax](model-methods.md#treasury-interest-and-state-tax) |
+
+The fund fee and the correlations of a listed fund are fixed. To use a higher fee, enter the listed return less the difference under **Your return before fees**. For a lower fee, add the difference. If you lower the return of `SGOV`, `VBIL` or `VGSH`, enter a yield that is lower by the same amount under **Your ordinary income yield**.
+
+### Your own funds
+
+Use rows 37 to 44 of **Fund_List** for a fund that is not in the list, such as a mutual fund. Then choose it on **Asset_Allocation**.
+
+| Entry | What to enter |
+| --- | --- |
+| **Ticker** and **Fund** | A ticker that is not in the list, as text, and the fund's name. |
+| **Expected return before fees**, **Fund fee**, **Volatility** and the two yields | All five are needed. Enter 0% where there is none. |
+| **Loses value in early-loss tests (Y or N)** | **Y** for stock and property funds. |
+| **Moves most like** | The listed fund that moves most like yours. |
+| **How closely (0 to 0.99)** | How closely it follows that fund. Use a number near the top for the same kind of fund, and a lower one for a looser match. |
+| **Treasury interest, exempt from state tax? (Y or N)** | **N**, unless it is a fund of US Treasuries with no qualified dividends. |
+
+**Status** in column R says **Ready to use.** or names what is missing. You cannot enter single correlations. One that does not fit the others can make the whole table unusable, so the workbook works them out from **Moves most like** and **How closely**.
+
+### If a fund or a mix cannot be used
+
+The plan gives no result until you correct the entry. The message is on **Plan Inputs** and under **Checks of the funds and the chosen mixes** on **Asset_Allocation**.
+
+| The message says | What to do |
+| --- | --- |
+| A fund **is listed twice. Keep one.** | Remove it from one row, and move its shares to the row you keep. |
+| **Choose at least one fund in Funds in this plan.** | Choose a fund in rows 6 to 15. |
+| A row **needs a fund from the list.** | Choose the fund from the dropdown. |
+| A fund **is not in Fund_List. Check its spelling and capital letters.** | Choose it from the dropdown, or add it to **Your own funds** first. |
+| A mix has a share in a row that **has no fund. Choose a fund or enter 0%.** | Do one of the two. |
+| An account's share **is not a number.** or is **below 0%** | Enter a share from 0% to 100%. |
+| An account **adds to** some other total. **Make it 100%.** | Correct that account's shares in the mix it names. |
+| **Add** a fund **to Funds in this plan, or choose one of your mixes.** | A starter mix needs a fund your plan does not have. |
+| A fund **needs** a figure or an answer, or has one **that is not a number.** | Fill in that cell of the fund on **Fund_List**. |
+| **Enter how closely** a fund **follows** another, **from 0 to 0.99.** | Fill in **How closely (0 to 0.99)** for your own fund. |
+| A fund **is in the list. Use Your figure instead.** | Delete it from **Your own funds** and replace the listed figures. |
+| A fund **is entered twice in Your own funds. Rename one.** | Give each fund its own ticker. |
+| A fund's **income yield is above its return. Lower the yield or raise the return.** | This stops the plan for `SGOV`, `VBIL` and `VGSH` only. For other funds, and your own, it is a note, because a bond fund can pay more than it earns when its price falls. |
+| A fund **is marked as Treasury interest, so its qualified dividend yield must be 0%.** | Answer **N**, or enter 0% as its dividend yield. |
+| **Choose an investment mix from the list on Plan Inputs.** | Choose both mixes from the dropdowns. |
+| **Fund_List has a cell with an error. Clear it and enter a value.** | Look for a cell that shows an error such as `#N/A`. |
+| **Use an original copy of the workbook.** | A locked correlation, starter mix or ticker was changed. Copy your entries into a new download. |
+
 <a id="earlier-v130-workbook"></a>
 
 ## Move a plan from an earlier version
@@ -187,7 +263,17 @@ These entries are new or different since v1.7.0:
 | **Health plan coverage for HSA savings** | Enter **1** for self-only or **2** for family. |
 | Past tax returns | Enter them if someone is retired and 65 or over in the first two plan years. |
 
-Copy the settings you changed on **Asset_Allocation**, **Income_Targeting** and **Risk_Settings** too. Do not copy **Tax_Tables**, because the new workbook has its own figures. Then run market risk again if you use it.
+These entries are new or different since v1.8.0:
+
+| Entry | What to do |
+| --- | --- |
+| Funds | The five asset classes are gone. Choose funds that match what you hold. To keep a class's return, volatility and yields, add it as one of **Your own funds** with a fund fee of 0%, and keep your old yearly fee under **Adviser or account fee (not fund fees)**. Its correlations will differ, so market results change. |
+| Mixes | Enter your shares again in the three mixes. The mixes that earlier versions numbered 1 to 3 are now **My mix 1** to **My mix 3**. |
+| **Adviser or account fee (not fund fees)** | Each listed fund's own fee now comes off its return. Enter only what you pay on top, or 0%. |
+| Correlations | You can no longer enter them one by one. Use **Moves most like** and **How closely** for a fund of your own. |
+| Treasury interest | Check the **Y** or **N** of each fund you hold in a taxable account. |
+
+Copy the settings you changed on **Income_Targeting** and **Risk_Settings** too. Do not copy **Tax_Tables**, because the new workbook has its own figures. Then run market risk again if you use it.
 
 The results can differ from the earlier ones, because the plan now applies more rules. Keep the old workbook and its report.
 

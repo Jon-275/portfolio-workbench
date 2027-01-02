@@ -21,6 +21,7 @@ from subprocess import run
 from sys import executable
 from typing import Any
 
+import fund_overlay
 import input_order
 from irmaa_history import HISTORY
 from workbook_recalc import recalculate
@@ -72,7 +73,7 @@ class Case:
         """Return the release matrix inputs for this case, routed to the ordered editor of a layout version.
 
         ``confirmed`` is for a workbook of this release: the Kansas households, retired and past 65, then enter their two past
-        returns (``zero_returns``).
+        returns (``zero_returns``). A new build holds the recorded asset classes as five funds (``fund_overlay``).
         """
         cases = json.loads(SPEC.read_text())['cases']
         recorded = cases[self.name].get('overrides')
@@ -86,7 +87,8 @@ class Case:
         if confirmed and self.state == 'KS':
             inputs.update(zero_returns('F', joint=self.profile == 'Joint', opening=2026))
         logical['Inputs'] = inputs
-        return input_order.route_entries(logical, ordered=True, held=input_order.EXAMPLE_ENTRIES, version=version)
+        entered = input_order.route_entries(logical, ordered=True, held=input_order.EXAMPLE_ENTRIES, version=version)
+        return fund_overlay.with_classes(entered) if version == input_order.NATIVE_VERSION else entered
 
 
 CASES = tuple(Case(state, profile) for state in ('CA', 'FL', 'TX', 'KS', 'OR', 'MO') for profile in ('Single', 'Joint'))

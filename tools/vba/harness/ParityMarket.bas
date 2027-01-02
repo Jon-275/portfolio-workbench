@@ -60,8 +60,8 @@ Private Const DRAW_MEDICAL_FLOOR As Long = 8
 Private Const DRAW_FLEXIBLE As Long = 9
 Private Const DRAW_YEARS As Long = 10
 
-' The most ledger lines one code writes: four, then five a year and twelve a drawn year, for 125 years.
-Private Const CODE_LINES As Long = 2129
+' The most ledger lines one code writes: four, then five a year and twenty-four a drawn year, for 125 years.
+Private Const CODE_LINES As Long = 3629
 ' The item being answered, for the failure message, and which kind it is.
 Private mItem As Long
 Private mPairLeg As Long
@@ -352,7 +352,7 @@ End Function
 
 ' Specify every listed code of one setting into mLines: the setting's status and path count, then for each code its
 ' years, last age, medical floor and flexible flag, its four returns and inflation a year and, for a random code, its
-' six words and normals a year. Raises what EnginePaths raises.
+' words and normals a year (six of each, or twelve with more than five assets). Raises what EnginePaths raises.
 ' Rule: any code of a run is specified from the setting alone, as market.path_specs gives it (M6, M9).
 ' Source: record:how-the-vba-engine-is-checked-decision-a9
 Private Sub AnswerSetting(ByVal setting As Long, ByRef numbers() As Double, ByVal count As Long, _
@@ -362,6 +362,7 @@ Private Sub AnswerSetting(ByVal setting As Long, ByRef numbers() As Double, ByVa
     Dim year As Long
     Dim j As Long
     Dim flag As Double
+    Dim slot As Long
     EnginePaths_Setup numbers, count
     Keep setting, 0, 0, DRAW_STATUS, 0
     Keep setting, 0, 0, DRAW_CODES, CDbl(EnginePaths_Count())
@@ -381,9 +382,10 @@ Private Sub AnswerSetting(ByVal setting As Long, ByRef numbers() As Double, ByVa
             Next j
         Next year
         For year = 1 To EnginePaths_DrawYears()
-            For j = 0 To 5
-                Keep setting, code, 6 * (year - 1) + j + 1, DRAW_WORD, EnginePaths_Word(year, j)
-                Keep setting, code, 6 * (year - 1) + j + 1, DRAW_NORMAL, EnginePaths_Normal(year, j)
+            For j = 0 To EnginePaths_LastDraw()
+                slot = CDbl(year - 1) * (EnginePaths_LastDraw() + 1) + j + 1
+                Keep setting, code, slot, DRAW_WORD, EnginePaths_Word(year, j)
+                Keep setting, code, slot, DRAW_NORMAL, EnginePaths_Normal(year, j)
             Next j
         Next year
     Next k

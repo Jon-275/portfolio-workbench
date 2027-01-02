@@ -1,7 +1,7 @@
 """Price Kansas for one shared-model year, the way the workbook's Kansas slots do.
 
 The shared model has no Kansas-only entries, so every Kansas modification other than the
-Social Security subtraction is zero (see ``tools/kansas_state_quote.py``). Later years
+Social Security and Treasury interest subtractions is zero (see ``tools/kansas_state_quote.py``). Later years
 carry the 2027 amounts, as ``kansas_tax`` does with the nominal projection.
 """
 
@@ -26,6 +26,7 @@ class KansasYearFacts:
     spouse_age: int
     federal_agi: float
     taxable_social_security: float
+    state_exempt_interest: float = 0.0
 
     def __post_init__(self) -> None:
         """Refuse years before the published schedule and non-finite money."""
@@ -39,7 +40,7 @@ def price(facts: KansasYearFacts) -> KansasTaxQuote:
     """Return the Kansas quote for one candidate year."""
     income = KansasAgiInputs(
         federal_agi=facts.federal_agi, federal_taxable_social_security=facts.taxable_social_security,
-        federal_taxable_kansas_exempt_retirement=0.0, federal_taxable_us_obligation_interest=0.0,
+        federal_taxable_kansas_exempt_retirement=0.0, federal_taxable_us_obligation_interest=facts.state_exempt_interest,
         federal_exempt_non_kansas_municipal_interest=0.0, federal_excluded_kpers_contributions=0.0,
     )
     return quote_kansas_resident(facts.year, 'MFJ' if facts.joint else 'Single', facts.primary_age,

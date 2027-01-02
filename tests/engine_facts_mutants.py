@@ -181,8 +181,8 @@ SEEDED: tuple[Mutant, ...] = (
            '        medical = 0\n'
            '        medical = medical + mCell(H_CARE)\n        medical = medical + mCell(H_OWN)\n'),
     Mutant('sumproduct_reversed', 'sum-order', F,
-           'For c = 1 To EnginePlan_AssetTotal()',
-           'For c = EnginePlan_AssetTotal() To 1 Step -1'),
+           'total = 0\n    For c = 1 To EnginePlan_AssetTotal()',
+           'total = 0\n    For c = EnginePlan_AssetTotal() To 1 Step -1'),
     Mutant('cash_income_order', 'sum-order', F,
            'cashIncome = mCell(P_WAGES) - mCell(P_DEFERRAL) - mCell(P_HSA) + mCell(P_SOCIAL_SECURITY) + _',
            'cashIncome = mCell(P_SOCIAL_SECURITY) + mCell(P_WAGES) - mCell(P_DEFERRAL) - mCell(P_HSA) + _'),

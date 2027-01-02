@@ -15,6 +15,9 @@ CASES = (('Low', 21), ('Median', 22), ('High', 23))
 PERCENT = '"0.0%"'
 SUCCESS_PERCENT = '"0.00%"'
 CENTS = '"$#,##0.00"'
+NO_LOSS_NOTE = 'No stock or property funds held in retirement. This test changes nothing.'
+# Where Risk_Settings says so. Its live settings are those of a current run.
+NO_LOSS_CELL = 'A27'
 
 
 def snapshot_address(address):
@@ -38,6 +41,11 @@ def result(address):
 
 def display(value, fallback='""'):
     return f'=IF({CURRENT},{value},{fallback})'
+
+
+def no_loss_note() -> str:
+    """The formula that repeats, for a current run, that the early-loss tests lower no fund the plan holds."""
+    return display(f'Risk_Settings!{NO_LOSS_CELL}&""')
 
 
 def status_message():
@@ -216,15 +224,16 @@ def configure(put, display_dollars, price_index_at, future_view):
         f'&" of the flexible budget. That reduces non-mortgage living costs by "&TEXT({result("AF13")}*{result("AF14")},"0.0%")&"."'
     ))
 
-    cell('B36', 'Early retirement stock tests', 'report_section')
+    cell('B36', 'Early-loss tests', 'report_section')
     stress_years = result('AF17')
     cell('B37', display(
-        f'IF({stress_years}>0,"The stock return applies for "&{stress_years}&IF({stress_years}=1," year"," years")'
-        '&" from retirement. Other assets use the plan’s assumed returns.",'
+        f'IF({stress_years}>0,"The return below applies to stock and property funds, and to own funds marked Y, for "&{stress_years}&IF({stress_years}=1," year"," years")'
+        '&" from retirement. Other funds keep the plan’s returns.",'
         '"There are no early retirement stress years in this result.")'
     ), 'report_caption')
+    cell('B38', no_loss_note(), 'report_caption')
     for col, label in zip(('B', 'D', 'F', 'H', 'J'), (
-        'Annual stock return', 'Fixed first shortfall age', 'Fixed costs unpaid',
+        'Annual return tested', 'Fixed first shortfall age', 'Fixed costs unpaid',
         'Flexible first shortfall age', 'Flexible costs unpaid',
     )):
         cell(f'{col}39', label, 'report_table_head')

@@ -46,7 +46,7 @@ RAISES: dict[tuple[str, str, str], tuple[str, str]] = {
     ('risk_engine/paths.py', 'ReturnModel.__init__', 'Asset volatility must be finite and nonnegative for each asset'):
         ('K-7a', 'refused: a negative volatility'),
     ('risk_engine/paths.py', 'ReturnModel.__init__', 'Equity asset indexes must be unique and refer to defined assets'):
-        ('K-7a', 'refused: one asset (no second equity asset)'),
+        ('not ported', 'cannot reach VBA: path_specs names each flagged asset once, by its place'),
     ('risk_engine/paths.py', 'ReturnModel.baseline_path', 'Retirement age must be a whole number from 0 to 125'):
         ('K-7a', 'refused: retirement age 126'),
     ('risk_engine/paths.py', 'ReturnModel.baseline_path', 'Path ages must be consecutive whole numbers from 0 to 125'):
@@ -77,6 +77,8 @@ RAISES: dict[tuple[str, str, str], tuple[str, str]] = {
         ('not ported', 'not reached: the analysis report (paths.summarize), not the native batch'),
     ('risk_engine/paths.py', 'summarize', 'Trial balances and nonnegative cash shortfalls must be finite'):
         ('not ported', 'not reached: the analysis report (paths.summarize), not the native batch'),
+    ('risk_engine/native_paths.py', 'NativeReturnModel.__init__', 'A plan needs 1 to 10 assets.'):
+        ('K-7a', 'refused: eleven assets, one with a return of -100%'),
     ('risk_engine/native_paths.py', 'NativeReturnModel.market_path', 'Inflation assumptions must be finite numbers.'):
         ('not ported', FINITE),
     ('risk_engine/native_paths.py', 'NativeReturnModel.market_path',
@@ -86,6 +88,8 @@ RAISES: dict[tuple[str, str, str], tuple[str, str]] = {
     ('risk_engine/market.py', '_entered', 'Inputs row {} must hold a number.'):
         ('not ported', 'cannot reach VBA: the setting vector holds numbers only (the loader refuses text first)'),
     ('risk_engine/market.py', '_age', 'Inputs row {} must hold a whole age.'): ('K-7a', 'refused: retirement age 60.5'),
+    ('risk_engine/market.py', 'early_loss_flags', 'Early-loss flags must be one True or False for each asset.'):
+        ('not ported', SHAPE),
     ('risk_engine/market.py', 'plan_ages', 'The last age must be later than the opening age.'):
         ('K-7a', 'refused: last age before the first plan year'),
     ('risk_engine/market.py', 'path_specs', 'Paired paths must be a whole number from 1 to 1,000.'):

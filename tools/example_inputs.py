@@ -1,5 +1,9 @@
 """Fictional household assumptions for the distributed workbook."""
 
+from collections.abc import Mapping
+
+import fund_layout
+
 BASE_SCENARIO = {
     8: 35, 9: 33, 10: 60, 11: 2, 12: 95_000, 13: 0.035, 14: 0.025,
     15: 1, 16: 2,
@@ -21,7 +25,7 @@ BASE_SCENARIO = {
 
 def example_cells():
     """Return all scenario inputs and clear the shared expense entry area."""
-    inputs = {'B4': 1, 'B130': 2026, 'B131': 0.0025, 'B132': ''}
+    inputs = {'B4': 1, 'B130': 2026, 'B131': 0, 'B132': ''}
     for column, name, changes in (
         ('D', 'Example plan', {}),
         ('E', 'Retire at 65', {10: 65}),
@@ -34,16 +38,40 @@ def example_cells():
     return inputs
 
 
+def class_example_cells() -> dict[str, object]:
+    """Return the example as v1.8.0 has it. Its asset classes had no fees of their own, so the plan had one."""
+    return example_cells() | {'B131': 0.0025}
+
+
 def older_example_cells() -> dict[str, object]:
     """Return the example as the tracked files built before v1.8.0 hold it: with 75 filled in as the start age of required withdrawals."""
-    return example_cells() | {f'{column}67': 75 for column in 'DEF'}
+    return class_example_cells() | {f'{column}67': 75 for column in 'DEF'}
 
 
 EXAMPLE_NOTICE = 'Save a private copy before entering your figures. The example uses fictional data.'
 
 
-def example_asset_cells():
-    """Synthetic investment profiles, shared by the template and release."""
+MIX_EXAMPLES = (
+    ('Growth example', (0.45, 0.19, 0.06, 0.25, 0.05)),
+    ('Balanced example', (0.35, 0.15, 0.05, 0.35, 0.10)),
+    ('Larger reserve example', (0.25, 0.11, 0.04, 0.35, 0.25)),
+)
+
+
+def fund_example_cells() -> dict[str, object]:
+    """The funds and mixes of the example, by address of ``Asset_Allocation``."""
+    cells: dict[str, object] = {f'A{row}': '' for row in fund_layout.PLAN_ROWS}
+    cells |= {f'A{row}': ticker for row, (ticker, _) in zip(fund_layout.PLAN_ROWS, fund_layout.STARTERS)}
+    for start, address, (name, shares) in zip(fund_layout.MIX_ROWS, fund_layout.MIX_NAME_CELLS, MIX_EXAMPLES, strict=True):
+        cells[address] = name
+        for offset in range(fund_layout.PLAN_FUNDS):
+            share = shares[offset] if offset < len(shares) else ''
+            cells |= {f'{column}{start + offset}': share for column in fund_layout.ACCOUNT_COLUMNS}
+    return cells
+
+
+def class_asset_cells() -> Mapping[str, object]:
+    """Synthetic investment profiles of the five asset classes, in the build template and every release up to v1.8.0."""
     cells = {}
     profiles = (
         (24, 'PROFILE 1 - Diversified growth example', (0.45, 0.25, 0.25, 0.05, 0)),

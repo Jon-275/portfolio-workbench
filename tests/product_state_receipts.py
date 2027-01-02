@@ -144,9 +144,9 @@ def execution(folder: Path, book: str, commands: list[str]) -> tuple[list[str], 
 
 
 def chunks(cells: market.Cells) -> tuple[str, ...]:
-    """Collect all six parts of the committed base identity for comparisons across independent captures."""
+    """Collect all eight parts of the committed base identity for comparisons across independent captures."""
     values: list[str] = []
-    for col in 'BCDEFG':
+    for col in 'BCDEFGHI':
         value = cells[STATE, col + '14']
         if not isinstance(value, str) or not value or len(value) > engine_context.MAX_CHUNK_TEXT:
             raise ValueError('Missing or oversized base identity.')
@@ -168,11 +168,11 @@ def agree(first: market.Cells, other: market.Cells) -> None:
 def saved_keys(live: market.Cells, *, path: bool) -> Expected:
     """Link stored identities to live cells. Even a stale selected path must retain its own key."""
     keys: Expected = {}
-    for col, part in zip('BCDEFG', chunks(live), strict=True):
+    for col, part in zip('BCDEFGHI', chunks(live), strict=True):
         for row in (13, 14, 104, 105):
             keys[STATE, f'{col}{row}'] = row in (13, 104), part
     for row in (104, 105):
-        keys[STATE, f'H{row}'] = row == 104, ''.join(compare.segments(compare.DEFAULT))
+        keys[STATE, f'J{row}'] = row == 104, ''.join(compare.segments(compare.DEFAULT))
     for address in ('B2', 'B101'):
         keys[STATE, address] = True, 'current'
     for key in (market.LIVE, ('Risk_Data', 'Z1'), ('Risk_Data', 'Z5')):
@@ -316,16 +316,16 @@ def native_sessions(book: Path, root: Path) -> None:
 
 def native_keys(before: FormulaView, after: FormulaView, expected: tuple[str, ...]) -> None:
     """The Excel examples have one household and different comparison requests."""
-    identity = {(STATE, c + '14'): before.cell(STATE, c + '14').value for c in 'BCDEFG'}
+    identity = {(STATE, c + '14'): before.cell(STATE, c + '14').value for c in 'BCDEFGHI'}
     if chunks(identity) != expected:
         raise ValueError('Excel plan identity differs from the candidate inputs.')
-    for col, part in zip('BCDEFG', expected, strict=True):
+    for col, part in zip('BCDEFGHI', expected, strict=True):
         for row in (13, 14, 104, 105):
             key = STATE, f'{col}{row}'
             for source in (before, after):
                 actions.check_cell(key, source.cell(*key), part, formula=row in (13, 104))
     for row in (104, 105):
-        key = STATE, f'H{row}'
+        key = STATE, f'J{row}'
         actions.check_cell(key, before.cell(*key), ''.join(compare.segments(compare.DEFAULT)), formula=row == 104)
         actions.check_cell(key, after.cell(*key), ''.join(compare.segments(actions.SETTINGS)), formula=row == 104)
 
@@ -369,7 +369,7 @@ def check_cleanup(line: str) -> None:
 
 
 def plan_identity(plan: Path) -> tuple[str, ...]:
-    """Rebuild all six chunks from the regenerated plan, independently of the live capture."""
+    """Rebuild all eight chunks from the regenerated plan, independently of the live capture."""
     ec = engine_context
     markers = {}
     with FormulaView(plan) as view:
@@ -397,7 +397,7 @@ def plan_identity(plan: Path) -> tuple[str, ...]:
 
 def check_base_identity(cells: market.Cells, wanted: tuple[str, ...]) -> None:
     """Reject even a consistent substitution across all four copies of the base context."""
-    if chunks(cells) != wanted or any(tuple(cells[STATE, col + row] for col in 'BCDEFG') != wanted
+    if chunks(cells) != wanted or any(tuple(cells[STATE, col + row] for col in 'BCDEFGHI') != wanted
                                       for row in ('13', '104', '105')):
         raise ValueError('Comparison used another household.')
 
@@ -423,7 +423,7 @@ def logical_calc(folder: Path, name: str, plan: Path, source: str, protection: s
     address, flag = logical.CASES[name]
     part = 'BCD'[logical.ENTRIES.index(address)]
     areas = ('?Engine_State!B2', '?Engine_State!B101', f'?Engine_State!{part}103',
-             'Engine_State!B105:H105', f'?{compare.TARGET}!{address}')
+             'Engine_State!B105:J105', f'?{compare.TARGET}!{address}')
     commands = [compare.PUBLIC, ' '.join(('capture', 'flag', *areas)),
                 'reports Conversion_Detail 5 59 1 22 detail.txt']
     results, _, _ = artifacts(folder, 'flags', plan, commands, protection)

@@ -2,8 +2,9 @@
 
 from collections.abc import Callable
 
+import fund_layout as layout
 
-SHEET = 'Asset_Allocation'
+SHEET = layout.ASSET_SHEET
 TITLE = 'Investment assumptions used by the plan'
 MEASURES = (
     ('Taxable brokerage return', 17, 18), ('Traditional account return', 19, 20),
@@ -22,6 +23,11 @@ RETIRED_ROWS = frozenset(CELLS)
 def reference(row):
     cell = CELLS[row]
     return f'{SHEET}!${cell[0]}${cell[1:]}'
+
+
+def owns(address: str) -> bool:
+    """Whether a cell of the sheet belongs to the table of the returns the plan uses, rows 97 to 108."""
+    return 97 <= int(''.join(filter(str.isdigit, address))) <= 108
 
 
 def one_term(text: str) -> bool:
@@ -63,29 +69,32 @@ def quotient(numerator: str, divisor: str, without: str) -> str:
 
 
 def configure(put: Callable[..., None]) -> None:
-    """Author the divisions of the retirement mix and the table of the returns the plan uses."""
-    # The retirement mix: each asset's share of the opening balances, and the return of the part that is
-    # not stocks. With no balances a share is 0, and with nothing outside stocks that return is the whole
-    # portfolio's (B78). The build template holds these six cells with IFERROR; these texts replace them.
-    for row in range(71, 76):
-        put(SHEET, f'C{row}', '=' + quotient(f'$B{row}', 'SUM($B$71:$B$75)', '0'))
-    put(SHEET, 'B90', '=' + quotient('SUMPRODUCT($C$73:$C$75,$B$8:$B$10)', '($C$73+$C$74+$C$75)', '$B$78'))
+    """Author the table of the returns the plan uses."""
     put(SHEET, 'A97', TITLE, 'detail_band')
     for column, text in zip('ABC', ('Account or measure', 'Working years', 'Retirement')):
         put(SHEET, f'{column}98', text, 'report_table_head')
     for index, (label, _, _) in enumerate(MEASURES, 99):
         put(SHEET, f'A{index}', label, 'report_caption')
-    for column, selection in (('B', 15), ('C', 16)):
-        profile = f'Inputs!$B${selection}'
+    first, last = layout.PLAN_ROWS[0], layout.PLAN_ROWS[-1]
+
+    def weighed(shares: str, figure: str) -> str:
+        """The sum over the funds of the plan of a share times a figure."""
+        return f'SUMPRODUCT(${shares}${first}:${shares}${last},${figure}${first}:${figure}${last})'
+
+    for column, shares in (('B', layout.WORKING_COLUMNS), ('C', layout.RETIREMENT_COLUMNS)):
         for offset in range(4):
-            gross = f'INDEX($B$54:$B$65,({profile}-1)*4+{offset + 1})'
+            gross = weighed(shares[offset], layout.PLAN_USED['net'])
             put(SHEET, f'{column}{99 + offset}', f'=(1+{gross})*(1-Inputs!$B$131)-1', 'percent_active')
         weighted = '+'.join(f'Inputs!$B${balance}*{column}{99 + i}'
                             for i, balance in enumerate((25, 26, 27, 31)))
         # With no balances the return using opening balances is the taxable account's.
         blended = quotient(f'({weighted})', 'SUM(Inputs!$B$25:$B$27,Inputs!$B$31)', f'{column}99')
         put(SHEET, f'{column}103', '=' + blended, 'percent_active')
-        for row, source in ((104, 'D'), (105, 'C')):
-            put(SHEET, f'{column}{row}', f'=INDEX(${source}$54:${source}$65,({profile}-1)*4+1)', 'percent_active')
-    put(SHEET, 'A106', 'Account returns include the annual investment fee. The portfolio return uses opening account balances.', 'report_caption')
-    put(SHEET, 'A107', 'Interest and qualified dividends are part of the taxable return. The model uses these yields to calculate tax.', 'report_caption')
+        for row, source in ((104, 'qualified'), (105, 'ordinary')):
+            put(SHEET, f'{column}{row}', f'={weighed(shares[0], layout.PLAN_USED[source])}', 'percent_active')
+        put(SHEET, f'{column}106', f'=SUMPRODUCT(${shares[0]}${first}:${shares[0]}${last},${layout.PLAN_USED["ordinary"]}${first}:${layout.PLAN_USED["ordinary"]}${last},'
+            f'${layout.PLAN_USED["exempt"]}${first}:${layout.PLAN_USED["exempt"]}${last})', 'percent_active')
+    # An added measure with no row of Inputs, so MEASURES does not hold it.
+    put(SHEET, 'A106', 'Taxable interest exempt from state tax', 'report_caption')
+    put(SHEET, 'A107', 'Account returns are after fund fees and the adviser or account fee. The portfolio return uses opening account balances.', 'report_caption')
+    put(SHEET, 'A108', 'Interest and qualified dividends are part of the taxable return. The model uses these yields to calculate tax.', 'report_caption')

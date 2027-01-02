@@ -88,7 +88,7 @@ VALUE_OPERATORS = (*COMPARISONS, '&', '+', '-', '*', '/', '^', '%')
 # them. The workbook has long formulas on the first five sheets. The last two have one each only in the build
 # that does not tell an unrun market run from an incomplete one. On Inputs the helpers start below the rows
 # the sheet uses and the rows 143 to 160 kept for later inputs: its retired rows above must stay empty.
-HELPER_CELLS = {'Inputs': 'L161', 'Asset_Allocation': 'J1', 'Summary': 'O1', 'Risk Results': 'P1',
+HELPER_CELLS = {'Inputs': 'L161', 'Asset_Allocation': 'BM1', 'Fund_List': 'CH1', 'Summary': 'O1', 'Risk Results': 'P1',
                 'Engine_State': 'BF1', 'Risk_Data': 'BP1', 'Path_Ledger': 'P1'}
 _SHEET = r"(?:'(?:[^']|'')+'!|[A-Za-z_][A-Za-z0-9_.]*!)?"
 _CELL = re.compile(_SHEET + r'\$?[A-Z]{1,3}\$?[0-9]+')

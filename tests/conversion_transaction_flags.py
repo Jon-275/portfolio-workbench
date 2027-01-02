@@ -81,8 +81,8 @@ def reader(source: str) -> str:
                 set detailTab to worksheet "Conversion Detail" of book
                 set planState to value of range "B2" of stateTab
                 set compareState to value of range "B101" of stateTab
-                set liveKey to value of range "H104" of stateTab
-                set heldKey to value of range "H105" of stateTab
+                set liveKey to value of range "J104" of stateTab
+                set heldKey to value of range "J105" of stateTab
                 set gridValue to value2 of range "G58" of detailTab
                 set customValue to value2 of range "H58" of detailTab
                 if (class of gridValue) is not in {real, integer} or (class of customValue) is not in {real, integer} then error "Expected numeric outcomes."
@@ -143,7 +143,7 @@ def calc_probe(plan: Path, root: Path, address: str, flag: bool) -> dict:
     calc_binary.install(profile, market=True)
     part = 'BCD'[ENTRIES.index(address)]
     areas = ('?Engine_State!B2', '?Engine_State!B101', f'?Engine_State!{part}103',
-             'Engine_State!B105:H105', f'?{cv.TARGET}!{address}')
+             'Engine_State!B105:J105', f'?{cv.TARGET}!{address}')
     result = cv.calc.run_commands(profile, plan, data, [cv.PUBLIC, ' '.join(('capture', 'flag', *areas)),
                                                        'reports Conversion_Detail 5 59 1 22 detail.txt'], limit=420)
     if result.outcome.status != 'done' or result.outcome.detail:

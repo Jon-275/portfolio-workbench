@@ -129,7 +129,7 @@ def capture(book: Path, folder: Path, approved: dict, expected_build: str) -> No
         settings = trial.call('settings')
         observed = trial.call('observe')
         context = f'B13:{get_column_letter(1 + len(chunks))}14'
-        raw = read_blocks(trial, ['Engine_State', context, 'Engine_State', 'B105:H105',
+        raw = read_blocks(trial, ['Engine_State', context, 'Engine_State', 'B105:J105',
                                   'Conversion Detail', 'A5:V59', 'Risk_Data', 'Z45:Z46'], folder / 'open.json')
         opening = first_open(observed, raw)
         verify_open(opening, chunks)

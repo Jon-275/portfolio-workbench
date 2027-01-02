@@ -15,10 +15,10 @@ HEADINGS = {
     'B6': 'Blue: your entries. Navy: results. Brown: tax rules. Slate: year by year. Gray: supporting data. '
           'Print Summary for the six-page report. Print Annual Detail separately for the full timeline.',
     'B8': 'Results and settings',
-    'B15': 'Report detail',
-    'B19': 'Annual schedules',
-    'B25': 'Checks and comparisons',
-    'B29': 'Calculation detail',
+    'B16': 'Report detail',
+    'B20': 'Annual schedules',
+    'B26': 'Checks and comparisons',
+    'B30': 'Calculation detail',
 }
 
 # Reviewed E6 index. These expectations are independent of the current report generator. Cutover unit
@@ -28,7 +28,8 @@ HEADINGS = {
 # moved up two rows and the link back to Summary was at B31. Nothing is left to retire. Task cp6-u3 added the four
 # engine sheets, each at the end of its group, and the link back to Summary
 # was at B35. The tab cleanup of v1.8.0 took out the entries of the hidden sheets and of the sheet that left, and put the rest in the order
-# of the tabs. It moved Appendix before Planning Metrics too, so the five sheets of results and settings are the first group.
+# of the tabs. It moved Appendix before Planning Metrics too, so the five sheets of results and settings are the first group. The fund list
+# is the third entry of that group.
 RETIRE: set[str] = set()
 RETIRED_SHEETS = {'Funding_Calc', 'Targeting_Calc', 'Funding_Paths'}
 
@@ -43,36 +44,38 @@ ROUTES = {
     'B9': ("'Planning Metrics'!A1", 'Planning metrics',
             'Savings benchmarks, retirement balances, taxes and healthcare.'),
     'B10': ("'Asset_Allocation'!A1", 'Investment mix',
-            'Expected returns, their variation and the mix of each account.'),
-    'B11': ("'Income_Targeting'!A1", 'Roth conversion comparison',
+            'The funds of the plan and the mix of each account.'),
+    'B11': ("'Fund_List'!A1", 'Fund list',
+            '32 US funds with fees, yields and volatility. Enter your own figures or add your own funds.'),
+    'B12': ("'Income_Targeting'!A1", 'Roth conversion comparison',
             'Compare one year’s taxes, healthcare and withdrawals with a conversion.'),
-    'B12': ("'Risk_Settings'!A1", 'Risk settings',
+    'B13': ("'Risk_Settings'!A1", 'Risk settings',
             'Spending cuts, early-loss tests and the number of market paths.'),
-    'B13': ("'Tax_Tables'!A1", 'Tax rates and limits',
+    'B14': ("'Tax_Tables'!A1", 'Tax rates and limits',
             'Federal and state rates, limits and credits, with their sources.'),
-    'B16': ("'Annual Detail'!B2", 'Annual detail',
+    'B17': ("'Annual Detail'!B2", 'Annual detail',
             'Income, spending, withdrawals, taxes and unpaid costs for every year.'),
-    'B17': ("'Risk Results'!B2", 'Market risk detail',
+    'B18': ("'Risk Results'!B2", 'Market risk detail',
             'Compare funding by path, early market losses and balances by age.'),
-    'B20': ("'Cash_Flow'!A1", 'Annual cash flow',
+    'B21': ("'Cash_Flow'!A1", 'Annual cash flow',
             'Income, tax, spending, withdrawals and unpaid costs.'),
-    'B21': ("'Projection'!A1", 'Full projection',
+    'B22': ("'Projection'!A1", 'Full projection',
             'Year-by-year income, assets and portfolio balances.'),
-    'B22': ("'Roth_Access'!A1", 'Roth account access',
+    'B23': ("'Roth_Access'!A1", 'Roth account access',
             'Balances and available withdrawals by owner.'),
-    'B23': ("'Healthcare'!A1", 'Healthcare',
+    'B24': ("'Healthcare'!A1", 'Healthcare',
             'Coverage, premiums and credits by person.'),
-    'B26': ("'Checks'!A1", 'Model checks',
+    'B27': ("'Checks'!A1", 'Model checks',
             'Reconcile cash, taxes, accounts and healthcare.'),
-    'B27': ("'Conversion Detail'!A1", 'Conversion detail',
+    'B28': ("'Conversion Detail'!A1", 'Conversion detail',
             'Tax, healthcare costs and withdrawals for each tested conversion.'),
-    'B30': (_heading('year_policy.year'), 'Rules by year',
+    'B31': (_heading('year_policy.year'), 'Rules by year',
             'Tax brackets, limits and rates used in each year.'),
-    'B31': (_heading('funding_detail.year'), 'Withdrawal detail',
+    'B32': (_heading('funding_detail.year'), 'Withdrawal detail',
             'How each year’s withdrawal was found, and any year that needs review.'),
-    'B32': ("'Path_Ledger'!A1", 'One market path',
+    'B33': ("'Path_Ledger'!A1", 'One market path',
             'Yearly balances of one path, for the code you enter on that sheet.'),
-    'B34': ('Summary!B3', 'Back to Summary',
+    'B35': ('Summary!B3', 'Back to Summary',
             ''),
 }
 
@@ -153,7 +156,7 @@ def _landing(archive: ZipFile, part: str, address: str) -> None:
 
 
 def inventory(path: Path, *, removed: bool = False) -> dict:
-    """Bind the 17 routes to the bytes read from this package; ``removed`` also requires each landing cell."""
+    """Bind the 18 routes to the bytes read from this package; ``removed`` also requires each landing cell."""
     routes = {ref: entry for ref, entry in ROUTES.items() if not removed or ref not in RETIRE}
     targets = {}
     for location, _, _ in routes.values():

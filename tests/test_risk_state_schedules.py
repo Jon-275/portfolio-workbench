@@ -84,10 +84,10 @@ OREGON_FLAT = {('OregonChart', 0): 46, ('OregonChart', 1): 50, ('OregonChart', 2
 # The jump references of docs/decisions/engine-architecture.md, each with words its line must hold.
 CITED = {('state_plain.py', 59): 'floor(request.federal_agi + 0.5)', ('state_plain.py', 60): 'ceil(excess',
          ('california_exemption.py', 70): 'def credit', ('california_exemption.py', 90): '.50',
-         ('missouri_shared_quote.py', 72): 'bisect_left(_BOUNDS', ('missouri_tax.py', 123): '_primary_income_percent(agi)',
-         ('missouri_tax.py', 147): 'bisect_left(_FEDERAL_DEDUCTION_BOUNDS',
-         ('oregon_shared_quote.py', 137): 'CAP_TIERS', ('oregon_shared_quote.py', 144): 'EXEMPTION_LIMIT',
-         ('oregon_shared_quote.py', 141): 'gross = (LOWER_RATE', ('oregon_shared_quote.py', 143): 'chart_rounding('}
+         ('missouri_shared_quote.py', 74): 'bisect_left(_BOUNDS', ('missouri_tax.py', 125): '_primary_income_percent(agi)',
+         ('missouri_tax.py', 149): 'bisect_left(_FEDERAL_DEDUCTION_BOUNDS',
+         ('oregon_shared_quote.py', 138): 'CAP_TIERS', ('oregon_shared_quote.py', 145): 'EXEMPTION_LIMIT',
+         ('oregon_shared_quote.py', 142): 'gross = (LOWER_RATE', ('oregon_shared_quote.py', 144): 'chart_rounding('}
 
 
 def cited_file(name: str) -> Path:

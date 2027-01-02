@@ -74,6 +74,7 @@ from urllib.parse import quote, unquote
 
 from parity_fields import FACT_FIELDS, FIELDS, RESULT_FIELDS, SHEETS, fields_digest
 from risk_engine import fact_fields
+from risk_engine.market import early_loss_flags
 from risk_engine.money_cap import EXPENSE_TOTAL_CAP, MONEY_CAP
 
 if TYPE_CHECKING:
@@ -477,8 +478,10 @@ def base_blocks(inputs: PlanInputs) -> dict[str, Block]:
                    else _double(inputs.law[f'{column}{row}'], f'Tax_Tables!{column}{row}') for column in LAW_COLUMNS]
                   for row in range(1, fact_fields.LAW_ROW_TOTAL + 1)]
     assets = len(mix.asset_names)
-    tables = (mix.means, mix.volatilities, mix.ordinary_yields, mix.qualified_yields, *mix.correlation, *mix.working,
-              *mix.retirement)
+    flags = tuple(float(flag) for flag in early_loss_flags(assets, inputs.early_loss))
+    exempt = tuple(float(flag) for flag in inputs.state_exempt or (False,) * assets)
+    tables = (mix.means, mix.volatilities, mix.ordinary_yields, mix.qualified_yields, flags, exempt, *mix.correlation,
+              *mix.working, *mix.retirement)
     if assets < 1 or len(tables) != fact_fields.MIX_FIXED_ROWS - 1 + assets or any(len(row) != assets for row in tables):
         raise ValueError('The Mix block needs one column an asset and four account rows in each phase.')
     names: list[CellValue] = [_text(name, 'An asset name') for name in mix.asset_names]
@@ -617,9 +620,9 @@ def load_blocks(blocks: Mapping[str, Block],
     mix = blocks['Mix']
     assets = len(mix[0])
     if len(mix) != fact_fields.MIX_FIXED_ROWS + assets:
-        raise TransportError('Block Mix must be 13 rows and one more for each asset.')
+        raise TransportError('Block Mix must be 15 rows and one more for each asset.')
     names = tuple(_text(cell, 'An asset name') for cell in mix[0])
-    means, volatilities, ordinary, qualified, *matrices = (_numbers(row, 'An allocation value') for row in mix[1:])
+    means, volatilities, ordinary, qualified, flags, exempt, *matrices = (_numbers(row, 'An allocation value') for row in mix[1:])
     one_offs: dict[int, float] = {}
     for year, amount in blocks['OneOffs']:
         if year is None and amount is None and len(blocks['OneOffs']) == 1:
@@ -655,8 +658,23 @@ def load_blocks(blocks: Mapping[str, Block],
                             tuple(matrices[assets:assets + 4]), tuple(matrices[assets + 4:]))
     inputs = PlanInputs(MappingProxyType(values), MappingProxyType(one_offs), allocation, MappingProxyType(law), risk,
                         policy, Conventions(real_wage_growth, benefit_floor, retained_basis), digest,
-                        MappingProxyType(sources))
+                        MappingProxyType(sources), _early_loss(flags), _state_exempt(exempt))
     return inputs, inflation
+
+
+def _early_loss(flags: Sequence[float]) -> tuple[bool, ...] | None:
+    """The early-loss marks of a block; ``None`` when they are those of the asset classes, as their reader gives."""
+    if any(flag not in (0, 1) for flag in flags):
+        raise TransportError('An early-loss flag is 0 or 1.')
+    marks = tuple(flag == 1 for flag in flags)
+    return None if marks == early_loss_flags(len(marks)) else marks
+
+
+def _state_exempt(flags: Sequence[float]) -> tuple[bool, ...] | None:
+    """The Treasury-interest marks of a block; ``None`` when no asset is marked, as the reader of asset classes gives."""
+    if any(flag not in (0, 1) for flag in flags):
+        raise TransportError('A Treasury-interest flag is 0 or 1.')
+    return tuple(flag == 1 for flag in flags) if any(flags) else None
 
 
 def fact_number(kind: str, codes: str, value: object, place: str) -> float:
@@ -1029,7 +1047,8 @@ def uneven_mix(inputs: PlanInputs) -> PlanInputs:
             others.append(weights)
         if len(brokerage) == 2 and len(others) == 6:
             allocation = replace(mix, working=(brokerage[0], *others[:3]), retirement=(brokerage[1], *others[3:]))
-            return replace(inputs, allocation=allocation, digest=UNEVEN_MIX)
+            # Its bonds and cash are marked as Treasury interest, so the exempt yields are neither zero nor the whole interest.
+            return replace(inputs, allocation=allocation, state_exempt=(False, False, True, True, False), digest=UNEVEN_MIX)
     raise ValueError('No whole-percent mix of this plan rounds differently in reverse order.')
 
 

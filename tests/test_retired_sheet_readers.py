@@ -54,10 +54,11 @@ RETIRED_SHEETS = sorted({sheet for sheets, _ in report_census.RETIRED.values() f
 # The two search sheets no build holds (cutover units K-6 and K9-5); no part of the candidate may name either.
 GONE_SHEETS = ('Funding_Calc', 'Targeting_Calc')
 # The listed differences of the build from its draft, by kind, with the number of cells of each. The tab cleanup took 386 withheld cells
-# off Report_Data and the title of Inputs, and added the three path codes: 4,422 became 4,038.
+# off Report_Data and the title of Inputs, and added the three path codes: 4,422 became 4,038. The funds added three withheld
+# notes, and 32 helper cells for the checks of the funds.
 LISTED = {'Summary action guidance': 13, 'banner': 9, 'base verdict and gap': 3, 'comparison banner': 2,
-          'comparison summary': 22, 'header of an added column': 30, 'helper cell of a long formula': 96,
-          're-pointed': 1, 'text that reads the engine': 3, 'verified candidate repair': 99, 'withheld': 4038}
+          'comparison summary': 22, 'header of an added column': 30, 'helper cell of a long formula': 128,
+          're-pointed': 1, 'text that reads the engine': 3, 'verified candidate repair': 99, 'withheld': 4041}
 # The cells whose text the build inherits and re-points to the market identity's home on Engine_State (K9-3m).
 MARKET_READERS = (('Risk_Data', 'Z5'), ('Risk_Data', 'AB2'), ('Risk_Data', 'BB20'))
 # The market input message: always shown, as v1.7.0 showed it. Only the run's message is withheld,
@@ -619,15 +620,15 @@ class CandidateWorkbookTest(unittest.TestCase):
         added = set(self.candidate.names) - set(self.release.names)
         required = {'Engine_' + name for name in (
             'Version', 'BaseStatus', 'Banner', 'InputsReady', 'InputErrors', 'ChunkCount', 'ReviewYear', 'ReviewRule', 'YearCount',
-            'FirstAge', 'LastAge', 'CapCheck', 'LiveContext', 'BaseContext', 'In_Plan', 'In_Law', 'In_Mix',
+            'FirstAge', 'LastAge', 'CapCheck', 'LiveContext', 'BaseContext', 'In_Plan', 'In_Law',
             'In_OneOffs', 'In_Rules', 'In_Sources', 'Out_Projection', 'Out_Cash_Flow', 'Out_Healthcare', 'Out_Roth_Access',
             'Out_Checks', 'Out_Year_Policy', 'Out_Funding_Detail', 'LiveMarketContext', 'MarketContext',
             'MarketStatus', 'MarketReady', 'Out_MarketTrials', 'Out_MarketIDs', 'Out_MarketHeader',
             'Out_MarketDetails', 'Out_MarketPaths', 'Out_MarketPathIDs', 'Out_Path_Ledger',
             'ViewContext', 'ViewSelector', 'ViewStatus')}
         self.assertEqual(added, required | set(conversion_context.NAMES))
-        self.assertEqual(self.candidate.names['Engine_LiveContext'], 'Engine_State!$B$13:$G$13')
-        self.assertEqual(self.candidate.names['Engine_BaseContext'], 'Engine_State!$B$14:$G$14')
+        self.assertEqual(self.candidate.names['Engine_LiveContext'], 'Engine_State!$B$13:$I$13')
+        self.assertEqual(self.candidate.names['Engine_BaseContext'], 'Engine_State!$B$14:$I$14')
         self.assertEqual(self.release.names, {k: v for k, v in self.candidate.names.items() if k not in added})
         original = dict(self.release.local_names)
         chart = {('Conversion Detail', name): text for name, text in conversion_layout.chart_names().items()}

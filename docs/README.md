@@ -22,7 +22,8 @@ Use desktop Excel for Mac and keep a private `.xlsm` copy. Windows is unverified
 | Plan Inputs | [Find an input by section](input-reference.md) |
 | Appendix | [Find a sheet](workbook-schedules.md) |
 | Planning Metrics | [Review the supporting figures](model-guide.md#planning-metrics) |
-| Asset_Allocation | [Review investment assumptions](model-guide.md#asset_allocation) |
+| Asset_Allocation | [Choose funds and set your mixes](model-guide.md#asset_allocation) |
+| Fund_List | [Read the fund figures or enter your own](model-guide.md#fund_list) |
 | Income_Targeting | [Compare Roth conversions](model-guide.md#income_targeting) |
 | Risk_Settings | [Set up and run market tests](risk-analysis.md) |
 | Tax_Tables | [Review tax values](model-guide.md#tax_tables) |

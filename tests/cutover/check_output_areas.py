@@ -28,7 +28,7 @@ class EmptyOutputs(TestCase):
                        MarketPathIDs='Funding_Path_Data!A8:A10', MarketPaths='Funding_Path_Data!B8:GBH10',
                        MarketHeader='Risk_Data!Z6:Z7', MarketDetails='Risk_Data!Z9:Z14')
         names = {'Engine_Out_' + k: v for k, v in outputs.items()}
-        names.update(Engine_BaseContext='Engine_State!B14:G14', Engine_ConversionContext='Engine_State!B105:H105',
+        names.update(Engine_BaseContext='Engine_State!B14:I14', Engine_ConversionContext='Engine_State!B105:J105',
                      Engine_MarketContext='Risk_Data!Z8', Engine_ViewContext='Path_Ledger!K3:N3')
         self.names = {}
         self.sheets = {}
@@ -36,6 +36,7 @@ class EmptyOutputs(TestCase):
             owner, addresses = ref.split('!')
             self.names[key] = owner + '!' + absolute_coordinate(addresses)
             self.sheets[owner.strip("'")] = ''
+        self.sheets['Fund_List'] = ''
         self.sheets['Risk_Trials'] = '<row r="7"><c r="JZ7"><f>1</f></c></row>'
         self.sheets['Projection'] = '<row r="5"><c r="A5" s="0"/></row>'
         self.sheets['Path_Ledger'] = ('<row r="3"><c r="B3" s="1"><v>1</v></c>'
@@ -66,7 +67,7 @@ class EmptyOutputs(TestCase):
         """Implicit blanks count toward full rectangles without absorbing the adjacent signatures."""
         record = self.inspect()
         self.assertEqual(json.loads(json.dumps(record)), record)
-        self.assertEqual((record['output_positions'], record['context_positions']), (657000, 18))
+        self.assertEqual((record['output_positions'], record['context_positions']), (657000, 22))
         self.assertEqual((len(record['outputs']), len(record['contexts'])), (15, 4))
         self.assertEqual((len(record['output_sheets']), len(record['protected_sheets'])), (12, 13))
         got = record['outputs'] | record['contexts']
@@ -76,7 +77,7 @@ class EmptyOutputs(TestCase):
 
     def test_forbidden_content(self) -> None:
         """Neither a zero, a formula nor a stored empty string is an unused position."""
-        for sheet, address, content in [('Risk_Data', 'Z8', '<v>0</v>'), ('Engine_State', 'G14', '<f/>'),
+        for sheet, address, content in [('Risk_Data', 'Z8', '<v>0</v>'), ('Engine_State', 'I14', '<f/>'),
                                         ('Engine_State', 'B105', '<is><t/></is>'),
                                         ('Path_Ledger', 'N3', '<v/>'), ('Risk_Data', 'Z14', '<f>""</f>'),
                                         ('Funding_Path_Data', 'GBH10', '<v>1</v>'),

@@ -242,8 +242,9 @@ Private mDatingRate() As Double
 Private mReturn(1 To 2, 1 To 4) As Double
 Private mQualifiedYield(1 To 2) As Double
 Private mInterestYield(1 To 2) As Double
+Private mExemptYield(1 To 2) As Double
 Private mOpening(1 To 22) As Double
-Private mAssume(1 To 13) As Double
+Private mAssume(1 To 15) As Double
 ' Public for the annual loop, which reads it with the module in front. Only this module writes it (port rule 25).
 ' EngineFacts_Reset erases it with mPrepared.
 Public mFact() As Double
@@ -825,6 +826,22 @@ Private Function SumProduct(ByVal weightRow As Long, ByVal amountRow As Long) As
     SumProduct = total
 End Function
 
+' The taxable account's yield of Treasury interest: the interest yield over the marked assets alone.
+' Rule: an asset that is not marked adds zero, so with every asset marked this is the interest yield.
+' Source: doc:docs/model-methods.md#treasury-interest-and-state-tax
+' Python: risk_engine.facts:state_exempt_yields
+Private Function ExemptYield(ByVal weightRow As Long) As Double
+    Dim c As Long
+    Dim rate As Double
+    Dim total As Double
+    For c = 1 To EnginePlan_AssetTotal()
+        rate = 0
+        If EnginePlan_Mix(MIX_ROW_STATE_EXEMPT, c) <> 0 Then rate = EnginePlan_Mix(MIX_ROW_ORDINARY_YIELDS, c)
+        total = total + EnginePlan_Mix(weightRow, c) * rate
+    Next c
+    ExemptYield = total
+End Function
+
 ' Port of facts.input_rows: the account returns after the fee and the brokerage yields of
 ' each phase. The Mix block holds four working rows and then four retired rows, after the
 ' correlation rows; the first row of each phase is the taxable account.
@@ -845,6 +862,7 @@ Private Sub InputRows()
         Next account
         mQualifiedYield(phaseAt) = SumProduct(weightRow, MIX_ROW_QUALIFIED_YIELDS)
         mInterestYield(phaseAt) = SumProduct(weightRow, MIX_ROW_ORDINARY_YIELDS)
+        mExemptYield(phaseAt) = ExemptYield(weightRow)
         weightRow = weightRow + MIX_ACCOUNT_TOTAL
     Next phaseAt
 End Sub
@@ -913,6 +931,8 @@ Private Sub Assumptions()
     mAssume(ASSUME_YIELDS_WORKING_INTEREST) = mInterestYield(1)
     mAssume(ASSUME_YIELDS_RETIRED_QUALIFIED) = mQualifiedYield(2)
     mAssume(ASSUME_YIELDS_RETIRED_INTEREST) = mInterestYield(2)
+    mAssume(ASSUME_STATE_EXEMPT_YIELDS_WORKING) = mExemptYield(1)
+    mAssume(ASSUME_STATE_EXEMPT_YIELDS_RETIRED) = mExemptYield(2)
     mAssume(ASSUME_YEARS) = mYearTotal
 End Sub
 

@@ -62,6 +62,7 @@ from openpyxl import load_workbook
 import contribution_policy
 import cp4_gate as gate
 import engine_context
+import fund_overlay
 import input_order
 import law_sources
 import ledger_fields
@@ -157,7 +158,7 @@ CORRECTED = {'C93': (446.4, 446.3),
              'A87': ('Medicare income surcharges · 2026', 'Medicare income surcharges · 2026 · not used by the plan'),
              'A181': ('Medicare income thresholds · Single · 2026', 'Medicare income thresholds · Single · 2026 · not used by the plan'),
              'D76': ('Used to estimate qualified dividends, including reinvested amounts, for NIIT. Change this assumption on Inputs.',
-                     'Qualified dividends, including reinvested amounts, count for NIIT. Change their yields on Asset_Allocation, column E.'),
+                     'Qualified dividends, including reinvested amounts, count for NIIT. Your own yield for a fund goes on Fund_List, column L.'),
              'A25': ('OBBBA senior deduction, per taxpayer 65+ (NOT modelled)', 'Deduction for age 65+, per person (for reference)'),
              'D25': ('Phases out 6% above $150,000 MAGI (MFJ). Excluded from the model - add manually if relevant.',
                      'The plan includes this deduction. It reads the amounts from the table further down this sheet.'),
@@ -545,7 +546,8 @@ def saved_scenario() -> Scenario:
         example = Path(folder) / 'example.xlsm'
         ledger_layouts.present_layout(python_baseline.published_workbook(), example)
         with closing(load_workbook(example, read_only=True, data_only=True)) as saved:
-            return reader._read(_Book(entries, {}), _Book(saved, {'Inputs': active}), '0' * 64, native_state_runtime=True)
+            # The saved cells are the five asset classes', so the build holds those as funds.
+            return reader._read(_Book(entries, fund_overlay.with_classes({})), _Book(saved, {'Inputs': active}), '0' * 64, native_state_runtime=True)
 
 
 def with_cell(place: str, cell: str, folder: Path) -> Path:
@@ -663,7 +665,7 @@ class Tables(TestCase):
         with FormulaView(gate.authored()) as view:
             found, count = block_readers(view)
         lines = {line.split(':', 1)[0]: line for line in found if line.startswith('Inputs ')}
-        self.assertEqual(list(lines), ['Inputs E155', 'Inputs G155', 'Inputs L228'])
+        self.assertEqual(list(lines), ['Inputs E155', 'Inputs G155', 'Inputs L226'])
         used = {place for key in USED for place in law_sources.BLOCKS[key].figures}
         self.assertLessEqual(set(re.findall(r'Tax_Tables!([$A-Z\d]+)', ' '.join(lines.values()).replace(':$D$524', ''))),
                              {f'${place[0]}${place[1:]}' for place in used})
@@ -697,7 +699,7 @@ class Tables(TestCase):
             'risk_engine/plan_inputs.py': ['source_entries'],
             'risk_engine/scenario.py': ['law_sources', 'source_entries']})
         vba = {path.stem: path.read_text(encoding='ascii') for path in sorted(ENGINE.glob('*.bas'))}
-        self.assertEqual(len(vba), 32)
+        self.assertEqual(len(vba), 33)
         self.assertEqual({name for name, text in vba.items() if block_words(text) or sheet_words(text)}, {'EngineFacts', 'EnginePlan', 'EnginePolicy', 'EngineSheetRead', 'EngineLedger', 'EngineYear'})
         # These two only cite a block, for what they do with a year's tier or its deduction. EngineFacts cites it for who is covered.
         for name, cited in (('EngineLedger', ['medicare_surcharge', 'senior_deduction']), ('EngineYear', ['medicare_surcharge'])):
@@ -735,7 +737,7 @@ class Tables(TestCase):
         """T5: the reader of a saved workbook puts the same figures in its digest, and a reader that drops them is seen."""
         held = {place: float(value) for place, value in law_sources.FIGURES.items()}
         payload = payload_of(saved_scenario)
-        self.assertEqual((payload['schema'], payload['sources']), ('risk-scenario-v8', held))
+        self.assertEqual((payload['schema'], payload['sources']), ('risk-scenario-v9', held))
         with patch.object(reader, 'source_entries', return_value=None):
             self.assertNotIn('sources', payload_of(saved_scenario))
 
@@ -743,7 +745,7 @@ class Tables(TestCase):
         """T5: each figure has its place in the digest and its segment; a rule uses each block."""
         payload = payload_of(lambda: with_sources({}))
         self.assertEqual((payload['schema'], payload['sources']),
-                         ('risk-scenario-v8', {place: float(value) for place, value in law_sources.FIGURES.items()}))
+                         ('risk-scenario-v9', {place: float(value) for place, value in law_sources.FIGURES.items()}))
         plain = with_sources({})
         for block in law_sources.BLOCKS.values():
             place = next(iter(block.figures))
@@ -754,7 +756,7 @@ class Tables(TestCase):
         context = [text.strip('"') for cell, text in state.items() if cell.startswith(engine_context.SEGMENT_SOURCE_COLUMN)]
         self.assertEqual([context.count(f'Tax_Tables!{place}') for place in law_sources.FIGURES], [1] * sum(FIGURES.values()))
         self.assertLessEqual(len(law_sources.FIGURES), 106)
-        self.assertEqual(state[engine_context.CELLS['Engine_ChunkCount']], '6')
+        self.assertEqual(state[engine_context.CELLS['Engine_ChunkCount']], '8')
 
     def test_table_ids_resolve(self) -> None:
         """Each ``table:`` id in a VBA header is a registered block, and the engine record names every block."""

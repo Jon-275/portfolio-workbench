@@ -1,4 +1,4 @@
-"""Independent admission controls for the entry and asset checks on the base path."""
+"""Independent admission controls for the entry and fund checks on the base path."""
 from pathlib import Path
 from unittest import TestCase
 import entry_precision
@@ -17,14 +17,15 @@ class PlanGuards(TestCase):
         self.assertIn('If FormulaEntry(expressions(r, c)) Then Refuse "Remove the formula at " & place', reader)
 
     def test_checks_precede_loading_the_plan(self) -> None:
-        """Refuse a bad basis, asymmetric correlation, wrong diagonal and mismatched active labels."""
+        """Refuse a bad basis, and give the text for the funds and mixes before any other check of the plan."""
         source = SOURCE.read_text(encoding='ascii')
         read = source.split('Private Sub ReadBaseArea(', 1)[1].split('End Sub', 1)[0]
-        self.assertIn('ReadPlanEntries held, jurisdiction\n            CheckAssetInputs held', read)
+        self.assertIn('ReadPlanEntries held, jurisdiction', read)
         self.assertIn('If held(25, 1) = 0# And held(51, 1) > 0# Then Refuse', source)
-        guard = source.split('Private Sub CheckAssetInputs(', 1)[1].split('End Sub', 1)[0]
-        for check in ['If i = j Then expected = 1#', 'If Abs(value) > 1#', 'Asset_Allocation!A6:A10',
-                      'Asset_Allocation!A15:F20', 'For selector = 15 To 16', 'Asset_Allocation!B16:F20',
-                      'matrix(15 + j, 1 + i)', 'matrix(15 + i, 1 + j)', 'absTol = numerator / 10000000000#',
-                      'relTol = numerator / 1000000000#', 'difference > absTol', 'difference > relTol']:
-            self.assertIn(check, guard)
+        prepare = source.split('Public Function EngineSheetRead_PrepareBase()', 1)[1].split('End Function', 1)[0]
+        steps = [prepare.index(step) for step in ('"Check the workbook version."', 'held = MixRows()', 'CheckInputErrors', 'EngineSheetRead_BaseInputs()')]
+        self.assertEqual(steps, sorted(steps))
+        # The resolver, which test_fund_parity holds to Python, is the one source of the Mix block.
+        rows = source.split('Private Function MixRows(', 1)[1].split('End Function', 1)[0]
+        self.assertIn('k = EngineFunds_Resolve(', rows)
+        self.assertIn('held = MixRows()', source.split('Private Sub ReadMix(', 1)[1].split('End Sub', 1)[0])

@@ -2,6 +2,14 @@
 
 from input_order import START_HERE
 
+# The same words stand on Start Here, Fund_List, page 1 of the report, the website, the README and the getting-started guide.
+EDUCATIONAL = (
+    'PortfolioWorkbench is an educational planning tool, not financial, tax, investment or legal advice. '
+    'Results are estimates based on the figures you enter and do not predict or guarantee what will happen. '
+    'Funds are listed as examples, not recommendations. '
+    'Consider speaking with a qualified professional before making decisions.'
+)
+
 CONTENT = {
     'B3': ('PortfolioWorkbench', 'report_title'),
     'B5': ('Use the example plan to see whether income and savings cover costs through the plan’s ending age.', 'report_body'),
@@ -18,6 +26,8 @@ CONTENT = {
     'B18': ('Save a private copy before entering your figures', 'report_section'),
     'B19': ('Keep the .xlsm format. Use the sheet tabs if a link is unavailable. Appendix opens the detailed schedules and explains the tab colors.', 'report_body'),
     'B20': ('Open Appendix', 'report_link'),
+    'B22': ('For education only', 'report_section'),
+    'B23': (EDUCATIONAL, 'report_body'),
 }
 
 LINKS = {'B12': 'Inputs!A1', 'B16': 'Summary!B3', 'B20': 'Appendix!B3'}

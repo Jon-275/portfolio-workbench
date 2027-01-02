@@ -200,17 +200,17 @@ def verify_values(book: FormulaView, plan: PlanInputs, window: list[float]) -> d
     literals.update(detail)
     literals.update(path)
     literals.update({(SHEET, 'B3'): 1., (SHEET, 'K3'): 1001., (SHEET, 'L3'): live.value, (SHEET, 'M3'): 1.,
-                     (SHEET, 'N3'): 137., (STATE, 'H105'): ''.join(segments(SETTINGS))})
+                     (SHEET, 'N3'): 137., (STATE, 'J105'): ''.join(segments(SETTINGS))})
     for row, value in enumerate((None, None, view.rows + 1, plan.values[8], plan.values[53]), 6):
         literals[STATE, f'B{row}'] = value
     formulas: dict[Coord, object] = {(STATE, 'B2'): 'current', (STATE, 'B101'): 'current',
-                                     (STATE, 'H104'): ''.join(segments(SETTINGS)), ('Report_Data', 'Q2'): view.rows + 1,
+                                     (STATE, 'J104'): ''.join(segments(SETTINGS)), ('Report_Data', 'Q2'): view.rows + 1,
                                      ('Risk_Data', 'Z1'): 'current', ('Risk_Data', 'Z5'): 'current',
                                      ('Engine_State', 'AL3'): 'OK', (SHEET, 'E3'): 1001., (SHEET, 'H3'): 'current',
                                      (SHEET, 'A4'): BANNERS['current'], (SHEET, 'K4'): 1.}
     for i in range(3):
         formulas['Risk_Data', f'AX{i + 5}'] = batch['Funding_Path_Data', f'A{i + 8}']
-    for letter in 'BCDEFG':
+    for letter in 'BCDEFGHI':
         chunk = book.cell(STATE, letter + '13')
         if not chunk.is_formula or not isinstance(chunk.value, str) or not chunk.value:
             raise ValueError(f'Base context missing at {letter}13.')

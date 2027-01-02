@@ -254,7 +254,7 @@ def compare_inventory(reference: dict, current_ids: set[str], checks: dict, jobs
 # test_cutover_phase_3m, which reads the v1.7.0 workbook's assumption record on Market_Paths to hold that the
 # reader still takes the published layout. Unit K9-5 deleted an eighth, test_risk_workbook, with the
 # snapshot writer it tested.
-FIXTURE_MODULES = ('test_cutover_phase_2', 'test_cutover_phase_3m', 'test_macro_runner_contract', 'test_r1_one_model',
+FIXTURE_MODULES = ('test_cutover_phase_2', 'test_cutover_phase_3m', 'test_fund_plan', 'test_macro_runner_contract', 'test_r1_one_model',
                    'test_risk_annual', 'test_risk_payroll_annual_cash', 'test_risk_scenario')
 # Other workflow readers of the tracked release or published v1.7.0 record, including history setup.
 TRACKED_FILES = (
@@ -268,10 +268,10 @@ TRACKED_FILES = (
     'tests/test_risk_ledger_fields.py', 'tests/test_risk_market.py', 'tests/test_risk_reconcile_first_sale.py',
     'tests/test_risk_reconcile_shown_run.py', 'tests/test_risk_shared_state_editable_layout.py',
     'tests/test_six_state_release_matrix.py', 'tests/test_tab_cleanup.py', 'tests/test_tab_cleanup_ledger.py', 'tests/test_workbook_budget.py', 'tests/test_workbook_privacy.py')
-# Six commands run the fixture's modules, 27 run the other files, including seven preparation steps. Unit K9-5
+# Eight commands run the fixture's modules, 27 run the other files, including seven preparation steps. Unit K9-5
 # retired one of the 18, the comparison of report values with the formula draft, and RETIRED has its row. Task
 # cp4-l1b took another out: test_reader_refusal_parity copies the build, which has the inputs no rule uses yet.
-INSIDE = {'fixture_modules': 7, 'fixture_commands': 6, 'tracked_files': 26, 'tracked_commands': 27, 'commands': 33}
+INSIDE = {'fixture_modules': 8, 'fixture_commands': 8, 'tracked_files': 26, 'tracked_commands': 27, 'commands': 35}
 # Figures test_engine_release_laws reads from the Python engine's output and holds to the retired script's
 # expectation, by law. A figure the test only implies by arithmetic is not counted.
 HELD = {'survivor': 20, 'marketplace': 149}
@@ -740,6 +740,18 @@ ADDED = ("structure_and_reports: python -m unittest discover -s tests -p 'test_c
          "structure_and_reports: python -m unittest discover -s tests -p 'test_product_name.py'",
          # The tab cleanup of v1.8.0: the checks of the ledger are on Checks alone.
          "structure_and_reports: python -m unittest discover -s tests -p 'test_tab_cleanup_ledger.py'",
+         # Fund width: one to ten assets in both market engines.
+         "structure_and_reports: PYTHONPATH=tools:tests python -m unittest test_fund_width.FundWidth",
+         "engine_base_calc: PYTHONPATH=tools:tests python -m unittest test_fund_width.FundWidthInLibreOffice",
+         # Fund list: the figures of the listed funds and the sheet that shows them.
+         "structure_and_reports: python -m unittest discover -s tests -p 'test_fund_data.py'",
+         # Fund plan: the funds a plan takes, in both engines and on the sheet.
+         "structure_and_reports: python -m unittest discover -s tests -p 'test_funds.py'",
+         "structure_and_reports: PYTHONPATH=tools:tests python -m unittest test_fund_parity.Offline test_fund_plan.InPython test_fund_plan.Reader test_fund_plan.Authored",
+         "engine_base_calc: PYTHONPATH=tools:tests python -m unittest test_fund_parity.InCalc test_fund_plan.OnTheSheet",
+         # Treasury state tax: the interest a state leaves untaxed, in both engines.
+         "structure_and_reports: PYTHONPATH=tools:tests python -m unittest test_treasury_state_tax.SavingsTests test_treasury_state_tax.AgreementTests test_treasury_state_tax.RoundIncomeTests test_treasury_state_tax.RefusalTests test_treasury_state_tax.PlanTests test_treasury_state_tax.QuoteInTheInterpreter",
+         "engine_base_calc: PYTHONPATH=tools:tests python -m unittest test_treasury_state_tax.QuoteInCalc test_treasury_state_tax.YearsInCalc",
          # Task cp6-freshness: no old number looks current, walked in Calc.
          "release_workbook: python -m unittest discover -s tests -p 'test_public_freshness.py'",
          # Milestone L06: the Social Security functions, from the unit whose plans call them on.
@@ -1978,7 +1990,7 @@ CP6_FRESHNESS = TaskCount('cp6-freshness', added=3, modules=('test_public_freshn
 CP6_LOOK_FIXES = TaskCount('cp6-look-fixes', added=3, tests=_tests(
     'test_sheet_layers.Looks', 'each_row_height_is_kept', 'the_links_of_risk_results_have_room',
     'the_title_of_the_age_axis_is_as_large_as_its_labels'))
-CP6_SPEED = TaskCount('cp6-speed', added=26, modules=('test_engine_storage', 'test_engine_owner_share'), tests=(
+CP6_SPEED = TaskCount('cp6-speed', added=27, modules=('test_engine_storage', 'test_engine_owner_share'), tests=(
     'test_base_transaction.BaseTransaction.test_the_sheets_that_repeat_the_risk_message_are_calculated_after_it',
     'test_vba_lint.StorageRuleTests.test_a_bare_name_outside_the_owner_is_a_finding_unless_the_module_has_its_own',
     'test_vba_lint.StorageRuleTests.test_a_write_from_another_module_is_a_finding',
@@ -2044,6 +2056,31 @@ TAB_CLEANUP = TaskCount('tab-cleanup', added=19, gone=3, modules=('test_tab_clea
 
 # The market list took the entry rows and law figures of v1.8.0.
 MARKET_KEY = TaskCount('market-key', added=1, tests=('test_engine_context.CandidateContextTest.test_market_key_covers_every_base_entry',))
+# The market engines take one to ten assets.
+FUND_WIDTH = TaskCount('fund-width', added=7, modules=('test_fund_width',))
+# The list of 32 funds, its data and its sheet.
+FUND_LIST = TaskCount('fund-list', added=32, modules=('test_fund_data',))
+# The plan takes its assets from the fund list.
+FUND_PLAN = TaskCount('fund-plan', added=31, gone=1, modules=('test_funds', 'test_fund_parity', 'test_fund_plan'), tests=(
+    'test_engine_context.ContextGeneratorTest.test_the_mix_block_is_every_fund_entry_and_watched_text',
+    'test_reader_refusal_parity.ReaderRefusalCensusTests.test_a_saved_error_in_a_fund_the_plan_does_not_use_is_refused'), retired=(
+    RetiredTests(
+        'It has a new name, because the mix block now holds the entries of both fund sheets and the watched texts of the listed figures.',
+        ('test_engine_context.ContextGeneratorTest.test_the_mix_block_is_every_fund_entry_and_watched_text',),
+        ('test_engine_context.ContextGeneratorTest.test_mix_cells_are_plain_references',)),))
+
+# The state tax leaves out the interest that funds marked Y pay. The two in the fund modules are beside those of the plan of funds.
+TREASURY_TAX = TaskCount('treasury-tax', added=23, modules=('test_treasury_state_tax',), tests=(
+    'test_funds.FundTests.test_the_state_tax_answer_is_yours_or_else_the_listed_one',
+    'test_fund_plan.OnTheSheet.test_a_changed_state_tax_answer_is_named_on_the_sheet_and_in_print'))
+
+# The educational statement, the fund guides and the new example report.
+FUND_GUIDES = TaskCount('fund-guides', added=5, tests=(
+    'test_docs_guides.RunTimes.test_the_times_outside_the_table_are_the_longest_with_ten_funds',
+    'test_docs_guides.StartingReturns.test_each_type_of_fund_has_its_return',
+    'test_docs_guides.Statement.test_the_words_match_in_the_workbook_the_guides_and_the_website',
+    'test_summary_assumptions.Reading.test_each_page_of_the_report_fits_on_its_sheet',
+    'test_summary_assumptions.Reading.test_each_printed_page_says_it_is_an_estimate_and_not_advice'))
 
 # How many tests there were before the first of these records, and the records. A later milestone appends its own.
 LATER_BEFORE = 3141
@@ -2052,7 +2089,8 @@ LATER_COUNTS: tuple[TaskCount, ...] = (CP4_L0, CP4_L1A1, CP4_L1A2, CP4_L1B, CP4_
                                        CP5_H1_1, CP5_H1_2, CP5_H1_3, CP5_H1_4, CP5_H1_5, CP5_M1_QUOTE, CP5_M1, AUDIT_CLOSE, CP6_U3,
                                        CP6_D1, CP6_D2, CP6_U2, CP6_U1, CP6_U4, CP6_FRESHNESS, CP6_LOOK_FIXES,
                                        CP6_SPEED, CP6_STATUS_BAR, CP6_SHOWN_SHEET,
-                                       CP6_GATE, CP7_MAC, CP7_R1, PRODUCT_NAME, TAB_CLEANUP_LEDGER, TAB_CLEANUP, MARKET_KEY)
+                                       CP6_GATE, CP7_MAC, CP7_R1, PRODUCT_NAME, TAB_CLEANUP_LEDGER, TAB_CLEANUP, MARKET_KEY, FUND_WIDTH,
+                                       FUND_LIST, FUND_PLAN, TREASURY_TAX, FUND_GUIDES)
 
 
 def tests_now() -> int:

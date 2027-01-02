@@ -96,7 +96,7 @@ QUOTE_FACT_FIELDS: tuple[str, ...] = (
     'STATE_INFLATION', 'STATE_FEDERAL_DEDUCTION', 'KS_DEDUCTION', 'KS_EXEMPTION', 'OR_DEDUCTION',
     'MO_PENSION_CAP', 'MO_PENSION_LIMIT', 'MO_DEDUCTION_CAP',
     'BIG', 'T0', 'JUMP', 'NEAR', 'REPRICE', 'REPRICE_ULPS', 'PAYING',
-    'SENIOR_PEOPLE', 'SENIOR_AMOUNT', 'SENIOR_PHASEOUT_RATE', 'SENIOR_PHASEOUT_START',
+    'SENIOR_PEOPLE', 'SENIOR_AMOUNT', 'SENIOR_PHASEOUT_RATE', 'SENIOR_PHASEOUT_START', 'STATE_EXEMPT_INTEREST',
 )
 PLACE = {name: index for index, name in enumerate(QUOTE_FACT_FIELDS, 1)}
 
@@ -440,7 +440,7 @@ def flatten(facts: QuoteFacts) -> list[float]:
                  INVESTMENT_INTEREST=income.investment_interest, TAX_EXEMPT_INTEREST=income.tax_exempt_interest,
                  SOCIAL_SECURITY=income.social_security, HSA_CONTRIBUTION=income.hsa_contribution,
                  PAYROLL_TAX=income.payroll_tax, SDI=income.sdi, OPENING_FEDERAL_LOSS=income.opening_federal_loss,
-                 OPENING_CA_LOSS=income.opening_ca_loss)
+                 OPENING_CA_LOSS=income.opening_ca_loss, STATE_EXEMPT_INTEREST=income.state_exempt_interest)
     household = income.household
     if household is not None:
         place.update(HAS_HOUSEHOLD=1.0, HH_PRIMARY_BENEFIT_SHARE=household.primary_benefit_share, HH_PRIMARY_WAGES=household.primary_wages,

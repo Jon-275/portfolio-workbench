@@ -140,6 +140,9 @@ def _plain(value: object) -> object:
         # The recorded states read no shared-state household, so the record keeps the form it was written in.
         if isinstance(value, TaxInputs) and record.pop('household') is not None:
             raise TypeError('Cannot record a shared-state household.')
+        # Nor any Treasury interest: the record is older than that field.
+        if isinstance(value, TaxInputs) and record.pop('state_exempt_interest') != 0:
+            raise TypeError('Cannot record exempt interest.')
         return _plain(record)
     if isinstance(value, dict):
         return {key: _plain(item) for key, item in value.items()}

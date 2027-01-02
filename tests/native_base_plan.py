@@ -422,18 +422,18 @@ def expected_plans(source: Path) -> tuple[Any, Any, dict[str, base_population.Co
 
 
 def verify(out: Path, original: Any, short: Any, comparisons: dict[str, base_population.Comparison]) -> dict[str, Any]:
-    """Require all six saved chunks, correct worksheet status, exact rollback and protection throughout."""
+    """Require all eight saved chunks, correct worksheet status, exact rollback and protection throughout."""
     protected = saved.read_protection(out / 'fresh.xlsm')
     result = {}
     fresh = saved.read_cells(out / 'fresh.xlsm')
     if fresh.get(('Plan Inputs', ENTRIES['D53'])) != (95, None):
         raise ValueError('Fresh plan has the wrong age.')
-    empty = [f'B{row}' for row in range(6, 11)] + [c + '14' for c in 'BCDEFG']
+    empty = [f'B{row}' for row in range(6, 11)] + [c + '14' for c in 'BCDEFGHI']
     if any(fresh.get(('Engine_State', cell), (None, None)) != (None, None) for cell in empty):
         raise ValueError('Fresh workbook already has a published state.')
     permitted = {(sheet, f'{col}{row}') for sheet, row, col in original.cells}
     permitted.update(('Engine_State', f'B{r}') for r in range(6, 11))
-    permitted.update(('Engine_State', c + '14') for c in 'BCDEFG')
+    permitted.update(('Engine_State', c + '14') for c in 'BCDEFGHI')
     prior_comparison = None
     compares = base_population.compares()
     if compares:
@@ -454,13 +454,13 @@ def verify(out: Path, original: Any, short: Any, comparisons: dict[str, base_pop
             prior_comparison = frozen
             allowed = allowed | set(frozen)
         base_population.unchanged(fresh, cells, allowed)
-        if any(cells.get(('Engine_State', c + '14'), (None, None))[1] is not None for c in 'BCDEFG'):
+        if any(cells.get(('Engine_State', c + '14'), (None, None))[1] is not None for c in 'BCDEFGHI'):
             raise ValueError(f'{tag}: context must contain literals only.')
         status = cells['Engine_State', 'B2'][0]
-        context = [cells.get(('Engine_State', c + '14'), (None, None))[0] for c in 'BCDEFG']
+        context = [cells.get(('Engine_State', c + '14'), (None, None))[0] for c in 'BCDEFGHI']
         require_shape(cells, tag)
         if tag in ('failed_restore', 'abandoned'):
-            if status != 'none' or context != [None] * 6:
+            if status != 'none' or context != [None] * 8:
                 raise ValueError(f'{tag}: failed to invalidate.')
             result[tag] = dict(status=status, comparison_cells=1210 if compares else 0)
             continue
@@ -468,7 +468,7 @@ def verify(out: Path, original: Any, short: Any, comparisons: dict[str, base_pop
         current = tag in ('original', 'short', 'reopened')
         if status != ('current' if current else 'stale') or not all(context):
             raise ValueError(f'{tag}: wrong saved status or incomplete context.')
-        if current and context != [cells['Engine_State', c + '13'][0] for c in 'BCDEFG']:
+        if current and context != [cells['Engine_State', c + '13'][0] for c in 'BCDEFGHI']:
             raise ValueError(f'{tag}: saved context differs.')
         captured = {(s, r, c): cells.get((s, f'{c}{r}'), (None, None)) for s, r, c in view.cells}
         if tag in ('original', 'short'):

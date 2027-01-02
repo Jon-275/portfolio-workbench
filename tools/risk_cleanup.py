@@ -4,7 +4,9 @@ from pathlib import PurePosixPath
 from posixpath import normpath
 
 from lxml import etree as ET
+import risk_presentation
 from example_inputs import example_risk_cells
+from fund_layout import no_loss_held
 
 
 LEGACY_SHEETS = ('Sequence_Risk', 'Monte_Carlo')
@@ -26,7 +28,7 @@ def configure(model, baseline):
     put('B4', 'Value', 'header')
     put('C4', 'What it changes', 'header')
     settings = (
-        ('Early retirement stress years', 'Apply each stock return below for this many years from retirement.', 'input'),
+        ('Early retirement stress years', 'Apply each return below to stock and property funds, and own funds marked Y, for this many years from retirement.', 'input'),
         ('Balance that triggers cuts', 'Compare the year’s opening balance with this share of the planned balance.', 'percent_input'),
         ('Cut to the flexible budget', 'Apply this cut only to the share entered in the next row.', 'percent_input'),
         ('Flexible share of living costs', 'Estimate the part you could reduce, such as travel and dining out.', 'percent_input'),
@@ -39,13 +41,16 @@ def configure(model, baseline):
     put('A10', 'Overall living-cost cut', 'report_section')
     put('B10', '=B7*B8', 'report_percent')
     put('C10', 'Mortgage, healthcare, taxes and one-time bills stay outside the cut.', 'report_caption')
-    put('A12', 'Early retirement stock returns', 'band')
+    put('A12', 'Early-loss returns', 'band')
     put('A13', 'Test', 'header')
     put('B13', 'Annual return', 'header')
     put('C13', 'Enter returns in order from lowest to highest.', 'note')
     for offset in range(14, 27):
         put(f'A{offset}', offset - 13, 'whole')
         put(f'B{offset}', values[f'B{offset}'], 'percent_input')
+    # Summary and Risk Results repeat this cell. A run calculates this sheet before both.
+    put(risk_presentation.NO_LOSS_CELL,
+        f'=IF(AND($B$5>0,{no_loss_held("Inputs!$B$10")}),"{risk_presentation.NO_LOSS_NOTE}","")', 'report_caption')
 
 
 def _target(source, target):

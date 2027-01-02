@@ -69,7 +69,7 @@ def prepare(folder: Path) -> Ledger:
 def verify(alone: Ledger, fresh: dict[int, Ledger]) -> None:
     """Cross-check actual observations independently of each invocation's Python oracle."""
     check = TestCase()
-    check.assertEqual(len(alone), 15015)
+    check.assertEqual(len(alone), 15074)
     check.assertEqual(set(fresh), set(ROWS))
     check.assertGreater(alone[3, 1, 4, 1], 0.)  # a real SEPP year
     check.assertGreater(alone[2, 0, 54, 4], 0.)
@@ -96,7 +96,7 @@ def verify(alone: Ledger, fresh: dict[int, Ledger]) -> None:
     for row, amount in zip(ROWS, (0., 125000., 12345.67), strict=True):
         check.assertEqual(alone[1, 5, row, 1].hex(), amount.hex())
         held = single(alone, row)
-        check.assertEqual(len(held), 194)
+        check.assertEqual(len(held), 195)
         check.assertEqual(held.keys(), fresh[row].keys())
         for key, value in held.items():
             check.assertEqual(fresh[row][key].hex(), value.hex(), key)
@@ -108,7 +108,7 @@ def run(test: TestCase, folder: Path) -> None:
     test.assertRegex(identity['tools_tree'], r'^[a-f0-9]{40}$')
     modules = parity.loader_sources()
     census = conversion_state.check(modules)
-    test.assertEqual(census, (223, 213))
+    test.assertEqual(census, (225, 215))
     patched = sources(modules)
     conversion_state.check_fresh(patched)
     digest = sha256(patched['ParityConversion'].encode()).hexdigest()
@@ -184,7 +184,7 @@ Private Sub Standalone(ByVal f As Integer, ByVal folderName As String, ByVal row
     Dim r As Long
     Dim j As Long
     total = ParityCodec_ReadValues(folderName & "/opening.txt", held)
-    If total <> 167 Then Refuse "Wrong standalone opening."
+    If total <> 168 Then Refuse "Wrong standalone opening."
     If ParityCodec_ReadValues(folderName & "/solo.txt", pairs) <> 2 * rowsToPrice Then Refuse "Wrong requests."
     For k = 1 To rowsToPrice * 2 Step 2
         r = EnginePlan_Count(pairs(k))

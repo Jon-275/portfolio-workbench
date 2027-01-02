@@ -503,6 +503,12 @@
    "case": "claim-age",
    "reason": "Plan Inputs!D22 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
+  "scenario:_check_started:_invalid:{}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "claim-age-reached",
+   "reason": "Plan Inputs!D25 triggers Inputs!B154, B70 = 0 and Engine_State!B2 invalid"
+  },
   "scenario:_accepted:_invalid:formula error or expected a literal value": {
    "count": 1,
    "mapping": "vba",
@@ -514,12 +520,6 @@
    "mapping": "invalid",
    "case": "staged",
    "reason": "Plan Inputs!D37 triggers Inputs!B154, B70 = 0 and Engine_State!B2 invalid"
-  },
-  "scenario:_check_started:_invalid:{}": {
-   "count": 1,
-   "mapping": "invalid",
-   "case": "claim-age-reached",
-   "reason": "Plan Inputs!D25 triggers Inputs!B154, B70 = 0 and Engine_State!B2 invalid"
   },
   "scenario:source_entries:_invalid:expected a number": {
    "count": 1,
@@ -675,47 +675,67 @@
    "case": "single",
    "reason": "Plan Inputs!D79 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
   },
+  "scenario:mix_choice:ScenarioError:{}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "mix-choice",
+   "reason": "Plan Inputs mix choice that is no name of the list: EngineFunds_Resolve gives the same sentence"
+  },
+  "scenario:has_funds:_invalid:unknown layout of the investment mix": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "Asset_Allocation!A5 is the locked header that tells the two layouts apart. The build writes it."
+  },
+  "scenario:fund_assets:ScenarioError:{}": {
+   "count": 1,
+   "mapping": "invalid",
+   "case": "fund-twice",
+   "reason": "Each sentence of risk_engine.funds passes here. EngineFunds_Resolve gives the same one, and tests/test_fund_parity.py compares them all."
+  },
+  "scenario:fund_assets:_invalid:formula error or expected a literal value": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "The probes enter numbers, texts and formulas, not a saved error value in a fund the plan does not use. tests/test_reader_refusal_parity.py enters one."
+  },
+  "scenario:_class_allocation:_integer:Inputs!B{}": {
+   "count": 1,
+   "mapping": "unreachable",
+   "reason": "The five asset classes of v1.8.0 and earlier are read by this code. A new build has a plan of funds, so an edit to it cannot reach the site. Files up to v1.8.0 keep the check."
+  },
   "scenario:numbers:_number:Asset_Allocation!{}{}": {
    "count": 1,
-   "mapping": "invalid",
-   "case": "asset-text",
-   "reason": "Asset_Allocation!B6 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "mapping": "unreachable",
+   "reason": "The five asset classes of v1.8.0 and earlier are read by this code. A new build has a plan of funds, so an edit to it cannot reach the site. Files up to v1.8.0 keep the check."
   },
-  "scenario:_allocation:_invalid:expected five distinct asset labels": {
+  "scenario:_class_allocation:_invalid:expected five distinct asset labels": {
    "count": 1,
-   "mapping": "vba",
-   "case": "duplicate",
-   "reason": "Asset_Allocation!A6 triggers Check asset names at Asset_Allocation!A6:A10."
+   "mapping": "unreachable",
+   "reason": "The five asset classes of v1.8.0 and earlier are read by this code. A new build has a plan of funds, so an edit to it cannot reach the site. Files up to v1.8.0 keep the check."
   },
-  "scenario:_allocation:_invalid:return, volatility or yield is outside the supported": {
+  "scenario:_class_allocation:_invalid:return, volatility or yield is outside the supported": {
    "count": 1,
-   "mapping": "invalid",
-   "case": "return",
-   "reason": "Asset_Allocation!B6 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "mapping": "unreachable",
+   "reason": "The five asset classes of v1.8.0 and earlier are read by this code. A new build has a plan of funds, so an edit to it cannot reach the site. Files up to v1.8.0 keep the check."
   },
-  "scenario:_allocation:_invalid:correlation labels differ from the asset order": {
+  "scenario:_class_allocation:_invalid:correlation labels differ from the asset order": {
    "count": 1,
-   "mapping": "vba",
-   "case": "order",
-   "reason": "Asset_Allocation!A16 triggers Check correlation labels at Asset_Allocation!A15:F20."
+   "mapping": "unreachable",
+   "reason": "The five asset classes of v1.8.0 and earlier are read by this code. A new build has a plan of funds, so an edit to it cannot reach the site. Files up to v1.8.0 keep the check."
   },
-  "scenario:_allocation:_invalid:correlations must be symmetric with unit diagonals": {
+  "scenario:_class_allocation:_invalid:correlations must be symmetric with unit diagonals": {
    "count": 1,
-   "mapping": "vba",
-   "case": "asymmetric",
-   "reason": "Asset_Allocation!C16 triggers Check correlations at Asset_Allocation!B16:F20."
+   "mapping": "unreachable",
+   "reason": "The five asset classes of v1.8.0 and earlier are read by this code. A new build has a plan of funds, so an edit to it cannot reach the site. Files up to v1.8.0 keep the check."
   },
   "scenario:profile:_invalid:profile labels differ from the asset order": {
    "count": 1,
-   "mapping": "vba",
-   "case": "profile",
-   "reason": "Asset_Allocation!A26 triggers Check profile labels at Asset_Allocation!A26:A30."
+   "mapping": "unreachable",
+   "reason": "The five asset classes of v1.8.0 and earlier are read by this code. A new build has a plan of funds, so an edit to it cannot reach the site. Files up to v1.8.0 keep the check."
   },
   "scenario:profile:_invalid:allocation weights must be nonnegative and total 100%": {
    "count": 1,
-   "mapping": "invalid",
-   "case": "weights",
-   "reason": "Asset_Allocation!B26 triggers Inputs!B70 = 0 and Engine_State!B2 invalid"
+   "mapping": "unreachable",
+   "reason": "The five asset classes of v1.8.0 and earlier are read by this code. A new build has a plan of funds, so an edit to it cannot reach the site. Files up to v1.8.0 keep the check."
   },
   "scenario:_tax_tables:_number:Tax_Tables!{}": {
    "count": 1,

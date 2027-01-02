@@ -124,7 +124,7 @@ class ViewControls(unittest.TestCase):
         inputs = export.run_inputs(household, pairs=1, seed=137, vary=False)
         context = {137: 'native-risk-v6|Original|', 138: 'native-risk-v6|Changed|'}
         stamps = {137: 46123.5, 138: 46123.625}
-        observed = {('Engine_State', c + '13'): c + '|' for c in 'BCDEFG'}
+        observed = {('Engine_State', c + '13'): c + '|' for c in 'BCDEFGHI'}
         expected = view.simulate(inputs, market.base_cells(inputs, observed), context, stamps)
         self.assertEqual(len(expected), len(view.STEPS))
         protection = 'protected 1101'

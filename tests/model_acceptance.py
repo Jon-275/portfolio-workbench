@@ -221,6 +221,9 @@ def check_plan_print_layout(workbook: Path) -> None:
             expected_input = 'Plan Inputs' if 'Plan Inputs' in parts else 'Inputs'
             first_tabs = ['Summary', expected_input] if engine_layout(tabs) else [expected_input, 'Summary']
             settings = ['Planning Metrics', 'Asset_Allocation', 'Income_Targeting', 'Risk_Settings', 'Tax_Tables']
+            # The published v1.8.0 file has no fund list.
+            if 'Fund_List' in parts:
+                settings.insert(2, 'Fund_List')
             settings = ['Appendix', *settings] if engine_layout(tabs) else [*settings, 'Appendix']
             expected_tabs = ['Start Here', *first_tabs, *settings, 'Annual Detail', 'Risk Results']
             assert visible_tabs[:len(expected_tabs)] == expected_tabs

@@ -20,7 +20,7 @@ HOME = 'Engine_State'
 def bind_settings(live: dict[str, str], guards: dict[str, str]) -> dict[str, dict[str, str]]:
     """Bind the physical source of each setting to its gate and its live context position."""
     expected = {f'BB{i}': f'Risk_Settings!B{row}'
-                for i, row in enumerate((*CONTROLS, *STRESSES, *RUN), 217)}
+                for i, row in enumerate((*CONTROLS, *STRESSES, *RUN), 594)}
     order = {f'Z{i}': f'B{row}' for i, row in enumerate((*CONTROLS, *RUN, *STRESSES), 15)}
     if live != expected or guards != order:
         raise ValueError('Expected the 26 original settings in both physical orders.')
@@ -66,8 +66,9 @@ def inventory(view: FormulaView, control: Callable[[Cell], dict]) -> dict:
 
     chunks: dict[str, list[str]] = {}
     records = {}
-    # 676 rows until the 11 entry rows and 98 law figures of v1.8.0 joined them.
-    for i in range(5, 790):
+    # 676 rows until the 11 entry rows and 98 law figures of v1.8.0 joined them, and 785 until the entries and figures of the
+    # funds took the place of those of the five asset classes, and 1,122 until the 40 Treasury answers joined them.
+    for i in range(5, 1167):
         key = f'BB{i}'
         value = re.fullmatch(r'IF\(ISBLANK\((.+)\),"",\1\)', market(key))
         encoded = (f'IF(ISNUMBER({key}),"n"&TEXT({key},"0.00000000000000E+00"),'
@@ -82,7 +83,7 @@ def inventory(view: FormulaView, control: Callable[[Cell], dict]) -> dict:
         if market(address) != '&'.join(refs):
             raise ValueError(f'Unexpected market segment order in {address}.')
     if market('BB3') != '"native-risk-v6|"&' + '&'.join(chunks):
-        raise ValueError(f'{HOME}!BB3 must join all 50 chunks in order.')
+        raise ValueError(f'{HOME}!BB3 must join all 73 chunks in order.')
     live = {ref: source for ref, source in records.items() if 'Risk_Settings!' in source}
     guards = {f'Z{i}': _guard(view.cell('Risk_Data', f'Z{i}').formula or '', f'Z{i}') for i in range(15, 41)}
     settings = bind_settings(live, guards)

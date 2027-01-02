@@ -31,9 +31,14 @@ TREE = '4bf7322e05f9f3e36e546f72ef7bf668256a0468'
 # Task cp6-speed changed how the modules read stored values, not the values. Task cp7-r1 made EngineMarket pass every argument.
 # The tab cleanup took ten columns out of the ledger (EngineLedger, EngineLedgerFields and ParityFunding).
 # The tab cleanup took the older surcharge sums out of the facts, and hidden sheets out of two messages.
+# The fund width change let the market take ten assets (EnginePlan, EngineKernel, EngineMath, EnginePaths, EngineMarket and
+# ParityMarket). A plan of five assets gives the same results.
+# The fund list then put the names, the flags and up to ten funds in the Mix block (EngineFunds, EngineSheetRead, EngineBlocks,
+# EngineContext and the parity loader). The figures of a plan with the five recorded assets stay the same.
+# The Treasury answers then added a row to that block and took the interest of marked funds out of state tax. With none marked, no figure moves.
 # The measurement of COMMIT stands for COMMIT alone: ``require_source`` refuses it for any later source.
-LOADER = 'ac636f329394af7bd8ca31871cdb5ff4c75726a41c437396774ff34f42cf7807'
-OBSERVER = 'e669760dc93c87db75ba1b1b35347dafc0fe03bb30336f671274782cd32ffee0'
+LOADER = '688e74a24114a92e89ea1cd847965d8a2544b68c9494388c56926c152a29404a'
+OBSERVER = 'a7e89ee641bf1a5f5fb1e8270c38459ac75dcd0481f3e53f7be774f5e1a6d86e'
 HOST = 'LibreOffice 26.8.3.1 082986e0cae7a351ff1aec9515dba3c453aec5c0'
 NAMES = ('texas-example', *(s + '-' + f for s in ('ca', 'fl', 'ks', 'mo', 'or', 'tx') for f in ('single', 'joint')))
 MODES = ('normal', 'no-reuse', 'no-facts-reuse')
@@ -44,7 +49,7 @@ FULL = dict(cells=595823, numbers=281604, texts=4075, blanks=310144, negative_ze
 HARNESS = """
 audit_cases brokerage_movement dashboard_acceptance engine_fixture engine_funding_export
 engine_funding_years engine_market_export engine_parity engine_policy_fixture engine_quote_fixture
-engine_year_opening example_reference fresh_risk_fixture funding_s3 funding_seam funding_selection_witness funding_stages h2_undone
+engine_year_opening example_reference fresh_risk_fixture fund_overlay funding_s3 funding_seam funding_selection_witness funding_stages h2_undone
 jump_inventory ls_undone market_batch_probes market_full market_matrix market_order_probes
 market_outcome_probes market_pair_probes market_rank_probes market_rerun_probes market_thousand
 model_acceptance native_capture_acceptance older_layout_baseline or1_undone or2_undone parity_fields

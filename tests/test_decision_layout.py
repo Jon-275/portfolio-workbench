@@ -66,7 +66,7 @@ class DecisionLayoutTests(unittest.TestCase):
             self.assertGreaterEqual(float(root.find(row_path).get('ht')), 20)
 
     def test_empty_inputs_keep_percent_and_currency_formats(self):
-        for name, address, code in (('Asset_Allocation', 'B6', '10'),
+        for name, address, code in (('Asset_Allocation', 'B24', '10'),
                                     ('Income_Targeting', 'B36', '165')):
             with self.subTest(sheet=name, cell=address):
                 root = layout_sheet()

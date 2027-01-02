@@ -31,6 +31,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from copy import deepcopy
+import json
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
@@ -61,7 +62,9 @@ from xlsx_values import X, sheet_parts, write_values
 
 ROOT = Path(__file__).resolve().parents[1]
 READER = ROOT / 'tools' / 'vba' / 'engine' / 'EngineSheetRead.bas'
-V1, V2 = input_order.V1_VERSION, input_order.NATIVE_VERSION
+V1, V2, V3 = input_order.V1_VERSION, input_order.V2_VERSION, input_order.NATIVE_VERSION
+# The three rows whose label changed when funds took the place of the asset classes.
+FUND_LABELS = {15: 'Investment mix during working years', 16: 'Investment mix in retirement', 131: 'Adviser or account fee (not fund fees)'}
 STAGED_ROWS = tuple(range(143, 154))
 # HSA coverage has a rule since cp5-h4-5, the shares since cp5-c1, last year's wages since cp5-h4-4, the spouse's benefit since cp5-h1-2,
 # the basis of each benefit since cp5-h1-3 and the birth months since cp5-h1-4.
@@ -189,7 +192,7 @@ class Maps(TestCase):
     def test_v2_is_one_to_one(self) -> None:
         """Each entry has its own visible cell: 109 a scenario and 355 in all, with 33 for the staged rows."""
         entries = input_order.ENTRIES
-        self.assertIs(input_order.LAYOUTS[V2], entries)
+        self.assertIs(input_order.LAYOUTS[V3], entries)
         self.assertEqual((len(entries), len(set(entries.values()))), (355, 355))
         for column in 'DEF':
             self.assertEqual(sum(source[0] == column for source in entries), 109)
@@ -210,7 +213,7 @@ class Maps(TestCase):
         self.assertEqual(found, input_order.V1_ENTRIES)
 
     def test_existing_entries_keep_their_logical_cells(self) -> None:
-        """Every v1 entry keeps its Inputs cell, label and unit but for two. Only these rows go to another section."""
+        """Every v1 entry keeps its Inputs cell, label and unit but for five. Only these rows go to another section."""
         self.assertEqual(set(input_order.ENTRIES) - set(input_order.V1_ENTRIES), set(input_order.CARRY))
         self.assertLess(set(input_order.V1_ENTRIES), set(input_order.ENTRIES))
         was, now = (build['literals']['Inputs'] for build in (cp4_gate.recorded_build(), cp4_gate.found_build()))
@@ -218,7 +221,8 @@ class Maps(TestCase):
             for column in 'AC':
                 if f'{column}{row}' in ('A44', 'C55'):
                     continue  # The primary's own benefit, and a share in place of dollars (cp5-h1-2).
-                self.assertEqual(now.get(f'{column}{row}'), was.get(f'{column}{row}'), row)
+                label = json.dumps(FUND_LABELS[row]) if column == 'A' and row in FUND_LABELS else was.get(f'{column}{row}')
+                self.assertEqual(now.get(f'{column}{row}'), label, row)
         section = {row: name for name, rows in input_order.SECTIONS for row in rows}
         self.assertEqual({section[row] for row in (138, 139, 140, 141, 122, 123)}, {'Spending and healthcare'})
         self.assertEqual((section[121], section[124]), ('Savings and contributions', 'Survivor and long-term care'))
@@ -233,20 +237,21 @@ class Version(TestCase):
     """I3: the marker chooses the map at every reader."""
 
     def test_marker_and_sites(self) -> None:
-        """The build is v2, and each reader refuses an unknown marker and a marker that is not of its links."""
+        """The build is v3, and each reader refuses an unknown marker and a marker that is not of its links."""
         build = cp4_gate.authored()
         with FormulaView(build) as view:
-            self.assertEqual(view.cell('Inputs', input_order.MARKER).value, V2)
-        self.assertEqual(input_order.layout_of(SimpleNamespace(parts={'Inputs': 'xl/worksheets/sheet1.xml'})), {'ordered': False, 'version': V2})
-        for marker in (None, 1, 'ordered-inputs-native-v3'):
+            self.assertEqual(view.cell('Inputs', input_order.MARKER).value, V3)
+        self.assertEqual(input_order.layout_of(SimpleNamespace(parts={'Inputs': 'xl/worksheets/sheet1.xml'})), {'ordered': False, 'version': V3})
+        for marker in (None, 1, 'ordered-inputs-native-v4'):
             with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, 'unknown layout version'):
                 input_order.known_version(marker)
-        for marker, row in ((V1, 105), (V2, 49)):
+        for marker, row in ((V1, 105), (V2, 49), (V3, 49)):
             self.assertEqual(input_order.entry_checks('ISFORMULA(Inputs!D122)', marker), f"ISFORMULA('Plan Inputs'!$D${row})")
         with TemporaryDirectory() as folder:
-            for name, source, marker, said in (('v1 marker on v2 links', build, V1, 'calculation link'),
+            for name, source, marker, said in (('v1 marker on v3 links', build, V1, 'calculation link'), ('v2 marker on v3 links', build, V2, 'calculation link'),
                                                ('v2 marker on v1 links', baseline.published_workbook(), V2, 'calculation link'),
-                                               ('unknown marker', build, 'ordered-inputs-native-v3', 'layout version')):
+                                               ('v3 marker on v1 links', baseline.published_workbook(), V3, 'calculation link'),
+                                               ('unknown marker', build, 'ordered-inputs-native-v4', 'layout version')):
                 book = with_values(source, Path(folder) / f'{name}{source.suffix}', {'Inputs': {input_order.MARKER: marker}})
                 with self.subTest(name), self.assertRaisesRegex(ScenarioError, said):
                     load_plan_inputs(book)
@@ -264,7 +269,7 @@ class Version(TestCase):
                 with self.subTest(visible), FormulaView(book) as view:
                     self.assertEqual(view.cell(input_order.SHEET, visible).value, 7654.25)
                     self.assertEqual(load_plan_inputs(book).values[25], 7654.25)
-        self.assertEqual(moved_entries({'D22': 1, 'C128': 2}, V1, V2), {'D28': 1, 'C139': 2})
+        self.assertEqual(moved_entries({'D22': 1, 'C128': 2}, V1, V3), {'D28': 1, 'C139': 2})
 
     def test_tracked_workbook_reads_as_before(self) -> None:
         """The recorded households load from the tracked v1 workbook to their recorded entries and v6 digests."""
@@ -290,7 +295,7 @@ class BirthYears(TestCase):
                 self.assertIsNotNone(found)
                 self.assertEqual(found and found[1] + found[2], input_order.ENTRIES[source])
                 self.assertRegex(input_order.relay(source, V1), RELAY)
-        self.assertEqual(input_order.BIRTH_YEARS, {V1: frozenset(), V2: BIRTH_YEARS})
+        self.assertEqual(input_order.BIRTH_YEARS, {V1: frozenset(), V2: BIRTH_YEARS, V3: BIRTH_YEARS})
 
     def test_the_example_keeps_its_ages(self) -> None:
         """The entered years give 35 and 33 in each scenario, and the oldest and youngest accepted ages are read."""
@@ -442,25 +447,25 @@ class Editor(TestCase):
     def test_rules_formats_and_links_are_the_tracked_workbooks(self) -> None:
         """Each older input has the rule and format it had, and each section link lands on its heading.
 
-        Five things differ, each by name: an age is now a birth year, a plain whole number no later than the opening
+        Six things differ, each by name: an age is now a birth year, a plain whole number no later than the opening
         year; the safe withdrawal rate must be above 0; the Marketplace income reference must be when the plan shows
         a retired year; the start age of required withdrawals is from 72 to 120 or blank; a Social Security claim age is
-        from 62 to 70 (cp5-h1-1). The engine build asks for the last three, and the tracked workbook was built without them.
+        from 62 to 70 (cp5-h1-1); and a mix is one of eight names, where it was 1, 2 or 3. The engine build asks for the last three, and the tracked workbook was built without them.
         """
         was = editor(*editor_of(baseline.published_workbook()), V1)
         root, styles = editor_of(cp4_gate.authored())
 
         def moved(root: Any) -> set[tuple[str, str]]:
             """Name what is not the tracked workbook's."""
-            now = editor(root, styles, V2)
+            now = editor(root, styles, V3)
             return {key for key in was.keys() | now.keys() if was.get(key) != now.get(key) and key[1] not in input_order.CARRY}
 
         rules = {source for kind, source in was if kind == 'rule'}
         self.assertEqual(len(rules), 311)
         self.assertEqual(set(input_order.V1_ENTRIES) - rules, {'D7', 'E7', 'F7', *(f'A{row}' for row in range(75, 83))}, 'texts')
-        named = {*(('rule', f'{column}{row}') for column in 'DEF' for row in (8, 9, 41, 45, 62, 67)), *(('format', source) for source in BIRTH_YEARS)}
+        named = {*(('rule', f'{column}{row}') for column in 'DEF' for row in (8, 9, 15, 16, 41, 45, 62, 67)), *(('format', source) for source in BIRTH_YEARS)}
         self.assertEqual(moved(root), named)
-        found = {what: landed for (kind, what), landed in editor(root, styles, V2).items() if kind == 'link'}
+        found = {what: landed for (kind, what), landed in editor(root, styles, V3).items() if kind == 'link'}
         first = input_order.SECTIONS[0][0]
         self.assertEqual({what: landed for what, landed in found.items() if what.partition(': ')[2] != landed},
                          {'top: Section index': first, 'top: Advanced inputs': 'Investment and cost assumptions',
@@ -478,9 +483,9 @@ class Editor(TestCase):
             (node,) = [node for node in root.iter(X + tag) if node.get(attribute) == value]
             return node
 
-        saved, stock = input_order.ENTRIES['D25'], input_order.ENTRIES['D15']
-        self.assertEqual(planted(lambda sheet: setattr(of(sheet, 'dataValidation', 'sqref', stock).find(X + 'formula2'), 'text', '4')),
-                         {('rule', 'D15')}, 'a widened rule')
+        saved, stock, retired = (input_order.ENTRIES[source] for source in ('D25', 'D15', 'D10'))
+        self.assertEqual(planted(lambda sheet: setattr(of(sheet, 'dataValidation', 'sqref', retired).find(X + 'formula2'), 'text', '4')),
+                         {('rule', 'D10')}, 'a widened rule')
         self.assertEqual(planted(lambda sheet: of(sheet, 'dataValidation', 'sqref', saved).getparent().remove(
             of(sheet, 'dataValidation', 'sqref', saved))), {('rule', 'D25')}, 'a dropped rule')
         self.assertEqual(planted(lambda sheet: of(sheet, 'c', 'r', saved).set('s', of(sheet, 'c', 'r', stock).get('s'))),
@@ -546,7 +551,10 @@ class Build(TestCase):
             self.assertEqual({address for address in cells if re.fullmatch(r'[A-Z]+(15[5-9]|160)', address)}, notice)
 
     def test_each_label_is_on_the_row_that_feeds_its_input(self) -> None:
-        """Read through the links alone, every visible label is the one its input has always had, but for the primary's own benefit."""
+        """Read through the links alone, every visible label is the one its input has always had, but for the primary's own benefit and the fee.
+
+        The two mixes are chosen by name, so their links are no plain ones: they are read by their row.
+        """
         build = cp4_gate.found_build()
         visible = {**build['literals'][input_order.SHEET], **build['sheets'][input_order.SHEET]}
         logical = {**build['literals']['Inputs'], **build['sheets']['Inputs']}
@@ -566,6 +574,8 @@ class Build(TestCase):
                     self.assertEqual(label, {8: 'Your birth year', 9: 'Spouse birth year (Joint only)'}[row])
                 elif row == 44:
                     self.assertEqual((label, text_of(logical, 'A44')), ('Your Social Security, annual benefit',) * 2)
+                elif row in FUND_LABELS:
+                    self.assertEqual((label, text_of(logical, f'A{row}')), (FUND_LABELS[row],) * 2)
                 else:
                     self.assertEqual(label, text_of(older, f'A{input_order.V1_ENTRIES[source][1:]}'))
                     self.assertIn(label, (text_of(logical, f'A{row}'), input_order.LABELS.get(row)))
@@ -574,7 +584,12 @@ class Build(TestCase):
                 elif source[0] != 'B':
                     self.assertRegex(visible[f'B{found[2]}'], rf'\bInputs!B{row}\b')
             paired += 1
-        self.assertEqual(paired, 355 - 1 - 24)
+        self.assertEqual(paired, 355 - 1 - 24 - 6)
+        for row in (15, 16):
+            shown = input_order.ROWS[row]
+            self.assertEqual((text_of(visible, f'A{shown}'), text_of(logical, f'A{row}')), (FUND_LABELS[row],) * 2)
+            self.assertEqual({column for column in 'DEF' if f"'{input_order.SHEET}'!${column}${shown}" in build['sheets']['Inputs'][f'{column}{row}']}, set('DEF'))
+            self.assertRegex(visible[f'B{shown}'], rf'\bInputs!B{row}\b')
 
     def test_a_long_note_has_a_taller_row(self) -> None:
         """A note that needs more than two lines has room for them, counted at 70 characters to a line. No other entry row changes height."""
@@ -583,7 +598,7 @@ class Build(TestCase):
             root = etree.fromstring(archive.read(sheet_parts(archive)[input_order.SHEET]))
         heights = {int(row.get('r')): float(row.get('ht')) for row in root.iter(X + 'row')}
         tall = {row for row in input_order.ROWS.values() if len(text_of(texts, f'G{row}') or '') > 140}
-        self.assertEqual(tall, {13, 15, 19, 21, 22, 23, 24, 25, 26, 33, 37, 39, *range(47, 53)})
+        self.assertEqual(tall, {13, 15, 19, 21, 22, 23, 24, 25, 26, 33, 37, 39, *range(47, 53), 60})
         self.assertEqual({row: heights[row] for row in input_order.ROWS.values()},
                          {row: 58. if row == 22 else 44. if row in tall else 31. for row in input_order.ROWS.values()})
 

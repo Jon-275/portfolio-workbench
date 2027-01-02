@@ -31,6 +31,7 @@ import engine_candidate_workbook
 import engine_fixture as fixture
 import engine_parity as parity
 import engine_year_opening as opening
+import fund_overlay
 import input_order
 import law_sources
 import policy_moves as chain
@@ -390,20 +391,22 @@ def read_back(entries: Mapping[int, Any], changes: Mapping[str, Mapping[str, Any
               figures: Mapping[str, Any] = MappingProxyType({})) -> tuple[chain.Priced, scenario.Scenario]:
     """Price the example with some entries, save it as the engine does and read that workbook.
 
-    ``changes`` replaces saved cells by sheet, and ``figures`` replaces cells of ``Tax_Tables`` after the run.
+    ``changes`` replaces saved cells by sheet, and ``figures`` replaces cells of ``Tax_Tables`` after the run. The saved returns
+    and yields are those of the published workbook's five asset classes, so the build holds them as funds.
     """
-    held = h5b.entered(entries)
-    found = plan(held)
-    active = {f'B{row}': '' if value is None else value for row, value in held.values.items()} | {'B70': len(c1.years(found)) + 1}
-    laid = {'B4': 1}
+    laid: dict[str, Any] = {'B4': 1}
     for row, value in entries.items():
         cell = gate.entry_cell(row, 1)
         assert cell is not None
         laid[cell[1]] = value
+    classes = fund_overlay.with_classes({input_order.SHEET: laid})
+    held = load_plan_inputs(gate.authored(), overrides=classes)
+    found = plan(held)
+    active = {f'B{row}': '' if value is None else value for row, value in held.values.items()} | {'B70': len(c1.years(found)) + 1}
     saved = {name: {**cells, **changes.get(name, {})} for name, cells in as_saved(found).items()}
     with (closing(load_workbook(gate.authored(), read_only=True)) as raw,
           closing(load_workbook(baseline.published_workbook(), read_only=True, data_only=True)) as cached):
-        return found, scenario._read(_Book(raw, {input_order.SHEET: laid, law_sources.SHEET: figures}),
+        return found, scenario._read(_Book(raw, {**classes, law_sources.SHEET: figures}),
                                      _Book(cached, {'Inputs': active, **saved}), '0' * 64, native_state_runtime=True)
 
 

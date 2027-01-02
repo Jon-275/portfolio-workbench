@@ -25,7 +25,7 @@ class Reference(TestCase):
             book['Risk_Trials']['KA8'] = '=2+2'
             old = [('Risk_Data', 'Z6'), ('Risk_Data', 'Z8'), ('Risk_Trials', 'JZ2040'),
                    ('Funding_Path_Data', 'GBH10'), ('Path_Ledger', 'N3'),
-                   ('Conversion Detail', 'V59'), ('Engine_State', 'H105')]
+                   ('Conversion Detail', 'V59'), ('Engine_State', 'J105')]
             for sheet, address in old:
                 book[sheet][address] = 'prior'
             book.save(src)

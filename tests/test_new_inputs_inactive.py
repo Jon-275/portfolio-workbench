@@ -35,6 +35,7 @@ import cp4_gate
 import engine_context
 import engine_fixture as fixture
 from filing_profile import SINGLE_DORMANT_INPUTS
+import fund_overlay
 import input_order
 import ledger_layouts
 import law_sources
@@ -89,8 +90,7 @@ def household(name: str, values: Mapping[int, Any]) -> PlanInputs:
     else:
         confirmed = saved_ledger.confirmed_rows(baseline.read(name))  # A past return it needs is entered with an income of 0.
         inputs = dict(baseline.CONSTRUCTED[found.key]) | {f'D{row}': value for row, value in confirmed.items()}
-        cells = input_order.route_entries({'Inputs': inputs}, ordered=True,
-                                          held=input_order.EXAMPLE_ENTRIES)
+        cells = fund_overlay.with_classes(input_order.route_entries({'Inputs': inputs}, ordered=True, held=input_order.EXAMPLE_ENTRIES))
     cells = {sheet: dict(entries) for sheet, entries in cells.items()}
     column = COLUMN[int(load_plan_inputs(cp4_gate.authored(), overrides=cells).values[4])]
     cells[input_order.SHEET] |= {input_order.ENTRIES[f'{column}{row}']: value for row, value in values.items()}
@@ -207,12 +207,16 @@ class Wired(TestCase):
         self.assertEqual([context.count(place) for place in places], [1] * 33)
 
     def test_identity_versions(self) -> None:
-        """The tracked workbook hashes its v6 payload to the recorded digest, and a new build has the parts of v7 and v8."""
+        """The tracked workbook hashes its v6 payload to the recorded digest, and a new build has the parts of v7 to v9."""
         record = baseline.read(baseline.EXAMPLE)
         self.assertEqual(load_plan_inputs(baseline.published_workbook()).digest, record['input_digest'])
-        older, newer = payload_of(lambda: load_plan_inputs(baseline.published_workbook())), payload_of(lambda: staged(SINGLE, {}))
-        self.assertEqual((older['schema'], newer['schema']), ('risk-scenario-v6', 'risk-scenario-v8'))
-        self.assertFalse({'staged', 'sources'} & set(older))
+        older, newer = payload_of(lambda: load_plan_inputs(baseline.published_workbook())), payload_of(lambda: load_plan_inputs(
+            cp4_gate.authored(), overrides=fund_overlay.with_classes({input_order.SHEET: {'B4': SINGLE}})))
+        self.assertEqual((older['schema'], newer['schema']), ('risk-scenario-v6', 'risk-scenario-v9'))
+        self.assertFalse({'staged', 'sources', 'early_loss', 'state_exempt'} & set(older))
+        # The build holds the five asset classes as funds, and which of them the early-loss tests lower is new.
+        self.assertEqual(newer.pop('early_loss'), tuple(flag == 'Y' for flag in fund_overlay.SHOCKED))
+        self.assertEqual(newer.pop('state_exempt'), (False,) * len(fund_overlay.TICKERS))
         # The law figures (cp4-l2b); test_new_fields_inactive holds their values.
         self.assertEqual(list(newer.pop('sources')), list(law_sources.FIGURES))
         carried = {entry.key: None if entry.optional else float(entry.carry) for entry in input_order.STAGED}
@@ -298,7 +302,9 @@ class Wired(TestCase):
             def load(entered: Mapping[str, Any], active: Mapping[int, Any]) -> dict[int, Any]:
                 """Read the example as a saved workbook with some entries and some active cells replaced."""
                 cells = {'B67': '', 'B144': 0, 'B145': 0, 'B146': 0, 'B147': 67, 'B148': 1, **{f'B{row}': value for row, value in active.items()}}
-                scenario = reader._read(_Book(entries, {input_order.SHEET: dict(entered)}), _Book(saved, {'Inputs': cells}),
+                # The saved cells are the five asset classes', so the build holds those as funds.
+                held = fund_overlay.with_classes({input_order.SHEET: dict(entered)})
+                scenario = reader._read(_Book(entries, held), _Book(saved, {'Inputs': cells}),
                                         '0' * 64, native_state_runtime=True)
                 return dict(scenario.inputs)
 

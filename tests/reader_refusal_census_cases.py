@@ -8,8 +8,10 @@ from pathlib import Path
 from traceback import extract_tb
 from typing import Any
 
+import fund_layout
 import input_order
 import irmaa_history
+from example_inputs import MIX_EXAMPLES
 from openpyxl import load_workbook
 
 from risk_engine import facts, plan_inputs
@@ -17,7 +19,7 @@ from risk_engine.money_cap import InputAboveCap
 from risk_engine.scenario import ScenarioError
 
 PLAN = input_order.SHEET
-MIX = 'Asset_Allocation'
+MIX, LIST = fund_layout.ASSET_SHEET, fund_layout.FUND_SHEET
 RISK = 'Risk_Settings'
 INVALID = 'Check the active plan inputs.'
 RATE = f'Enter a positive safe withdrawal rate on Plan Inputs row {input_order.ROWS[41]}.'
@@ -35,9 +37,10 @@ REFUSALS = (*(staged.refusal for staged in input_order.STAGED), *(benefit.starte
 NO_STATUS, NO_INCOME, NO_YEAR = (
     f'{irmaa_history.error_message(entry, kind, f" on Plan Inputs row {input_order.ROWS[irmaa_history.error_row(entry, kind)]}")}.'
     for entry, kind in ((irmaa_history.HISTORY[0], 'status'), (irmaa_history.HISTORY[0], 'magi'), (irmaa_history.HISTORY[1], 'year')))
-SELECTOR = 'Calculation error at Inputs!B7 formula'
+# A scenario number out of range has no mix, and the funds are read before the cells with errors.
+SELECTOR = 'Choose an investment mix from the list on Plan Inputs.'
 MARKET = 'Check the market assumptions.'
-CORRELATIONS = 'Check correlations at Asset_Allocation!B16:F20.'
+CHOOSE_MIX = 'Choose an investment mix from the list on Plan Inputs.'
 VALID = 'accepted'
 
 
@@ -70,12 +73,22 @@ class Probe:
     @property
     def mapping(self) -> str:
         return 'invalid' if self.vba in (INVALID, SELECTOR, RATE, REFERENCE, START_AGE, CLAIM_AGE, NO_STATUS, NO_INCOME, NO_YEAR, *REFUSALS) \
-            or self.vba.startswith('Calculation error at Inputs!') else 'vba'
+            or self.vba.startswith('Calculation error at Inputs!') or self.vba in FUND_TEXTS else 'vba'
+
+
+# The sentences on a fund or a mix. The sheet has them too and gives the plan no years, so Inputs!B70 is 0.
+FUND_TEXTS: set[str] = {CHOOSE_MIX}
 
 
 def plan(name: str, edits: dict[str, Any], python: str, vba: str = INVALID) -> Probe:
     """Author logical addresses, then enter each value at its visible address on Plan Inputs."""
     return Probe(name, PLAN, input_order.fixture_entries(edits), python, vba)
+
+
+def fund(name: str, sheet: str, edits: dict[str, Any], text: str) -> Probe:
+    """A fund or mix that is refused in one sentence, the same from both engines."""
+    FUND_TEXTS.add(text)
+    return Probe(name, sheet, edits, text, text)
 
 
 NUMBER = 'expected a finite number.'
@@ -84,8 +97,10 @@ RANGE = 'expected a fraction from zero to one.'
 BIRTH_YEAR = 'enter a whole birth year that gives an age from 0 to 125 in the opening year.'
 HISTORY = {'D8': 64, 'D101': 1, 'D104': 65, 'D138': 'Single', 'D122': 0, 'D140': 2025,
            'D139': 'Single', 'D123': 0, 'D141': 2026}
-RENAMED = {address: 'Core equity' for address in ('A6', 'B15', 'A16', 'A26', 'A35', 'A44')}
-IDENTITY = {f'{col}{row}': int(i == row) for i, col in enumerate('BCDEF', 16) for row in range(16, 21)}
+# The first two funds of the example in each other's row, with their shares of all three mixes.
+REORDERED = {'A6': 'VEA', 'A7': 'VTI', **{
+    f'{column}{start + place}': shares[1 - place] for start, (_, shares) in zip(fund_layout.MIX_ROWS, MIX_EXAMPLES, strict=True)
+    for place in (0, 1) for column in fund_layout.ACCOUNT_COLUMNS}}
 OVERLAP = 'Tax_Tables!B522 needs the year after Tax_Tables!C521.'
 UNORDERED = 'Tax_Tables!{} needs a whole year that is not before the first birth year of its row.'
 PROBES = (
@@ -137,20 +152,17 @@ PROBES = (
     plan('expense-year', {'B75': 1800}, f'Inputs!B75: {INTEGER}'),
     plan('expense-text', {'B75': 2028, 'C75': 'bad'}, f'Inputs!C75: {NUMBER}'),
     plan('expense', {'B75': 2028, 'C75': -1}, 'Inputs!C75: expected a nonnegative expense.'),
-    Probe('asset-text', MIX, {'B6': 'bad'}, f'Asset_Allocation!B6: {NUMBER}'),
-    Probe('duplicate', MIX, {'A6': 'International equity'}, 'Asset_Allocation!A6:A10: expected five distinct asset labels.',
-          'Check asset names at Asset_Allocation!A6:A10.'),
-    Probe('return', MIX, {'B6': -1}, 'Asset_Allocation!B6:E10: return, volatility or yield is outside the supported range.'),
-    Probe('order', MIX, {'A16': 'Changed'}, 'Asset_Allocation!A15:F20: correlation labels differ from the asset order.',
-          'Check correlation labels at Asset_Allocation!A15:F20.'),
-    Probe('asymmetric', MIX, {'C16': 0.12}, 'Asset_Allocation!B16:F20: correlations must be symmetric with unit diagonals.',
-          CORRELATIONS),
-    Probe('diagonal', MIX, {'B16': 0.9}, 'Asset_Allocation!B16:F20: correlations must be symmetric with unit diagonals.',
-          CORRELATIONS),
-    Probe('profile', MIX, {'A26': 'Changed'}, 'Asset_Allocation: profile labels differ from the asset order.',
-          'Check profile labels at Asset_Allocation!A26:A30.'),
-    Probe('weights', MIX, {'B26': 0}, 'Asset_Allocation!B26:B30: allocation weights must be nonnegative and total 100%.'),
-    Probe('matched-labels', MIX, RENAMED | IDENTITY, VALID, VALID),
+    # The funds and the mixes. Both engines and the sheet say the same sentence (``risk_engine.funds``).
+    fund('fund-text', LIST, {'I5': 'bad'}, 'VTI has a return that is not a number.'),
+    fund('fund-income', LIST, {'K32': 0.5}, "SGOV's income yield is above its return. Lower the yield or raise the return."),
+    fund('fund-twice', MIX, {'A7': 'VTI'}, 'VTI is listed twice. Keep one.'),
+    fund('fund-unknown', MIX, {'A6': 'ZZZZ'}, 'ZZZZ is not in Fund_List. Check its spelling and capital letters.'),
+    fund('fund-missing', MIX, {'A6': None}, 'My mix 1 has 45% in row 24, but row 6 has no fund. Choose a fund or enter 0%.'),
+    fund('mix-total', MIX, {'B24': 0}, 'Taxable adds to 55% in My mix 1. Make it 100%.'),
+    plan('mix-choice', {'D15': 9}, CHOOSE_MIX, CHOOSE_MIX),
+    Probe('fund-formula', LIST, {'I5': '=0.07'}, 'Fund_List!I5: formula error or expected a literal value.',
+          'Remove the formula at Fund_List!I5'),
+    Probe('fund-order', MIX, REORDERED, VALID, VALID),
     plan('withdrawal-zero', {'D41': 0}, 'Inputs!B41: enter a positive safe withdrawal rate.', RATE),
     plan('reference-zero', {'D62': 0}, 'Inputs!B62: enter a positive legacy Marketplace income reference for retirement.',
          REFERENCE),

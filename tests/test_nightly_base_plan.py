@@ -110,7 +110,7 @@ class BaseNightly(unittest.TestCase):
         financial = self.enterContext(patch.object(base, 'financial_checks', wraps=base.financial_checks))
         found = nightly.Measured()
         report = adapter._measure(found, self.root, self.book, name, 'call CalculatePlan -> done|ok')
-        self.assertEqual((report['loaded'], report['cells'], report['comparison_cells']), (3401, 58968, 1210))
+        self.assertEqual((report['loaded'], report['cells'], report['comparison_cells']), (3411, 58968, 1210))
         self.assertEqual((found.compared, found.differing), (60178, 0))
         self.assertEqual(sum(found.compared_by_field.values()), found.compared)
         saved.assert_called_once()
@@ -162,7 +162,7 @@ class BaseNightly(unittest.TestCase):
             """Stand in for already exercised comparisons to test aggregation independently."""
             found.compared += 60178
             found.compared_by_field[name] = 60178
-            return dict(name=name, years={'ks': 4, 'or': 36}.get(name[:2], 60), cells=58968, loaded=3401,
+            return dict(name=name, years={'ks': 4, 'or': 36}.get(name[:2], 60), cells=58968, loaded=3411,
                         comparison_cells=1210, differing=0, negative_zeros=0, comparison_save_changes=[],
                         types={'b': 58968},
                         by_sheet={s: 126 * len(c) for s, c in base.candidate_layout.headers().items()})

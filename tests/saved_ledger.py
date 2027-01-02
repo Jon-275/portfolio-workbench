@@ -289,6 +289,7 @@ class SavedModel(NativeAnnualModel):
         self.scenario = scenario
         inputs, tax = scenario.inputs, scenario.tax
         self.inputs = inputs
+        self._exempt_yields = (0.0, 0.0)  # v1.7.0 taxed all interest in every state.
         opening_year = int(_number(scenario.opening_projection['B']))
         self.tables = self._tax_tables(scenario, tuple(row.year for row in scenario.years), opening_year)
         self.owner = int(inputs[97]) - 1

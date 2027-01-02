@@ -7,7 +7,9 @@ Option Explicit
 ' module. Arrays are sized for one path (port rule 23).
 '
 ' States: none, then set up (EnginePaths_Setup: the run's settings checked in Python's order, the model built),
-' then one code specified at a time (EnginePaths_Spec). Invariants (M6 to M9, M17 to M19):
+' then one code specified at a time (EnginePaths_Spec). A run sets up the same vector for every pair, so the last
+' accepted vector is kept: the same numbers again make the model ready at once. A refused vector keeps nothing.
+' Invariants (M6 to M9, M17 to M19):
 ' - A code's specification depends only on the setting, never on a result; a flexible code 1000 + i is code i's
 '   path with the flexible flag, from the same stream (stream i), and 2101 + k is 2001 + k's.
 ' - Every code but 2203, 2204 and 2205 ends at the plan's last age; those end at max(last age, 100 / 105 / 105).
@@ -55,14 +57,16 @@ Public Const PATH_CONSTANTS As Long = 9
 
 ' The module's own fault: a code that is not in the run, a constant it does not number, or no setup.
 Private Const PATH_FAULT As Long = 20730
-' The four accounts (taxable, traditional, Roth, HSA) and the most assets the model holds: a year draws six
-' normals, and Python's market_path stops with an IndexError (no ValueError) past six assets.
+' The four accounts (taxable, traditional, Roth, HSA), the most assets the model holds and the assets one stream
+' serves: a stream draws six normals a year, five for assets and the sixth for inflation.
 Private Const ACCOUNTS As Long = 4
-Private Const ASSET_LIMIT As Long = 6
+Private Const ASSET_LIMIT As Long = 10
+Private Const STREAM_ASSETS As Long = 5
+' Added to the seed modulo 2^32, 4,000 * 0x9E3779B9 moves a trial's four counters on by 4,000: the second stream,
+' of assets 6 to 10. The 1,000 trials of the first stream end at counter 4,000.
+Private Const SECOND_STREAM As Double = 583920288
+Private Const TWO32 As Double = 4294967296#
 Private Const AGE_LIMIT As Long = 125
-' The equity assets of RiskInputs (indexes 0 and 1): assets 1 and 2 here.
-Private Const EQUITY_FIRST As Long = 1
-Private Const EQUITY_LAST As Long = 2
 ' The longevity stresses' least last ages and the medical stresses' floors (market.FIXED_STRESSES).
 Private Const LONG_LIFE As Long = 100
 Private Const LONGER_LIFE As Long = 105
@@ -94,6 +98,8 @@ Private mPlanRetired(1 To ACCOUNTS) As Double
 Private mSize As Long
 Private mMeans() As Double
 Private mVols() As Double
+' True for an asset the sequence stresses shock.
+Private mEarlyLoss() As Boolean
 Private mFactor() As Double
 Private mWeights() As Double
 Private mAssetGross() As Double
@@ -118,6 +124,10 @@ Private mFlexible As Boolean
 Private mDrawYears As Long
 Private mWords() As Double
 Private mNormals() As Double
+' The last accepted setting vector and its length (0: none), and the terms of one mix.
+Private mKept() As Double
+Private mKeptLength As Long
+Private mTerms(1 To ASSET_LIMIT) As Double
 
 ' Refuse the setting as Python's ValueError does, with Python's message.
 ' Rule: a refusal of the paths is the same refusal, with the same text, in both engines (test item 7).
@@ -301,18 +311,21 @@ Private Sub Allocation(ByRef weights() As Double, ByVal mixPhase As Long, ByVal 
     Next account
 End Sub
 
-' One account's return of a phase's mix over the given asset values: math.fsum of weight times value.
+' One account's return of a phase's mix over the given asset values: math.fsum of weight times value. A weight of
+' zero adds nothing to an exact sum, so it is left out.
 ' Rule: a mix's return is math.fsum of its products, in asset order (M17).
 ' Source: record:vba-port-rules
 ' Python: risk_engine.paths:_mix_returns
 Private Function MixReturn(ByVal mixPhase As Long, ByVal account As Long, ByRef values() As Double) As Double
     Dim asset As Long
-    Dim terms() As Double
-    ReDim terms(1 To mSize)
+    Dim used As Long
     For asset = 1 To mSize
-        terms(asset) = mWeights(mixPhase, account, asset) * values(asset)
+        If mWeights(mixPhase, account, asset) <> 0 Then
+            used = used + 1
+            mTerms(used) = mWeights(mixPhase, account, asset) * values(asset)
+        End If
     Next asset
-    MixReturn = EngineMath_FSum(terms, 1, mSize)
+    MixReturn = EngineMath_FSum(mTerms, 1, used)
 End Function
 
 ' The log parameters (scale and shift) of each asset into mScale and mShift, refusing as Python does. Basis 1:
@@ -394,7 +407,7 @@ Private Sub CheckBaseline(ByVal retirement As Double, ByVal firstAge As Double, 
     Next account
 End Sub
 
-' Retire the prior settings and path.
+' Retire the prior settings and path. The kept vector stays: only EnginePaths_Setup can make it ready again.
 ' Rule: invalidate both prior path and run before even checking the next vector's bounds.
 ' Source: record:vba-port-rules
 Public Sub EnginePaths_Reset()
@@ -403,12 +416,13 @@ Public Sub EnginePaths_Reset()
 End Sub
 
 ' Set up a run from its setting vector, in Python's order of checks (market.path_specs, then the first random
-' path's market_path): the pairs and stress count, the return model (asset returns, volatilities, correlation,
+' path's market_path): the pairs and stress count, the asset count, the return model (asset returns, volatilities, correlation,
 ' allocations), the entered rate and ages, then the log parameters, the base returns by age, the inflation
 ' assumptions (the entered variation only when varied, as Python passes its defaults otherwise) and the stream's
 ' years and seed. setting(1 To length) holds the places PS_ name, then the stress returns, then the asset count k,
-' its k means, k volatilities, k x k correlations by row, 4 x k working and 4 x k retirement weights by account,
-' and the plan's four working and four retired account returns.
+' its k means, k volatilities, k early-loss flags (0 or 1), k x k correlations by row, 4 x k working and 4 x k
+' retirement weights by account, and the plan's four working and four retired account returns. The numbers of the
+' last accepted vector are kept: the same numbers again skip the checks and the build.
 ' Rule: a run is refused at the first check Python's path_specs fails, with its message (test item 7).
 ' Source: record:vba-port-rules
 ' Python: risk_engine.market:path_specs
@@ -426,6 +440,16 @@ Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
     Dim stream() As Long
     EnginePaths_Reset
     If LBound(setting) <> 1 Or UBound(setting) <> length Then Fault "PathDomain: invalid setting bounds."
+    If mKeptLength = length Then
+        For k = 1 To length
+            If setting(k) <> mKept(k) Then Exit For
+        Next k
+        If k > length Then
+            mReady = True
+            Exit Sub
+        End If
+    End If
+    mKeptLength = 0
     mDown = 1
     mFloor = 1
     mTop = 1
@@ -452,17 +476,18 @@ Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
         mStresses(k) = setting(place + k)
     Next k
     place = place + PATH_RETURN_STRESSES + 1
-    If Not (setting(place) >= 1 And setting(place) <= ASSET_LIMIT) Then Fault "PathDomain: the asset count is outside the model."
+    If Not (setting(place) >= 1 And setting(place) <= ASSET_LIMIT) Then Refuse "A plan needs 1 to 10 assets."
     If setting(place) <> Fix(setting(place)) Then Fault "PathDomain: the asset count must be whole."
     mSize = setting(place)
-    ' The stride is a whole number from one to six. Keep index products in Double throughout.
+    ' The stride is a whole number from one to ten. Keep index products in Double throughout.
     stride = mSize
     allocationWidth = ACCOUNTS * stride
-    If length <> place + 2 * stride + stride * stride + 2 * allocationWidth + ACCOUNTS + ACCOUNTS Then
+    If length <> place + 3 * stride + stride * stride + 2 * allocationWidth + ACCOUNTS + ACCOUNTS Then
         Fault "PathDomain: the setting's length is not its asset count's."
     End If
     ReDim mMeans(1 To mSize)
     ReDim mVols(1 To mSize)
+    ReDim mEarlyLoss(1 To mSize)
     ReDim mAssetGross(1 To mSize)
     ReDim matrix(1 To mSize, 1 To mSize)
     ReDim work(1 To ACCOUNTS, 1 To mSize)
@@ -470,8 +495,12 @@ Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
     For k = 1 To mSize
         mMeans(k) = setting(place + k)
         mVols(k) = setting(place + mSize + k)
+        If setting(place + 2 * stride + k) <> 0 And setting(place + 2 * stride + k) <> 1 Then
+            Fault "PathDomain: an early-loss flag must be 0 or 1."
+        End If
+        mEarlyLoss(k) = (setting(place + 2 * stride + k) = 1)
     Next k
-    place = place + 2 * stride
+    place = place + 3 * stride
     For i = 1 To mSize
         For j = 1 To mSize
             matrix(i, j) = setting(place + (i - 1) * stride + j)
@@ -496,7 +525,6 @@ Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
     For k = 1 To mSize
         If Not (mVols(k) >= 0) Then Refuse "Asset volatility must be finite and nonnegative for each asset"
     Next k
-    If mSize < EQUITY_LAST Then Refuse "Equity asset indexes must be unique and refer to defined assets"
     CorrelationFactor matrix
     ReDim mWeights(0 To 1, 1 To ACCOUNTS, 1 To mSize)
     Allocation work, 0, "Working"
@@ -546,6 +574,11 @@ Public Sub EnginePaths_Setup(ByRef setting() As Double, ByVal length As Long)
     End If
     EngineRandom_CheckYears mLast - mOpening
     EngineRandom_SeedState mSeed, 1, stream
+    ReDim mKept(1 To length)
+    For k = 1 To length
+        mKept(k) = setting(k)
+    Next k
+    mKeptLength = length
     mReady = True
 End Sub
 
@@ -603,8 +636,9 @@ Private Sub SizePath(ByVal years As Long)
     ReDim mPrices(1 To years)
 End Sub
 
-' The market path of stream `trial` (1 to 1,000): six normals a year, the correlated shocks by math.fsum over each
-' factor row, each asset's gross mean * Exp(shift + scale * z), the year's account returns, and the inflation:
+' The market path of stream `trial` (1 to 1,000): six normals a year, and six more from the second stream when the
+' plan has more than five assets (its first five serve assets 6 to 10, its sixth nobody), the correlated shocks by
+' math.fsum over each factor row, each asset's gross mean * Exp(shift + scale * z), the year's account returns, and the inflation:
 ' an asset with infinite parameters gives 0 for z < 0 (Exp of minus infinity) and Python's NaN otherwise, and a
 ' gross past the largest double gives Python's infinity: both refused with _apply's message, as Python's _apply
 ' refuses that year;
@@ -623,6 +657,12 @@ Private Sub MarketPath(ByVal trial As Long)
     Dim stream() As Long
     Dim normals() As Double
     Dim words() As Double
+    Dim secondStream() As Long
+    Dim secondSeed As Double
+    Dim others() As Double
+    Dim otherWords() As Double
+    Dim lastDraw As Long
+    Dim shocks(1 To ASSET_LIMIT) As Double
     Dim terms() As Double
     Dim gross() As Double
     Dim last As Double
@@ -632,11 +672,18 @@ Private Sub MarketPath(ByVal trial As Long)
     Dim shock As Double
     SizePath mLast - mOpening
     mDrawYears = mYears
-    ReDim mWords(1 To mYears, 0 To 5)
-    ReDim mNormals(1 To mYears, 0 To 5)
+    lastDraw = 5
+    If mSize > STREAM_ASSETS Then lastDraw = 11
+    ReDim mWords(1 To mYears, 0 To lastDraw)
+    ReDim mNormals(1 To mYears, 0 To lastDraw)
     ReDim terms(1 To mSize)
     ReDim gross(1 To mSize)
     EngineRandom_SeedState mSeed, trial, stream
+    If mSize > STREAM_ASSETS Then
+        secondSeed = mSeed + SECOND_STREAM
+        If secondSeed >= TWO32 Then secondSeed = secondSeed - TWO32
+        EngineRandom_SeedState secondSeed, trial, secondStream
+    End If
     last = mInflation
     For year = 1 To mYears
         age = mOpening + year
@@ -645,9 +692,22 @@ Private Sub MarketPath(ByVal trial As Long)
             mWords(year, j) = words(j)
             mNormals(year, j) = normals(j)
         Next j
+        For j = 1 To STREAM_ASSETS
+            shocks(j) = normals(j - 1)
+        Next j
+        If mSize > STREAM_ASSETS Then
+            EngineRandom_NormalYear secondStream, others, otherWords
+            For j = 0 To 5
+                mWords(year, 6 + j) = otherWords(j)
+                mNormals(year, 6 + j) = others(j)
+            Next j
+            For j = 1 To STREAM_ASSETS
+                shocks(STREAM_ASSETS + j) = others(j - 1)
+            Next j
+        End If
         For i = 1 To mSize
             For j = 1 To i
-                terms(j) = mFactor(i, j) * normals(j - 1)
+                terms(j) = mFactor(i, j) * shocks(j)
             Next j
             z = EngineMath_FSum(terms, 1, i)
             If mInfinite(i) Then
@@ -674,10 +734,10 @@ Private Sub MarketPath(ByVal trial As Long)
     Next year
 End Sub
 
-' The sequence stress of one equity return: the base returns, with the equity assets' gross set to 1 + the return in
+' The sequence stress of one equity return: the base returns, with the flagged assets' gross set to 1 + the return in
 ' the shock years from the first retired age (the later of the first plan age and the retirement age), refusing as
 ' Python does.
-' Rule: a sequence stress shocks the equity assets for the shock years from the first retired year (M8).
+' Rule: a sequence stress shocks the flagged assets for the shock years from the first retired year (M8).
 ' Source: record:vba-port-rules
 ' Python: risk_engine.paths:ReturnModel.sequence_path
 Private Sub SequencePath(ByVal equityReturn As Double)
@@ -698,7 +758,7 @@ Private Sub SequencePath(ByVal equityReturn As Double)
     same = True
     For asset = 1 To mSize
         gross(asset) = mAssetGross(asset)
-        If asset >= EQUITY_FIRST And asset <= EQUITY_LAST Then gross(asset) = 1 + equityReturn
+        If mEarlyLoss(asset) Then gross(asset) = 1 + equityReturn
         If gross(asset) <> mAssetGross(asset) Then same = False
     Next asset
     For year = 1 To mYears
@@ -862,20 +922,30 @@ Public Function EnginePaths_DrawYears() As Long
     EnginePaths_DrawYears = mDrawYears
 End Function
 
-' One of the six words (0 to 5) a random path drew in a year, as a whole Double.
-' Rule: a year takes six words in draw order (M7).
+' The last draw of a random path's year: 5, or 11 with more than five assets.
+' Rule: only assets past the fifth draw from the second stream.
+' Source: record:s4-generator
+Public Function EnginePaths_LastDraw() As Long
+    If Not mSpecified Then Fault "PathDomain: no completed path."
+    EnginePaths_LastDraw = 5
+    If mSize > STREAM_ASSETS Then EnginePaths_LastDraw = 11
+End Function
+
+' One of the words a random path drew in a year, as a whole Double: 0 to 5 of the first stream, and with more than
+' five assets 6 to 11 of the second.
+' Rule: a year takes six words of each stream in draw order (M7).
 ' Source: record:s4-generator
 Public Function EnginePaths_Word(ByVal year As Long, ByVal which As Long) As Double
     If Not mSpecified Then Fault "PathDomain: no completed path."
-    If year < 1 Or year > mDrawYears Or which < 0 Or which > 5 Then Fault "PathDomain: no such draw."
+    If year < 1 Or year > mDrawYears Or which < 0 Or which > EnginePaths_LastDraw() Then Fault "PathDomain: no such draw."
     EnginePaths_Word = mWords(year, which)
 End Function
 
-' One of the six normal shocks (0 to 5) of a random path's year.
-' Rule: six independent normal shocks a year, in stable column order (M8).
+' One of the normal shocks of a random path's year, numbered as its words are.
+' Rule: six independent normal shocks of each stream a year, in stable column order (M8).
 ' Source: record:s4-generator
 Public Function EnginePaths_Normal(ByVal year As Long, ByVal which As Long) As Double
     If Not mSpecified Then Fault "PathDomain: no completed path."
-    If year < 1 Or year > mDrawYears Or which < 0 Or which > 5 Then Fault "PathDomain: no such draw."
+    If year < 1 Or year > mDrawYears Or which < 0 Or which > EnginePaths_LastDraw() Then Fault "PathDomain: no such draw."
     EnginePaths_Normal = mNormals(year, which)
 End Function

@@ -179,7 +179,7 @@ def plan_inputs(scenario: Scenario, risk: RiskSettings | None = None) -> PlanInp
 
 def assumptions(scenario: Scenario) -> Assumptions:
     """Hold a loaded scenario's base account returns; the yields are not read by a path."""
-    return Assumptions(scenario.account_returns(False), scenario.account_returns(True), (0.0, 0.0), (0.0, 0.0),
+    return Assumptions(scenario.account_returns(False), scenario.account_returns(True), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0),
                        int(scenario.inputs[70]))
 
 

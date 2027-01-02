@@ -107,15 +107,11 @@ def check(soffice):
         ('Zero shared bill', {'C81': 0}, 'OK', 'OK'),
         ('Valid shared bill', {'B77': 2041, 'C77': 5500}, 'OK', 'OK'),
         ('Bill in retired row', {'C83': 5500}, 'OK', 'Move one-time expenses'),
-        ('Pasted asset return floor', {'asset': ('B6', -1)}, 'Check asset returns', 'OK'),
-        ('Pasted asset text', {'asset': ('C8', 'rate')}, 'Check asset returns', 'OK'),
-        ('Pasted negative yield', {'asset': ('D9', -.01)}, 'Check asset returns', 'OK'),
+        # The sheet of the funds has its own checks (test_fund_plan). Inputs shows the first problem it names.
+        ('A refused fund', {'asset': ('A16', 'VTI is listed twice. Keep one.')}, 'VTI is listed twice. Keep one.', 'OK'),
     )
     assets = book.create_sheet('Asset_Allocation')
-    for row in template['Asset_Allocation'].iter_rows(min_row=6, max_row=10, min_col=2, max_col=5):
-        for cell in row:
-            assets[cell.coordinate] = cell.value
-    assets['B94'] = assets['B95'] = 'OK'
+    assets['A16'], assets['B94'], assets['B95'] = '=""', 'OK', 'OK'
     for i, (_, values, _, _) in enumerate(cases):
         sheet = book.create_sheet(f'Case{i}')
         assumptions = dict(values)

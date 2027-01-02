@@ -30,7 +30,7 @@ from workbook_formulas import FormulaView, X
 # Each group: its colour, and its sheets in the order of the tabs.
 GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
     'start': ('126761', ('Start Here',)),
-    'enter': ('135A9C', ('Plan Inputs', 'Inputs', 'Asset_Allocation', 'Income_Targeting', 'Risk_Settings')),
+    'enter': ('135A9C', ('Plan Inputs', 'Inputs', 'Asset_Allocation', 'Fund_List', 'Income_Targeting', 'Risk_Settings')),
     'results': ('182C42', ('Summary', 'Planning Metrics', 'Annual Detail', 'Risk Results')),
     'law': ('7A5C1E', ('Tax_Tables',)),
     'map': ('718090', ('Appendix',)),
@@ -39,7 +39,7 @@ GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
                                    'Risk_Trials', 'Engine_State', 'Path_Ledger')),
 }
 ORDER = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Appendix', 'Planning Metrics', 'Asset_Allocation',
-         'Income_Targeting',
+         'Fund_List', 'Income_Targeting',
          'Risk_Settings', 'Tax_Tables', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection', 'Roth_Access',
          'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data', 'Funding_Path_Data',
          'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State', 'Path_Ledger')

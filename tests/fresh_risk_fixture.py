@@ -82,6 +82,8 @@ def fresh_formula_workbook() -> Path:
 # 4,066 times in 2,033 rows of Risk_Trials. Those rows keep a set height since the closeout of the cutover
 # (tools/native_layout.py), so the limit is under the script's own 600 s again.
 MEASURED_RUN_SECONDS = 5
+# The paths with the example's 10th percentile, middle and 90th percentile ending balance: 1,000 pairs, seed 2026.
+EXAMPLE_RANKS = (634, 291, 394)
 RUN_TIMEOUT = 60
 # How long the run took when this process made one, for a test to print.
 RUN_SECONDS: list[float] = []

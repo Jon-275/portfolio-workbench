@@ -6,7 +6,10 @@ from zipfile import ZipFile
 
 from start_here import CONTENT as START_HERE_CONTENT, STATE_FILING_COMPARISON
 import input_order
-from example_inputs import example_asset_cells, example_cells, example_risk_cells, older_example_cells
+import fund_layout
+from example_inputs import (
+    class_asset_cells, class_example_cells, example_cells, example_risk_cells, fund_example_cells, older_example_cells,
+)
 
 
 X = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
@@ -96,7 +99,8 @@ def audit_fixture(workbook, *, state_filing_candidate=False):
     """Require synthetic inputs and allocations in every published source."""
     layout = input_order.layout_of(workbook)
     ordered = layout['ordered']
-    expected_inputs = example_cells() if ordered and layout['version'] == input_order.NATIVE_VERSION else older_example_cells()
+    versions = {input_order.NATIVE_VERSION: example_cells, input_order.V2_VERSION: class_example_cells}
+    expected_inputs = (versions.get(layout['version'], older_example_cells) if ordered else older_example_cells)()
     if ordered:
         if not state_filing_candidate:
             raise ValueError('The ordered workbook needs the approved native layout.')
@@ -108,7 +112,11 @@ def audit_fixture(workbook, *, state_filing_candidate=False):
     for address, value in expected_inputs.items():
         sheet, cell = input_order.literal_location(address, **layout)
         groups.setdefault(sheet, {})[cell] = value
-    fixtures = [*groups.items(), ('Asset_Allocation', example_asset_cells())]
+    has_funds = ordered and layout['version'] == input_order.NATIVE_VERSION
+    fixtures = [*groups.items(), (fund_layout.ASSET_SHEET, fund_example_cells() if has_funds else class_asset_cells())]
+    if has_funds:
+        # The example has no figure and no fund of the person's own. An empty row for one starts with N for state tax.
+        fixtures.append((fund_layout.FUND_SHEET, {cell: fund_layout.OWN_START.get(cell[0], '') for cell in fund_layout.entry_cells()[fund_layout.FUND_SHEET]}))
     if 'Start Here' in workbook.parts:
         expected = _CURRENT_START_HERE
         if workbook.package_sha256() == _V1_0_0_WORKBOOK_SHA256:

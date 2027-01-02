@@ -24,7 +24,7 @@ A shortfall records spending or taxes the plan could not pay when due. A plan ca
 
 ## One year, step by step
 
-This section works through one year of the example plan. You need a calculator and no tax knowledge. The household is fictional: one person in Texas who is 35 in 2026 and retires at 60. The year is **2051**, the first year of retirement. To see it in the workbook, keep the example inputs, choose **Calculate plan** and find 2051 on **Projection**.
+This section works through one year of the example plan. You need a calculator and no tax knowledge. The household is fictional: one person in Texas who is 35 in 2026 and retires at 60. The year is **2051**, the first year of retirement. **Projection** shows the same figures in a new copy of the workbook.
 
 All amounts are in dollars of 2051. Most are rounded to a cent here. The plan keeps more digits, so your own answer can differ by a cent.
 
@@ -51,9 +51,9 @@ The example uses withdrawal order **1**, so the brokerage account pays first. It
 
 | Figure | 2051 | Where it comes from |
 | --- | --- | --- |
-| Brokerage account at the start | $1,249,367.60 | The balance at the end of 2050 |
+| Brokerage account at the start | $1,284,455.89 | The balance at the end of 2050 |
 | Withdrawal | $100,113 | The need, rounded up to a whole dollar. Steps 3 to 5 check that it also covers the tax. |
-| Stays invested | $1,149,254.60 | Balance at the start − withdrawal |
+| Stays invested | $1,184,342.89 | Balance at the start − withdrawal |
 
 ### 3. Work out the income
 
@@ -61,14 +61,14 @@ The withdrawal is a sale of investments. Part of each dollar sold is money you p
 
 | Figure | 2051 | Where it comes from |
 | --- | --- | --- |
-| Cost basis at the start | $863,999.03 | The cost basis at the end of 2050 |
-| Cost basis in each dollar sold | 0.69154909 | Cost basis ÷ balance, both at the start |
-| Gain on the sale | $30,879.95 | Withdrawal × (1 − cost basis in each dollar sold) |
-| Interest | $22,123.15 | 1.925% of what stays invested |
-| Qualified dividends | $12,469.41 | 1.085% of what stays invested |
-| Adjusted gross income | $65,472.51 | Gain + interest + qualified dividends |
+| Cost basis at the start | $857,624.25 | The cost basis at the end of 2050 |
+| Cost basis in each dollar sold | 0.66769459 | Cost basis ÷ balance, both at the start |
+| Gain on the sale | $33,268.09 | Withdrawal × (1 − cost basis in each dollar sold) |
+| Interest | $23,686.86 | 2% of what stays invested |
+| Qualified dividends | $9,800.44 | 0.8275% of what stays invested |
+| Adjusted gross income | $66,755.39 | Gain + interest + qualified dividends |
 
-The two rates are the income yields of the retirement mix on **Asset_Allocation**. Interest and dividends count as income, but the model leaves them in the account. They do not pay the bills.
+The two rates are the yields of the five funds on **Fund_List**, each times the fund’s share of the retirement mix on **Asset_Allocation**. Interest and dividends count as income, but the model leaves them in the account. They do not pay the bills.
 
 ### 4. Work out the tax
 
@@ -77,11 +77,11 @@ For 2051, the federal amounts the law indexes rise with your inflation input. Th
 | Figure | 2051 | Where it comes from |
 | --- | --- | --- |
 | Standard deduction | $30,024.85 | $16,600 for a single person in 2027, multiplied by 1.025, 24 times |
-| Income after the deduction | $35,447.66 | Adjusted gross income − standard deduction |
+| Income after the deduction | $36,730.54 | Adjusted gross income − standard deduction |
 | Top of the 0% band | $92,335.46 | $51,050 for a single person in 2027, multiplied by 1.025, 24 times |
 | Federal and state tax | $0.00 | See below |
 
-**Why the tax is zero.** The deduction comes off the interest first and covers all of it. What is left, $35,447.66, is gain and dividends. The plan taxes these at long-term rates, and that rate is 0% up to the top of the 0% band, $92,335.46. Texas has no income tax, and there are no wages for payroll tax.
+**Why the tax is zero.** The deduction comes off the interest first and covers all of it. What is left, $36,730.54, is gain and dividends. The plan taxes these at long-term rates, and that rate is 0% up to the top of the 0% band, $92,335.46. Texas has no income tax, and there are no wages for payroll tax.
 
 Two more federal taxes do not apply either. The 3.8% net investment income tax starts above $200,000 of income, a fixed amount. The alternative minimum tax starts above an exemption of $168,211.51 in 2051. The income is below both. **Year_Policy** lists the tax amounts of each year.
 
@@ -92,17 +92,17 @@ Two more federal taxes do not apply either. The 3.8% net investment income tax s
 | Need | $100,112.9813 | Need before tax + tax |
 | Left over | $0.0187 | Withdrawal − need, saved again in the brokerage account |
 
-One dollar less would not do: $100,112 leaves $0.98 of the bills unpaid. Version 1.7.0 withdrew $100,112.98 in this year, the need itself. The plan now asks for whole dollars and saves the change.
+One dollar less would not do: $100,112 leaves $0.98 of the bills unpaid. The plan asks for whole dollars and saves the change.
 
 ### 6. Close the year
 
-The retirement mix returns 6.1375% a year before the 0.25% fee. After the fee each dollar grows to 1.061375 × 0.9975 = 1.0587215625 dollars. Interest and dividends are part of that return.
+The retirement mix returns 6.09783625% a year: the return of each of its five funds after the fund’s own fee, times the fund’s share. The example has no adviser fee, so each dollar grows to 1.0609783625 dollars. Interest and dividends are part of that return.
 
 | Figure | 2051 | Where it comes from |
 | --- | --- | --- |
-| Brokerage account at the end | $1,216,740.65 | (Stays invested + left over) × 1.0587215625 |
-| Traditional savings at the end | $632,440.64 | $597,362.57 at the start × 1.0587215625 |
-| Roth savings at the end | $345,501.87 | $326,338.75 at the start × 1.0587215625 |
+| Brokerage account at the end | $1,256,562.20 | (Stays invested + left over) × 1.0609783625 |
+| Traditional savings at the end | $655,646.48 | $617,964.05 at the start × 1.0609783625 |
+| Roth savings at the end | $357,882.76 | $337,313.91 at the start × 1.0609783625 |
 
 Other years add more lines, such as wages, benefits, required withdrawals and tax.
 
@@ -216,6 +216,26 @@ Kansas uses its 2026 amounts and rates, which are unchanged for 2027, and does n
 
 Payroll taxes use wages by earner. Confirm **Primary share of combined wages** under **Other income and housing details**. Under **Account access, withdrawals and taxes**, enter unused federal and California capital losses separately as positive amounts.
 
+### Treasury interest and state tax
+
+States may not tax the interest on US Treasury bills, notes and bonds. **Fund_List** marks each fund **Y** or **N** in **Treasury interest, exempt from state tax?** The two T-bill funds and the short-term Treasury fund are marked Y, because each follows an index of Treasury securities. To change a listed fund's answer, use **Your state-tax answer**. A fund of your own starts at N.
+
+For the funds marked Y in the taxable account, the model leaves their interest out of state income. Selling part of the account lowers that interest in the same proportion as all other interest. Federal tax, the taxation of Social Security, Medicare surcharges and Marketplace credits still count it.
+
+| State | Where the interest is left out | What still uses federal income |
+|---|---|---|
+| California | California income | Phase-out of the exemption credit |
+| Kansas | Kansas income | Nothing |
+| Oregon | Oregon income | Limit on the federal tax subtraction, and the exemption credit limit |
+| Missouri | Each person's Missouri income, half each for a couple | Each person's lowest and highest share of federal income |
+| Florida, Texas | No income tax | Not applicable |
+
+Missouri's federal tax deduction and pension limits then read the lower Missouri income. Missouri splits a couple's tax by whole percents of their income. The exempt interest can move that split and then raise the tax a little. In 3,000 fictional years this happened four times, by $29 at most.
+
+The mark is all or nothing. Y leaves out all of a fund's interest, but the iShares T-bill fund reported 95.14% for 2025. N leaves out none, so state tax is too high for a bond fund that holds some Treasuries, such as a total bond market fund in Kansas, Oregon or Missouri. California allows the exemption only if at least half of a fund's assets qualify at the end of every quarter. In Missouri, expenses of $500 or more that the federal return deducts against the interest reduce the exempt amount. The model leaves that out. Check the fund's yearly tax report.
+
+Sources: [iShares 2025 U.S. government source income](https://www.ishares.com/us/literature/tax-information/2025-ishares-us-government-source-income-information-stamped.pdf), [Kansas 2025 income tax booklet](https://www.ksrevenue.gov/pdf/ip25.pdf), [Oregon Publication 17](https://www.oregon.gov/dor/forms/FormsPubs/publication-or-17_101-431_2025.pdf), [Missouri rule 10-2.155](https://www.law.cornell.edu/regulations/missouri/12-CSR-10-2-155) and [California Revenue and Taxation Code section 17145](https://codes.findlaw.com/ca/revenue-and-taxation-code/rtc-sect-17145/), with [California decision 96-006](https://ota.ca.gov/wp-content/uploads/sites/54/2022/03/96sbe006.pdf).
+
 <a id="senior-deduction"></a>
 
 ### Deduction for people of 65 or over, 2025 to 2028
@@ -312,11 +332,46 @@ If the spouse who owns the HSA dies first, the account becomes the survivor's. F
 
 ## Investment mix and account values
 
-Each account uses the investment profile selected for working years or retirement. The portfolio return weights accounts by their opening balances. Taxable returns include interest and qualified dividends; their yields also determine taxable income. The market trials use the volatility and correlations on **Asset_Allocation**. [Review investment assumptions](model-guide.md#asset_allocation)
+Each account uses the mix chosen for working years or retirement. A fund's return is the entered return less its fund fee. Your own fund takes its correlations from the listed fund it moves most like, multiplied by how closely it follows that fund. The portfolio return weights accounts by their opening balances. Taxable returns include interest and qualified dividends; their yields also determine taxable income. The market trials use the volatility and correlations shown on **Asset_Allocation**. [Review investment assumptions](model-guide.md#asset_allocation)
 
 For taxable investments, enter the cost basis from your brokerage records. When the model sells part of the account, it assigns that same share of the opening basis to the sale. New deposits and reinvested income on the remaining investments add to the closing basis. If it sells the entire account and deposits new money that year, the new deposit starts with its own cost basis.
 
 The workbook applies investment returns after deposits and withdrawals. It uses **Effective tax rate on the traditional balance** under **Account access, withdrawals and taxes** to estimate after-tax net worth.
+
+### Where the fund figures come from
+
+**Expected returns are assumptions.** They are set by type of fund, before the fund's fee, and no source stands behind them. They are not forecasts or measured averages. Replace them if you disagree.
+
+| Type of fund | Starting return a year |
+| --- | ---: |
+| US, developed-market, emerging-market, international and global stocks | 7.5% |
+| US property (real estate investment trusts) | 6.5% |
+| US bonds and hedged global bonds | 4.75% |
+| Treasury bills and short-term Treasuries | 3.5% |
+
+The return the plan uses is `(1 + return) × (1 − fund fee) − 1`. The adviser or account fee then comes off once for each account.
+
+**Most other figures are measured.** They come from each fund's filings with the US Securities and Exchange Commission. **Fund_List** gives the address of each fund's annual report and prospectus.
+
+| Figure | How it is worked out |
+| --- | --- |
+| Fund fee | From the newest prospectus, up to November 2026 |
+| Volatility and correlations | From monthly returns after fund fees, October 2019 to July 2026. Volatility is scaled to a year. |
+| Yields | Income paid over the fund's last fiscal year, divided by the mean of its opening and closing price. Capital-gain distributions are left out. |
+| Benchmark returns | From the annual report, for periods that end with the fund's fiscal year. For comparison only. |
+
+Keep these limits in mind:
+
+- **The period is short.** It holds no crisis as long as that of 2008. A worse market than any in these months is possible.
+- **Some history is borrowed.** Newer funds use the months of a similar fund before their own start: `DFAC` from `AVUS`, `BKLC` from `IVV`, `BKAG` from `AGG` and `VBIL` from `SGOV`. The figures of `SGOV` start in June 2020, so they miss the fall of March 2020, and so do those of `VBIL`.
+- **Similar funds add little diversification.** The correlation of two total-market funds is close to 1. Holding both does not spread the risk.
+- **A short-term Treasury fund uses the return of Treasury bills.** This is probably low for `VGSH`.
+- **The correlations of your own fund are estimates.** They come from the listed fund it moves most like.
+- **Three yields are lowered.** `SGOV`, `VBIL` and `VGSH` paid more in their last year than the starting return after the fund fee. Their listed yield stops there, so the plan never taxes more interest than the fund earns. The **Yield note** on **Fund_List** gives what each paid.
+- **Some dividends are taxed too high.** The reports of `SPTM`, `SPYM`, `SPDW`, `SPEM` and `SPGM` do not say how much of their dividends is qualified, so all of it counts as ordinary income. The qualified share of `AVUS` comes from the fund company's website.
+- **Capital-gain distributions, the foreign tax credit and the deduction for property-fund dividends are left out.**
+
+The S&P 500 returned 10.0% a year with dividends from 1928 to 2025, and 3-month Treasury bills returned 3.4%. The starting returns are not taken from these figures. Source: [Aswath Damodaran, New York University](https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datahistory.html).
 
 ## How the Monte Carlo simulation works
 
@@ -326,7 +381,7 @@ Monte Carlo means running the same plan through many different sequences of mark
 
 1. **Read the assumptions.** The workbook uses the selected scenario, each account's investment mix, asset returns, volatility and correlations. Risk_Settings sets the path count, seed, spending cuts and inflation options.
 2. **Generate repeatable random draws.** The seed and trial number set the random-number sequence. The same version, inputs and settings reproduce the same sampled markets.
-3. **Build annual asset returns.** The run turns the draws into yearly returns for US stocks, international stocks, bonds, cash and property. Correlation settings link their movements. Asset growth uses a lognormal distribution. Each account uses its working-year or retirement mix and the plan's fee assumptions.
+3. **Build annual asset returns.** The run turns the draws into yearly returns for each fund in the plan. The correlations link their movements. Asset growth uses a lognormal distribution. Each account uses its working-year or retirement mix and the plan's fee assumptions.
 4. **Build the price path.** If variable inflation is on, a separate draw changes inflation around the entered rate, with persistence and bounds. Each path's prices feed spending, healthcare and indexed tax calculations. Inflation varies independently of the asset draws.
 5. **Calculate the household's cash flow.** For each path the run calculates each year's income, account access, healthcare, withdrawals, taxes, bills and balances. It uses the base plan's annual rules. A trial can run short before its end age even if its ending portfolio is positive.
 6. **Compare spending policies.** Fixed and flexible spending use the same markets and inflation. The flexible policy applies the spending-cut rule when its trigger is met. The workbook saves both outcomes; it can reuse a fixed result after proving that the flexible policy would change nothing.
@@ -351,9 +406,9 @@ The simulation uses fixed return, volatility and correlation assumptions rather 
 <details>
 <summary>Random-number and return formulas</summary>
 
-The run uses the `xoshiro128**` generator, with each trial's starting state derived from the seed and trial number. Each projected year uses six independent normal draws, generated from uniform draws by the Box–Muller method. Five feed asset returns; the sixth feeds optional inflation variation.
+The run uses the `xoshiro128**` generator, with each trial's starting state derived from the seed and trial number. Each projected year uses six independent normal draws, generated from uniform draws by the Box–Muller method. Five feed the funds in rows 6 to 10 of **Asset_Allocation**; the sixth feeds optional inflation variation. A plan with funds in rows 11 to 15 takes five more from a second stream.
 
-The run applies a Cholesky factor of the correlation matrix to the five asset draws. It then calculates each asset return as:
+The run applies a Cholesky factor of the correlation matrix to the draws of the funds. It then calculates each asset return as:
 
 ```text
 return = (1 + entered return) × exp(log shift + log scale × correlated draw) − 1

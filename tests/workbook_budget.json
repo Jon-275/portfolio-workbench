@@ -10,7 +10,7 @@
     "volatile_formulas": 2,
     "sheets": 34
   },
-  "build": {
+  "v1.8.0": {
     "sheet_xml_bytes": 5842633,
     "formula_cells": 12410,
     "longest_formula": 799,
@@ -20,14 +20,24 @@
     "volatile_formulas": 1,
     "sheets": 26
   },
-  "engine_candidate": {
-    "sheet_xml_bytes": 4928304,
-    "formula_cells": 12415,
+  "build": {
+    "sheet_xml_bytes": 6675244,
+    "formula_cells": 15351,
     "longest_formula": 799,
-    "long_formulas": 1054,
-    "formula_characters": 2196374,
+    "long_formulas": 1107,
+    "formula_characters": 2661453,
     "array_formulas": 0,
     "volatile_formulas": 1,
-    "sheets": 26
+    "sheets": 27
+  },
+  "engine_candidate": {
+    "sheet_xml_bytes": 5697554,
+    "formula_cells": 15356,
+    "longest_formula": 799,
+    "long_formulas": 1107,
+    "formula_characters": 2660844,
+    "array_formulas": 0,
+    "volatile_formulas": 1,
+    "sheets": 27
   }
 }

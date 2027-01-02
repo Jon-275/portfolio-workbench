@@ -49,6 +49,8 @@ class MissouriOwner:
     other_state_subtractions: float = 0
     social_security_disability: bool = False
     blind: bool = False
+    # Federal income less the exempt interest and the gain, for a caller that adds it up without them. It replaces the subtraction.
+    state_income: float | None = None
 
     def __post_init__(self) -> None:
         """Reject missing or invalid owner facts before computing household AGI."""
@@ -56,7 +58,7 @@ class MissouriOwner:
             raise ValueError('Missouri requires an age in whole years for each filer.')
         if type(self.social_security_disability) is not bool or type(self.blind) is not bool:
             raise ValueError('Missouri eligibility fields must be true or false.')
-        for value in (self.federal_agi, self.federal_net_capital_gain):
+        for value in (self.federal_agi, self.federal_net_capital_gain, self.federal_agi if self.state_income is None else self.state_income):
             if type(value) not in (int, float) or not isfinite(value):
                 raise ValueError('Missouri requires finite allocated federal income.')
         for value in (self.federal_taxable_social_security, self.qualified_public_pension,
@@ -205,7 +207,8 @@ def _estimate_owner_tax(
     positive_gain = sum(max(0, value) for value in federal_gains)
     gain_subtraction = max(0, sum(federal_gains))
     gain_share = gain_subtraction / positive_gain if positive_gain else 0.0
-    agi = tuple(federal + person.other_state_additions - person.other_state_subtractions - max(0, gain) * gain_share
+    agi = tuple(person.state_income if person.state_income is not None else
+                federal + person.other_state_additions - person.other_state_subtractions - max(0, gain) * gain_share
                 for federal, person, gain in zip(_owner_federal_agi(owners), owners, federal_gains, strict=True))
     household_agi = sum(agi)
     social = tuple(person.federal_taxable_social_security if person.age >= 62 or person.social_security_disability

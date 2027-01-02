@@ -337,7 +337,7 @@ Public Sub EngineMarket_Settings(ByRef vec() As Double)
     End If
     n = EnginePlan_AssetTotal()
     place = PS_STRESS_COUNT + PATH_RETURN_STRESSES + 1
-    ReDim vec(1 To place + CDbl(n) * (10 + n) + 8)
+    ReDim vec(1 To place + CDbl(n) * (11 + n) + 8)
     vec(PS_PAIRS) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_PAIRS, 1)
     vec(PS_SEED) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_SEED, 1)
     vec(PS_VOLATILITY) = EngineInputs_Number(BLOCK_MARKET, MARKET_ROW_VOLATILITY, 1)
@@ -358,7 +358,8 @@ Public Sub EngineMarket_Settings(ByRef vec() As Double)
     Next k
     vec(place) = n
     For k = MIX_ROW_MEANS To MIX_FIXED_ROWS + n
-        If k <> MIX_ROW_ORDINARY_YIELDS And k <> MIX_ROW_QUALIFIED_YIELDS Then
+        If k <> MIX_ROW_ORDINARY_YIELDS And k <> MIX_ROW_QUALIFIED_YIELDS _
+            And k <> MIX_ROW_STATE_EXEMPT Then
             For j = 1 To n
                 place = place + 1
                 vec(place) = EnginePlan_Mix(k, j)

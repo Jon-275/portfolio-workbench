@@ -69,9 +69,9 @@ HOME = 'Engine_State'
 REMOVED = ('Market_Paths', 'Random_Numbers', 'Trial_Inputs', 'Trial_Cash_Flow', 'Trial_Projection', 'Trial_Roth_Access',
            'Trial_Healthcare', 'Trial_Checks', 'Trial_Funding_Calc')
 # This unit left 28 sheets. Unit K9-5 removed one of them, Targeting_Calc, and the tab cleanup of v1.8.0 another,
-# Funding_Paths: 26 (test_cutover_phase_5 holds it).
+# Funding_Paths. The fund list added one: 27 (test_cutover_phase_5 holds it).
 SHEETS = ('Start Here', 'Summary', 'Plan Inputs', 'Inputs', 'Appendix', 'Planning Metrics', 'Asset_Allocation',
-          'Income_Targeting',
+          'Fund_List', 'Income_Targeting',
           'Risk_Settings', 'Tax_Tables', 'Annual Detail', 'Risk Results', 'Cash_Flow', 'Projection',
           'Roth_Access', 'Healthcare', 'Checks', 'Conversion Detail', 'Report_Data', 'Risk_Data',
           'Funding_Path_Data', 'Risk_Trials', 'Year_Policy', 'Funding_Detail', 'Engine_State',
@@ -109,7 +109,10 @@ STATUS = (37, '5527475790af8da1a529bc4411d7a0f954ae3fa71ee58bab62c6f6337f12169c'
 # The tab cleanup took 45 law figures out of the market list, so 45 rows of three cells and 3 chunks left the block: 2,307 became 2,169.
 # test_tab_cleanup holds every other row in its order.
 # The market list then took the 11 entry rows and 98 law figures of v1.8.0: 109 rows of three cells and 7 chunks (it was fa304b33...).
-BLOCK = (2503, 'cc8facc553fab78b07e1d57683393d34321bc34de9cddd82c78a72005785a7a9')
+# The entries and figures of the funds then took the place of those of the five asset classes: 337 rows more, 21 chunks and a wider grid of
+# correlations (it was 2503, cc8facc5...). test_cp6_scope holds every other row in its order.
+# The Treasury answers then added 40 rows of three cells and 2 chunks (it was 3610, c7543596...).
+BLOCK = (3732, '896f6de74f66c7f6f7d9cb877f73d1cb16b1dc1dd1b154e53786e0ef2592cb31')
 # The engine modules: how many, and the SHA-256 of their names and digests. This unit changed none (the digest was
 # a5bdaed4...). Unit K9-5 deleted one line of EngineSheetRead, the refresh of Targeting_Calc, which gives this
 # digest; test_cutover_phase_5 holds that the edit is that one line and that the other 30 modules are unchanged.
@@ -304,7 +307,7 @@ class Built(unittest.TestCase):
     def test_sheet_set(self) -> None:
         """The build holds its sheets, and no part of it names a removed sheet or holds a broken reference."""
         self.assertEqual(tuple(self.view.sheetnames), SHEETS)
-        self.assertEqual(len(SHEETS), 37 - len(REMOVED) - 2)
+        self.assertEqual(len(SHEETS), 37 - len(REMOVED) - 2 + 1)
         words = [sheet.encode() for sheet in REMOVED] + [b'#REF!']
         with ZipFile(self.book) as archive:
             parts = [name for name in archive.namelist() if name != 'xl/vbaProject.bin']
@@ -351,8 +354,9 @@ class Built(unittest.TestCase):
         formulas = [address for part in layout.BLOCK for address in area(part, HOME).cells()
                     if self.view.cell(HOME, address).is_formula]
         # Less a segment and a check of each of the 45 figures the tab cleanup took out, and 3 chunks. The 109 entry rows
-        # and law figures of v1.8.0 added two each, and 7 chunks.
-        self.assertEqual(len(formulas), 1559 - 93 + 225)
+        # and law figures of v1.8.0 added two each, and 7 chunks. The funds added 735 in place of the five asset classes,
+        # and the Treasury answers 82.
+        self.assertEqual(len(formulas), 1559 - 93 + 225 + 735 + 82)
         controls = order.market_controls(self.view)
         # The helper cells of the long formulas (unit K9-6) are counted apart: the cells of before are unchanged.
         helpers = {(sheet, reference.replace('$', '')) for sheet in order.SHEETS
@@ -360,22 +364,23 @@ class Built(unittest.TestCase):
         # Task cp5-c1 added two of Inputs: the checks of the HSA's owner and its share of long-term care.
         # Task cp5-h1-4 added one of Inputs: the check of a birth month reads the survivor's share of the benefit, B55.
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) - helpers),
-                         {HOME: 1544 - 93 + 225, 'Inputs': 477 + 1, 'Asset_Allocation': 60, 'Tax_Tables': 46 - 6})
+                         {HOME: 2396 + 82, 'Fund_List': 608 + 80, 'Asset_Allocation': 553, 'Inputs': 477 + 1, 'Tax_Tables': 46 - 6})
         self.assertEqual(Counter(sheet for sheet, _ in set(controls) & helpers),
-                         {HOME: 35, 'Inputs': 65, 'Asset_Allocation': 4})
+                         {HOME: 36, 'Inputs': 63, 'Asset_Allocation': 38})
         direct = {item.sheet for address in formulas
                   for item in references(engine_candidate.whole_formula(self.view, HOME, address), HOME, self.view)}
-        self.assertEqual(direct, {HOME, 'Inputs', 'Plan Inputs', 'Tax_Tables', 'Asset_Allocation', 'Risk_Settings'})
+        self.assertEqual(direct, {HOME, 'Inputs', 'Plan Inputs', 'Tax_Tables', 'Fund_List', 'Asset_Allocation', 'Risk_Settings'})
         inventory = market_controls.inventory(self.view, cutover_record.control)
         self.assertEqual((len(inventory['sources']), len(inventory['chunks']), len(inventory['settings'])),
-                         (721 - 45 + 109, 46 - 3 + 7, 26))
+                         (721 - 45 + 109 + 337 + 40, 46 - 3 + 7 + 21 + 2, 26))
         self.assertEqual(self.view.cell('Risk_Data', 'AB2').formula, 'Engine_State!AL3')
         self.assertEqual(self.view.cell('Risk_Data', 'BB20').formula, 'IF($Z$1="current",Engine_State!$BB$3,"")')
         with Workbook(self.book) as book:
             home, data = book[HOME], book['Risk_Data']
             record = home['BB3'].value
             self.assertTrue(isinstance(record, str) and record.startswith('native-risk-v6|'))
-            self.assertEqual((record.count('|'), len(record) < 32767), (722 - 45 + 109, True))
+            # The lines of the 32 listed funds and the 5 starter mixes hold 281 marks of their own (test_cutover_phase_3m).
+            self.assertEqual((record.count('|'), len(record) < 32767), (722 - 45 + 109 + 337 + 40 + 281, True))
             self.assertEqual([home[address].value for address in ('AL3', 'AL4', 'AL5', 'AL6')], ['OK'] * 4)
             self.assertEqual((data['Z1'].value, data['Z5'].value, data['AB2'].value), ('none', 'incomplete', 'OK'))
             self.assertIn(data['Z8'].value, (None, ''))
@@ -406,13 +411,11 @@ class CompletedRun(unittest.TestCase):
     def test_run_is_current_and_figures_hold(self) -> None:
         """The run is current with the counts and paths of before, and every stored copy of the record is the live one.
 
-        The three selected paths are those of the Python reference for this plan, 1,000 pairs and seed 2026
-        (``market_thousand.RANKS``, which ``test_market_thousand`` holds to the Python engine). The report's own
+        The three selected paths are those of the Python run of the example. The recorded plan of v1.7.0 has others
+        (``market_thousand.RANKS``). The report's own
         figures for this run are held by the ``release_workbook`` step "Verify the public PDF matches the release
         plan and a run of the release" (``tests/example_pdf_acceptance.py``), which reads this same run.
         """
-        import market_thousand
-
         with Workbook(self.completed) as book:
             self.assertEqual(tuple(sheet for sheet in SHEETS if sheet not in book.parts), ())
             self.assertEqual([sheet for sheet in REMOVED if sheet in book.parts], [])
@@ -430,7 +433,7 @@ class CompletedRun(unittest.TestCase):
             self.assertEqual((rows, sum(value not in (None, '') for value in ids)), (2033, 2033))
             path_ids = [paths[f'A{row}'].value for row in range(funding_paths.FIRST_ROW, funding_paths.LAST_ROW + 1)]
             self.assertEqual(path_ids, [data[f'Z{row}'].value for row in (12, 13, 14)])
-            self.assertEqual((path_ids, market_thousand.RANKS), ([675, 171, 299], (675, 171, 299)))
+            self.assertEqual(tuple(path_ids), fresh_risk_fixture.EXAMPLE_RANKS)
             self.assertEqual(len(set(path_ids) & set(ids)), 3)
             copies = [trials[f'{column}{row}'].value for column in ('B', trial.SIGNATURE)
                       for row in range(trial.FIRST, trial.FIRST + rows)]

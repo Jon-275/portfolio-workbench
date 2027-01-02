@@ -29,7 +29,7 @@ class Flags(TestCase):
             self.assertNotEqual(actual, flags.native_answer(address, not value))
         script = flags.reader(native.SCRIPT.read_text())
         part = script.split('if actionName is "comparison-flag" then')[1].split('if actionName is "close" then')[0]
-        for check in ('considering case', 'item 4 of argv', 'has formula', 'boolean', 'H104', 'H105', 'G58', 'H58'):
+        for check in ('considering case', 'item 4 of argv', 'has formula', 'boolean', 'J104', 'J105', 'G58', 'H58'):
             self.assertIn(check, part)
         self.assertNotIn('save ', part)
         self.assertNotIn('set value', part)

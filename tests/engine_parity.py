@@ -640,11 +640,11 @@ def kernel_sources() -> dict[str, str]:
 
 
 def loader_sources() -> dict[str, str]:
-    """Install all harness dependencies, including ParityMarket's array-only Excel module."""
+    """Install all harness dependencies, including the two Excel modules that take arrays only."""
     from vba_modules import ENGINE, HARNESS, sources
 
-    rows, = (module for module in ENGINE if module.name == 'EngineMarketRows')
-    return {**kernel_sources(), **sources([*HARNESS, rows])}
+    arrays = [module for module in ENGINE if module.name in ('EngineMarketRows', 'EngineFunds')]
+    return {**kernel_sources(), **sources([*HARNESS, *arrays])}
 
 
 def run_loader(profile: Path, folder: Path, blocks: Mapping[str, Sequence[Sequence[CellValue]]], *,

@@ -21,7 +21,7 @@ class Population(unittest.TestCase):
     def test_checks_detect_missing_cases_and_bad_cells(self) -> None:
         """A complete run covers every ledger and loaded field, including the opening."""
         reports = [dict(name=name, cells=58968, years={'ks': 4, 'or': 36}.get(name[:2], 60),
-                        loaded=3401, comparison_cells=1210 if population.compares() else 0,
+                        loaded=3411, comparison_cells=1210 if population.compares() else 0,
                         by_sheet={s: 126 * len(c) for s, c in population.candidate_layout.headers().items()},
                         types={'n': 58968}, differing=0) for name in population.cases()]
         population.require_full(reports)
@@ -100,24 +100,24 @@ class Population(unittest.TestCase):
         cells[state, 'B101'] = ('current', 'status')
         cells[state, 'B2'] = ('current', 'base')
         key = ''.join(f'vn{v:.14E}|' for v in (0., 0., 250000.))
-        for col in 'BCDEFGH':
-            value = key if col == 'H' else 'chunk' + col
+        for col in 'BCDEFGHIJ':
+            value = key if col == 'J' else 'chunk' + col
             cells[state, col + '105'] = (value, None)
             cells[state, col + '104'] = (value, 'context')
-            if col != 'H':
+            if col != 'J':
                 cells[state, col + '14'] = (value, None)
         zero = (None, None)
         before = {(state, 'B101'): ('none', 'status')}
         population.empty_comparison(before, desired)
         prior = population.check_comparison(cells, desired, 'current')
-        self.assertEqual(len(prior), 1217)
+        self.assertEqual(len(prior), 1219)
         changed = []
         rounded = {**cells, (detail, 'A5'): (1.0000000000000002, None)}
         population.check_comparison(rounded, desired, 'current', calc_changes=changed)
         self.assertEqual(changed, [f'{detail}!A5: 1.0 saved as 1.0000000000000002'])
         for k, wrong in (((detail, 'A5'), (1.0000000000000002, None)), ((detail, 'C5'), zero),
                          ((detail, 'A56'), (0., None)), ((detail, 'C5'), ('Funded', 'x')),
-                         ((state, 'H105'), ('unrelated', None)), ((state, 'C105'), ('chunkC', 'x')),
+                         ((state, 'J105'), ('unrelated', None)), ((state, 'C105'), ('chunkC', 'x')),
                          ((state, 'B101'), ('stale', 'status'))):
             with self.subTest(key=k), self.assertRaises(ValueError):
                 population.check_comparison({**cells, k: wrong}, desired, 'current')

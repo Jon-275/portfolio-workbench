@@ -28,9 +28,14 @@ OUTPUTS = {
     'Engine_Out_MarketHeader': 'Risk_Data!$Z$6:$Z$7',
     'Engine_Out_MarketDetails': 'Risk_Data!$Z$9:$Z$14',
 }
-CONTEXTS = {
+# The two contexts as releases before the fund list have them, whose context is six parts long.
+OLDER_CONTEXTS = {
     'Engine_BaseContext': 'Engine_State!$B$14:$G$14',
     'Engine_ConversionContext': 'Engine_State!$B$105:$H$105',
+}
+CONTEXTS = {
+    'Engine_BaseContext': 'Engine_State!$B$14:$I$14',
+    'Engine_ConversionContext': 'Engine_State!$B$105:$J$105',
     'Engine_MarketContext': 'Risk_Data!$Z$8',
     'Engine_ViewContext': 'Path_Ledger!$K$3:$N$3',
 }
@@ -44,7 +49,8 @@ def _overlap(a: Area, b: Area) -> bool:
 
 def _bindings(view: FormulaView) -> dict[str, Area]:
     """Check raw definitions before a dict could hide duplicates or local shadowing."""
-    expected = OUTPUTS | CONTEXTS
+    older = 'Fund_List' not in view.sheetnames
+    expected = OUTPUTS | CONTEXTS | (OLDER_CONTEXTS if older else {})
     contexts = {name.casefold() for name in CONTEXTS}
     book = etree.fromstring(view.archive.read('xl/workbook.xml'))
     seen = {}
@@ -156,7 +162,7 @@ def inventory(view: FormulaView) -> dict:
     output_sheets = sorted({ranges[name].sheet for name in OUTPUTS})
     outputs = sum(ranges[name].size for name in OUTPUTS)
     contexts = sum(ranges[name].size for name in CONTEXTS)
-    if (len(OUTPUTS), len(output_sheets), outputs, len(CONTEXTS), contexts) != (15, 12, 657000, 4, 18):
+    if (len(OUTPUTS), len(output_sheets), outputs, len(CONTEXTS), contexts) != (15, 12, 657000, 4, 22 if 'Fund_List' in view.sheetnames else 18):
         raise ValueError('Unexpected C0 output or context dimensions.')
     return dict(outputs=layout(OUTPUTS), contexts=layout(CONTEXTS), output_positions=outputs,
                 context_positions=contexts, output_sheets=output_sheets, protected_sheets=sorted(sheets))

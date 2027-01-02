@@ -26,8 +26,8 @@ from xlsx_values import write_values
 
 POSITIVE = 'active-positive'
 PLACES = ('B5', 'B21', 'B36')
-AREAS = ('?Engine_State!B2', '?Engine_State!B13:G13', 'Engine_State!B14:G14', '?Engine_State!B101:B102',
-         '?Engine_State!B103:D103', '?Engine_State!B104:H104', 'Engine_State!B105:H105',
+AREAS = ('?Engine_State!B2', '?Engine_State!B13:I13', 'Engine_State!B14:I14', '?Engine_State!B101:B102',
+         '?Engine_State!B103:D103', '?Engine_State!B104:J104', 'Engine_State!B105:J105',
          *(f'{cv.TARGET}!{cell}' for cell in PLACES),
          *(f'?{cv.TARGET}!{area}' for area in ('A2', 'B6', 'B8:B11', 'B16:B17', 'F5', 'B24:D29', 'C31',
                                                'B34:B35', 'B37:B40')))
@@ -89,23 +89,23 @@ def reference(name: str, request: cv.Request | None = None) -> Answer:
 
 
 def expected_cells(answer: Answer, chunks: list[str]) -> cv.Cells:
-    if len(chunks) != 6 or not all(isinstance(value, str) and value for value in chunks):
-        raise ValueError('Six live base chunks required.')
-    expected = {(cv.STATE, col + row): value for col, value in zip('BCDEFG', chunks, strict=True)
+    if len(chunks) != 8 or not all(isinstance(value, str) and value for value in chunks):
+        raise ValueError('Eight live base chunks required.')
+    expected = {(cv.STATE, col + row): value for col, value in zip('BCDEFGHI', chunks, strict=True)
                 for row in ('13', '14', '104', '105')}
     expected[cv.STATE, 'B2'] = expected[cv.STATE, 'B101'] = 'current'
     parts = cv.segments(answer.request)
     for col, part, cell, value in zip('BCD', parts, PLACES, answer.request, strict=True):
         expected[cv.STATE, col + '103'] = part
         expected[cv.TARGET, cell] = value
-    expected[cv.STATE, 'H104'] = expected[cv.STATE, 'H105'] = ''.join(parts)
+    expected[cv.STATE, 'J104'] = expected[cv.STATE, 'J105'] = ''.join(parts)
     expected[cv.TARGET, 'A2'] = 'Choose an age and a conversion amount. Compare the result with your active plan.'
     expected.update({(cv.TARGET, cell): value for cell, value in answer.visible.items()})
     return expected
 
 
 def check(answer: Answer, actual: cv.Cells, detail: list[str]) -> None:
-    chunks = [actual[cv.STATE, col + '13'] for col in 'BCDEFG']
+    chunks = [actual[cv.STATE, col + '13'] for col in 'BCDEFGHI']
     market.identical(answer.name, expected_cells(answer, chunks), actual)
     cv.check_detail(answer.name, answer.detail, detail)
 

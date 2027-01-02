@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from openpyxl.formula.tokenizer import Tokenizer
 
+import fund_layout
 import plan_notices
 import state_tax_table
 from filing_profile import PROFILE_ROW
@@ -13,6 +14,8 @@ from state_policy import WORKBOOK_JURISDICTION_ROW
 
 FIRST_ROW = 129
 SECOND_ROW = 161
+# The funds of the plan, at the foot of the first page.
+FUNDS_ROW = 158
 LAST_ROW = 192
 # The last lines of the last page: what the figures of the report are, and what they leave out.
 READING_ROW = 189
@@ -46,9 +49,9 @@ EACH_PAGE = (
         ('Annual household pay', 12, 'money', 'Annual employer contributions', 33, 'money'),
         ('Annual pay increase¹', 13, 'percent', 'Annual health savings contribution', 34, 'money'),
         ('Annual inflation', 14, 'percent', 'Annual Roth IRA savings goal', 35, 'money'),
-        (YOUR_BENEFIT, 44, 'money', 'Working-years investment profile', 15, 'row'),
-        ('Your Social Security claim age', 45, 'row', 'Retirement investment profile', 16, 'row'),
-        ('Other taxable income', 52, 'money', 'Annual investment fee²', 131, 'percent'),
+        (YOUR_BENEFIT, 44, 'money', 'Mix for working years', 15, 'row'),
+        ('Your Social Security claim age', 45, 'row', 'Mix for retirement', 16, 'row'),
+        ('Other taxable income', 52, 'money', 'Adviser or account fee²', 131, 'percent'),
         ('Tax-exempt interest', 46, 'money', 'Savings benchmark withdrawal rate', 41, 'percent'),
     )),
     (SECOND_HEADERS, 'Spending and healthcare', 'Account and tax choices', (
@@ -143,9 +146,8 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
                         missing = f'{selected}=""' if with_ordered_inputs else f'ISBLANK({selected})'
                         source = f'IF({missing},"",B{source})'
                 display_field(label_col, value_col, index, label, source, style)
-    profiles = [f'SUBSTITUTE(SUBSTITUTE(Asset_Allocation!A{row},"PROFILE ","")," example","")'
-                for row in (24, 33, 42)]
-    display(f'B{FIRST_ROW + 21}', '="Investment profiles   "&' + '&"   •   "&'.join(profiles), 'report_caption')
+    mixes = [f'"{number}: "&{fund_layout.ASSET_SHEET}!{cell}' for number, cell in enumerate(fund_layout.MIX_NAME_CELLS, 1)]
+    display(f'B{FIRST_ROW + 21}', '="My mixes   "&' + '&"   •   "&'.join(mixes), 'report_caption')
     display(f'B{FIRST_ROW + 22}', '¹ Includes inflation.  ² The fee applies to all scenarios.', 'report_caption')
     display(f'B{FIRST_ROW + 24}','Roth account access','report_section')
     access=(
@@ -160,6 +162,9 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
         for label_column,value_column,label,formula in (
             ('B','E',*entries[:2]),('F','I',*entries[2:])):
             display_field(label_column, value_column, row, label, formula, 'body')
+    display(f'B{FUNDS_ROW}', 'Funds in this plan', 'report_section')
+    display(f'B{FUNDS_ROW + 1}', f'={fund_layout.printed_funds()}', 'report_caption')
+    display(f'B{FUNDS_ROW + 2}', 'After each fund: its return after the fund fee, its volatility and any figure to note.', 'report_caption')
     display(f'B{SECOND_ROW + 21}', 'One-time expenses for all scenarios', 'report_section')
     for index, source in enumerate(range(75, 83)):
         row = SECOND_ROW + 23 + index % 4
@@ -178,7 +183,7 @@ def configure(put: Callable[[str, str, str, str], None], *, with_single_filing_p
 
 def merges():
     ranges = [f'B{row}:I{row}' for row in (
-        FIRST_ROW,FIRST_ROW+1,FIRST_ROW+3,FIRST_ROW+5,FIRST_ROW+21,FIRST_ROW+22,FIRST_ROW+24,
+        FIRST_ROW,FIRST_ROW+1,FIRST_ROW+3,FIRST_ROW+5,FIRST_ROW+21,FIRST_ROW+22,FIRST_ROW+24,FUNDS_ROW,FUNDS_ROW+1,FUNDS_ROW+2,
         SECOND_ROW,SECOND_ROW+1,SECOND_ROW+3,SECOND_ROW+5,SECOND_ROW+21,READING_ROW)]
     for row, _, _, entries in EACH_PAGE:
         ranges += [f'B{row}:E{row}', f'F{row}:I{row}']

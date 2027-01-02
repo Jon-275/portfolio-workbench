@@ -26,7 +26,7 @@ def vector(items: list[float], first: int = 1) -> VBAArray:
 
 def question(order: float) -> list[float]:
     """Two single-band charts and a split that distinguishes both draw orders."""
-    fixed = [0.] * 116
+    fixed = [0.] * 117
     fixed[65:70] = [20., 10., 0., 0., 7.]
     fixed[73] = order
     return fixed + [1., 0., 0., 0.] * 2 + [0.]
@@ -153,10 +153,10 @@ End Sub
     def test_raw_order_and_extent(self) -> None:
         """Fractional orders must never become 1 or 2. Funding owns the policy on integral codes."""
         run = self.vm.run
-        for x, first, n in ((1.5, 1, 125), (2.5, 1, 125), (math.nextafter(1., 0.), 1, 125),
-                            (2.**31, 1, 125), (1., 0, 125), (2., 1, 126)):
+        for x, first, n in ((1.5, 1, 126), (2.5, 1, 126), (math.nextafter(1., 0.), 1, 126),
+                            (2.**31, 1, 126), (1., 0, 126), (2., 1, 127)):
             with self.subTest(x=x, first=first, n=n):
-                run('EngineQuote_Load', [vector(question(1.)), 125])
+                run('EngineQuote_Load', [vector(question(1.)), 126])
                 self.assertEqual(run('EngineQuote_Allocation', [2]), 0.)
                 with self.assertRaisesRegex(VBARuntimeError, '20721'):
                     run('EngineQuote_Load', [vector(question(x), first), n])
@@ -165,7 +165,7 @@ End Sub
                                      ('Allocation', [2]), ('Out', [1]), ('Fact', [74])):
                     with self.assertRaisesRegex(VBARuntimeError, '20721'):
                         run('EngineQuote_' + method, args)
-                run('EngineQuote_Load', [vector(question(2.)), 125])
+                run('EngineQuote_Load', [vector(question(2.)), 126])
                 self.assertEqual(run('EngineQuote_Allocation', [2]), 7.)
         for items, base in ((question(1.)[:10], 1), (question(2.), 0)):
             self.assertEqual(run('EngineFunding_Check', [vector(items, base)]), 20729)
@@ -173,7 +173,7 @@ End Sub
         self.assertEqual(run('EngineFunding_Check', [invalid]), 20729)
         self.assertEqual(run('EngineFunding_Passes'), 0)
         # The order mutant intentionally bypasses the policy check in one transport.
-        run('EngineQuote_Load', [invalid, 125])
+        run('EngineQuote_Load', [invalid, 126])
         self.assertEqual(run('EngineQuote_Fact', [74]), 3.)
 
     def test_rejected_quote_revokes_posting(self) -> None:
@@ -184,7 +184,7 @@ End Sub
         self.select_opening()
         run('EngineFunding_Posted', [1])
         with self.assertRaisesRegex(VBARuntimeError, '20721'):
-            run('EngineQuote_Load', [vector(question(1.5)), 125])
+            run('EngineQuote_Load', [vector(question(1.5)), 126])
         with self.assertRaisesRegex(VBARuntimeError, '20733'):
             run('EngineYear_BeginPost', [1])
         with self.assertRaisesRegex(VBARuntimeError, '20730'):
@@ -202,11 +202,11 @@ End Sub
                     run('EngineYear_BeginPost', [1])
                 if reject_first:
                     with self.assertRaisesRegex(VBARuntimeError, '20721'):
-                        run('EngineQuote_Load', [vector(question(1.5)), 125])
+                        run('EngineQuote_Load', [vector(question(1.5)), 126])
                 q = question(2.)
                 q[62] = 5.
                 self.assertEqual(run('EngineFunding_Check', [vector(q)]), 0)
-                run('EngineQuote_Load', [vector(q), 125])
+                run('EngineQuote_Load', [vector(q), 126])
                 self.assertEqual(run('EngineFunding_Solve', [exact, vector([0.] * 4), 4]), 0)
                 self.assertEqual(run('EngineFunding_Posted', [1]), 5.)
                 self.assertEqual([run('EngineQuote_Out', [i]) for i in (7, 8)], [0., 5.])
@@ -262,7 +262,7 @@ End Sub
                     self.assertEqual(run('EngineYear_History', [1]), 2.)
 
         # A changed California schedule must not turn a pre-approved reprice into a different tax.
-        facts[0] = facts[87] = facts[89] = facts[124] = 1.
+        facts[0] = facts[87] = facts[89] = facts[125] = 1.
         facts.extend([39., 0., 0., 0., 0.])
         for reseal in (False, True):
             with self.subTest(reseal=reseal):
@@ -283,7 +283,7 @@ End Sub
         # Kansas with a single flat band. A sign-only rewrite compares equal numerically.
         facts = question(1.)
         facts[62], facts[70], facts[72], facts[74] = 5., 10., 2., 1.
-        facts[0], facts[51], facts[124] = 2., 1., 1.
+        facts[0], facts[51], facts[125] = 2., 1., 1.
         facts.extend([45., 0., 0., 0., 0.])
         for method, args in (('SchPiece', [1, 0, -0., -0.]),
                              ('SchChart', [1, 1, vector([0.]), vector([-0.]), vector([-0.])]),
@@ -308,7 +308,7 @@ End Sub
         """Reject an impossible span before allocation. Real harnesses may pass scratch capacity."""
         run = self.vm.run
         run('EngineLegal_SetConstants', [1.e-9])
-        run('EngineQuote_Load', [vector(question(1.)), 125])
+        run('EngineQuote_Load', [vector(question(1.)), 126])
         for first, layers in ((1, -1), (1, 2), (0, 1), (2, 1)):
             with self.subTest(first=first, layers=layers):
                 limits = vector([0.], first)

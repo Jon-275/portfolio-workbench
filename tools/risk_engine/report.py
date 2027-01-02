@@ -13,6 +13,7 @@ from state_policy import MULTI_STATE_PREVIEW_MARKET_DISABLED
 
 from . import __version__
 from .annual import AnnualModel
+from .market import early_loss_flags
 from .scenario import Scenario
 from .state_quote import CONTRACT as STATE_QUOTE_CONTRACT
 from .paths import Guardrail, ReturnModel, RiskInputs, TrialOutcome, percentile, summarize
@@ -134,7 +135,8 @@ def run_analysis(scenario: Scenario, *, trials: int, seed: int, volatility: floa
     if not model.periods:
         raise ValueError('Select an end age at least one year after the opening age to run portfolio risk.')
     a = scenario.allocation
-    returns = ReturnModel(RiskInputs(a.means, a.volatilities, a.correlation, a.working, a.retirement))
+    shocked = tuple(index for index, flag in enumerate(early_loss_flags(len(a.means), scenario.early_loss)) if flag)
+    returns = ReturnModel(RiskInputs(a.means, a.volatilities, a.correlation, a.working, a.retirement, shocked))
     age, retirement = model.ages, model.retirement_age
     baseline = returns.random_path(age, retirement, seed, 0, 0, scenario.return_basis, model.baseline_returns)
     base = model.run(baseline, audit=True)

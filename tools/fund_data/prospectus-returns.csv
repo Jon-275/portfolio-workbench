@@ -1,0 +1,255 @@
+fund,period,return_pct,filed,source
+VTI,2020,20.95,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+VTI,2021,25.72,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+VTI,2022,-19.50,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+VTI,2023,26.03,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+VTI,2024,23.75,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+VTI,2025,17.14,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+VTI,best quarter,22.09,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+VTI,worst quarter,-20.89,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+ITOT,2020,20.75,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+ITOT,2021,25.64,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+ITOT,2022,-19.51,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+ITOT,2023,26.11,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+ITOT,2024,23.82,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+ITOT,2025,17.02,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+ITOT,best quarter,22.06,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+ITOT,worst quarter,-20.96,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+ITOT,2026-06,11.11,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+SCHB,2020,20.77,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHB,2021,25.77,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHB,2022,-19.48,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHB,2023,26.16,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHB,2024,23.88,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHB,best quarter,22.04,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHB,worst quarter,-20.91,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHB,2025-09,14.37,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SPTM,2020,17.87,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPTM,2021,28.43,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPTM,2022,-17.73,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPTM,2023,25.48,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPTM,2024,23.89,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPTM,2025,16.94,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPTM,best quarter,20.78,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPTM,worst quarter,-20.62,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPTM,2026-09,12.56,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+AVUS,2020,17.45,2025-12-29,https://www.sec.gov/Archives/edgar/data/1710607/000171060725000314/
+AVUS,2021,28.62,2025-12-29,https://www.sec.gov/Archives/edgar/data/1710607/000171060725000314/
+AVUS,2022,-13.76,2025-12-29,https://www.sec.gov/Archives/edgar/data/1710607/000171060725000314/
+AVUS,2023,21.69,2025-12-29,https://www.sec.gov/Archives/edgar/data/1710607/000171060725000314/
+AVUS,2024,20.44,2025-12-29,https://www.sec.gov/Archives/edgar/data/1710607/000171060725000314/
+AVUS,best quarter,22.61,2025-12-29,https://www.sec.gov/Archives/edgar/data/1710607/000171060725000314/
+AVUS,worst quarter,-24.70,2025-12-29,https://www.sec.gov/Archives/edgar/data/1710607/000171060725000314/
+AVUS,2025-09,13.18,2025-12-29,https://www.sec.gov/Archives/edgar/data/1710607/000171060725000314/
+DFAC,2020,15.80,2026-02-27,https://www.sec.gov/Archives/edgar/data/1816125/000181612526000046/
+DFAC,2021,27.57,2026-02-27,https://www.sec.gov/Archives/edgar/data/1816125/000181612526000046/
+DFAC,2022,-14.94,2026-02-27,https://www.sec.gov/Archives/edgar/data/1816125/000181612526000046/
+DFAC,2023,21.86,2026-02-27,https://www.sec.gov/Archives/edgar/data/1816125/000181612526000046/
+DFAC,2024,19.67,2026-02-27,https://www.sec.gov/Archives/edgar/data/1816125/000181612526000046/
+DFAC,2025,15.63,2026-02-27,https://www.sec.gov/Archives/edgar/data/1816125/000181612526000046/
+DFAC,best quarter,22.14,2026-02-27,https://www.sec.gov/Archives/edgar/data/1816125/000181612526000046/
+DFAC,worst quarter,-25.40,2026-02-27,https://www.sec.gov/Archives/edgar/data/1816125/000181612526000046/
+VOO,2020,18.35,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+VOO,2021,28.66,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+VOO,2022,-18.15,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+VOO,2023,26.25,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+VOO,2024,24.98,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+VOO,2025,17.84,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+VOO,best quarter,20.54,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+VOO,worst quarter,-19.63,2026-04-28,https://www.sec.gov/Archives/edgar/data/36405/000003640526000181/
+IVV,2020,18.37,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+IVV,2021,28.66,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+IVV,2022,-18.13,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+IVV,2023,26.27,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+IVV,2024,24.98,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+IVV,2025,17.85,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+IVV,best quarter,20.54,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+IVV,worst quarter,-19.60,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+IVV,2026-06,10.19,2026-07-27,https://www.sec.gov/Archives/edgar/data/1100663/000119312526318131/
+SPYM,2020,18.48,2026-10-30,https://www.sec.gov/Archives/edgar/data/1064642/000119312526439525/
+SPYM,2021,28.67,2026-10-30,https://www.sec.gov/Archives/edgar/data/1064642/000119312526439525/
+SPYM,2022,-18.13,2026-10-30,https://www.sec.gov/Archives/edgar/data/1064642/000119312526439525/
+SPYM,2023,26.26,2026-10-30,https://www.sec.gov/Archives/edgar/data/1064642/000119312526439525/
+SPYM,2024,24.97,2026-10-30,https://www.sec.gov/Archives/edgar/data/1064642/000119312526439525/
+SPYM,2025,17.85,2026-10-30,https://www.sec.gov/Archives/edgar/data/1064642/000119312526439525/
+SPYM,best quarter,20.54,2026-10-30,https://www.sec.gov/Archives/edgar/data/1064642/000119312526439525/
+SPYM,worst quarter,-19.54,2026-10-30,https://www.sec.gov/Archives/edgar/data/1064642/000119312526439525/
+SPYM,2026-09,12.72,2026-10-30,https://www.sec.gov/Archives/edgar/data/1064642/000119312526439525/
+BKLC,2021,27.20,2026-02-27,https://www.sec.gov/Archives/edgar/data/1493580/000003014626000083/
+BKLC,2022,-20.40,2026-02-27,https://www.sec.gov/Archives/edgar/data/1493580/000003014626000083/
+BKLC,2023,30.69,2026-02-27,https://www.sec.gov/Archives/edgar/data/1493580/000003014626000083/
+BKLC,2024,25.55,2026-02-27,https://www.sec.gov/Archives/edgar/data/1493580/000003014626000083/
+BKLC,2025,18.09,2026-02-27,https://www.sec.gov/Archives/edgar/data/1493580/000003014626000083/
+BKLC,best quarter,12.46,2026-02-27,https://www.sec.gov/Archives/edgar/data/1493580/000003014626000083/
+BKLC,worst quarter,-17.12,2026-02-27,https://www.sec.gov/Archives/edgar/data/1493580/000003014626000083/
+VEA,2020,10.29,2026-04-28,https://www.sec.gov/Archives/edgar/data/923202/000092320226000059/
+VEA,2021,11.49,2026-04-28,https://www.sec.gov/Archives/edgar/data/923202/000092320226000059/
+VEA,2022,-15.35,2026-04-28,https://www.sec.gov/Archives/edgar/data/923202/000092320226000059/
+VEA,2023,17.77,2026-04-28,https://www.sec.gov/Archives/edgar/data/923202/000092320226000059/
+VEA,2024,3.07,2026-04-28,https://www.sec.gov/Archives/edgar/data/923202/000092320226000059/
+VEA,2025,35.15,2026-04-28,https://www.sec.gov/Archives/edgar/data/923202/000092320226000059/
+VEA,best quarter,17.45,2026-04-28,https://www.sec.gov/Archives/edgar/data/923202/000092320226000059/
+VEA,worst quarter,-24.01,2026-04-28,https://www.sec.gov/Archives/edgar/data/923202/000092320226000059/
+SCHF,2020,9.86,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHF,2021,11.42,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHF,2022,-14.90,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHF,2023,18.28,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHF,2024,3.46,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHF,best quarter,16.96,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHF,worst quarter,-23.12,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHF,2025-09,26.55,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SPDW,2020,10.24,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPDW,2021,11.18,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPDW,2022,-16.08,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPDW,2023,17.88,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPDW,2024,3.73,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPDW,2025,34.47,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPDW,best quarter,16.96,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPDW,worst quarter,-23.43,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+IEFA,2020,8.55,2026-11-23,https://www.sec.gov/Archives/edgar/data/1100663/000119312526472414/
+IEFA,2021,11.29,2026-11-23,https://www.sec.gov/Archives/edgar/data/1100663/000119312526472414/
+IEFA,2022,-15.13,2026-11-23,https://www.sec.gov/Archives/edgar/data/1100663/000119312526472414/
+IEFA,2023,17.63,2026-11-23,https://www.sec.gov/Archives/edgar/data/1100663/000119312526472414/
+IEFA,2024,3.41,2026-11-23,https://www.sec.gov/Archives/edgar/data/1100663/000119312526472414/
+IEFA,2025,31.83,2026-11-23,https://www.sec.gov/Archives/edgar/data/1100663/000119312526472414/
+IEFA,best quarter,17.96,2026-11-23,https://www.sec.gov/Archives/edgar/data/1100663/000119312526472414/
+IEFA,worst quarter,-23.52,2026-11-23,https://www.sec.gov/Archives/edgar/data/1100663/000119312526472414/
+IEFA,2026-09,10.21,2026-11-23,https://www.sec.gov/Archives/edgar/data/1100663/000119312526472414/
+VXUS,2020,11.32,2026-02-27,https://www.sec.gov/Archives/edgar/data/736054/000119312526077488/
+VXUS,2021,8.69,2026-02-27,https://www.sec.gov/Archives/edgar/data/736054/000119312526077488/
+VXUS,2022,-15.99,2026-02-27,https://www.sec.gov/Archives/edgar/data/736054/000119312526077488/
+VXUS,2023,15.56,2026-02-27,https://www.sec.gov/Archives/edgar/data/736054/000119312526077488/
+VXUS,2024,5.20,2026-02-27,https://www.sec.gov/Archives/edgar/data/736054/000119312526077488/
+VXUS,2025,32.23,2026-02-27,https://www.sec.gov/Archives/edgar/data/736054/000119312526077488/
+VXUS,best quarter,18.12,2026-02-27,https://www.sec.gov/Archives/edgar/data/736054/000119312526077488/
+VXUS,worst quarter,-24.30,2026-02-27,https://www.sec.gov/Archives/edgar/data/736054/000119312526077488/
+VWO,2020,15.32,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+VWO,2021,0.96,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+VWO,2022,-17.72,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+VWO,2023,9.27,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+VWO,2024,11.01,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+VWO,2025,24.83,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+VWO,best quarter,19.90,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+VWO,worst quarter,-24.55,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+SCHE,2020,14.77,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHE,2021,-0.72,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHE,2022,-17.10,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHE,2023,7.96,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHE,2024,11.59,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHE,best quarter,18.35,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHE,worst quarter,-24.21,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SCHE,2025-09,23.76,2025-12-22,https://www.sec.gov/Archives/edgar/data/1454889/000110465925123308/
+SPEM,2020,15.10,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPEM,2021,1.37,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPEM,2022,-17.74,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPEM,2023,10.28,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPEM,2024,11.92,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPEM,2025,24.80,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPEM,best quarter,18.79,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPEM,worst quarter,-24.11,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+IEMG,2020,18.18,2025-12-19,https://www.sec.gov/Archives/edgar/data/930667/000119312525327007/
+IEMG,2021,-0.64,2025-12-19,https://www.sec.gov/Archives/edgar/data/930667/000119312525327007/
+IEMG,2022,-19.87,2025-12-19,https://www.sec.gov/Archives/edgar/data/930667/000119312525327007/
+IEMG,2023,11.31,2025-12-19,https://www.sec.gov/Archives/edgar/data/930667/000119312525327007/
+IEMG,2024,6.92,2025-12-19,https://www.sec.gov/Archives/edgar/data/930667/000119312525327007/
+IEMG,best quarter,19.78,2025-12-19,https://www.sec.gov/Archives/edgar/data/930667/000119312525327007/
+IEMG,worst quarter,-24.40,2025-12-19,https://www.sec.gov/Archives/edgar/data/930667/000119312525327007/
+IEMG,2025-09,26.97,2025-12-19,https://www.sec.gov/Archives/edgar/data/930667/000119312525327007/
+VT,2020,16.74,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+VT,2021,18.25,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+VT,2022,-18.00,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+VT,2023,21.90,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+VT,2024,16.48,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+VT,2025,22.44,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+VT,best quarter,20.30,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+VT,worst quarter,-22.27,2026-02-27,https://www.sec.gov/Archives/edgar/data/857489/000119312526077485/
+SPGM,2020,16.20,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPGM,2021,19.99,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPGM,2022,-17.54,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPGM,2023,21.34,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPGM,2024,16.66,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPGM,2025,23.65,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPGM,best quarter,19.08,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+SPGM,worst quarter,-21.99,2026-01-23,https://www.sec.gov/Archives/edgar/data/1168164/000119312526021169/
+BND,2020,7.71,2026-04-28,https://www.sec.gov/Archives/edgar/data/794105/000079410526000106/
+BND,2021,-1.66,2026-04-28,https://www.sec.gov/Archives/edgar/data/794105/000079410526000106/
+BND,2022,-13.15,2026-04-28,https://www.sec.gov/Archives/edgar/data/794105/000079410526000106/
+BND,2023,5.70,2026-04-28,https://www.sec.gov/Archives/edgar/data/794105/000079410526000106/
+BND,2024,1.34,2026-04-28,https://www.sec.gov/Archives/edgar/data/794105/000079410526000106/
+BND,2025,7.11,2026-04-28,https://www.sec.gov/Archives/edgar/data/794105/000079410526000106/
+BND,best quarter,6.67,2026-04-28,https://www.sec.gov/Archives/edgar/data/794105/000079410526000106/
+BND,worst quarter,-5.94,2026-04-28,https://www.sec.gov/Archives/edgar/data/794105/000079410526000106/
+AGG,2020,7.43,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+AGG,2021,-1.67,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+AGG,2022,-13.06,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+AGG,2023,5.58,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+AGG,2024,1.37,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+AGG,2025,7.19,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+AGG,best quarter,6.69,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+AGG,worst quarter,-5.86,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+AGG,2026-03,0.04,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+SPAB,2020,7.38,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPAB,2021,-1.63,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPAB,2022,-13.17,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPAB,2023,5.59,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPAB,2024,1.35,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPAB,2025,7.19,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPAB,best quarter,6.71,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPAB,worst quarter,-5.91,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SPAB,2026-09,-2.85,2026-11-03,https://www.sec.gov/Archives/edgar/data/1064642/000119312526445162/
+SCHZ,2020,7.50,2026-04-28,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000170/
+SCHZ,2021,-1.74,2026-04-28,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000170/
+SCHZ,2022,-13.09,2026-04-28,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000170/
+SCHZ,2023,5.53,2026-04-28,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000170/
+SCHZ,2024,1.26,2026-04-28,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000170/
+SCHZ,2025,7.19,2026-04-28,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000170/
+SCHZ,best quarter,6.70,2026-04-28,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000170/
+SCHZ,worst quarter,-5.85,2026-04-28,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000170/
+BKAG,2021,-1.50,2026-02-27,https://www.sec.gov/Archives/edgar/data/1493580/000003014626000083/
+BKAG,2022,-13.15,2026-02-27,https://www.sec.gov/Archives/edgar/data/1493580/000003014626000083/
+BKAG,2023,5.50,2026-02-27,https://www.sec.gov/Archives/edgar/data/1493580/000003014626000083/
+BKAG,2024,1.24,2026-02-27,https://www.sec.gov/Archives/edgar/data/1493580/000003014626000083/
+BKAG,2025,7.30,2026-02-27,https://www.sec.gov/Archives/edgar/data/1493580/000003014626000083/
+BKAG,best quarter,6.81,2026-02-27,https://www.sec.gov/Archives/edgar/data/1493580/000003014626000083/
+BKAG,worst quarter,-6.01,2026-02-27,https://www.sec.gov/Archives/edgar/data/1493580/000003014626000083/
+BNDW,2020,6.22,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+BNDW,2021,-2.06,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+BNDW,2022,-12.92,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+BNDW,2023,7.20,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+BNDW,2024,2.44,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+BNDW,best quarter,6.60,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+BNDW,worst quarter,-5.31,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+BNDW,2025-09,4.40,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+SGOV,2021,0.02,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+SGOV,2022,1.58,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+SGOV,2023,5.13,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+SGOV,2024,5.28,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+SGOV,2025,4.24,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+SGOV,best quarter,1.36,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+SGOV,worst quarter,0.00,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+SGOV,2026-03,0.87,2026-06-18,https://www.sec.gov/Archives/edgar/data/1100663/000119312526275730/
+VGSH,2020,3.12,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+VGSH,2021,-0.64,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+VGSH,2022,-3.86,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+VGSH,2023,4.29,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+VGSH,2024,4.02,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+VGSH,best quarter,2.90,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+VGSH,worst quarter,-2.51,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+VGSH,2025-09,3.95,2026-06-30,https://www.sec.gov/Archives/edgar/data/1021882/000102188226000437/
+VNQ,2020,-4.72,2026-05-28,https://www.sec.gov/Archives/edgar/data/734383/000073438326000129/
+VNQ,2021,40.38,2026-05-28,https://www.sec.gov/Archives/edgar/data/734383/000073438326000129/
+VNQ,2022,-26.20,2026-05-28,https://www.sec.gov/Archives/edgar/data/734383/000073438326000129/
+VNQ,2023,11.75,2026-05-28,https://www.sec.gov/Archives/edgar/data/734383/000073438326000129/
+VNQ,2024,4.92,2026-05-28,https://www.sec.gov/Archives/edgar/data/734383/000073438326000129/
+VNQ,2025,3.18,2026-05-28,https://www.sec.gov/Archives/edgar/data/734383/000073438326000129/
+VNQ,best quarter,18.13,2026-05-28,https://www.sec.gov/Archives/edgar/data/734383/000073438326000129/
+VNQ,worst quarter,-24.11,2026-05-28,https://www.sec.gov/Archives/edgar/data/734383/000073438326000129/
+SCHH,2020,-14.90,2026-06-26,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000298/
+SCHH,2021,41.23,2026-06-26,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000298/
+SCHH,2022,-25.10,2026-06-26,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000298/
+SCHH,2023,11.28,2026-06-26,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000298/
+SCHH,2024,4.94,2026-06-26,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000298/
+SCHH,2025,2.27,2026-06-26,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000298/
+SCHH,best quarter,17.97,2026-06-26,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000298/
+SCHH,worst quarter,-28.46,2026-06-26,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000298/
+SCHH,2026-03,3.48,2026-06-26,https://www.sec.gov/Archives/edgar/data/1454889/000088454626000298/

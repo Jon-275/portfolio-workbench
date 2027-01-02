@@ -46,7 +46,7 @@ RECEIPTS = ('test_market_matrix_receipts.Acceptance.test_all_receipts',
 REGISTER = '80132b560640e7a76e3e3473945907a61489e6d2540cb0095fdbd71904b9b2c6'
 RISK = 'a5b133ca3aedb18f79198b2a1c23357c4428406151b3b77915d6f76470b8e6c5'
 # Canonical JSON over the exact ordered selectors and their resolved test IDs.
-OWNER_PIN = '6883ddd1b3220e236a5f5902ff92789241c0847cd76da6ed25a041eb1894a636'
+OWNER_PIN = 'c05f963108ac6e6bd5837a225b3aa93f0d22a527de25421b3f242afb38a90c07'
 Row = dict[str, Any]
 
 

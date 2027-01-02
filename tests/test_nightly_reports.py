@@ -144,7 +144,7 @@ class Verdict(unittest.TestCase):
             self.assertEqual(tuple(calls), names)
             self.assertEqual(parse.call_count, 5)
         self.assertEqual(found.compared, 246)
-        self.assertEqual(found.counts['read'], 17005)
+        self.assertEqual(found.counts['read'], 17055)
         self.assertEqual(sum(found.compared_by_field.values()), found.compared)
         suite = nightly.Suite('shown-verdict', 'cp3-k6', 'live', 'sheet', pins=reports.VERDICT_PINS)
         self.assertEqual(nightly.suite_state(suite, [dict(shard=1, **asdict(found))]), ('pass', []))

@@ -2,11 +2,11 @@
 
 ``worked_year.json`` lists each figure of the section "One year, step by step": its value, the text as printed, the table row
 it stands in (none for a figure in a sentence) and where the engine holds it. ``FromTheEngine`` holds each value to the Python
-engine's own run of the example plan. ``InTheGuide`` holds each printed text to its value and to its place in the guide.
+engine's own run of the example plan, read from the workbook this tree authors. ``InTheGuide`` holds each printed text to its value and to its place in the guide.
 ``ByHand`` does the steps again from the printed texts alone, as a reader with a calculator would.
 
 A source is the name of a ledger field, or ``input.<row>`` (an entry of Plan Inputs, by its row of ``Inputs``), ``law.<cell>``
-(a published amount on ``Tax_Tables``), ``mix.<name>`` (the retirement mix) or ``v170.<field>`` (the record of v1.7.0).
+(a published amount on ``Tax_Tables``) or ``mix.<name>`` (the retirement mix).
 ``less`` names a second source of the worked year, taken from the first, and ``plus`` one added to it. After a rule change, print the figures with
 ``PYTHONPATH=tools:tests python tests/test_docs_worked_year.py --print``.
 """
@@ -20,12 +20,14 @@ from decimal import Decimal
 from functools import cache
 from typing import Any
 
+import cp4_gate as gate
 import policy_moves
-import python_baseline as baseline
-from risk_engine import ledger
+from risk_engine.facts import plan_facts
+from risk_engine.native_annual import NativeAnnualModel
+from risk_engine.plan_inputs import load_plan_inputs
 from test_docs_figures import METHODS, ROOT, WORKED_YEAR, section
 
-EXAMPLE, HEADING = 'texas-example', 'One year, step by step'
+HEADING = 'One year, step by step'
 Figure = dict[str, Any]
 CENT = Decimal('0.01')
 
@@ -37,29 +39,28 @@ def worked() -> dict[str, Any]:
     return held
 
 
+@cache
+def example() -> policy_moves.Priced:
+    """Price the example plan of the workbook, with the funds it holds."""
+    inputs = load_plan_inputs(gate.authored())
+    return policy_moves.price(NativeAnnualModel.from_facts(inputs, plan_facts(inputs)))
+
+
 def mix(name: str) -> float:
-    """Return a yearly rate of the brokerage account in retirement: its two yields, its return, and the parts of its growth."""
-    model = policy_moves.priced('households', EXAMPLE).model
+    """Return a yearly rate of the brokerage account in retirement: its two yields, its return and its growth."""
+    model = example().model
     held = model.plan_inputs
     of = {'interest': held.allocation.ordinary_yields, 'dividends': held.allocation.qualified_yields, 'return': held.allocation.means}
     if name in of:
         return sum(weight * rate for weight, rate in zip(held.allocation.retirement[0], of[name], strict=True))
-    parts = {'before_fee': 1 + mix('return'), 'after_fee': 1 - held.values[131],
-             'growth': 1 + model.baseline_returns[worked()['year'] - model.opening_year - 1][0]}
-    return float(parts[name])
-
-
-def recorded(field: str, year: int) -> float:
-    """Return what v1.7.0 calculated for a ledger field, from the stored record of the example."""
-    held = ledger.BY_NAME[field]
-    rows = baseline.read(EXAMPLE)['ledger']['years']
-    value = next(row for row in rows if row['year'] == year)['audit'][held.sheet][held.v170_column]
-    return baseline.unnumber(value)
+    if name != 'growth':
+        raise AssertionError(f'The mix has no figure {name!r}.')
+    return float(1 + model.baseline_returns[worked()['year'] - model.opening_year - 1][0])
 
 
 def engine(source: str, year: int) -> float:
     """Return the figure a source names, from the engine's run of the example plan."""
-    plan = policy_moves.priced('households', EXAMPLE)
+    plan = example()
     kind, _, name = source.partition('.')
     if kind == 'input':
         return float(plan.model.plan_inputs.values[int(name)])
@@ -67,7 +68,7 @@ def engine(source: str, year: int) -> float:
         return float(plan.model.plan_inputs.law[name])
     if kind == 'mix':
         return mix(name)
-    return float(recorded(name, year) if kind == 'v170' else plan.ledger(source, year))
+    return float(plan.ledger(source, year))
 
 
 def calculated(figure: Figure) -> float:
@@ -115,7 +116,7 @@ class FromTheEngine(unittest.TestCase):
 
     def test_the_year_is_the_first_of_retirement_and_is_paid_with_one_whole_dollar_request(self) -> None:
         """What the text says of the year: its first of retirement, one account sold, no income, no tax of any kind and no credit."""
-        plan, year = policy_moves.priced('households', EXAMPLE), worked()['year']
+        plan, year = example(), worked()['year']
         for field, wanted in {
                 'projection.primary_age': 60, 'projection.filing_status': 'Single', 'cash_flow.funding_status': 'Funded',
                 'funding_detail.legal_kind': 'whole', 'projection.traditional_withdrawal': 0, 'projection.roth_withdrawal': 0,
@@ -129,7 +130,7 @@ class FromTheEngine(unittest.TestCase):
 
     def test_the_sentences_give_the_ages_and_years_of_the_plan(self) -> None:
         """The words around the tables name the example's own ages, order and years."""
-        plan, year = policy_moves.priced('households', EXAMPLE), worked()['year']
+        plan, year = example(), worked()['year']
         entry, opening = plan.model.plan_inputs.values, plan.model.opening_year
         published = int(plan.ledger('year_policy.federal_deduction_base_year', year))
         self.assertEqual(int(plan.ledger('year_policy.gains_floors_base_year', year)), published)
@@ -181,7 +182,7 @@ class ByHand(unittest.TestCase):
     def test_a_calculator_gives_each_result(self) -> None:
         """Each result is within a cent of the sum the guide describes, done with the printed texts."""
         at = {row: Decimal(figure['text'].strip('$').replace(',', '')) for row, figure in results().items()}
-        prices, keeps, growth = Decimal('1.025'), Decimal('0.9975'), Decimal('1.0587215625')
+        prices, growth = Decimal('1.025'), Decimal('1.0609783625')
         stays = at['Stays invested']
         for row, wanted in {
                 'Price index': prices ** 25, 'Spending': 42_000 * at['Price index'], 'Healthcare': 12_000 * at['Price index'],
@@ -189,15 +190,14 @@ class ByHand(unittest.TestCase):
                 'Stays invested': at['Brokerage account at the start'] - at['Withdrawal'],
                 'Cost basis in each dollar sold': at['Cost basis at the start'] / at['Brokerage account at the start'],
                 'Gain on the sale': at['Withdrawal'] * (1 - at['Cost basis in each dollar sold']),
-                'Interest': stays * Decimal('0.01925'), 'Qualified dividends': stays * Decimal('0.01085'),
+                'Interest': stays * Decimal('0.02'), 'Qualified dividends': stays * Decimal('0.008275'),
                 'Adjusted gross income': at['Gain on the sale'] + at['Interest'] + at['Qualified dividends'],
                 'Standard deduction': 16_600 * prices ** 24, 'Income after the deduction': at['Adjusted gross income'] - at['Standard deduction'],
                 'Top of the 0% band': 51_050 * prices ** 24, 'Need': at['Need before tax'] + at['Federal and state tax'],
                 'Left over': at['Withdrawal'] - at['Need'], 'Brokerage account at the end': (stays + at['Left over']) * growth,
-                'Traditional savings at the end': Decimal('597362.57') * growth, 'Roth savings at the end': Decimal('326338.75') * growth}.items():
+                'Traditional savings at the end': Decimal('617964.05') * growth, 'Roth savings at the end': Decimal('337313.91') * growth}.items():
             with self.subTest(row):
                 self.assertLessEqual(abs(at[row] - wanted), CENT if at[row] > 2 else Decimal('0.0001'))
-        self.assertEqual(growth, Decimal('1.061375') * keeps)
 
     def test_the_three_rules_of_the_year_hold(self) -> None:
         """Need, withdrawal and what is left over, from the values of the fixture; a dollar less does not pay."""

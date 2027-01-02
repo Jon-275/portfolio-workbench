@@ -83,6 +83,7 @@ FROM_PYTHON: dict[str, str] = {
     'ORDINARY_INCOME': _PAY, 'PAYROLL_TAX': _PAY, 'SDI': _PAY,
     'QUALIFIED_DIVIDENDS': f'the unsold yield on the opening brokerage balance: {_WALK}',
     'INVESTMENT_INTEREST': f'the unsold yield on the opening brokerage balance: {_WALK}',
+    'STATE_EXEMPT_INTEREST': f'the unsold yield on the opening brokerage balance: {_WALK}',
     'OPENING_FEDERAL_LOSS': _WALK, 'OPENING_CA_LOSS': _WALK,
     'HH_ACCOUNT_OWNER': "the plan's account owner, which the annual model holds, not the year facts",
     'REQUIRED_SPENDING': _WALK, 'HSA_PAID': _WALK, 'OPENING_TAX_PAYABLE': _WALK, 'TAXABLE_AVAILABLE': _WALK,

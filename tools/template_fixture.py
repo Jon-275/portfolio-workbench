@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from lxml import etree as E
 from openpyxl.utils.cell import coordinate_from_string, column_index_from_string
 
-from example_inputs import example_asset_cells, older_example_cells
+from example_inputs import class_asset_cells, older_example_cells
 import workbook_metadata
 
 
@@ -31,7 +31,7 @@ def parts(archive):
 
 def fixture_plan(source):
     """Send the changed cell content through the normal artifact author."""
-    cells = {'Inputs': older_example_cells(), 'Asset_Allocation': example_asset_cells()}
+    cells = {'Inputs': older_example_cells(), 'Asset_Allocation': class_asset_cells()}
     with ZipFile(source) as archive:
         sheets = parts(archive)
         for name in ('Income_Targeting', 'Sequence_Risk', 'Monte_Carlo'):

@@ -72,16 +72,17 @@ class Navigation(TestCase):
     def test_approved_records(self) -> None:
         """Use independent digests of the reviewed JSON, including every caption."""
         before = inventory(self.package())
-        self.assertEqual(before['links'], 17)
+        self.assertEqual(before['links'], 18)
         self.assertEqual(before['retire'], {})
         # The pin moved with cutover unit K9-4 (the nine entries of the trial model left the reviewed index) and
         # with unit K9-5 (the conversion calculation left it and the entries below moved up two rows), and with task
         # cp6-u3 (the four engine sheets joined it). The tab cleanup of v1.8.0 took out six entries, put the rest in the order
         # of the tabs and added the five sheets of results and settings, which stand after Appendix now.
-        pin = '80f486340ea7a5ce71eb239370bef80ee4a9c969c684302ae18493409e9fe51a'
+        # The fund list joined that group.
+        pin = '59f398b7037f4814010bb340c2c2e1fc9159cf9f4fba84372bf8771c2f3c3b5b'
         self.assertEqual(sha256(json.dumps(before['all_entries'], sort_keys=True).encode()).hexdigest(), pin)
         after = inventory(self.package(), removed=True)
-        self.assertEqual((after['links'], after['all_entries'], after['retire']), (17, before['all_entries'], {}))
+        self.assertEqual((after['links'], after['all_entries'], after['retire']), (18, before['all_entries'], {}))
         self.assertEqual(json.loads(json.dumps(after)), after)
         # A package that still holds a retired sheet is refused, linked or not.
         for sheet in ('Targeting_Calc', 'Funding_Calc', 'Funding_Paths'):

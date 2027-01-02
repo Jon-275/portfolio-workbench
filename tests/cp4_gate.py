@@ -58,6 +58,7 @@ import candidate_layout
 import engine_candidate
 import filing_profile
 import formula_split
+import fund_overlay
 import input_order
 import ledger_fields
 import ls_record
@@ -543,7 +544,8 @@ def entry_cell(row: int, scenario: int) -> tuple[str, str] | None:
 def read_example(book: Path, name: str, placed: Mapping[tuple[str, str], Any] | None = None) -> Reading:
     """Read a workbook's entered inputs in one of ``READINGS``, and price its base plan.
 
-    ``placed`` are values laid over the entered ones, by sheet and address.
+    ``placed`` are values laid over the entered ones, by sheet and address. The records of the example hold its five asset
+    classes, so the build takes those as funds (``fund_overlay``).
     """
     scenario, entered = READINGS[name]
     laid: dict[str, dict[str, Any]] = {input_order.SHEET: {'B4': scenario}}
@@ -551,7 +553,7 @@ def read_example(book: Path, name: str, placed: Mapping[tuple[str, str], Any] | 
         if cell is None:
             raise ValueError(f'The layout map has no entry cell for a row of the reading {name}.')
         laid.setdefault(cell[0], {})[cell[1]] = value
-    inputs = load_plan_inputs(book, overrides=laid)
+    inputs = load_plan_inputs(book, overrides=fund_overlay.with_classes(laid))
     model = annual.AnnualModel.from_facts(inputs, plan_facts(inputs))
     result = model.run(model.baseline_returns, audit=True)
     if len(result.years) != len(model.periods):

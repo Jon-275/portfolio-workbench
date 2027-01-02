@@ -1,8 +1,8 @@
 """The primary owner's whole percent of a joint Missouri return, near a half percent and beside a tiny amount.
 
-Two short routes answer without the exact decimals: an amount below a billionth of the other gives 0 or 100,
-and near a half the digits of both shortest decimals are compared in groups of seven. The oracle is Python's
-fractions over the shortest decimals, which shares no code with either route.
+Three short routes answer without the exact decimals: an amount below a billionth of the other gives 0 or 100,
+so do amounts of opposite signs, and near a half the digits of both shortest decimals are compared in groups of
+seven. The oracle is Python's fractions over the shortest decimals, which shares no code with any route.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from pyopenvba.interpreter import Interpreter
 import engine_parity as parity
 
 BILLIONTH = 1e-9
-TINY, DIGITS, EXACT = 'below a billionth', 'digits in groups', 'exact decimals'
+TINY, OPPOSED, DIGITS, EXACT = 'below a billionth', 'opposite signs', 'digits in groups', 'exact decimals'
 
 
 def exact(owner: float, spouse: float) -> int:
@@ -75,6 +75,19 @@ def tiny(total: int) -> Iterator[tuple[float, float]]:
             yield small, large
 
 
+def opposed(total: int) -> Iterator[tuple[float, float]]:
+    """Amounts of opposite signs, near and far apart in size, equal or one double apart, and the zeros."""
+    pick = random.Random(13)
+    for _ in range(total):
+        x = 10 ** pick.uniform(-12, 12) * pick.choice((1, -1))
+        for y in (-x, steps(-x, 1), steps(-x, -1), -x * 10 ** pick.uniform(-8, 8)):
+            yield x, y
+    for x in (5e-324, 1e308, 0.):
+        for y in (-x, -x / 2, -0.):
+            yield x, y
+            yield y, x
+
+
 def engine(changes: tuple[tuple[str, str], ...] = ()) -> Interpreter:
     """The decimal module alone, with each change made exactly once."""
     text = parity.kernel_sources()['EngineDecimal']
@@ -123,6 +136,9 @@ class OwnerShare(unittest.TestCase):
     def test_an_amount_beside_a_billion_times_larger_one(self) -> None:
         self.assertEqual(wrong(self.vm, tiny(400)), (816, []))
 
+    def test_amounts_of_opposite_signs(self) -> None:
+        self.assertEqual(wrong(self.vm, opposed(300)), (1218, []))
+
     def test_the_digits_are_those_of_the_shortest_decimal(self) -> None:
         pick = random.Random(5)
         values = [pick.choice((pick.uniform(8, 16), pick.uniform(8, 1e9),
@@ -136,18 +152,22 @@ class OwnerShare(unittest.TestCase):
         anchor = '    ownerPower = ReadAmount(owner, R_OWNER, ownerSign)'
         vm = engine(((anchor, f'    EngineDecimal_OwnerPercent = -1\n    Exit Function\n{anchor}'),))
         seen: Counter[str] = Counter()
-        for owner, spouse in (*ties(100), *edges(), *tiny(100)):
+        for owner, spouse in (*ties(100), *edges(), *tiny(100), *opposed(50)):
             large, small = max(abs(owner), abs(spouse)), min(abs(owner), abs(spouse))
             answer = vm.run('EngineDecimal_OwnerPercent', [owner, spouse])
             if 1 <= large <= 1e15 and max(owner, spouse) == large and small < large * BILLIONTH:
                 self.assertIn(answer, (0, 100), (owner, spouse))
                 seen[TINY] += 1
+            elif owner * spouse < 0:
+                self.assertIn(answer, (0, 100), (owner, spouse))
+                seen[OPPOSED] += 1
             elif 8 <= small and large <= 1e9 and min(owner, spouse) > 0:
                 self.assertGreaterEqual(answer, 0, (owner, spouse))
                 seen[DIGITS] += 1
             elif answer == -1:
                 seen[EXACT] += 1
         self.assertGreater(seen[TINY], 100)
+        self.assertGreater(seen[OPPOSED], 100)
         self.assertGreater(seen[DIGITS], 900)
         self.assertGreater(seen[EXACT], 5)
 
@@ -163,6 +183,8 @@ class OwnerShare(unittest.TestCase):
             'the digits stop one early': (('            low = (rest < gap Or', '            low = (rest < gap * 10 Or'), lambda: ties(700)),
             'a small amount is read a thousand times too large': (('boundRest = boundUnit / 1000000000', 'boundRest = boundUnit / 100'),
                                                                  lambda: ((1., 1 / 150), (1 / 150, 1.))),
+            'the smaller of two opposite amounts wins': (('If Abs(owner) > Abs(spouse) Then', 'If Abs(owner) < Abs(spouse) Then'), lambda: opposed(2)),
+            'equal and opposite amounts give 100': (('If Abs(owner) > Abs(spouse) Then', 'If Abs(owner) >= Abs(spouse) Then'), lambda: opposed(2)),
             'a small spouse gives 0': (('        EngineDecimal_OwnerPercent = 100\n        Exit Function\n    End If\n    If spouse >=',
                                         '        Exit Function\n    End If\n    If spouse >='), lambda: tiny(5)),
         }
