@@ -56,7 +56,8 @@ DISPLAY: dict[str, tuple[str, ...]] = {
     # tab cleanup: the lists of entries are shorter by the cleared numbers. test_tab_cleanup holds what is left of them.
     # market key: the 11 entry rows and 98 law figures of v1.8.0 follow the older rows of the market list. test_engine_context holds the list.
     # fund plan: the list has the entries of the funds and mixes, the context two more parts, and the Mix block is gone.
-    'Engine_State': ('B2', 'B3', 'B5', 'B101', 'AL4', 'F13:I13', 'H104:J104', 'A22', 'B23:F40', 'K212:N1233', 'AO8:AY32', 'BA132:BC1166', 'BB3',
+    # version: B1 is the version of the release.
+    'Engine_State': ('B1', 'B2', 'B3', 'B5', 'B101', 'AL4', 'F13:I13', 'H104:J104', 'A22', 'B23:F40', 'K212:N1233', 'AO8:AY32', 'BA132:BC1166', 'BB3',
                      'BD47:BD77'),
     # fund plan: a mix is chosen by its name, and the fee is an adviser's. J1 is the version of the layout.
     'Inputs': ('A15:A16', 'A131', 'B71', 'D15:F16', 'G15:G16', 'G131', 'J1'),
