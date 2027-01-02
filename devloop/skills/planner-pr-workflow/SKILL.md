@@ -5,7 +5,7 @@ description: Prepare and review PortfolioWorkbench pull requests with dev-loop a
 
 # PortfolioWorkbench pull requests
 
-Use the maintainer guide at `tests/README.md` from the repository root. It lists the checks and release evidence for the planner. Use fictional workbooks in test and review evidence.
+Use the maintainer tasks at `tests/README.md` from the repository root. They lead to the checks for each change and the release steps. Use fictional workbooks in test and review evidence.
 
 ## Design review before implementation
 

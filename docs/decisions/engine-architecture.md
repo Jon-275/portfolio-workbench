@@ -19,7 +19,6 @@ The [v1.8.0 edition](https://github.com/Jon-275/portfolio-workbench/blob/v1.8.0/
 | $`G`$ | Scale of the year: the largest of capacity, cash income and required spending |
 | $`\varepsilon`$ | Reprice threshold: $`\varepsilon=\max(10^{-6},\ 8\,\text{ulp}(G))`$ |
 | $`\text{ulp}(x)`$ | Distance from $`\lvert x\rvert`$ to the next double |
-| $`u`$ | Unit roundoff of a double, $`2^{-53}`$ |
 
 ## Owner decisions
 
@@ -313,18 +312,20 @@ flowchart TD
   A["Price M in full"] --> B{"Pays?"}
   B -- Yes --> F["Funded"]
   B -- No --> C["Solve the piece for its first paying request"]
-  C --> D["Price that request and the one below it in full"]
+  C --> D["Price that request in full"]
   D --> E{"Full price agrees with the piece?"}
   E -- No --> R["Needs review"]
-  E -- Yes --> G{"It pays and the one below does not?"}
-  G -- Yes --> F
+  E -- Yes --> G{"Pays?"}
+  G -- Yes --> K{"The request below fails?"}
+  K -- Yes --> F
+  K -- No --> N["Move down once, or needs review"]
   G -- No --> H{"Another request up to capacity?"}
   H -- Yes --> C
   H -- No --> U["Unfunded: earliest request with the largest margin"]
 ```
 
 - A piece that does not pay does not end the walk, because a later jump can raise the margin.
-- A paying range that holds no legal request is counted (`between_dollars`). The year can then be short by less than a dollar.
+- A paying range that holds no legal request is counted (`between_dollars`). The year is then unfunded, although an amount between two requests would pay.
 - Equal margins go to the smaller request.
 
 ### Conversion passes
