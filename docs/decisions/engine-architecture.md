@@ -571,7 +571,7 @@ A procedure call in Excel for Mac costs about 0.25 microseconds. The yearly loop
 2. The ready flag and the storage change together. Where the flag is cleared, the storage is erased, so a direct reader stops with an error. One exception: `EngineYear_Open` makes its storage before it sets the flag. If it fails between the two, the kernel stops, and no direct reader runs.
 3. Once a year the kernel asks whether the facts, the policy and the state policy are ready. If not, it stops with "Rebuild projection inputs."
 4. In a plain quote every slot has no slope and no curvature, and no slot is written again.
-5. Code outside the yearly loop uses the guarded procedures, such as `EngineQuote_Fact`. Four procedures also read directly, and run only where their caller has made the storage ready: `EngineKernel_NoPairCuts`, `EngineLedger_PolicyRow`, `EngineLedger_PathInputs` and `SurchargeReturn`.
+5. Code outside the yearly loop uses the guarded procedures, such as `EngineQuote_Fact`. Four procedures also read directly, after a check of their own or of their caller: `EngineKernel_NoPairCuts`, `EngineLedger_PolicyRow`, `EngineLedger_PathInputs` and `SurchargeReturn`.
 
 `tests/test_engine_storage.py` and the lint hold these rules. `tests/conversion_state.py` accepts a direct read in the conversion code only from a module that it reviews.
 
