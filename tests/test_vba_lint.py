@@ -573,7 +573,7 @@ class RepositorySourceTests(unittest.TestCase):
         engine_sites = sum(len(review_sites(listed, source)) for listed, source in engine)
         harness_sites = sum(len(review_sites(listed, source)) for listed, source in harness)
         modules = len(engine) + len(harness)
-        guide = ' '.join((ROOT / 'tests' / 'README.md').read_text(encoding='utf-8').split())
+        guide = ' '.join((ROOT / 'docs' / 'maintain' / 'test-reference.md').read_text(encoding='utf-8').split())
         self.assertIn(f'{engine_sites + harness_sites} sites in the {modules} modules today ({engine_sites} in the '
                       f'{words[len(engine)]} engine modules, {harness_sites} in the {words[len(harness)]} harness '
                       'modules)', guide)

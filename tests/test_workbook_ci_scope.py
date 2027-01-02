@@ -169,7 +169,7 @@ class WorkbookCiScopeTests(TestCase):
     def test_every_admitted_docs_folder_is_read_by_the_documentation_tests(self) -> None:
         """A folder on the docs route has every page checked, so the route never skips an unread page."""
         folders = [folder.decode() for folder in NOTE_FOLDERS]
-        self.assertEqual(sorted(folders), ['changes', 'docs/decisions', 'docs/development', 'docs/use-cases'])
+        self.assertEqual(sorted(folders), ['changes', 'docs/decisions', 'docs/development', 'docs/maintain', 'docs/use-cases'])
         for folder in folders:
             with self.subTest(folder=folder):
                 self.assertTrue(markdown_blob_ids(record(f'{folder}/example.changed.md'.encode())))

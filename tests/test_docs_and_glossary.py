@@ -27,11 +27,14 @@ USER_DOCS = (
     'docs/workbook-schedules.md',
     'docs/macro-runner.md',
 ) + tuple(page for page in USE_CASES if page.startswith(USE_CASE_FOLDER))
-ALL_DOCS = USER_DOCS + (
-    'tests/README.md',
-    'docs/annual-tax-review.md',
-    'docs/publishing.md',
-) + tuple(path.relative_to(ROOT).as_posix() for folder in ('docs/development', 'docs/decisions')
+# One page for each task of a maintainer, led to by the index in tests/README.md. Two of them keep the address they had.
+MAINTAINER_INDEX, MAINTAINER_FOLDER = 'tests/README.md', 'docs/maintain'
+MAINTAINER_REFERENCE = f'{MAINTAINER_FOLDER}/test-reference.md'
+MAINTAINER_TASKS = ('docs/annual-tax-review.md', 'docs/publishing.md') + tuple(
+    page for page in (path.relative_to(ROOT).as_posix() for path in sorted((ROOT / MAINTAINER_FOLDER).glob('*.md')))
+    if page != MAINTAINER_REFERENCE)
+MAINTAINER_DOCS = (MAINTAINER_INDEX, MAINTAINER_REFERENCE) + MAINTAINER_TASKS
+ALL_DOCS = USER_DOCS + MAINTAINER_DOCS + tuple(path.relative_to(ROOT).as_posix() for folder in ('docs/development', 'docs/decisions')
           for path in sorted((ROOT / folder).glob('*.md')))
 # Spreadsheet column letters and hardware size units that are not financial acronyms.
 NON_ACRONYM_TOKENS = {
@@ -141,7 +144,7 @@ class TestDocsAndGlossary(unittest.TestCase):
         """Show where to edit and how to calculate after each change."""
         for filename, section in (
             ('docs/risk-analysis.md', '## Before you start'),
-            ('tests/README.md', '## Verify a changed workbook in Excel'),
+            ('docs/maintain/check-in-excel.md', '## Before you start'),
         ):
             with self.subTest(filename=filename):
                 text = (ROOT / filename).read_text(encoding='utf-8')
@@ -280,7 +283,7 @@ class TestPageForm(unittest.TestCase):
     def test_diagrams_have_a_label_at_each_step(self) -> None:
         """Each flow diagram has a direction, a quoted label for each step and no step that leads nowhere known."""
         drawn = 0
-        for page in USER_DOCS:
+        for page in USER_DOCS + MAINTAINER_DOCS:
             for block in re.findall(r'^ *```mermaid\n(.*?)^ *```', (ROOT / page).read_text(encoding='utf-8'), re.M | re.S):
                 drawn += 1
                 with self.subTest(page=page, diagram=block.splitlines()[1].strip()):
@@ -289,7 +292,95 @@ class TestPageForm(unittest.TestCase):
                     self.assertEqual(len(labels), len(set(labels)))
                     bare = re.sub(r'"[^"]*"|\|[^|]*\|', '', block.split('\n', 1)[1])
                     self.assertEqual(set(re.findall(r'\b[A-Z]\d?\b', bare)), set(labels))
-        self.assertGreaterEqual(drawn, 8)
+        self.assertGreaterEqual(drawn, 13)
+
+
+def _shell_lines(text: str) -> list[str]:
+    """Return the commands of a page's shell blocks, each on one line."""
+    blocks = re.findall(r'^ *```sh\n(.*?)^ *```', text, re.M | re.S)
+    return [line.strip() for block in blocks for line in block.replace('\\\n', ' ').splitlines() if line.strip()]
+
+
+def _holds_test(name: str) -> bool:
+    """Say whether a module, a class of it or a method of that class is a test of this repository."""
+    module, *inner = name.split('.')
+    path = ROOT / 'tests' / f'{module}.py'
+    if not path.is_file():
+        return False
+    body: list[ast.stmt] = ast.parse(path.read_text(encoding='utf-8')).body
+    for part in inner:
+        found = next((node for node in body if isinstance(node, (ast.ClassDef, ast.FunctionDef)) and node.name == part), None)
+        if found is None:
+            return False
+        body = found.body
+    return True
+
+
+def _command_faults(line: str) -> list[str]:
+    """Name each script, option and test of a command that the repository does not hold."""
+    faults: list[str] = []
+    for command in re.split(r'&&|;|\|', line):
+        script = re.search(r'(?:tools|tests)/[\w./-]+\.(?:py|sh)\b', command)
+        if script:
+            path = ROOT / script[0]
+            source = path.read_text(encoding='utf-8') if path.is_file() else ''
+            faults += [] if source else [script[0]]
+            faults += [f'{script[0]} {option}' for option in re.findall(r'(?<=\s)--[a-z][a-z0-9-]+', command[script.end():])
+                       if source and f"'{option}'" not in source and f'"{option}"' not in source]
+        elif '-m unittest' in command:
+            faults += [name for name in re.findall(r'(?<=\s)test_[\w.]+', command) if not _holds_test(name)]
+    return faults
+
+
+class TestMaintainerPages(unittest.TestCase):
+    """Each maintainer task has one page of the form the user guides have, with commands that exist."""
+
+    def test_each_task_has_one_page_of_one_form_and_the_index_leads_to_it(self) -> None:
+        """A page says its goal first, then has the five sections in order, with numbered steps."""
+        self.assertEqual(len(MAINTAINER_TASKS), 9)
+        index = (ROOT / MAINTAINER_INDEX).read_text(encoding='utf-8')
+        for page in MAINTAINER_DOCS[1:]:
+            self.assertIn(f'](../{page})', index)
+        for page in MAINTAINER_TASKS:
+            with self.subTest(page=page):
+                text = (ROOT / page).read_text(encoding='utf-8')
+                self.assertRegex(text, r'\A# [^\n]+\n\n\*\*Goal:\*\* [^\n]+\n')
+                self.assertEqual(tuple(re.findall(r'^## (.+)$', text, re.M)[:len(FORM)]), FORM)
+                self.assertRegex(text.split('\n## Steps\n', 1)[1].split('\n## ', 1)[0], r'(?m)^1\. ')
+                self.assertRegex(text.split('\n## Next\n', 1)[1].split('\n## ', 1)[0], r'\]\(')
+
+    def test_the_pages_describe_the_present_checks_only(self) -> None:
+        """No page names later work, a pilot or a design."""
+        for page in MAINTAINER_DOCS:
+            with self.subTest(page=page):
+                text = re.sub(r'\]\([^)]*\)', '', (ROOT / page).read_text(encoding='utf-8'))
+                self.assertEqual([match[0] for match in LATER.finditer(text)], [])
+
+    def test_each_command_names_a_script_an_option_and_a_test_that_exist(self) -> None:
+        """A command that was removed or renamed cannot stay in a page."""
+        self.assertEqual(_command_faults('python tests/no_such.py --all'), ['tests/no_such.py'])
+        self.assertEqual(_command_faults('python tools/fund_risk.py --write && python tools/fund_risk.py --made-up'),
+                         ['tools/fund_risk.py --made-up'])
+        self.assertEqual(_command_faults('X=1 python -m unittest test_funds test_funds.NoSuchClass test_no_such'),
+                         ['test_funds.NoSuchClass', 'test_no_such'])
+        seen = 0
+        for page in MAINTAINER_DOCS:
+            for line in _shell_lines((ROOT / page).read_text(encoding='utf-8')):
+                seen += 1
+                with self.subTest(page=page, command=line):
+                    self.assertEqual(_command_faults(line), [])
+        self.assertGreater(seen, 80)
+
+    def test_each_file_and_test_a_page_names_exists(self) -> None:
+        """A name in code type is a file, a folder or a test of this repository, or a pattern that finds one."""
+        for page in MAINTAINER_DOCS:
+            text = re.sub(r'```.*?```', '', (ROOT / page).read_text(encoding='utf-8'), flags=re.S)
+            for name in re.findall(r'`([^`\n]+)`', text):
+                with self.subTest(page=page, name=name):
+                    if re.fullmatch(r'test_[\w*.]+', name):
+                        self.assertTrue([*(ROOT / 'tests').glob(f'{name}.py')] or _holds_test(name))
+                    elif re.fullmatch(r'(?:tools|tests|docs|site|workbook|contracts|dev)/[\w./*-]+', name):
+                        self.assertTrue([*ROOT.glob(name.rstrip('/'))])
 
 
 NUMBER_WORDS = ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten')
@@ -320,7 +411,7 @@ class TestFactsTestCounts(unittest.TestCase):
     """The guide and the workflow note give the facts route test counts the modules hold."""
 
     def test_guide_rows_give_the_facts_test_counts(self) -> None:
-        guide = (ROOT / 'tests/README.md').read_text(encoding='utf-8')
+        guide = (ROOT / 'docs/maintain/test-reference.md').read_text(encoding='utf-8')
         no_calc, in_calc = _facts_test_counts('test_engine_facts_export')
         row = re.search(r'^\| `test_engine_facts_export` .*$', guide, re.M)
         assert row is not None
@@ -453,7 +544,7 @@ class TestPortRule21Record(unittest.TestCase):
         record = ' '.join(RECORD.read_text(encoding='utf-8').split())
         self.assertIn('Two tests check the header fields of rule 21, not the lint '
                       '(see [rule 21 headers](#rule-21-headers)).', record)
-        guide = ' '.join((ROOT / 'tests/README.md').read_text(encoding='utf-8').split())
+        guide = ' '.join((ROOT / 'docs/maintain/test-reference.md').read_text(encoding='utf-8').split())
         self.assertIn('**Not in that list: the header fields of rule 21.**', guide)
 
 

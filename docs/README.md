@@ -62,4 +62,4 @@ flowchart TD
 
 ## Maintain the workbook
 
-See the [build, tax review and release guide](../tests/README.md).
+[Maintainer tasks](../tests/README.md) cover the build, checks, tax review and releases.

@@ -1590,7 +1590,7 @@ A9 follows from spike S3. It is to be confirmed on the CI image. It is not decid
 | Where | What runs | When |
 | --- | --- | --- |
 | Headless LibreOffice | Fixture parity: the base plan and a few dozen audited paths, VBA against Python on the same runner, every field | Every engine pull request |
-| Headless LibreOffice | Nightly parity, including the Texas 1,000-pair block checks | The owner approved scheduled runs against the integration branch on December 15, 2026. The early six-suite runner still expected unfinished modes. Use the [current registry and separate whole-batch checks](../../tests/README.md#the-nightly-parity-run) for qualification. |
+| Headless LibreOffice | Nightly parity, including the Texas 1,000-pair block checks | The owner approved scheduled runs against the integration branch on December 15, 2026. The early six-suite runner still expected unfinished modes. Use the [current registry and separate whole-batch checks](../maintain/ci.md#nightly-parity) for qualification. |
 | Excel for Mac | Overflow behaviour, speed, sheet reading and writing, events, the run states, the shipped workbook | A recorded fixture run with each engine pull request that needs one, and Mac qualification. See [the Mac's part](#what-the-mac-must-show). |
 
 ### The CI platform is not the spike platform
@@ -1619,7 +1619,7 @@ A9 follows from spike S3. It is to be confirmed on the CI image. It is not decid
 
 The owner’s v1.8 decision supersedes the local x86-64 container choice in the December 17, 2026 ruling and K9 revision 6 (I1 and L3). Use the Mac, Excel for Mac and native Ubuntu 24.04 ARM64 for local work. Earlier emulation measurements describe those runs only. Reserve x86-64 checks for the hosted release process. Excel for Mac remains authoritative for the shipped workbook. The [parity contract](#parity-contract) still requires exact same-host comparisons, including signed zero.
 
-Keep a complete Mac nightly run for each engine unit’s pull request and ARM Linux receipts for every suite it registers. Run the entire registry on ARM Linux at each CP3 checkpoint. At v1.8.0 release, both hosts must pass on the exact integration tree that merges to `main`. Keep the [release evidence](../publishing.md#parity-evidence-for-v18) separately from native Excel qualification.
+Keep a complete Mac nightly run for each engine unit’s pull request and ARM Linux receipts for every suite it registers. Run the entire registry on ARM Linux at each CP3 checkpoint. At v1.8.0 release, both hosts must pass on the exact integration tree that merges to `main`. Keep the [release evidence](../publishing.md#qualify-the-source) separately from native Excel qualification.
 
 **K9 cutover scope, 21 December 2026.** The owner retired the I10 requirement
 to keep the formula model available after the switch. Deliver one engine workbook.
@@ -1638,7 +1638,7 @@ in the new workbook remains required.
 
 On the Mac and on local ARM Linux, an unavailable reference, missing key or value difference fails by name. Report the affected host, families and counts. Never promote the target’s answers, copy values between platforms, rewrite a pin on mismatch or skip an unknown host.
 
-**Mac market comparison (B3).** Use the P1 [pilot receipt](../../tests/README.md#mac-cutover-checks-at-p1-and-p6) only to document the method. A complete pilot requires 26 captures, 26,429 outcomes and 39 ranked histories across 13 plans. The P1 evidence cannot qualify a later workbook.
+**Mac market comparison (B3).** Use the P1 [pilot receipt](https://github.com/Jon-275/portfolio-workbench/blob/v1.8.0/tests/README.md#mac-cutover-checks-at-p1-and-p6) only to document the method. A complete pilot requires 26 captures, 26,429 outcomes and 39 ranked histories across 13 plans. The P1 evidence cannot qualify a later workbook.
 
 For v1.8 at P6, require the full Mac nightly, the twelve Excel for Mac household captures and the separate Example run. Each of the 13 plans needs 1,000 pairs and 33 stresses, for 26,429 outcomes in all. The release captures exercise the workbook people will use, and the nightly independently checks the engine across the plans. Together they replace a second 26-session pilot. Keep the Kansas workflow check, the five-pair nightly checks and the full Texas blocks. Record failures and missing comparisons by name.
 
@@ -2243,7 +2243,7 @@ All 2,033 paths of one Texas and one Missouri plan equal Python's by hex.
 
 ## The CP4 gate record
 
-CP4 places the inputs, ledger columns and law figures that the rules of CP5 need, and changes no result. `test_cp4_gate` compared each task with the tree that closed CP3 and accepted only what the task declared. The gate ended when the first rule of CP5 changed, and the [policy movement chain](../../tests/README.md#check-the-policy-movement-chain) took its place. The counts below are the tree's own: `test_new_fields_inactive` fails when one of them is out of date.
+CP4 places the inputs, ledger columns and law figures that the rules of CP5 need, and changes no result. `test_cp4_gate` compared each task with the tree that closed CP3 and accepted only what the task declared. The gate ended when the first rule of CP5 changed, and the [policy movement chain](../maintain/check-a-change.md#change-a-calculation-rule) took its place. The counts below are the tree's own: `test_new_fields_inactive` fails when one of them is out of date.
 
 The chain starts from a base recorded on commit `102e066c`, whose `tools` tree is `344b1f6f`, before any rule changed.
 
@@ -2313,7 +2313,7 @@ Each item is a gap a spike or the review named. None may be assumed closed.
 | Gap | What is known | What is missing |
 | --- | --- | --- |
 | The CI image | CI installs the Ubuntu 24.04 LibreOffice package, 24.2 series. The archive package gave 24.2.7.2 in a local arm64 Ubuntu 24.04 container. The spikes ran 26.8.3 on macOS. | S3, S4 and S6 rerun on the CI image. The version on GitHub's hosted image. Whether a 53 KB module loads. Any timing. |
-| The nightly parity run | The initial four-suite runner grew to the [current registry](../../tests/README.md#the-nightly-parity-run). The [native ARM64 rule](#native-arm64-qualification) governs local evidence. | A run on a hosted runner and its time there. |
+| The nightly parity run | The initial four-suite runner grew to the [current registry](../maintain/ci.md#nightly-parity). The [native ARM64 rule](#native-arm64-qualification) governs local evidence. | A run on a hosted runner and its time there. |
 | Port rules seen on 26.8 only | Silent `Long` overflow, constant folding, Overflow on infinity, `Option VBASupport 1`, the whole-second `Timer` | The same behaviour on the CI image |
 | Windows and 32-bit Excel | Nothing was run there, and no Windows machine is available. `LongLong` will not compile on 32-bit Excel. The documentation will say Excel for Mac is the tested platform. | [The Windows trial](#the-windows-trial) after release: the parity self-check on the reference words, undo behaviour and a full Calculate. The last bits of floating-point results on 32-bit Excel. Memory use. The self-check itself is not built. |
 | Another math library | `Log`, `Cos`, `Sin` and `Sqr` match Python and the worksheet on one Mac | Normal draws on any other host or processor. This is why draws are gated on the 32-bit words. |

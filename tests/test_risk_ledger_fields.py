@@ -637,7 +637,7 @@ class CensusTests(TestCase):
         # Task cp5-m1 adds 12: its audit record names the checks of the deduction for people of 65 or over that are now fixed.
         # Task cp5-h4-5 adds 2: its audit record names the two checks of HSA saving that are now fixed.
         # Task audit-close adds 20: its audit record names the checks that moved with earlier units and are now fixed.
-        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 231)
+        self.assertEqual(sum(rise['count'] for rise in pinned['raised'].values()), 230)
         self.assertEqual(sum(pinned['files'].values()), 495)
         self.assertEqual(sorted(pinned['raised']), sorted([
             'tests/cutover/navigation.py', 'tests/cutover/output_areas.py', 'tests/cutover/check_output_areas.py',
@@ -648,7 +648,7 @@ class CensusTests(TestCase):
             'tests/product_faults.py', 'tests/test_product_faults.py',
             'tests/conversion_transaction.py', 'tests/phase2-fixtures.json', 'tests/test_decision_layout.py', 'tests/test_engine_conversion_workbook.py',
             'tools/conversion_context.py', 'tools/decision_layout.py', 'tools/report_layout.py',
-            'tests/README.md', 'tests/engine_fixture_workbook.py', 'tests/golden/expected_moves/cp5-c1.json',
+            'tests/engine_fixture_workbook.py', 'tests/golden/expected_moves/cp5-c1.json',
             'tests/golden/expected_moves/audit-close.json',
             'tests/golden/expected_moves/cp5-h4-1.json', 'tests/golden/expected_moves/cp5-h4-5.json', 'tests/golden/expected_moves/cp5-h5a.json', 'tests/golden/expected_moves/cp5-h7-a.json', 'tests/golden/expected_moves/cp5-m1.json', 'tests/golden/facts_reconciliation.json',
             'tests/precision_moves.py', 'tests/reference/short.json', 'tests/test_audit_cases.py', 'tests/test_engine_fixture.py',

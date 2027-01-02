@@ -556,7 +556,7 @@ class Route(TestCase):
         # keeps the design's model, under which Line Input stopped only at CR.
         said = 'Line Input ends a piece at LF and keeps a CR before it'
         paths = ('tools/vba/harness/ParityCodec.bas', 'docs/decisions/engine-architecture.md',
-                 'tests/test_engine_parity.py', 'tests/README.md')
+                 'tests/test_engine_parity.py', 'docs/maintain/test-reference.md')
         texts = {path: (ROOT / path).read_text(encoding='utf-8') for path in paths}
         wrong = {path: phrase for path, text in texts.items()
                  for phrase in ('stops only at CR', 'whatever its line ends') if phrase in text}

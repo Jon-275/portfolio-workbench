@@ -3,7 +3,7 @@
 ## About this project
 
 PortfolioWorkbench is an educational, local Excel workbook. Start with the
-[maintainer guide](tests/README.md) and use fictional data in tests, reviews,
+[maintainer tasks](tests/README.md) and use fictional data in tests, reviews,
 workbooks, and reports. Keep personal workbooks outside the repository or in
 its ignored `private/` folder.
 
@@ -15,13 +15,13 @@ results appear as current in the report.
 
 ## Commands
 
-Follow the [maintainer guide](tests/README.md) for setup, builds, and the checks
-that apply to your change. Run `devloop doctor --check` and
+Follow [set up](docs/maintain/set-up.md), [build](docs/maintain/build.md) and
+[check a change](docs/maintain/check-a-change.md) for the checks that apply to your change. Run `devloop doctor --check` and
 `devloop changelog check` alongside the relevant project checks. Record workbook
 and Excel validation evidence in the pull request.
 
 Use the `planner-pr-workflow` skill for PR sequencing and the project's
-configured GitHub checks during the pilot. Follow the [release guide](docs/publishing.md)
+configured GitHub checks. Follow the [release guide](docs/publishing.md)
 for the workbook and site. Read project decision records and review lessons when present.
 
 Design tier-1 and tier-2 changes with the council before writing them, and put the
@@ -33,8 +33,7 @@ Release work lands through an `integration/<version>` branch. PRs into it run th
 six core workbook jobs (`fresh_workbooks`, `structure_and_reports`, `risk_tests`,
 `published_workbook_calc`, `engine_facts_calc`, `release_workbook`); run the Calc checks for the states you touched locally and
 name them in the PR. A PR into it that changes documentation alone runs the
-documentation tests instead of the six core jobs, once the integration branch holds
-the classifier that allows it. The integration branch merges to `main` in one PR that runs
+documentation tests instead of the six core jobs. The integration branch merges to `main` in one PR that runs
 all ten workbook jobs (the six core jobs, `input_validation`,
 `inputs_and_healthcare`, `engine_funding` and `engine_base_calc`), then release qualification runs on `main`.
 `engine_funding`, the VBA funding parity in Calc, and `engine_base_calc`, the engine candidate

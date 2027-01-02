@@ -44,8 +44,8 @@ class Documents(TestCase):
         self.assertEqual(len(jobs['core']), 6)
         self.assertEqual(jobs['count'], len(jobs['checks']))
         for name, term, wrong in (('AGENTS.md', 'risk_tests', 'engine_funding'),
-                                  ('tests/README.md', 'input_validation', 'risk_tests'),
-                                  ('tests/README.md', 'all 10 workbook jobs', 'all 9 workbook jobs'),
+                                  (DESIGN, 'input_validation', 'risk_tests'),
+                                  (DESIGN, 'all ten workbook jobs', 'all nine workbook jobs'),
                                   (DESIGN, 'other four workbook jobs', 'other two workbook jobs')):
             changed = guides[name].replace(term, wrong, 1)
             self.assertNotEqual(changed, guides[name])

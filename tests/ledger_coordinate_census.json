@@ -97,10 +97,6 @@
    "count": 1,
    "reason": "New in v1.8.0 (stage S2, owner ruling of 2026-12-16). One docstring names the workbook's sale column, Projection!V, from which reconcile reads the first brokerage sale with a yield; it names where the rule reads, and no new cell is read."
   },
-  "tests/README.md": {
-   "count": 1,
-   "reason": "New in v1.8.0 (stage S2, owner ruling of 2026-12-16). The guide names the workbook's sale column, Projection!V, that reconcile-to-first-sale reads."
-  },
   "tests/precision_moves.py": {
    "count": 3,
    "reason": "New in v1.8.0 (stage S2, owner ruling of 2026-12-16). One docstring names the three audited columns, Projection!V, AC and AF, that find a path's first brokerage sale with a yield."

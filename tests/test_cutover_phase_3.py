@@ -362,11 +362,11 @@ class ReleaseJobs(TestCase):
             self.assertTrue(home, target)
             for job in home:
                 self.assertIn("    if: ${{ needs.scope.outputs.route == 'full' }}\n", workflow[job])
-        readme = (ROOT / 'tests' / 'README.md').read_text(encoding='utf-8')
+        readme = (ROOT / 'docs' / 'maintain' / 'test-reference.md').read_text(encoding='utf-8')
         for words in (f"({dispositions.HELD['survivor']} figures", f"({dispositions.HELD['marketplace']} figures",
                       f"{dispositions.AUDIT['replayed']} of the {dispositions.AUDIT['checks']} checks",
                       f"other {dispositions.AUDIT['not_replayed']} are Summary cells"):
-            self.assertTrue(words in ' '.join(readme.split()), f'tests/README.md does not say: {words}')
+            self.assertTrue(words in ' '.join(readme.split()), f'docs/maintain/test-reference.md does not say: {words}')
         for row in (name for name in retired if 'survivor_floor' in name or 'aca_inflation' in name):
             law = 'survivor' if 'survivor_floor' in row else 'marketplace'
             self.assertIn(f"{dispositions.HELD[law]} figures", retired[row][1])

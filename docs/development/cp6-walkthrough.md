@@ -100,4 +100,4 @@ The calculation setting is under **Excel → Preferences → Calculation**. In t
 | Tests skipped, by reason | Pending full qualification. The 40 scripted commands above cover only this walkthrough. |
 | Market runs over the limit | None in this walkthrough. The separate [twelve-case timing table](../decisions/engine-architecture.md#market-run-times-in-excel-for-mac) covers all six states. |
 
-The Excel receipts listed as out of date in the [maintainer guide](../../tests/README.md) are renewed in the release qualification, not here.
+The Excel receipts listed as out of date in the [maintainer guide of v1.8.0](https://github.com/Jon-275/portfolio-workbench/blob/v1.8.0/tests/README.md) are renewed in the release qualification, not here.

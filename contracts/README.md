@@ -15,4 +15,4 @@
 
 The baseline checkpoints use the first and last modeled `Projection` rows and `Risk_Trials` capture codes 1, 1001 and 2001. These codes are the first fixed and flexible pair and the first fixed stress. The field maps identify their original columns. Monetary checkpoints are unrounded USD in the stated price basis. Empty first-shortfall ages and years appear as JSON null. Compare case IDs, ages, years, flags and ranked IDs exactly. Use the declared comparison tolerances for continuous amounts. The three ranked fixed IDs retain source order.
 
-Workbook version, plan contract version and candidate evidence revision are independent identities. The contract and fixtures enable consumer implementation and test comparison. Financial parity for each consuming engine, its supported scope, and any future workbook export are qualified separately.
+Workbook version, plan contract version and candidate evidence revision are independent identities. The contract and fixtures enable consumer implementation and test comparison. Financial parity for each consuming engine and its supported scope are qualified separately.
