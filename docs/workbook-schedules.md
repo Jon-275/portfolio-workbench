@@ -1,10 +1,10 @@
-# Calculation sheets
+# Yearly and detail sheets
 
-These sheets stand after **Appendix**. The groups below are those of **Appendix**, which links to each sheet a person can see. In the row of tabs, **Year_Policy**, **Funding_Detail** and **Path_Ledger** are the last three. For the first tabs and the [tab colors](model-guide.md#sheets-and-tab-colors), see the [workbook guide](model-guide.md).
+These sheets stand after **Appendix**. The groups below are those of **Appendix**, which links to each sheet a person can see. In the row of tabs, **Year_Policy**, **Funding_Detail** and **Path_Ledger** are the last three. For the first tabs and the [tab colors](model-guide.md#sheets-and-tab-colors), see [sheets, colors and states](model-guide.md).
 
 You make choices on the first group only, and enter a path code on **Path_Ledger**. The other sheets take no entries. **Calculate plan** and **Run market risk** fill them. If the figures of a year-by-year sheet are gray, they are out of date.
 
-The base plan and market trials share the same annual calculation rules. [Model assumptions](model-methods.md) · [Market result definitions](risk-analysis.md#read-the-summary)
+The base plan and market trials share the same annual calculation rules. [How the plan is calculated](model-methods.md) · [Market result definitions](risk-analysis.md#what-you-should-see)
 
 ## Understand a calculation
 

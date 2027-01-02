@@ -28,8 +28,8 @@ def example_cells():
     inputs = {'B4': 1, 'B130': 2026, 'B131': 0, 'B132': ''}
     for column, name, changes in (
         ('D', 'Example plan', {}),
-        ('E', 'Retire at 65', {10: 65}),
-        ('F', 'Spend 10% less', {37: round(BASE_SCENARIO[37] * 0.9, 2)}),
+        ('E', 'California couple, retire at 65', {10: 65}),
+        ('F', 'California couple, spend less', {37: round(BASE_SCENARIO[37] * 0.9, 2)}),
     ):
         inputs[f'{column}7'] = name
         inputs.update({f'{column}{row}': value for row, value in (BASE_SCENARIO | changes).items()})
@@ -39,8 +39,8 @@ def example_cells():
 
 
 def class_example_cells() -> dict[str, object]:
-    """Return the example as v1.8.0 has it. Its asset classes had no fees of their own, so the plan had one."""
-    return example_cells() | {'B131': 0.0025}
+    """Return the example as v1.8.0 has it. Its asset classes had no fees of their own, so the plan had one. Two scenarios had other names."""
+    return example_cells() | {'B131': 0.0025, 'E7': 'Retire at 65', 'F7': 'Spend 10% less'}
 
 
 def older_example_cells() -> dict[str, object]:

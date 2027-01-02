@@ -7,7 +7,7 @@
 - D4. ``guide_figures.json`` holds each figure of the guides. ``words`` is where it stands, and ``value`` is what its source gives.
 
 The sources of a figure are those of ``test_docs_worked_year``, and: ``workbook`` (the value is a text of the workbook), ``hand``
-(a sum of ``HAND``), ``lesson`` (the small plan with a shortfall), ``risk``, ``stress`` and ``medical`` (the settings of the market
+(a sum of ``HAND``), ``start.N`` (what row N of Plan Inputs starts at for a couple), ``lesson`` (the small plan with a shortfall), ``risk``, ``stress`` and ``medical`` (the settings of the market
 run) and ``market`` (the example's 1,000 pairs, which the Python engine prices here in about 15 seconds). No spreadsheet program starts.
 """
 from __future__ import annotations
@@ -38,6 +38,7 @@ from test_sheet_layers import GROUPS, HIDDEN, ORDER
 from vba_modules import ENGINE, sources
 from workbook_formulas import FormulaView
 
+FIT, MOVE = 'docs/use-cases/check-fit.md', 'docs/use-cases/move-a-plan.md'
 START, MODEL, INPUTS, BUTTONS, RISK, SCHEDULES = (
     f'docs/{name}.md' for name in ('getting-started', 'model-guide', 'input-reference', 'macro-runner', 'risk-analysis', 'workbook-schedules'))
 # What each group of tabs is called in the guide, by the group's name in ``test_sheet_layers``.
@@ -52,9 +53,11 @@ OTHER = {
         'Excel → Preferences → Security', 'Disable all macros without notification', 'Disable all macros with notification'},
     'worked out by a formula of the sheet': {'Example plan · TX · Single'},
     'the start of a list item or a paragraph': {
-        'A shortfall.', 'A review.', 'After a first death.', 'Long-term care.', 'Survivor planning.', 'Other filing statuses.', 'Federal taxes.',
+        'Goal:', 'A shortfall.', 'A review.', 'Survivor planning.', 'Federal taxes.', 'Accounts.', 'Early withdrawals.', 'RMD start age.',
+        'First, compare one year.', 'Then test it over the whole plan.', 'The Marketplace credit needs three things:',
         'State taxes.', 'Shortfalls and the HSA.', 'Roth 401(k) saving.', 'Social Security.', '401(k) contributions.', 'Employer match.', 'Wages of the year before.',
-        'HSA contributions.', 'Roth IRA savings.', "Today's dollars:", 'Future dollars:', 'Joint:', 'Single:', 'From an earlier version:'},
+        'HSA contributions.', 'Roth IRA savings.', "Today's dollars:", 'Future dollars:', 'Joint:', 'Single:'},
+    'a warning of the guides': {'Replace every example value in the later sections.', 'The workbook does not check the payment rate.'},
     'a term of the guides': {'first shortfall'},
 }
 # What the dialogs of the product can say, as far as the buttons guide quotes it. A text that only the test fixture of the macros reaches,
@@ -64,7 +67,8 @@ MESSAGES = (
     'The inputs changed during the run. Calculate again.', 'The plan changed.', 'The market assumptions changed.', 'First review on path',
     'Failed on', 'The results could not be written', 'A calculation is already running. Use Cancel to stop it.', 'The plan needs review.',
     'This is a fault in the workbook, not in your entries.', 'Calculation cancelled. The prior results are unchanged.', 'Comparison cancelled.',
-    'No cells changed. Any previous batch remains in place.')
+    'No cells changed. Any previous batch remains in place.', 'Comparison stopped.', 'The workbook cannot calculate this case.',
+    'Choose a plan with at least one projected year through age 125.')
 # What the workbook no longer does, or what cannot be said of it.
 TIME = r'\b\d+(?:\.\d+)? (?:seconds?|minutes?|hours?)\b'
 GONE = (r'at least one cent', r'[Ee]ven one cent', r'Not used yet', r'Risk_Settings!?\.? ?A44', r'Fields marked', r'(?<!Plan )Inputs rows',
@@ -76,7 +80,8 @@ RUN_TIME, RECORD, RECORD_TIMES = 'Measured runtime', 'docs/decisions/engine-arch
 TEN_FUNDS = 'Market run times with ten funds'
 HAND = {
     'deposit': 1000, 'rate': .05, 'other_rate': .03, 'at_25': 1000 * 1.05 ** 40, 'at_35': 1000 * 1.05 ** 30, 'apart': 1000 * (1.05 ** 40 - 1.05 ** 30),
-    'raised': 6000, 'above': 1 - .9, 'pay': 80_000, 'raised_pay': 80_000 * 1.05, 'outcomes_100': 2 * 100 + 33, 'outcomes_1000': 2 * 1000 + 33}
+    'raised': 6000, 'above': 1 - .9, 'pay': 80_000, 'raised_pay': 80_000 * 1.05, 'outcomes_100': 2 * 100 + 33, 'outcomes_1000': 2 * 1000 + 33,
+    'none': 0, 'whole': 1, 'fixed_pension': sum(1.025 ** -year for year in range(1, 26)) / 25, 'real': .04, 'inflation': .025, 'nominal': 1.04 * 1.025 - 1, 'conversion': 10_000, 'conversion_today': 10_000 / 1.025 ** 20}
 PAIRS = 1000
 # The cells of the workbook that hold the educational statement.
 STATED = (('Start Here', 'B23'), ('Fund_List', 'A2'), ('Summary', 'B32'))
@@ -159,6 +164,9 @@ def calculated(figure: Figure) -> float:
     risk = example().model.plan_inputs.risk
     if kind == 'hand':
         return HAND[name]
+    if kind == 'start':
+        with FormulaView(gate.authored()) as view:
+            return float(view.cell('Plan Inputs', f'E{name}').value)
     if kind == 'market':
         return market()[name]
     if kind == 'lesson':
@@ -216,7 +224,7 @@ class Words(unittest.TestCase):
         sentences = page.split('. ')
         listed = re.split(r', | and ', sentences[0])
         self.assertEqual(listed, ['Local', 'property', 'sales taxes', 'moves between states', 'life insurance', 'changes in state law'])
-        text = section(MODEL, 'Items to estimate separately')
+        text = section(FIT, 'What the workbook leaves out')
         for thing in (*listed, sentences[1]):
             with self.subTest(thing):
                 self.assertIn(thing.lower(), text.lower())
@@ -224,15 +232,14 @@ class Words(unittest.TestCase):
     def test_claim_ages_and_import(self) -> None:
         """Other claim ages stop the plan, and an earlier plan is typed again."""
         text = guide(INPUTS)
-        self.assertIn(f'**{YOUNGEST_CLAIM} to {OLDEST_CLAIM}**. Any other age stops the plan.', text)
-        for name in (INPUTS, MODEL):
-            self.assertIn('There is no import.', guide(name))
+        self.assertIn(f'must be a whole number from **{YOUNGEST_CLAIM} to {OLDEST_CLAIM}**.', text)
+        self.assertIn('There is no import.', guide(MOVE))
 
     def test_calculate_plan_is_a_step(self) -> None:
         """Each guide in which a person changes an entry tells them to calculate."""
-        for name in (START, 'docs/investing-early.md', MODEL, INPUTS, RISK):
+        for name in (START, 'docs/investing-early.md', INPUTS, RISK, *(name for name in GUIDES if name.startswith('docs/use-cases/') and name != FIT)):
             with self.subTest(name):
-                self.assertIn('choose **Calculate plan**', guide(name))
+                self.assertRegex(guide(name), r'[Cc]hoose \*\*Calculate plan\*\*')
 
 
 class RunTimes(unittest.TestCase):
@@ -310,6 +317,24 @@ class Tables(unittest.TestCase):
         self.assertEqual([row[0] for row in table(section(SCHEDULES, 'Hidden sheets'), 'Tab')], list(HIDDEN))
         last = [sheet for sheet in after if sheet not in HIDDEN][-3:]
         self.assertIn(', '.join(f'**{sheet}**' for sheet in last[:-1]) + f' and **{last[-1]}** are the last three', guide(SCHEDULES))
+
+
+class Entries(unittest.TestCase):
+    """The input guide has each entry of Plan Inputs, and the methods guide shows one fund return and one real return."""
+
+    def test_each_entry_stands_once_with_its_row_and_unit(self) -> None:
+        """The rows of the tables are the rows of the sheet, from the opening year to the last entry before the one-time expenses. An entry has a note in column G."""
+        shown = [(int(row), plain(name.replace('**', '')), plain(unit)) for row, name, unit in
+                 re.findall(r'^\| (\d+) \| (\*\*.+?\*\*) \| (.*?) \| .+ \|$', (ROOT / INPUTS).read_text(encoding='utf-8'), flags=re.M)]
+        with FormulaView(gate.authored()) as view:
+            texts = {(column, row): plain(str(view.cell('Plan Inputs', f'{column}{row}').value or '')) for column in 'ACG' for row in range(8, 130)}
+        self.assertEqual(shown, [(row, texts['A', row], texts['C', row]) for row in range(8, 130) if texts['G', row]])
+
+    def test_the_two_examples_of_a_return(self) -> None:
+        """A return of 7.5% less a fee of 0.03%, and the same return without inflation of 2.5%."""
+        text = guide(METHODS)
+        self.assertIn(f'a return of 7.5% and a fee of 0.03% returns {(1.075 * (1 - .0003) - 1) * 100:.5f}%', text)
+        self.assertIn(f'With a return of 7.5% and inflation of 2.5% it is {(1.075 / 1.025 - 1) * 100:.1f}%', text)
 
 
 class StartingReturns(unittest.TestCase):

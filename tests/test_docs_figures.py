@@ -16,9 +16,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 METHODS, WORKED_YEAR = 'docs/model-methods.md', 'tests/worked_year.json'
 GUIDE_FIGURES = 'tests/guide_figures.json'
-# The guides of which every section is listed.
+# The guides of which every section is listed: the reference pages, and a page for each thing a person wants to do.
 GUIDES = ('docs/getting-started.md', 'docs/investing-early.md', 'docs/model-guide.md', 'docs/input-reference.md', 'docs/macro-runner.md',
-          'docs/risk-analysis.md', 'docs/workbook-schedules.md')
+          'docs/risk-analysis.md', 'docs/workbook-schedules.md',
+          *sorted(f'docs/use-cases/{page.name}' for page in (ROOT / 'docs/use-cases').glob('*.md')))
 # A dollar amount, a percentage, or a number with four or more decimals.
 FIGURE = re.compile(r'\$\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:,\d{3})*(?:\.\d+)?%|\d+\.\d{4,}')
 

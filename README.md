@@ -4,7 +4,7 @@ A retirement planner for Excel. Test whether income and savings can cover spendi
 
 Build the plan from a list of 32 low-cost US funds, or add your own. [How funds and mixes work](docs/input-reference.md#funds-and-mixes)
 
-Plan as a Single or Joint filer living all year in California, Florida, Texas, Kansas, Oregon or Missouri. Every state uses the same inputs and can run market risk. [Check what the workbook covers before entering figures](docs/model-guide.md#state-choices)
+Plan as a Single or Joint filer living all year in California, Florida, Texas, Kansas, Oregon or Missouri. Every state uses the same inputs and can run market risk. [Check that it fits your case](docs/use-cases/check-fit.md)
 
 **[Download the workbook](https://github.com/Jon-275/portfolio-workbench/releases/latest/download/portfolioworkbench-model.xlsm)** · **[View the website](https://jon-275.github.io/portfolio-workbench/)** · **[Preview the report](https://github.com/Jon-275/portfolio-workbench/releases/latest/download/retirement-plan-example.pdf)**
 
@@ -18,19 +18,18 @@ PortfolioWorkbench is an educational planning tool, not financial, tax, investme
 
 Use **desktop Excel for Mac** and save a private copy in `.xlsm` format. Keep calculation set to **Automatic**. If you trust the workbook, enable macros to calculate the plan and run market risk. With macros off, you can read the saved results. Windows is unverified. [Release notes](https://github.com/Jon-275/portfolio-workbench/releases/latest)
 
-## Learn with the fictional workbook
-
-Start by reading the included plan, then try a one-input comparison. The lessons cover investing early, entering your own figures, and reading and saving the report. [Workbook lessons](docs/README.md#learn-by-doing)
-
+<a id="learn-with-the-fictional-workbook"></a>
 <a id="test-different-scenarios"></a>
+<a id="follow-the-workbook"></a>
 
-## Test one change
+## Use it
 
-Open **Example plan**, scenario 1, and note the estimated portfolio on **Summary**. Change the retirement age on **Plan Inputs**. After each change, choose **Calculate plan** on **Summary** and compare the new estimate with the first one. [Try the example](docs/getting-started.md)
+1. [Check that it fits your case](docs/use-cases/check-fit.md).
+2. [Try the example](docs/getting-started.md). Change one entry on **Plan Inputs**. After each change, choose **Calculate plan** on **Summary**.
+3. Enter your own plan for [one person](docs/use-cases/plan-for-one.md) or [a couple](docs/use-cases/plan-for-a-couple.md).
+4. [Test market risk](docs/risk-analysis.md), then [compare, print and save](docs/use-cases/compare-and-save.md).
 
-## Follow the workbook
-
-Start with **Start Here**, edit **Plan Inputs** and read the results on **Summary**. [Find help for each tab](docs/README.md#follow-the-workbook)
+[All guides, by what you want to do](docs/README.md)
 
 ## Help
 
@@ -38,8 +37,6 @@ Start with **Start Here**, edit **Plan Inputs** and read the results on **Summar
 
 ## Development
 
-For development, see the [build and test guide](tests/README.md) and the [state expansion pilot](docs/development/state-expansion-plan.md#published-workbook-and-pilot). [Tax data review](docs/annual-tax-review.md) · [Website and release maintenance](docs/publishing.md) · [Releases](https://github.com/Jon-275/portfolio-workbench/releases)
-
-The [shared plan contract](contracts/README.md) documents the allocation handoff and fictional parity fixtures.
+[Build and test](tests/README.md) · [Tax data review](docs/annual-tax-review.md) · [Website and releases](docs/publishing.md) · [Plan file format](contracts/README.md)
 
 The original workbook, source code and documentation use the [Apache 2.0 license](LICENSE).

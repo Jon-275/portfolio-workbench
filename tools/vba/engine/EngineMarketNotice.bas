@@ -45,7 +45,7 @@ Private Function StopNotice(ByRef report() As Long, ByVal note As String) As Str
         Case MB_REFUSED
             reason = "NotPorted"
             If report(MB_REASON) = 18 Then reason = "SignedZero"
-            StopNotice = "Refused " & location & " (" & reason & "). This case is not yet supported in VBA. "
+            StopNotice = "Refused " & location & " (" & reason & "). The workbook cannot calculate this case. "
         Case MB_FAULT
             reason = note
             If reason = "" And report(MB_REASON) = 19 Then reason = "DrawAboveCentLimit"

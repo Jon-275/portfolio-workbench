@@ -52,10 +52,10 @@ READING = {
     'B190': 'Withdrawals',
     'D190': 'Before tax. The year’s taxes are paid from income and withdrawals.',
     'B191': 'Returns',
-    'D191': 'The base plan earns your investment mix’s expected return every year, after the yearly fee and before inflation.',
+    'D191': 'The base plan earns your investment mix’s expected return every year, after fees. Returns include inflation.',
     'B192': 'Not included',
     'D192': 'Local, property and sales taxes, moves between states, life insurance and changes in state law. The plan never takes a '
-            'taxed HSA withdrawal to cover a shortfall. The model guide has the full list.',
+            'taxed HSA withdrawal to cover a shortfall. The guides have the full list.',
 }
 MARKET = ('Market risk needs a plan with at least one year after the opening year. '
           'Check Plan through age and any message on Plan Inputs.')

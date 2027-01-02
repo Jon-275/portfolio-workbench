@@ -157,8 +157,9 @@ SHOWN = {**dict.fromkeys(FROZEN, 'OK'), ('Inputs', 'B155'): None,
 # The funds then took the place of the five asset classes in both, and gave the context two more chunks, B13:I13 (they were d0c67b18...
 # and aff49b8a...). test_cp6_scope and test_engine_context hold every other entry.
 # The 40 Treasury answers then joined both (they were 90dcab67... and f25c8059...).
+# The context then held the new names of scenarios 2 and 3, and nothing else of it moved (it was 276fd5ef...).
 IDENTITY = '6ce3c73492c56992bdde7d62f0cde163b59dbb5155f18dc4932a0ffc46cdfaa9'
-CONTEXT = '276fd5efeeb2ed3ab24fe0b93133439916225daad9ab57bea5b6520d74a54ea5'
+CONTEXT = 'b011612b54ad00c900925128e4a6f4fcb840bb5b15c4829f6b5124a2e49cdb44'
 # The last row of Inputs that a unit placed: every helper lies below it. Task cp4-l1a1 took 143 to 153
 # cp4-l1a2 took 154, cp5-h7-a took 155, cp5-c1 took 158, cp5-h4-4 took 157, cp5-h4-5 took 156 and 160 and cp5-h1-4
 # took 159, so no row between them is left.

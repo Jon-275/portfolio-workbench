@@ -21,9 +21,9 @@ LAST_ROW = 192
 READING_ROW = 189
 READING = (
     ('Withdrawals', 'Before tax. The year’s taxes are paid from income and withdrawals.'),
-    ('Returns', 'The base plan earns your investment mix’s expected return every year, after the yearly fee and before inflation.'),
+    ('Returns', 'The base plan earns your investment mix’s expected return every year, after fees. Returns include inflation.'),
     ('Not included', 'Local, property and sales taxes, moves between states, life insurance and changes in state law. The plan never '
-                     'takes a taxed HSA withdrawal to cover a shortfall. The model guide has the full list.'),
+                     'takes a taxed HSA withdrawal to cover a shortfall. The guides have the full list.'),
 )
 PAGE_BREAKS = (FIRST_ROW - 1, SECOND_ROW - 1)
 FIRST_HEADERS = FIRST_ROW + 7

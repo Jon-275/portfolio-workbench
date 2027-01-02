@@ -372,6 +372,14 @@ class Notices(unittest.TestCase):
         for row in range(143, 154):
             self.assertIn('"VARIES"', build['Inputs'][f'H{row}'][''])
 
+    def test_every_input_of_a_scenario_is_counted_once(self) -> None:
+        """State, filing status and past tax returns count too: each row after the name that reads a scenario's entry is in one range."""
+        build = chain.now('formulas')
+        ranges = {(int(first), int(last)) for first, last in re.findall(r'\$[A-Z]\$(\d+):\$[A-Z]\$(\d+)', build['Planning Metrics']['B50'][''])}
+        entries = [row for row in range(8, 154) if "'Plan Inputs'!$D$" in build['Inputs'].get(f'D{row}', {}).get('', '')]
+        self.assertTrue({136, 137, 138, 139, 140, 141} <= set(entries))
+        self.assertEqual([row for row in entries if sum(first <= row <= last for first, last in ranges) != 1], [])
+
     def test_the_words_for_birth_years(self) -> None:
         """Two texts of a wrong age speak of the birth years a person enters."""
         texts = ' '.join(text for cells in chain.now('formulas').values() for places in cells.values() for text in places.values())

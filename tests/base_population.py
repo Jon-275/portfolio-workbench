@@ -58,6 +58,15 @@ CORRECTED_LAW = {'D76': 'Qualified dividends, including reinvested amounts, coun
 # The rows of the spouse's Social Security benefit and of what that amount means.
 SPOUSE_BENEFIT, SPOUSE_BASIS = 146, 149
 
+# The row of a scenario's name, and the names of scenarios 2 and 3 in v1.7.0 with those this release gives them. No rule reads a name.
+NAME_ROW = 7
+SCENARIO_NAMES = {'Retire at 65': 'California couple, retire at 65', 'Spend 10% less': 'California couple, spend less'}
+
+
+def with_new_name(values: Mapping[int, Any]) -> dict[int, Any]:
+    """Return the rows of a recorded scenario with the name this release gives it."""
+    return {**values, NAME_ROW: SCENARIO_NAMES.get(values[NAME_ROW], values[NAME_ROW])}
+
 
 def recorded_inputs(name: str) -> PlanInputs:
     """Return the inputs a case has once ``cases`` is entered, from its record and not from the workbook.
@@ -72,10 +81,10 @@ def recorded_inputs(name: str) -> PlanInputs:
 def on_the_sheets(recorded: PlanInputs) -> PlanInputs:
     """Return a recorded plan with what this release's own sheets hold beside it.
 
-    A note is this release's, and the cells the tab cleanup cleared are gone. No rule reads either. What a spouse's benefit means
+    A note and a scenario's name are this release's, and the cells the tab cleanup cleared are gone. No rule reads either. What a spouse's benefit means
     (cp5-h1-3) stays blank where the plan enters no such benefit, as in the example.
     """
-    values = recorded.values if recorded.values.get(SPOUSE_BENEFIT) else {**recorded.values, SPOUSE_BASIS: None}
+    values = with_new_name(recorded.values) | ({} if recorded.values.get(SPOUSE_BENEFIT) else {SPOUSE_BASIS: None})
     cleared = tab_cleanup.cleared_values()
     law = {cell: value for cell, value in {**recorded.law, **CORRECTED_LAW}.items() if cell not in cleared}
     return replace(fund_overlay.as_funds(recorded), law=MappingProxyType(law), values=MappingProxyType(values))

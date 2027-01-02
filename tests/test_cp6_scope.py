@@ -67,9 +67,12 @@ DISPLAY: dict[str, tuple[str, ...]] = {
                     'G100:G101', 'G106:G107', 'G114:G115',
                     'H12', 'H14', 'H32', 'H34',
                     # fund plan: the two mixes by name, and the fee, which starts at 0.
-                    'A56:B57', 'D56:G57', 'A60:B60'),
+                    'A56:B57', 'D56:G57', 'A60:B60',
+                    # use-case guides: the names of scenarios 2 and 3 say whose plan they are.
+                    'E11:F11'),
     # Tab cleanup: the verdict counts the OK texts of Checks, which Cash_Flow repeated. test_retired_sheet_readers holds the rest of it.
-    'Planning Metrics': ('A2', 'B25', 'C30'),
+    # use-case guides: B50 counts every entry of a scenario, also the state, the filing status and the past returns.
+    'Planning Metrics': ('A2', 'B25', 'C30', 'B50'),
     # Tab cleanup: ten columns that repeated Checks are gone and ten moved left. test_tab_cleanup_ledger holds the sheet, and the
     # Python registry its headers.
     'Cash_Flow': ('A2', 'AD1:AW4'),
@@ -154,7 +157,7 @@ CODE: dict[str, str] = {
     'EngineConversion': '28b12655849b6593e4a11e527d9ef203fec711f877fbb1e2cb27166ffb3a65f3',
     'EngineSocialSecurity': '3af8f67fc8ff9a4cabee9546939337008346a5e0fc9872569ad0ca7f10ffc63b',
     'EngineMarketRows': '548e90f4f871afdf85374673fdde0e4b82a7b19cb2db835fbc33c50b876575cb',  # tab cleanup: messages name no hidden sheet
-    'EngineMarketNotice': '1612f326624c18894f2725e5a2646dfcaa01d2b986419ac867ed6f38f099b2d4',
+    'EngineMarketNotice': '219d17dc02431bcdadddc714e93b3081a5072267d2dd356c59c3763501f30e15',  # use-case guides: message text
     'EngineFunds': '42c1e61194aaa3395bd503cf015ad106bd982bfc4167a0189fb2e1de7affa03a',  # new: the plan of funds; treasury tax: the state tax leaves out marked Treasury interest
     'EngineSheetRead': '05a8b2540306c2b224f7e079abb8c760aec4f4bf64ec1418f6af747ea233b4fc',  # fund plan: the mix from the entries; cp6-u2: message text; cp6-speed: two sheets are calculated once more; tab cleanup: no surcharge sums, no cleared cells; tab cleanup: one visit less; tab cleanup: messages name no hidden sheet; treasury tax: the state tax leaves out marked Treasury interest
     'EngineCompare': '0a2c0e6a1f1a28380657bdd5732697fbcc5c2479b6c72aeb2f34617418cf6ebc',  # fund plan: a context of eight parts
@@ -218,6 +221,11 @@ FUND_FIELDS: dict[str, tuple[Any, Any]] = {
     **{f'inputs.early_loss[{place}]': (None, flag == 'Y') for place, flag in enumerate(fund_overlay.SHOCKED)},
     **{f'inputs.state_exempt[{place}]': (None, False) for place in range(len(fund_overlay.TICKERS))}}
 
+# use-case guides: the old and the new name of a scenario, by the reading that holds it.
+NAME_FIELD = 'inputs.values.7.text'
+NEW_NAMES = {**dict.fromkeys(('2', '2 on detailed healthcare'), ('Retire at 65', 'California couple, retire at 65')),
+             '3': ('Spend 10% less', 'California couple, spend less')}
+
 
 def beside_the_notes(moved: Mapping[str, Mapping[str, Mapping[str, Any]]], readings: Iterable[str]) -> list[str]:
     """Return what S1 finds: each move that is not a named note or a cleared cell of ``Tax_Tables``, and each of those that did not move."""
@@ -232,8 +240,10 @@ def beside_the_notes(moved: Mapping[str, Mapping[str, Mapping[str, Any]]], readi
              if (plan, field) in due and list(steps) == [''] and all(isinstance(text, str) and text.strip() for text in steps[''])}
     funds = {(plan, field) for plan, entry in moved.get('readings', {}).items() for field, pair in FUND_FIELDS.items()
              if entry['fields'].get(field) == {'': list(pair)}}
+    named = {(plan, NAME_FIELD) for plan, pair in NEW_NAMES.items()
+             if moved.get('readings', {}).get(plan, {'fields': {}})['fields'].get(NAME_FIELD) == {'': list(pair)}}
     rest = {population: {plan: {**entry, 'fields': {field: steps for field, steps in entry['fields'].items()
-                                                    if population != 'readings' or (plan, field) not in {*noted, *gone, *funds, (plan, 'inputs.digest.text')}}}
+                                                    if population != 'readings' or (plan, field) not in {*noted, *gone, *funds, *named, (plan, 'inputs.digest.text')}}}
                          for plan, entry in own.items()} for population, own in moved.items()}
     classes = [f'readings {plan} {field}: not the fund' for plan in sorted(readings) for field in FUND_FIELDS if (plan, field) not in funds]
     return [*chain.findings(rest), *kept, *classes, *(f'readings {plan} {field}: no new text' for plan, field in sorted(due - noted))]
@@ -275,6 +285,10 @@ class Scope(TestCase):
                             ('a number in the place of a note', moves(D76_text=['old', None], D76=[None, 4]))):
             with self.subTest(case=case):
                 self.assertNotEqual(beside_the_notes(wrong, plans), [])
+        for name, left in (('California couple, spend less', False), ('Another name', True)):
+            renamed = moves()
+            renamed['readings']['3']['fields'][NAME_FIELD] = {'': ['Spend 10% less', name]}
+            self.assertEqual(bool(beside_the_notes(renamed, plans)), left)
         # The same field of another population is no note.
         self.assertNotEqual(beside_the_notes({**moves(), 'refusals': moves()['readings']}, plans), [])
 
