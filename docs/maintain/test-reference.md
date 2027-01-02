@@ -100,7 +100,7 @@ Planted errors show that a comparison can fail. Each one names the test that mus
 
 ## Run states
 
-A result is `none`, `current` or `stale`. The plan and the market results each have a state. `tests/engine_state_cases.py` holds 18 cases, and [the engine record](../decisions/engine-architecture.md#run-states-and-invariants) holds their invariants.
+A result is `none`, `current`, `stale`, `review` or `invalid`. The plan and the market results each have a state. `tests/engine_state_cases.py` holds 18 cases, and [the engine record](../decisions/engine-architecture.md#run-states-and-invariants) holds their invariants.
 
 | Module | What it shows | Needs |
 | --- | --- | --- |

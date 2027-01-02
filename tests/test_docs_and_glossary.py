@@ -534,10 +534,9 @@ class TestPortRule21Record(unittest.TestCase):
         self.assertIn('not a comment-only line with text. A bare `\'` line, code with a comment after it and a '
                       'blank line each count as no header. It does not read the fields.', section)
         for gap in ("The lint's list of rules left to review does not name rule 21.",
-                    'All seven source blocks have a rule, so any `table:` id can be cited: `rmd_start_age` and '
-                    '`uniform_lifetime` (task cp5-h7-a), `medicare_surcharge` (task cp5-h5a), '
-                    '`contribution_limits` (task cp5-h4-1), `social_security_claim_factors` (task cp5-h1-3), '
-                    '`earnings_test_exempt` (task cp5-h1-4) and `senior_deduction` (task cp5-m1)',
+                    'All seven source blocks have a rule, so any `table:` id can be cited: `rmd_start_age`, '
+                    '`uniform_lifetime`, `medicare_surcharge`, `contribution_limits`, `social_security_claim_factors`, '
+                    '`earnings_test_exempt` and `senior_deduction`',
                     'A header whose first line is a field or is empty does not pass.',
                     'the kept Excel receipt holds the text of `ParityCodec`'):
             self.assertIn(gap, section)

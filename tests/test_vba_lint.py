@@ -583,7 +583,6 @@ class RepositorySourceTests(unittest.TestCase):
         self.assertIn(f'It runs on the {words[len(engine)]} engine modules and the {words[len(harness)]} harness '
                       f'modules, {modules} in all: 0 findings and {engine_sites + harness_sites} review sites '
                       f'({engine_sites} in the engine modules, {harness_sites} in the harness).', record)
-        self.assertIn(f'| The port-rule lint on {modules} modules |', record)
         kernel_sites = sum(len(review_sites(m, src)) for m, src in engine if m.name == 'EngineKernel')
         self.assertIn(f'The {engine_sites + harness_sites} sites include {kernel_sites} in `EngineKernel`', record)
         self.assertNotRegex(record, r'(?<!-)\bnine engine modules')
@@ -602,8 +601,6 @@ class RepositorySourceTests(unittest.TestCase):
         self.assertIn(f'It lists {len(REVIEW_RULES)} rules left to review in whole or in part: '
                       f'{", ".join(list(REVIEW_RULES)[:-1])} and {list(REVIEW_RULES)[-1]}. Two tests check the header '
                       'fields of rule 21, not the lint', record)
-        self.assertIn('The old runner, `RunMarketRisk.bas`, was never held to this form. It was deleted with the '
-                      'trial model in cutover unit K9-4, and the lint now excludes no module.', record)
 
 
 if __name__ == '__main__':

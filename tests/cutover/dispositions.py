@@ -2082,8 +2082,12 @@ FUND_GUIDES = TaskCount('fund-guides', added=5, tests=(
     'test_summary_assumptions.Reading.test_each_page_of_the_report_fits_on_its_sheet',
     'test_summary_assumptions.Reading.test_each_printed_page_says_it_is_an_estimate_and_not_advice'))
 
-MAINTAINER_GUIDES = TaskCount('maintainer-guides', added=1, tests=(
-    'test_docs_and_glossary.TestDocsAndGlossary.test_every_development_note_named_in_the_repository_exists',))
+MAINTAINER_GUIDES = TaskCount('maintainer-guides', added=5, tests=(
+    'test_docs_and_glossary.TestDocsAndGlossary.test_every_development_note_named_in_the_repository_exists',
+    'test_docs_and_glossary.TestMaintainerPages.test_each_task_has_one_page_of_one_form_and_the_index_leads_to_it',
+    'test_docs_and_glossary.TestMaintainerPages.test_the_pages_describe_the_present_checks_only',
+    'test_docs_and_glossary.TestMaintainerPages.test_each_command_names_a_script_an_option_and_a_test_that_exist',
+    'test_docs_and_glossary.TestMaintainerPages.test_each_file_and_test_a_page_names_exists'))
 
 USE_CASE_GUIDES = TaskCount('use-case-guides', added=9, tests=(
     'test_docs_and_glossary.TestPageForm.test_each_goal_has_one_page_of_one_form',
