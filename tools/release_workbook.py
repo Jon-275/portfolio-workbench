@@ -76,10 +76,10 @@ RELEASE_ARTIFACTS = {
     'docs/images/market-risk.png': 'report',
     'docs/images/input-decisions.png': 'report',
     'CHANGELOG.md': 'changelog',
-    'docs/releases/v1.8.0.md': 'record',
-    'docs/development/v1.8.0-mac-qualification.md': 'record',
-    'docs/development/v1.8.0-mac-release-evidence.json': 'record',
-    'docs/development/v1.8.0-mac-release-spec.json': 'record',
+    'docs/releases/v1.9.0.md': 'record',
+    'docs/development/v1.9.0-mac-qualification.md': 'record',
+    'docs/development/v1.9.0-mac-release-evidence.json': 'record',
+    'docs/development/v1.9.0-mac-release-spec.json': 'record',
 }
 
 
@@ -124,7 +124,7 @@ def read_git(root: Path, *args: str) -> bytes:
 
 
 def require_no_build_records(root: Path) -> None:
-    """Keep all four v1.8 records outside the build commit so the artifact commit can add them."""
+    """Keep all four release records outside the build commit so the artifact commit can add them."""
     records = [name for name, kind in RELEASE_ARTIFACTS.items() if kind == 'record']
     present = read_git(root, 'ls-tree', '-r', '--name-only', 'HEAD', '--', *records)
     if present:

@@ -237,13 +237,14 @@ class CaliforniaReleaseAuditTests(unittest.TestCase):
             ReleaseWorkbookReceipt(True, multi_state_preflight=True)
 
     def test_exact_texas_release_receipt(self) -> None:
-        """The engine release adds one receipt and preserves the published v1.7.0 entry."""
+        """Each engine release adds one receipt and preserves the published entries of v1.7.0 and v1.8.0."""
         release = sha256((ROOT / 'workbook/portfolioworkbench-model.xlsm').read_bytes()).hexdigest()
         historical = '046192e0e7a4588b45033f08ae8094f4ab03b68bd5fdc6f761c8df63b9842495'
         expected: dict[str, ReleaseWorkbookReceipt | EngineReleaseReceipt] = {
-            historical: ReleaseWorkbookReceipt(False, state_catalog_preflight=True)}
-        if release != historical:
-            expected[release] = EngineReleaseReceipt('v1.8.0')
+            historical: ReleaseWorkbookReceipt(False, state_catalog_preflight=True),
+            '90dc581e2d9555e710aea30e059aa4d196000fc6e449caa623fd59d9289b6b12': EngineReleaseReceipt('v1.8.0')}
+        if release not in expected:
+            expected[release] = EngineReleaseReceipt('v1.9.0')
         self.assertEqual(APPROVED_WORKBOOKS, expected)
         # The earlier Texas workbooks, which shipped a saved run, and the v1.6.0 download are no longer approved.
         for old in ('7ea111a1111afe9533c5158f5706282971feb5187ef0a13a65e07fdc97641311',

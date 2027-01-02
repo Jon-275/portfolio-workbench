@@ -18,11 +18,11 @@ class ReleaseStructure(TestCase):
             """Build a small core-properties element in its actual namespace."""
             return ET.fromstring(f'<coreProperties xmlns="{namespace}">{body}</coreProperties>')
 
-        version = '<version>1.8.0</version>'
+        version = '<version>1.9.0</version>'
         check_core_properties(core(version), engine=True)
         check_core_properties(core(''), engine=False)
         for bad in ('', version * 2, version + '<creator>Example</creator>', '<version>1.7.0</version>',
-                    '<version xmlns="">1.8.0</version>', '<version extra="name">1.8.0</version>'):
+                    '<version xmlns="">1.9.0</version>', '<version extra="name">1.9.0</version>'):
             with self.subTest(bad=bad), self.assertRaises(AssertionError):
                 check_core_properties(core(bad), engine=True)
         with self.assertRaises(AssertionError):

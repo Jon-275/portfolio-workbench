@@ -1,7 +1,7 @@
 """The Mac evidence of a release: the owner build, the thirteen rows, their times and the public records.
 
 Nothing here starts Excel or LibreOffice. ``Records.test_the_release_workbook_has_its_records`` prints
-which case it checked: before the release commit there are no v1.8.0 records, and a pass is no proof of them.
+which case it checked: before the release commit there are no v1.9.0 records, and a pass is no proof of them.
 """
 from __future__ import annotations
 
@@ -48,11 +48,11 @@ def check_release(root: Path) -> str:
     """Check the four public records of the tracked workbook, once an engine receipt approves it."""
     workbook = digest(root / WORKBOOK)
     if not isinstance(APPROVED_WORKBOOKS.get(workbook), EngineReleaseReceipt):
-        return 'The v1.8.0 evidence is not recorded yet. Only fictional records were checked.'
+        return 'The v1.9.0 evidence is not recorded yet. Only fictional records were checked.'
     for name in RECORDS:
         rows.refuse_private(name, (root / name).read_text(encoding='utf-8'))
     rows.check_evidence(*(read_json(root / name) for name in RECORDS[2:]), workbook)
-    return f'The v1.8.0 evidence of workbook {workbook} was checked.'
+    return f'The v1.9.0 evidence of workbook {workbook} was checked.'
 
 
 class OwnerBuild(unittest.TestCase):
@@ -255,7 +255,7 @@ class Records(unittest.TestCase):
         times['mo-joint'] = dict(cold=21.5, warm=[24.0, 24.5, 24.1])
         times = {rows.EXAMPLE: dict(cold=22.0, warm=[21.0, 21.0, 21.1]), **times}
         self.evidence = dict(
-            schema=rows.SCHEMA, release='v1.8.0', candidate_sha256=self.workbook, build_commit='1' * 40,
+            schema=rows.SCHEMA, release='v1.9.0', candidate_sha256=self.workbook, build_commit='1' * 40,
             build_tree='2' * 40, host=PIN, host_sha256=sha('host'), chip='Fictional chip', excel_build='16.118',
             reconciled_runs=13, total_runs=13, cases=cases, times=times, over_30_seconds=[],
             spec_sha256=digest(self.folder / 'spec.json'), portable_spec=rows.SPEC,
@@ -283,7 +283,7 @@ class Records(unittest.TestCase):
         self.check()
         made = rows.rows(json.loads(json.dumps(self.evidence)))
         mac = dict.fromkeys(site.MAC_FIELDS, 'fictional') | dict(architecture='Apple Silicon')
-        manifest = dict(schema_version=1, version='v1.8.0', source_commit='3' * 40, guides_revision='3' * 40,
+        manifest = dict(schema_version=1, version='v1.9.0', source_commit='3' * 40, guides_revision='3' * 40,
                         compatibility=dict(mac=dict(status='supported', label='Mac',
                                                     evidence=dict(mac, reconciled_runs=13, total_runs=13)),
                                            windows=dict(status='unverified', label='Windows')),
@@ -424,7 +424,7 @@ class Records(unittest.TestCase):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / WORKBOOK).write_bytes(b'workbook')
         self.assertIn('not recorded yet', check_release(root))
-        with patch.dict(APPROVED_WORKBOOKS, {self.workbook: EngineReleaseReceipt('v1.8.0')}):
+        with patch.dict(APPROVED_WORKBOOKS, {self.workbook: EngineReleaseReceipt('v1.9.0')}):
             for name, record in zip(RECORDS[2:], (self.evidence, self.spec), strict=True):
                 write_json(root / name, record)
             (root / RECORDS[1]).write_text('Checked.')

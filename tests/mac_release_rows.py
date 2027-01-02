@@ -1,4 +1,4 @@
-"""Compare the audited Excel for Mac saves with Python, and write the public v1.8.0 Mac evidence.
+"""Compare the audited Excel for Mac saves with Python, and write the public v1.9.0 Mac evidence.
 
 A release needs thirteen rows: the first open of the shipped Example and the twelve state cases. Each row
 names what was compared, how much of it, and two digests: one of the values Excel saved, one of the values
@@ -47,7 +47,7 @@ from workbook_formulas import Cell, FormulaView
 Comparison = tuple[int, str, str]
 Address = tuple[str, str]
 SCHEMA = 'MacReleaseEvidence/v1'
-RELEASE = 'v1.8.0'
+RELEASE = 'v1.9.0'
 RECORDS = Path(__file__).resolve().parents[1] / 'docs' / 'development'
 EVIDENCE, SPEC = (f'{RELEASE}-mac-release-{name}.json' for name in ('evidence', 'spec'))
 EXAMPLE = 'texas-example'

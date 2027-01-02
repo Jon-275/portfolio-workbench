@@ -31,7 +31,7 @@ def check_site_runs(test: TestCase) -> None:
     """Refuse partial comparisons, changed tapes, mixed builds and duplicate or unordered sessions."""
     mac = dict(date='2026-12-20', architecture='Apple Silicon', chip='Fixture', macos='Fixture',
                excel_build='Fixture', excel_update_channel='unobserved', record='fixture-only')
-    doc = dict(schema_version=1, version='v1.8.0', source_commit='1' * 40, guides_revision='2' * 40,
+    doc = dict(schema_version=1, version='v1.9.0', source_commit='1' * 40, guides_revision='2' * 40,
                compatibility=dict(mac=dict(status='supported', label='Mac',
                                            evidence=dict(mac, reconciled_runs=13, total_runs=13)),
                                   windows=dict(status='unverified', label='Windows')),

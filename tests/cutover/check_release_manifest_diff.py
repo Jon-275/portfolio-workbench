@@ -23,7 +23,7 @@ class ReleaseManifestDiff(TestCase):
         evidence = dict(date='2026-12-13', architecture='Apple Silicon', chip='sample',
                         macos='26', excel_build='previous', excel_update_channel='unobserved',
                         reconciled_runs=12, total_runs=12, record='old report')
-        old = dict(schema_version=1, version='v1.7.0', source_commit='1' * 40, guides_revision='2' * 40,
+        old = dict(schema_version=1, version='v1.8.0', source_commit='1' * 40, guides_revision='2' * 40,
                    compatibility={'mac': dict(status='supported', label='Excel for Mac', evidence=evidence),
                                   'windows': dict(status='unverified', label='Windows desktop Excel')},
                    downloads={'LICENSE.txt': '3' * 64, 'portfolioworkbench-model.xlsm': '4' * 64,
@@ -32,7 +32,7 @@ class ReleaseManifestDiff(TestCase):
                              'market-risk.png': '8' * 64, 'summary.png': sha256(b'same page').hexdigest()})
         self.before = json.dumps(old).encode()
         self.new = deepcopy(old)
-        self.new.update(version='v1.8.0', source_commit='a' * 40, guides_revision='b' * 40)
+        self.new.update(version='v1.9.0', source_commit='a' * 40, guides_revision='b' * 40)
         self.new['compatibility']['mac']['evidence'].update(
             date='2026-12-21', excel_build='new', reconciled_runs=13, total_runs=13, record='new report')
         self.new['downloads']['portfolioworkbench-model.xlsm'] = self.digest

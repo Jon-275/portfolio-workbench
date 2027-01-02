@@ -1,6 +1,6 @@
 """Hold the product version to one source (design K-6, unit K-6a).
 
-P1. ``tools/product_version.PRODUCT_VERSION`` is the release being built, ``1.8.0``, in the
+P1. ``tools/product_version.PRODUCT_VERSION`` is the release being built, ``1.9.0``, in the
     plain ``MAJOR.MINOR.PATCH`` form, and no other module under ``tools`` defines a constant
     of that name. The candidate checks cover document and cell agreement.
 """
@@ -21,7 +21,7 @@ class ProductVersionTests(TestCase):
     """P1."""
 
     def test_the_version_is_the_release_in_plain_form(self) -> None:
-        self.assertEqual(PRODUCT_VERSION, '1.8.0')
+        self.assertEqual(PRODUCT_VERSION, '1.9.0')
         self.assertRegex(PRODUCT_VERSION, r'^\d+\.\d+\.\d+$')
 
     def test_no_other_tools_module_defines_it(self) -> None:
